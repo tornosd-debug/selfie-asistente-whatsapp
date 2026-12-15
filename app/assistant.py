@@ -1,4 +1,4 @@
-"""Cerebro del asistente: Claude + herramientas sobre Koibox."""
+"""Cerebro del asistente: Claude + herramientas sobre la agenda (hoy, Koibox)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,8 @@ from zoneinfo import ZoneInfo
 import anthropic
 
 from .config import Settings
-from .koibox import KoiboxClient, KoiboxError
+from .agenda import Agenda
+from .koibox import KoiboxError
 from .store import Store
 
 log = logging.getLogger(__name__)
@@ -125,10 +126,10 @@ def _normalizar(texto: str) -> str:
 
 
 class Asistente:
-    def __init__(self, settings: Settings, koibox: KoiboxClient, store: Store,
+    def __init__(self, settings: Settings, agenda: Agenda, store: Store,
                  claude: anthropic.Anthropic | None = None, avisar_equipo=None):
         self.s = settings
-        self.koibox = koibox
+        self.agenda = agenda
         self.store = store
         self.claude = claude or anthropic.Anthropic()
         self.tz = ZoneInfo(settings.timezone)
@@ -226,7 +227,7 @@ class Asistente:
     def _buscar_servicios(self, texto: str) -> list[dict]:
         palabras = [p for p in _normalizar(texto).split() if len(p) > 2]
         puntuados = []
-        for s in self.koibox.servicios():
+        for s in self.agenda.servicios():
             nombre = _normalizar(f"{s.nombre} {s.categoria}")
             puntos = sum(1 for p in palabras if p in nombre)
             if puntos:
@@ -249,9 +250,9 @@ class Asistente:
     def _ver_huecos(self, telefono: str, servicio_ids: list[int], fecha: str,
                     empleada_id: int | None) -> dict:
         self._validar_fecha(fecha)
-        if not all(self.koibox.servicio(i) for i in servicio_ids):
+        if not all(self.agenda.servicio(i) for i in servicio_ids):
             raise ValueError("algún servicio no existe o no se reserva online; búscalo con buscar_servicios")
-        huecos = self.koibox.horas_disponibles(fecha, servicio_ids, empleada_id)
+        huecos = self.agenda.horas_disponibles(fecha, servicio_ids, empleada_id)
         ahora = datetime.now(self.tz)
         if date.fromisoformat(fecha) == ahora.date():
             huecos = [h for h in huecos if h["hora"] > ahora.strftime("%H:%M")]
@@ -272,17 +273,17 @@ class Asistente:
         if clave not in self._huecos_vistos.get(telefono, set()):
             raise ValueError("ese hueco no se ha consultado; usa ver_huecos primero")
         # Volver a comprobar justo antes de reservar: el hueco puede haberse ocupado
-        libres = self.koibox.horas_disponibles(e["fecha"], e["servicio_ids"], e["empleada_id"])
+        libres = self.agenda.horas_disponibles(e["fecha"], e["servicio_ids"], e["empleada_id"])
         if not any(h["hora"] == e["hora"] and h["user"] == e["empleada_id"] for h in libres):
             raise ValueError("ese hueco acaba de ocuparse; ofrece otras horas")
 
-        cliente = self.koibox.buscar_cliente_por_movil(telefono)
+        cliente = self.agenda.buscar_cliente_por_movil(telefono)
         if cliente is None:
             partes = e["nombre_clienta"].strip().split(maxsplit=1)
-            cliente = self.koibox.crear_cliente(partes[0], telefono, partes[1] if len(partes) > 1 else "")
-        servicios = [self.koibox.servicio(i) for i in e["servicio_ids"]]
+            cliente = self.agenda.crear_cliente(partes[0], telefono, partes[1] if len(partes) > 1 else "")
+        servicios = [self.agenda.servicio(i) for i in e["servicio_ids"]]
         titulo = " + ".join(s.nombre for s in servicios if s)
-        cita = self.koibox.crear_cita(
+        cita = self.agenda.crear_cita(
             fecha=e["fecha"], hora_inicio=e["hora"], servicio_ids=e["servicio_ids"],
             empleada_id=e["empleada_id"], cliente_id=int(cliente["id"]), titulo=titulo,
             observaciones="Reservada por el asistente de WhatsApp",
@@ -291,11 +292,11 @@ class Asistente:
                 "servicio": titulo, "precio_eur": sum(s.precio for s in servicios if s)}
 
     def _mis_citas(self, telefono: str) -> dict:
-        cliente = self.koibox.buscar_cliente_por_movil(telefono)
+        cliente = self.agenda.buscar_cliente_por_movil(telefono)
         if cliente is None:
             return {"citas": [], "nota": "No hay ninguna clienta con este número en la agenda"}
         hoy = datetime.now(self.tz).date().isoformat()
-        citas = self.koibox.citas_de_cliente(int(cliente["id"]), hoy)
+        citas = self.agenda.citas_de_cliente(int(cliente["id"]), hoy)
         salida = []
         for c in sorted(citas, key=lambda c: (c.get("fecha", ""), c.get("hora_inicio", ""))):
             estado_raw = c.get("estado")
