@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 
 import httpx
 
@@ -41,6 +42,8 @@ def extraer_mensajes(payload: dict) -> list[dict]:
                 })
     return salida
 
+log = logging.getLogger("selfie.whatsapp")
+
 
 class WhatsAppClient:
     def __init__(self, token: str, phone_number_id: str, version: str = "v25.0",
@@ -51,6 +54,9 @@ class WhatsAppClient:
 
     def _post(self, cuerpo: dict) -> dict:
         resp = self._http.post(self._url, headers=self._headers, json=cuerpo)
+        if resp.is_error:
+            # El cuerpo de Meta explica el motivo (número no permitido, ventana de 24 h, token caducado...).
+            log.error("WhatsApp rechazó el envío (%s): %s", resp.status_code, resp.text[:500])
         resp.raise_for_status()
         return resp.json()
 
