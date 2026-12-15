@@ -46,6 +46,27 @@ def componentes() -> tuple[Settings, Store, WhatsAppClient, Asistente]:
     return s, store, wa, Asistente(s, koibox, store, avisar_equipo=avisar_equipo)
 
 
+@app.on_event("startup")
+def suscribir_waba() -> None:
+    """Pide a Meta que mande los mensajes de la cuenta de WhatsApp (WA_WABA_ID) a esta app.
+
+    Es idempotente: si ya estaba suscrita, no cambia nada. Sin esto, Meta no reenvía
+    los mensajes reales al webhook aunque el webhook esté verificado.
+    """
+    waba = os.environ.get("WA_WABA_ID", "").strip()
+    token = os.environ.get("WA_TOKEN", "").strip()
+    if not (waba.isdigit() and token):
+        return
+    version = os.environ.get("GRAPH_API_VERSION", Settings.graph_api_version)
+    try:
+        r = httpx.post(f"https://graph.facebook.com/{version}/{waba}/subscribed_apps",
+                       headers={"Authorization": f"Bearer {token}"}, timeout=15)
+        log.info("Suscripción de la cuenta de WhatsApp %s a la app: %s %s",
+                 waba, r.status_code, r.text[:300])
+    except httpx.HTTPError:
+        log.exception("No se pudo suscribir la cuenta de WhatsApp %s", waba)
+
+
 @app.get("/salud")
 def salud() -> dict:
     return {"ok": True}
