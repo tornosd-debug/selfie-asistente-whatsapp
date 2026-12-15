@@ -159,6 +159,16 @@ async def recibir(request: Request, tareas: BackgroundTasks) -> dict:
                         store.pasar_a_humano(eco["to"])
                         log.info("Recepción contestó a %s desde la app: asistente en pausa", eco["to"])
 
+    # Estados de entrega (sent/delivered/read/failed): si Meta no pudo entregar, que conste el motivo.
+    for entry in payload.get("entry", []):
+        for change in entry.get("changes", []):
+            for st in change.get("value", {}).get("statuses", []) or []:
+                if st.get("status") == "failed":
+                    log.error("WhatsApp no pudo entregar a %s: %s", st.get("recipient_id"),
+                              json.dumps(st.get("errors", []), ensure_ascii=False)[:500])
+                else:
+                    log.info("Estado del mensaje a %s: %s", st.get("recipient_id"), st.get("status"))
+
     for m in extraer_mensajes(payload):
         if m["id"] and store.marcar_procesado(m["id"]):
             tareas.add_task(procesar, m)
