@@ -1,0 +1,278 @@
+"""Pruebas sin red: Koibox y Claude simulados."""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+from datetime import date, timedelta
+from types import SimpleNamespace
+
+import httpx
+import pytest
+from anthropic.types import TextBlock, ToolUseBlock
+
+from app.assistant import Asistente
+from app.config import Settings
+from app.koibox import KoiboxClient, _variantes_movil
+from app.store import Store, recortar
+from app.whatsapp import extraer_mensajes, firma_valida
+
+MANANA = date.today() + timedelta(days=1)
+if MANANA.weekday() == 6:
+    MANANA += timedelta(days=1)
+FECHA = MANANA.isoformat()
+
+
+class FakeKoibox:
+    """Simula la API de Koibox con httpx.MockTransport."""
+
+    def __init__(self):
+        self.citas_creadas: list[dict] = []
+        self.clientes: list[dict] = [{"id": 7, "nombre": "Lucía", "movil": "600111222"}]
+        self.peticiones: list[httpx.Request] = []
+
+    def handler(self, req: httpx.Request) -> httpx.Response:
+        self.peticiones.append(req)
+        assert req.headers["X-Koibox-Key"] == "k"
+        p = req.url.path
+        if p == "/api/servicios/":
+            return httpx.Response(200, json={"count": 3, "next": None, "results": [
+                {"id": 1, "nombre": "Láser piernas completas", "precio": "60.00", "duracion": "00:45:00",
+                 "categoria": {"nombre": "Laser Mujer"}},
+                {"id": 2, "nombre": "Corte y peinado", "precio": "25.00", "duracion": "00:40:00",
+                 "categoria": {"nombre": "Peluquería"}},
+                {"id": 3, "nombre": "Incidencia", "precio": "0.00", "duracion": "00:15:00", "categoria": None},
+            ]})
+        if p == "/api/agenda/horas-disponibles/":
+            return httpx.Response(200, json=[{"user": 5, "hora": "10:00"}, {"user": 5, "hora": "11:30"}])
+        if p == "/api/clientes/" and req.method == "GET":
+            movil = req.url.params.get("movil")
+            res = [c for c in self.clientes if c["movil"] == movil]
+            return httpx.Response(200, json={"count": len(res), "next": None, "results": res})
+        if p == "/api/clientes/" and req.method == "POST":
+            nuevo = {"id": 99, **json.loads(req.content)}
+            self.clientes.append(nuevo)
+            return httpx.Response(201, json=nuevo)
+        if p == "/api/agenda/" and req.method == "POST":
+            cuerpo = json.loads(req.content)
+            self.citas_creadas.append(cuerpo)
+            return httpx.Response(201, json={"id": 555, **cuerpo})
+        if p == "/api/agenda/" and req.method == "GET":
+            return httpx.Response(200, json={"count": 1, "next": None, "results": [
+                {"id": 1, "fecha": FECHA, "hora_inicio": "10:00:00", "titulo": "Corte",
+                 "user": {"value": 5, "text": "Marga"}, "estado": {"id": 1, "nombre": "Pendiente"}}]})
+        return httpx.Response(404, json={"detail": "no"})
+
+
+class FakeClaude:
+    """Devuelve respuestas guionizadas y guarda lo que recibe."""
+
+    def __init__(self, guion):
+        self.guion = list(guion)
+        self.llamadas = []
+        self.messages = SimpleNamespace(create=self._create)
+
+    def _create(self, **kw):
+        self.llamadas.append(json.loads(json.dumps(kw["messages"], default=str)))
+        return self.guion.pop(0)
+
+
+def resp(*bloques, stop="end_turn"):
+    return SimpleNamespace(content=list(bloques), stop_reason=stop)
+
+
+def texto(t):
+    return TextBlock(type="text", text=t)
+
+
+def herramienta(nombre, entrada, id_="tu_1"):
+    return ToolUseBlock(type="tool_use", id=id_, name=nombre, input=entrada)
+
+
+@pytest.fixture
+def entorno():
+    fk = FakeKoibox()
+    koibox = KoiboxClient("k", http=httpx.Client(transport=httpx.MockTransport(fk.handler)))
+    settings = Settings(koibox_api_key="k", empleadas={"5": "Marga"}, db_path=":memory:")
+    store = Store(":memory:")
+    return fk, koibox, settings, store
+
+
+def test_servicios_excluye_internos(entorno):
+    _, koibox, _, _ = entorno
+    nombres = [s.nombre for s in koibox.servicios()]
+    assert "Incidencia" not in nombres and len(nombres) == 2
+    assert koibox.servicio(1).duracion_min == 45
+
+
+def test_variantes_movil():
+    assert _variantes_movil("34600111222")[0] == "600111222"
+
+
+def test_flujo_reserva_completo(entorno):
+    fk, koibox, settings, store = entorno
+    claude = FakeClaude([
+        resp(herramienta("buscar_servicios", {"texto": "láser piernas"}), stop="tool_use"),
+        resp(herramienta("ver_huecos", {"servicio_ids": [1], "fecha": FECHA, "empleada_id": None}),
+             stop="tool_use"),
+        resp(texto("Mañana tengo a las 10:00 o 11:30 con Marga. ¿Cuál prefieres?")),
+        resp(herramienta("reservar_cita", {"servicio_ids": [1], "fecha": FECHA, "hora": "11:30",
+                                           "empleada_id": 5, "nombre_clienta": "Lucía",
+                                           "confirmado_por_clienta": True}), stop="tool_use"),
+        resp(texto("¡Listo! Te esperamos.")),
+    ])
+    a = Asistente(settings, koibox, store, claude=claude)
+    r1 = a.responder("34600111222", "Lucía", "Quiero láser de piernas mañana")
+    assert "10:00" in r1
+    r2 = a.responder("34600111222", "Lucía", "Sí, a las 11:30 perfecto")
+    assert r2 == "¡Listo! Te esperamos."
+    assert len(fk.citas_creadas) == 1
+    cita = fk.citas_creadas[0]
+    assert cita["hora_inicio"] == "11:30" and cita["hora_fin"] == "12:15"
+    assert cita["cliente"] == 7 and cita["user"] == 5 and cita["servicios"] == [1]
+    # El historial se guarda y se reenvía completo
+    assert len(claude.llamadas[-1]) == 9
+
+
+def test_no_reserva_hueco_no_consultado(entorno):
+    fk, koibox, settings, store = entorno
+    claude = FakeClaude([
+        resp(herramienta("reservar_cita", {"servicio_ids": [1], "fecha": FECHA, "hora": "10:00",
+                                           "empleada_id": 5, "nombre_clienta": "Ana",
+                                           "confirmado_por_clienta": True}), stop="tool_use"),
+        resp(texto("Déjame mirar primero los huecos.")),
+    ])
+    a = Asistente(settings, koibox, store, claude=claude)
+    a.responder("34611000000", "Ana", "Resérvame a las 10")
+    assert fk.citas_creadas == []
+    resultado = claude.llamadas[-1][-1]["content"][0]
+    assert resultado["is_error"] is True
+
+
+def test_crea_clienta_nueva(entorno):
+    fk, koibox, settings, store = entorno
+    claude = FakeClaude([
+        resp(herramienta("ver_huecos", {"servicio_ids": [2], "fecha": FECHA, "empleada_id": 5}),
+             stop="tool_use"),
+        resp(herramienta("reservar_cita", {"servicio_ids": [2], "fecha": FECHA, "hora": "10:00",
+                                           "empleada_id": 5, "nombre_clienta": "Ana Pérez",
+                                           "confirmado_por_clienta": True}, id_="tu_2"), stop="tool_use"),
+        resp(texto("Reservado.")),
+    ])
+    a = Asistente(settings, koibox, store, claude=claude)
+    a.responder("34611000000", "Ana", "Sí, confirmo corte a las 10")
+    nueva = next(c for c in fk.clientes if c["id"] == 99)
+    assert nueva["nombre"] == "Ana" and nueva["apellido1"] == "Pérez" and nueva["movil"] == "611000000"
+    assert fk.citas_creadas[0]["cliente"] == 99
+
+
+def test_pasar_a_persona_silencia_al_asistente(entorno):
+    _, koibox, settings, store = entorno
+    avisos = []
+    claude = FakeClaude([
+        resp(herramienta("pasar_a_persona", {"motivo": "Quiere cancelar"}), stop="tool_use"),
+        resp(texto("Le paso tu mensaje a una compañera.")),
+    ])
+    a = Asistente(settings, koibox, store, claude=claude, avisar_equipo=lambda t, m: avisos.append((t, m)))
+    a.responder("34600111222", "Lucía", "Quiero anular mi cita")
+    assert avisos == [("34600111222", "Quiere cancelar")]
+    assert a.responder("34600111222", "Lucía", "¿Hola?") is None
+
+
+def test_rechaza_fecha_pasada_y_domingo(entorno):
+    _, koibox, settings, store = entorno
+    a = Asistente(settings, koibox, store, claude=FakeClaude([]))
+    with pytest.raises(ValueError):
+        a._validar_fecha("2020-01-01")
+    domingo = date.today() + timedelta(days=(6 - date.today().weekday()) % 7 or 7)
+    with pytest.raises(ValueError):
+        a._validar_fecha(domingo.isoformat())
+
+
+def test_mis_citas(entorno):
+    _, koibox, settings, store = entorno
+    a = Asistente(settings, koibox, store, claude=FakeClaude([]))
+    r = a._mis_citas("34600111222")
+    assert r["citas"][0]["profesional"] == "Marga" and r["citas"][0]["hora"] == "10:00"
+
+
+def test_firma_webhook():
+    cuerpo = b'{"a":1}'
+    firma = "sha256=" + hmac.new(b"secreto", cuerpo, hashlib.sha256).hexdigest()
+    assert firma_valida("secreto", cuerpo, firma)
+    assert not firma_valida("otro", cuerpo, firma)
+    assert not firma_valida("secreto", cuerpo, None)
+
+
+def test_extraer_mensajes():
+    payload = {"entry": [{"changes": [{"value": {
+        "contacts": [{"wa_id": "34600111222", "profile": {"name": "Lucía"}}],
+        "messages": [{"id": "wamid.1", "from": "34600111222", "type": "text", "text": {"body": "Hola"}}],
+    }}]}]}
+    assert extraer_mensajes(payload) == [{"id": "wamid.1", "telefono": "34600111222", "nombre": "Lucía",
+                                          "tipo": "text", "texto": "Hola"}]
+
+
+def test_store_dedup_y_recorte():
+    s = Store(":memory:")
+    assert s.marcar_procesado("x") and not s.marcar_procesado("x")
+    msgs = []
+    for i in range(30):
+        msgs.append({"role": "user", "content": f"m{i}"})
+        msgs.append({"role": "assistant", "content": [{"type": "text", "text": "ok"}]})
+    corto = recortar(msgs)
+    assert len(corto) <= 40 and corto[0]["role"] == "user" and isinstance(corto[0]["content"], str)
+
+
+def test_webhook_http(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app import main
+
+    for k, v in {"KOIBOX_API_KEY": "k", "WA_TOKEN": "t", "WA_PHONE_NUMBER_ID": "1",
+                 "WA_VERIFY_TOKEN": "verifica", "WA_APP_SECRET": "secreto",
+                 "DB_PATH": str(tmp_path / "db.sqlite3")}.items():
+        monkeypatch.setenv(k, v)
+    main.componentes.cache_clear()
+    c = TestClient(main.app)
+    ok = c.get("/webhook", params={"hub.mode": "subscribe", "hub.verify_token": "verifica",
+                                   "hub.challenge": "123"})
+    assert ok.status_code == 200 and ok.text == "123"
+    assert c.get("/webhook", params={"hub.mode": "subscribe", "hub.verify_token": "mal"}).status_code == 403
+    assert c.post("/webhook", content=b"{}", headers={"X-Hub-Signature-256": "sha256=00"}).status_code == 401
+
+    # Un eco de la app (recepción contesta) pone la conversación en manos humanas
+    cuerpo = json.dumps({"entry": [{"changes": [{"field": "smb_message_echoes", "value": {
+        "message_echoes": [{"to": "34600111222"}]}}]}]}).encode()
+    firma = "sha256=" + hmac.new(b"secreto", cuerpo, hashlib.sha256).hexdigest()
+    assert c.post("/webhook", content=cuerpo, headers={"X-Hub-Signature-256": firma}).status_code == 200
+    assert main.componentes()[1].en_manos_humanas("34600111222")
+    main.componentes.cache_clear()
+
+
+def test_recordatorios_agrupa_por_clienta(entorno):
+    from app.recordatorios import preparar
+
+    fk, koibox, _, _ = entorno
+    citas = [
+        {"id": 1, "cliente": {"value": 7}, "hora_inicio": "12:00:00", "titulo": "Manicura",
+         "estado": {"nombre": "Pendiente"}},
+        {"id": 2, "cliente": {"value": 7}, "hora_inicio": "10:00:00", "titulo": "Corte",
+         "estado": {"nombre": "Pendiente"}},
+        {"id": 3, "cliente": {"value": 8}, "hora_inicio": "11:00:00", "titulo": "Láser",
+         "estado": {"nombre": "Anulada por el usuario"}},
+    ]
+    original = fk.handler
+
+    def handler(req):
+        if req.url.path == "/api/agenda/" and req.method == "GET":
+            return httpx.Response(200, json={"count": 3, "next": None, "results": citas})
+        if req.url.path == "/api/clientes/7/":
+            return httpx.Response(200, json={"id": 7, "nombre": "Lucía", "movil": "600111222", "is_active": True})
+        return original(req)
+
+    koibox._http = httpx.Client(transport=httpx.MockTransport(handler))
+    envios = preparar(koibox, FECHA)
+    assert envios == [{"cita_id": 2, "telefono": "34600111222", "nombre": "Lucía", "hora": "10:00",
+                       "servicios": "Corte, Manicura"}]

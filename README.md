@@ -1,0 +1,69 @@
+# Asistente de WhatsApp · Selfie Beauty
+
+Contesta a las clientas por WhatsApp, consulta los huecos reales de la agenda de
+Koibox y reserva citas. Cuando no puede resolver algo (cancelar o cambiar una cita,
+dudas de salud, quejas, pagos) pasa la conversación al equipo, que la sigue desde
+la app de WhatsApp Business del móvil.
+
+## Qué hace y qué no
+
+| Hace | No hace (lo pasa a recepción) |
+|---|---|
+| Responder dudas de servicios, precios y horario | Cancelar o mover citas: la API de Koibox no lo permite |
+| Buscar huecos libres por servicio, día y profesional | Consejos médicos o contraindicaciones |
+| Reservar la cita en Koibox tras un "sí" explícito | Cobros, bonos, quejas |
+| Crear la ficha de la clienta si es nueva | Audios e imágenes (pide que lo escriban) |
+| Enviar recordatorios el día antes (opcional) | |
+
+Si alguien de recepción contesta desde la app del móvil, el asistente deja de
+hablar en ese chat durante 12 horas.
+
+## Cómo está hecho
+
+- `app/main.py`: servidor web que recibe los mensajes de Meta (webhook).
+- `app/assistant.py`: instrucciones del asistente y herramientas sobre Koibox.
+- `app/koibox.py`: llamadas a la API de Koibox.
+- `app/whatsapp.py`: envío de mensajes por la WhatsApp Cloud API, sin intermediarios.
+- `app/recordatorios.py`: recordatorios del día siguiente (cron diario).
+- `app/store.py`: historial de conversaciones en un archivo SQLite.
+
+Modelo de IA: Claude Haiku 5.5 (`claude-haiku-5-5`) con esfuerzo bajo, el más
+barato, por el tope de 70 €/mes. Se cambia con `CLAUDE_MODEL` sin tocar código.
+
+## Coste mensual estimado
+
+- Servidor: 5–10 €.
+- Claude Haiku 5.5: unos pocos euros con el volumen del centro.
+- WhatsApp: contestar a quien escribe, gratis dentro de las 24 h. Cada
+  recordatorio, unos 0,017 € (unos 23 €/mes si se manda uno por cita).
+
+## Puesta en marcha
+
+1. **Clave de Koibox**: Configuración > Claves API > Nueva clave API.
+2. **App de Meta**: en developers.facebook.com, crear una app de tipo Business
+   con el producto WhatsApp, vinculada al portfolio "Cuenta Selfie". Crear un
+   usuario del sistema con permiso sobre la cuenta de WhatsApp y generar un token
+   permanente (`whatsapp_business_messaging`, `whatsapp_business_management`).
+3. **Clave de Claude**: console.anthropic.com > API Keys.
+4. **Servidor**: copiar `.env.example` a `.env`, rellenarlo y arrancar:
+   ```
+   docker build -t selfie-asistente .
+   docker run -d --restart=always --env-file .env -v $PWD/data:/app/data -p 8000:8000 selfie-asistente
+   ```
+   Necesita una dirección https pública (p. ej. con Caddy o el proxy del hosting).
+5. **Webhook en Meta**: URL `https://TU-DOMINIO/webhook`, token de verificación
+   igual a `WA_VERIFY_TOKEN`, suscribir los campos `messages` y `smb_message_echoes`.
+6. **Pruebas en el 911** (número "Selfie IA"), solo con móviles del equipo.
+7. **Paso al 954** cuando funcione: cambiar `WA_PHONE_NUMBER_ID`.
+8. **Recordatorios** (opcional): crear en Meta la plantilla `recordatorio_cita`
+   (categoría Utilidad), esperar la aprobación, poner `RECORDATORIOS_ACTIVOS=si`
+   y programar `python -m app.recordatorios` cada día a las 11:00. Antes, comprobar
+   que GoHighLevel no manda ya recordatorios, para no duplicarlos.
+
+## Pruebas
+
+```
+pip install -r requirements-dev.txt
+pytest
+```
+Las pruebas simulan Koibox, WhatsApp y Claude: no hacen llamadas reales.
