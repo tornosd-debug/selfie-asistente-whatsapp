@@ -56,7 +56,7 @@ VARIABLES = ("KOIBOX_API_KEY", "ANTHROPIC_API_KEY", "WA_TOKEN", "WA_PHONE_NUMBER
 
 
 @app.get("/diagnostico")
-def diagnostico() -> dict:
+def diagnostico(waba: str | None = None) -> dict:
     """Comprueba que cada servicio responde con las claves puestas, sin mostrar ninguna clave."""
     env = {k: bool(os.environ.get(k, "").strip()) for k in VARIABLES}
     resultado: dict = {"variables_puestas": env}
@@ -77,8 +77,8 @@ def diagnostico() -> dict:
         except anthropic.APIError as e:
             resultado["claude"] = {"ok": False, "modelo": modelo, "error": type(e).__name__}
 
+    version = os.environ.get("GRAPH_API_VERSION", Settings.graph_api_version)
     if env["WA_TOKEN"] and env["WA_PHONE_NUMBER_ID"]:
-        version = os.environ.get("GRAPH_API_VERSION", Settings.graph_api_version)
         try:
             r = httpx.get(
                 f"https://graph.facebook.com/{version}/{os.environ['WA_PHONE_NUMBER_ID'].strip()}",
@@ -93,6 +93,21 @@ def diagnostico() -> dict:
                                      {"ok": False, "error": datos.get("error", {}).get("message", r.status_code)})
         except httpx.HTTPError as e:
             resultado["whatsapp"] = {"ok": False, "error": type(e).__name__}
+
+    # ¿Está la cuenta de WhatsApp (WABA) enviando sus webhooks a alguna app? Solo lectura.
+    if waba and waba.isdigit() and env["WA_TOKEN"]:
+        try:
+            r = httpx.get(
+                f"https://graph.facebook.com/{version}/{waba}/subscribed_apps",
+                headers={"Authorization": f"Bearer {os.environ['WA_TOKEN'].strip()}"},
+                timeout=15,
+            )
+            datos = r.json()
+            resultado["waba_apps_suscritas"] = (
+                [a.get("whatsapp_business_api_data", {}).get("name") for a in datos.get("data", [])]
+                if r.status_code == 200 else {"error": datos.get("error", {}).get("message")})
+        except httpx.HTTPError as e:
+            resultado["waba_apps_suscritas"] = {"error": type(e).__name__}
     return resultado
 
 
