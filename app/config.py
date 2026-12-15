@@ -29,7 +29,7 @@ class Settings:
     wa_phone_number_id: str = ""
     wa_verify_token: str = ""
     wa_app_secret: str = ""
-    graph_api_version: str = "v24.0"
+    graph_api_version: str = "v25.0"
 
     # Claude
     claude_model: str = "claude-haiku-5-5"

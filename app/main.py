@@ -7,7 +7,11 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from functools import lru_cache
+
+import anthropic
+import httpx
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, Response
 from fastapi.responses import PlainTextResponse
@@ -45,6 +49,51 @@ def componentes() -> tuple[Settings, Store, WhatsAppClient, Asistente]:
 @app.get("/salud")
 def salud() -> dict:
     return {"ok": True}
+
+
+VARIABLES = ("KOIBOX_API_KEY", "ANTHROPIC_API_KEY", "WA_TOKEN", "WA_PHONE_NUMBER_ID",
+             "WA_VERIFY_TOKEN", "WA_APP_SECRET")
+
+
+@app.get("/diagnostico")
+def diagnostico() -> dict:
+    """Comprueba que cada servicio responde con las claves puestas, sin mostrar ninguna clave."""
+    env = {k: bool(os.environ.get(k, "").strip()) for k in VARIABLES}
+    resultado: dict = {"variables_puestas": env}
+
+    if env["KOIBOX_API_KEY"]:
+        try:
+            k = KoiboxClient(os.environ["KOIBOX_API_KEY"].strip(),
+                             os.environ.get("KOIBOX_BASE_URL", Settings.koibox_base_url))
+            resultado["koibox"] = {"ok": True, "servicios_online": len(k.servicios())}
+        except Exception as e:  # noqa: BLE001 - se informa del tipo de error, nada más
+            resultado["koibox"] = {"ok": False, "error": type(e).__name__, "detalle": str(e)[:200]}
+
+    if env["ANTHROPIC_API_KEY"]:
+        modelo = os.environ.get("CLAUDE_MODEL", Settings.claude_model)
+        try:
+            anthropic.Anthropic().models.retrieve(modelo)
+            resultado["claude"] = {"ok": True, "modelo": modelo}
+        except anthropic.APIError as e:
+            resultado["claude"] = {"ok": False, "modelo": modelo, "error": type(e).__name__}
+
+    if env["WA_TOKEN"] and env["WA_PHONE_NUMBER_ID"]:
+        version = os.environ.get("GRAPH_API_VERSION", Settings.graph_api_version)
+        try:
+            r = httpx.get(
+                f"https://graph.facebook.com/{version}/{os.environ['WA_PHONE_NUMBER_ID'].strip()}",
+                params={"fields": "display_phone_number,verified_name"},
+                headers={"Authorization": f"Bearer {os.environ['WA_TOKEN'].strip()}"},
+                timeout=15,
+            )
+            datos = r.json()
+            resultado["whatsapp"] = ({"ok": True, "numero": datos.get("display_phone_number"),
+                                      "nombre": datos.get("verified_name")}
+                                     if r.status_code == 200 else
+                                     {"ok": False, "error": datos.get("error", {}).get("message", r.status_code)})
+        except httpx.HTTPError as e:
+            resultado["whatsapp"] = {"ok": False, "error": type(e).__name__}
+    return resultado
 
 
 @app.get("/webhook")

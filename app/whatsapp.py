@@ -43,7 +43,7 @@ def extraer_mensajes(payload: dict) -> list[dict]:
 
 
 class WhatsAppClient:
-    def __init__(self, token: str, phone_number_id: str, version: str = "v24.0",
+    def __init__(self, token: str, phone_number_id: str, version: str = "v25.0",
                  http: httpx.Client | None = None):
         self._http = http or httpx.Client(timeout=20.0)
         self._url = f"https://graph.facebook.com/{version}/{phone_number_id}/messages"

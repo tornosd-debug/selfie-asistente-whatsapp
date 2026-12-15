@@ -276,3 +276,17 @@ def test_recordatorios_agrupa_por_clienta(entorno):
     envios = preparar(koibox, FECHA)
     assert envios == [{"cita_id": 2, "telefono": "34600111222", "nombre": "Lucía", "hora": "10:00",
                        "servicios": "Corte, Manicura"}]
+
+
+def test_diagnostico_no_muestra_claves(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import main
+
+    for v in main.VARIABLES:
+        monkeypatch.delenv(v, raising=False)
+    monkeypatch.setenv("WA_VERIFY_TOKEN", "secreto-de-prueba")
+    r = TestClient(main.app).get("/diagnostico")
+    assert r.status_code == 200
+    assert "secreto-de-prueba" not in r.text
+    assert r.json()["variables_puestas"]["WA_VERIFY_TOKEN"] is True
+    assert r.json()["variables_puestas"]["WA_TOKEN"] is False
