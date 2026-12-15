@@ -143,25 +143,27 @@ class Asistente:
         """Devuelve el texto a enviar, o None si la conversación la lleva una persona."""
         if self.store.en_manos_humanas(telefono):
             return None
-        mensajes = self.store.historial(telefono)
-        mensajes.append({"role": "user", "content": texto})
+        mensajes = _sin_razonamiento(self.store.historial(telefono))
+        ahora = datetime.now(self.tz)
+        dias = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+        contexto = (f"[Contexto: {dias[ahora.weekday()]} {ahora:%Y-%m-%d}, {ahora:%H:%M} en Sevilla. "
+                    f"Nombre de perfil de WhatsApp: {nombre_perfil or 'desconocido'}.]")
+        mensajes.append({"role": "user", "content": [{"type": "text", "text": contexto},
+                                                     {"type": "text", "text": texto}]})
         respuesta = self._bucle(telefono, nombre_perfil, mensajes)
-        self.store.guardar(telefono, mensajes)
+        # El razonamiento interno solo vale dentro de este turno: no se guarda para el siguiente.
+        self.store.guardar(telefono, _sin_razonamiento(mensajes))
         return respuesta
 
     # --- Bucle con Claude -----------------------------------------------
     def _system(self, nombre_perfil: str) -> list[dict]:
-        ahora = datetime.now(self.tz)
-        dias = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+        # Fijo entre turnos (sin fecha ni nombre): la fecha y el nombre van en cada mensaje
+        # de la clienta. Así el inicio de la conversación no cambia de un turno a otro.
         equipo = ", ".join(f"{n} (id {i})" for i, n in self.s.empleadas.items()) or "consúltalo en ver_huecos"
-        contexto = (
-            f"Hoy es {dias[ahora.weekday()]} {ahora:%Y-%m-%d}, son las {ahora:%H:%M} en Sevilla. "
-            f"Profesionales: {equipo}. "
-            f"Nombre de perfil de WhatsApp de quien escribe: {nombre_perfil or 'desconocido'}."
-        )
         return [
             {"type": "text", "text": PROMPT_NEGOCIO.format(negocio=self.s.nombre_negocio)},
-            {"type": "text", "text": contexto},
+            {"type": "text", "text": f"Profesionales: {equipo}. La fecha y la hora actuales "
+                                     "van al principio de cada mensaje de la clienta, entre corchetes."},
         ]
 
     def _bucle(self, telefono: str, nombre_perfil: str, mensajes: list[dict]) -> str:
@@ -316,3 +318,14 @@ class Asistente:
                 self.avisar_equipo(telefono, motivo)
             except Exception:  # un fallo del aviso no debe romper la respuesta
                 log.exception("No se pudo avisar al equipo")
+
+
+def _sin_razonamiento(mensajes: list[dict]) -> list[dict]:
+    """Quita los bloques de razonamiento de turnos anteriores (no se reenvían entre turnos)."""
+    limpios = []
+    for m in mensajes:
+        if m["role"] == "assistant" and isinstance(m["content"], list):
+            bloques = [b for b in m["content"] if b.get("type") not in ("thinking", "redacted_thinking")]
+            m = {"role": "assistant", "content": bloques or [{"type": "text", "text": "…"}]}
+        limpios.append(m)
+    return limpios
