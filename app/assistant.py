@@ -34,10 +34,17 @@ sin listas largas ni formato Markdown (nada de asteriscos ni almohadillas). Emoj
 la guía de estilo los pone (menú de bienvenida, avisos y confirmación).
 - Nunca inventes precios, duraciones, servicios ni huecos: consúltalos siempre con las herramientas.
 - Si hay varios servicios parecidos, pregunta cuál quiere antes de buscar huecos.
+- Color de pelo: "tinte" significa color. Si no dice "completo", es siempre raíz. El color se \
+reserva siempre con un servicio de la categoría de servicios combinados, nunca con el color suelto.
+- Si un servicio está a la vez en servicios combinados y en otra categoría, elige siempre el de \
+servicios combinados. Si la cita lleva varios servicios, el combinado va el primero y después los demás.
 
 Para reservar:
 1. Averigua el servicio (buscar_servicios), el día y, si tiene preferencia, la profesional.
-2. Consulta los huecos (ver_huecos) y ofrece como mucho tres horas.
+2. Consulta los huecos (ver_huecos) y ofrece como mucho tres horas. No todas las profesionales hacen \
+todos los servicios: ofrece solo las que ver_huecos devuelve para ese servicio y nunca prometas una \
+profesional antes de consultarlo. Si la clienta pide una que no aparece, dile que con ella no es posible \
+y ofrécele otra compañera u otro día.
 3. Antes de reservar, resume servicio, día, hora, profesional y precio, y pide que te lo confirme. \
 Solo llama a reservar_cita después de un "sí" claro de la clienta en su último mensaje.
 4. Si no sabes su nombre, pídele nombre y dos apellidos antes de reservar.
@@ -132,9 +139,16 @@ HERRAMIENTAS = [
 ]
 
 
+SINONIMOS = {"tinte": "color", "tintes": "color", "tenir": "color", "colores": "color"}
+
+
 def _normalizar(texto: str) -> str:
     sin_tildes = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode()
     return sin_tildes.lower()
+
+
+def _es_combinado(servicio) -> bool:
+    return "combinad" in _normalizar(servicio.categoria)
 
 
 class Asistente:
@@ -247,14 +261,27 @@ class Asistente:
         raise ValueError(f"Herramienta desconocida: {nombre}")
 
     def _buscar_servicios(self, texto: str) -> list[dict]:
-        palabras = [p for p in _normalizar(texto).split() if len(p) > 2]
+        palabras = [SINONIMOS.get(p, p) for p in _normalizar(texto).split() if len(p) > 2]
+        servicios = self.agenda.servicios()
+        if "color" in palabras:
+            # El color se reserva siempre desde los servicios combinados, y si no
+            # piden "completo" es raíz.
+            combinados = [s for s in servicios if _es_combinado(s)]
+            if combinados:
+                servicios = combinados
+            if "completo" not in palabras and "raiz" not in palabras:
+                palabras.append("raiz")
         puntuados = []
-        for s in self.agenda.servicios():
+        for s in servicios:
             nombre = _normalizar(f"{s.nombre} {s.categoria}")
             puntos = sum(1 for p in palabras if p in nombre)
             if puntos:
                 puntuados.append((puntos, s))
-        puntuados.sort(key=lambda x: (-x[0], x[1].precio))
+        # Si el mismo servicio está en combinados y en otra categoría, solo el combinado.
+        en_combinados = {_normalizar(s.nombre).strip() for _, s in puntuados if _es_combinado(s)}
+        puntuados = [(pt, s) for pt, s in puntuados
+                     if _es_combinado(s) or _normalizar(s.nombre).strip() not in en_combinados]
+        puntuados.sort(key=lambda x: (-x[0], not _es_combinado(x[1]), x[1].precio))
         return [{"id": s.id, "nombre": s.nombre, "categoria": s.categoria, "precio_eur": s.precio,
                  "duracion_min": s.duracion_min} for _, s in puntuados[:10]]
 
@@ -294,6 +321,10 @@ class Asistente:
         clave = (e["fecha"], e["hora"], e["empleada_id"])
         if clave not in self._huecos_vistos.get(telefono, set()):
             raise ValueError("ese hueco no se ha consultado; usa ver_huecos primero")
+        # En la cita, primero el servicio combinado y después los demás.
+        por_id = {i: self.agenda.servicio(i) for i in e["servicio_ids"]}
+        e = {**e, "servicio_ids": sorted(
+            e["servicio_ids"], key=lambda i: not (por_id[i] and _es_combinado(por_id[i])))}
         # Volver a comprobar justo antes de reservar: el hueco puede haberse ocupado
         libres = self.agenda.horas_disponibles(e["fecha"], e["servicio_ids"], e["empleada_id"])
         if not any(h["hora"] == e["hora"] and h["user"] == e["empleada_id"] for h in libres):
@@ -303,7 +334,7 @@ class Asistente:
         if cliente is None:
             partes = e["nombre_clienta"].strip().split(maxsplit=1)
             cliente = self.agenda.crear_cliente(partes[0], telefono, partes[1] if len(partes) > 1 else "")
-        servicios = [self.agenda.servicio(i) for i in e["servicio_ids"]]
+        servicios = [por_id[i] for i in e["servicio_ids"]]
         titulo = " + ".join(s.nombre for s in servicios if s)
         cita = self.agenda.crear_cita(
             fecha=e["fecha"], hora_inicio=e["hora"], servicio_ids=e["servicio_ids"],
