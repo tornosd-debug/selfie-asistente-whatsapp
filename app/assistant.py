@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import unicodedata
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import anthropic
@@ -138,6 +138,48 @@ HERRAMIENTAS = [
     },
 ]
 
+HERRAMIENTA_CAMBIAR = {
+    "name": "cambiar_cita",
+    "description": "Mueve una cita de la clienta a otro día, hora o profesional. Antes: mis_citas para el "
+                   "cita_id y ver_huecos con los servicio_ids de esa cita. Solo tras un sí claro de la clienta.",
+    "strict": True,
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "cita_id": {"type": "integer"},
+            "fecha": {"type": "string", "description": "AAAA-MM-DD"},
+            "hora": {"type": "string", "description": "HH:MM, una de las devueltas por ver_huecos"},
+            "empleada_id": {"type": "integer"},
+            "confirmado_por_clienta": {"type": "boolean"},
+        },
+        "required": ["cita_id", "fecha", "hora", "empleada_id", "confirmado_por_clienta"],
+        "additionalProperties": False,
+    },
+}
+
+HERRAMIENTA_ANULAR = {
+    "name": "anular_cita",
+    "description": "Anula una cita de la clienta (cita_id de mis_citas). Solo tras un sí claro de la clienta.",
+    "strict": True,
+    "input_schema": {
+        "type": "object",
+        "properties": {"cita_id": {"type": "integer"}, "confirmado_por_clienta": {"type": "boolean"}},
+        "required": ["cita_id", "confirmado_por_clienta"],
+        "additionalProperties": False,
+    },
+}
+
+LINEA_SIN_CAMBIOS = "- quiera cancelar, cambiar o retrasar una cita (tú no puedes hacerlo);"
+
+INSTRUCCIONES_CAMBIOS = """Cambiar o anular una cita:
+1. Busca la cita con mis_citas. Si tiene varias, pregunta cuál.
+2. Si en mis_citas pone se_puede_cambiar: false, o faltan menos de {horas} horas, pásala a una persona \
+(pasar_a_persona).
+3. Para cambiarla: ver_huecos con los servicio_ids de esa cita, ofrece como mucho tres horas, resume \
+el cambio en una línea ("Te paso la cita al jueves 19 a las 17:00 con Marga, ¿vale?") y, tras su sí, cambiar_cita.
+4. Para anularla: antes ofrece buscar otro día. Si aun así quiere anularla, confirma en una línea \
+("¿Te anulo la cita del viernes 20 a las 11:30?") y, tras su sí, anular_cita."""
+
 
 SINONIMOS = {"tinte": "color", "tintes": "color", "tenir": "color", "colores": "color"}
 
@@ -164,6 +206,11 @@ class Asistente:
         self.estilo = estilo.cargar(settings.estilo_path)
         if self.estilo:
             log.info("Guía de estilo cargada de %s", settings.estilo_path)
+        self.herramientas = list(HERRAMIENTAS)
+        if settings.cambios_citas:
+            self.herramientas.append(HERRAMIENTA_CAMBIAR)
+            if settings.estado_anulada_id:
+                self.herramientas.append(HERRAMIENTA_ANULAR)
         # Huecos ofrecidos en esta conversación: solo se reserva sobre ellos
         self._huecos_vistos: dict[str, set[tuple[str, str, int]]] = {}
 
@@ -185,12 +232,23 @@ class Asistente:
         return respuesta
 
     # --- Bucle con Claude -----------------------------------------------
+    def _prompt_negocio(self) -> str:
+        texto = PROMPT_NEGOCIO.format(negocio=self.s.nombre_negocio)
+        if not self.s.cambios_citas:
+            return texto
+        puede = "cambiar o anular" if self.s.estado_anulada_id else "cambiar"
+        texto = texto.replace(LINEA_SIN_CAMBIOS,
+                              f"- quiera {puede} una cita y no se pueda (ver abajo)"
+                              + ("" if self.s.estado_anulada_id else "; anularla no puedes hacerlo tú")
+                              + ";")
+        return texto + "\n\n" + INSTRUCCIONES_CAMBIOS.format(horas=self.s.horas_minimas_cambio)
+
     def _system(self, nombre_perfil: str) -> list[dict]:
         # Fijo entre turnos (sin fecha ni nombre): la fecha y el nombre van en cada mensaje
         # de la clienta. Así el inicio de la conversación no cambia de un turno a otro.
         equipo = ", ".join(f"{n} (id {i})" for i, n in self.s.empleadas.items()) or "consúltalo en ver_huecos"
         bloques = [
-            {"type": "text", "text": PROMPT_NEGOCIO.format(negocio=self.s.nombre_negocio)},
+            {"type": "text", "text": self._prompt_negocio()},
             {"type": "text", "text": f"Profesionales: {equipo}. La fecha y la hora actuales "
                                      "van al principio de cada mensaje de la clienta, entre corchetes."},
         ]
@@ -208,7 +266,7 @@ class Asistente:
                     model=self.s.claude_model,
                     max_tokens=4000,
                     system=system,
-                    tools=HERRAMIENTAS,
+                    tools=self.herramientas,
                     output_config={"effort": self.s.claude_effort},
                     messages=mensajes,
                 )
@@ -253,6 +311,10 @@ class Asistente:
                                     entrada.get("empleada_id"))
         if nombre == "reservar_cita":
             return self._reservar(telefono, entrada)
+        if nombre == "cambiar_cita" and self.s.cambios_citas:
+            return self._cambiar(telefono, entrada)
+        if nombre == "anular_cita" and self.s.cambios_citas and self.s.estado_anulada_id:
+            return self._anular(telefono, entrada)
         if nombre == "mis_citas":
             return self._mis_citas(telefono)
         if nombre == "pasar_a_persona":
@@ -348,18 +410,83 @@ class Asistente:
         cliente = self.agenda.buscar_cliente_por_movil(telefono)
         if cliente is None:
             return {"citas": [], "nota": "No hay ninguna clienta con este número en la agenda"}
-        hoy = datetime.now(self.tz).date().isoformat()
-        citas = self.agenda.citas_de_cliente(int(cliente["id"]), hoy)
+        citas = self._citas_vigentes(int(cliente["id"]))
         salida = []
-        for c in sorted(citas, key=lambda c: (c.get("fecha", ""), c.get("hora_inicio", ""))):
-            estado_raw = c.get("estado")
-            estado = estado_raw.get("nombre", "") if isinstance(estado_raw, dict) else ""
-            if "anul" in _normalizar(estado):
-                continue
-            salida.append({"fecha": c.get("fecha"), "hora": str(c.get("hora_inicio", ""))[:5],
-                           "titulo": c.get("titulo"), "profesional": c["user"].get("text", "") if isinstance(c.get("user"), dict) else "",
-                           "estado": estado})
+        for c in citas:
+            fila = {"fecha": c.get("fecha"), "hora": str(c.get("hora_inicio", ""))[:5],
+                    "titulo": c.get("titulo"), "profesional": _texto(c.get("user")),
+                    "estado": _texto(c.get("estado"), "nombre")}
+            if self.s.cambios_citas:
+                fila.update(cita_id=c.get("id"), servicio_ids=_ids_servicios(c),
+                            se_puede_cambiar=self._motivo_no_cambiable(c, citas) is None)
+            salida.append(fila)
         return {"citas": salida[:10]}
+
+    def _citas_vigentes(self, cliente_id: int) -> list[dict]:
+        hoy = datetime.now(self.tz).date().isoformat()
+        citas = self.agenda.citas_de_cliente(cliente_id, hoy)
+        citas = [c for c in citas if "anul" not in _normalizar(_texto(c.get("estado"), "nombre"))]
+        return sorted(citas, key=lambda c: (c.get("fecha", ""), str(c.get("hora_inicio", ""))))
+
+    def _motivo_no_cambiable(self, cita: dict, todas: list[dict]) -> str | None:
+        # Citas partidas (servicios combinados u otras con cita padre/hija): las mueve recepción.
+        if cita.get("parent") or any(c.get("parent") == cita.get("id") for c in todas):
+            return "es una cita de varios servicios enlazados; la cambia recepción"
+        inicio = _inicio_cita(cita, self.tz)
+        if inicio is None:
+            return "no se puede leer la fecha de la cita"
+        horas = (inicio - datetime.now(self.tz)).total_seconds() / 3600
+        if horas < self.s.horas_minimas_cambio:
+            return f"faltan menos de {self.s.horas_minimas_cambio} horas; la cambia recepción"
+        return None
+
+    def _cita_de_la_clienta(self, telefono: str, cita_id: int) -> dict:
+        """Devuelve la cita solo si es de quien escribe y se puede cambiar; si no, error."""
+        cliente = self.agenda.buscar_cliente_por_movil(telefono)
+        if cliente is None:
+            raise ValueError("no hay ninguna clienta con este número; pásala a una persona")
+        citas = self._citas_vigentes(int(cliente["id"]))
+        cita = next((c for c in citas if c.get("id") == cita_id), None)
+        if cita is None:
+            raise ValueError("esa cita no es de esta clienta o ya no está vigente; usa mis_citas")
+        motivo = self._motivo_no_cambiable(cita, citas)
+        if motivo:
+            raise ValueError(motivo + "; usa pasar_a_persona")
+        return cita
+
+    def _cambiar(self, telefono: str, e: dict) -> dict:
+        if not e["confirmado_por_clienta"]:
+            raise ValueError("falta la confirmación explícita de la clienta")
+        cita = self._cita_de_la_clienta(telefono, e["cita_id"])
+        self._validar_fecha(e["fecha"])
+        if (e["fecha"], e["hora"], e["empleada_id"]) not in self._huecos_vistos.get(telefono, set()):
+            raise ValueError("ese hueco no se ha consultado; usa ver_huecos con los servicios de la cita")
+        servicio_ids = _ids_servicios(cita)
+        libres = self.agenda.horas_disponibles(e["fecha"], servicio_ids, e["empleada_id"])
+        if not any(h["hora"] == e["hora"] and h["user"] == e["empleada_id"] for h in libres):
+            raise ValueError("ese hueco acaba de ocuparse; ofrece otras horas")
+        duracion = _duracion_cita(cita)
+        nueva_inicio = datetime.strptime(f"{e['fecha']} {e['hora']}", "%Y-%m-%d %H:%M")
+        cambios = {"fecha": e["fecha"], "hora_inicio": e["hora"], "user": e["empleada_id"],
+                   "titulo": cita.get("titulo") or "Cita"}
+        if duracion:
+            cambios["hora_fin"] = (nueva_inicio + duracion).strftime("%H:%M")
+        self.agenda.actualizar_cita(int(cita["id"]), cambios)
+        log.info("Cita %s cambiada por WhatsApp a %s %s", cita["id"], e["fecha"], e["hora"])
+        return {"ok": True, "fecha": e["fecha"], "hora": e["hora"],
+                "profesional": self.s.empleadas.get(str(e["empleada_id"]), "")}
+
+    def _anular(self, telefono: str, e: dict) -> dict:
+        if not e["confirmado_por_clienta"]:
+            raise ValueError("falta la confirmación explícita de la clienta")
+        cita = self._cita_de_la_clienta(telefono, e["cita_id"])
+        notas = (cita.get("observaciones") or "").strip()
+        self.agenda.actualizar_cita(int(cita["id"]), {
+            "estado": self.s.estado_anulada_id,
+            "observaciones": (notas + "\n" if notas else "") + "Anulada por la clienta por WhatsApp",
+        })
+        log.info("Cita %s anulada por WhatsApp", cita["id"])
+        return {"ok": True, "anulada": {"fecha": cita.get("fecha"), "hora": str(cita.get("hora_inicio", ""))[:5]}}
 
     def _pasar(self, telefono: str, motivo: str) -> None:
         self.store.pasar_a_humano(telefono)
@@ -369,6 +496,42 @@ class Asistente:
                 self.avisar_equipo(telefono, motivo)
             except Exception:  # un fallo del aviso no debe romper la respuesta
                 log.exception("No se pudo avisar al equipo")
+
+
+def _texto(valor, clave: str = "text") -> str:
+    return str(valor.get(clave) or valor.get("text") or "") if isinstance(valor, dict) else ""
+
+
+def _ids_servicios(cita: dict) -> list[int]:
+    ids = []
+    for s in cita.get("servicios") or []:
+        i = s.get("id") if isinstance(s, dict) else s
+        if i is not None:
+            ids.append(int(i))
+    return ids
+
+
+def _hora(valor) -> time | None:
+    try:
+        return datetime.strptime(str(valor)[:5], "%H:%M").time()
+    except (TypeError, ValueError):
+        return None
+
+
+def _inicio_cita(cita: dict, tz) -> datetime | None:
+    h = _hora(cita.get("hora_inicio"))
+    try:
+        return datetime.combine(date.fromisoformat(str(cita.get("fecha"))), h, tz) if h else None
+    except ValueError:
+        return None
+
+
+def _duracion_cita(cita: dict) -> timedelta | None:
+    ini, fin = _hora(cita.get("hora_inicio")), _hora(cita.get("hora_fin"))
+    if not ini or not fin:
+        return None
+    d = datetime.combine(date.min, fin) - datetime.combine(date.min, ini)
+    return d if d.total_seconds() > 0 else None
 
 
 def _sin_razonamiento(mensajes: list[dict]) -> list[dict]:

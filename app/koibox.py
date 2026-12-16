@@ -1,7 +1,7 @@
 """Cliente mínimo de la API de Koibox (https://docs.koibox.cloud).
 
 Solo usa lo que el asistente necesita: servicios (normales y combinados),
-huecos libres, clientes y crear citas. Cambiar o anular citas lo hace recepción.
+huecos libres, clientes, crear citas y (si está activado) cambiarlas o anularlas.
 
 Los servicios combinados de Koibox (/api/servicios-combinados/) son otra entidad,
 con sus propios ids. Para que el resto del código los trate igual, aquí se
@@ -160,6 +160,10 @@ class KoiboxClient:
             inicio = datetime.strptime(f"{fecha} {hora_inicio}", "%Y-%m-%d %H:%M")
             cuerpo["hora_fin"] = (inicio + timedelta(minutes=duracion)).strftime("%H:%M")
         return self._request("POST", "agenda/", json=cuerpo)
+
+    def actualizar_cita(self, cita_id: int, cambios: dict) -> dict:
+        """PATCH /api/agenda/{id}/ (documentado en Koibox: "Actualizar una cita")."""
+        return self._request("PATCH", f"agenda/{int(cita_id)}/", json=cambios)
 
     def citas_de_cliente(self, cliente_id: int, desde: str) -> list[dict]:
         return self._paginado("agenda/", {"cliente__id": cliente_id, "fecha__gte": desde})
