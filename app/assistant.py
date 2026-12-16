@@ -36,6 +36,8 @@ la guía de estilo los pone (menú de bienvenida, avisos y confirmación).
 - Si hay varios servicios parecidos, pregunta cuál quiere antes de buscar huecos.
 - Color de pelo: "tinte" significa color. Si no dice "completo", es siempre raíz. El color se \
 reserva siempre con un servicio de la categoría de servicios combinados, nunca con el color suelto.
+- Si un servicio está a la vez en servicios combinados y en otra categoría, elige siempre el de \
+servicios combinados.
 
 Para reservar:
 1. Averigua el servicio (buscar_servicios), el día y, si tiene preferencia, la profesional.
@@ -140,6 +142,10 @@ SINONIMOS = {"tinte": "color", "tintes": "color", "tenir": "color", "colores": "
 def _normalizar(texto: str) -> str:
     sin_tildes = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode()
     return sin_tildes.lower()
+
+
+def _es_combinado(servicio) -> bool:
+    return "combinad" in _normalizar(servicio.categoria)
 
 
 class Asistente:
@@ -257,7 +263,7 @@ class Asistente:
         if "color" in palabras:
             # El color se reserva siempre desde los servicios combinados, y si no
             # piden "completo" es raíz.
-            combinados = [s for s in servicios if "combinad" in _normalizar(s.categoria)]
+            combinados = [s for s in servicios if _es_combinado(s)]
             if combinados:
                 servicios = combinados
             if "completo" not in palabras and "raiz" not in palabras:
@@ -268,7 +274,11 @@ class Asistente:
             puntos = sum(1 for p in palabras if p in nombre)
             if puntos:
                 puntuados.append((puntos, s))
-        puntuados.sort(key=lambda x: (-x[0], x[1].precio))
+        # Si el mismo servicio está en combinados y en otra categoría, solo el combinado.
+        en_combinados = {_normalizar(s.nombre).strip() for _, s in puntuados if _es_combinado(s)}
+        puntuados = [(pt, s) for pt, s in puntuados
+                     if _es_combinado(s) or _normalizar(s.nombre).strip() not in en_combinados]
+        puntuados.sort(key=lambda x: (-x[0], not _es_combinado(x[1]), x[1].precio))
         return [{"id": s.id, "nombre": s.nombre, "categoria": s.categoria, "precio_eur": s.precio,
                  "duracion_min": s.duracion_min} for _, s in puntuados[:10]]
 

@@ -405,3 +405,20 @@ def test_tinte_es_color_raiz_de_combinados(tmp_path):
     assert 1 not in ids and 3 not in ids[:2] and set(ids[:2]) == {2, 4}
     ids = [s["id"] for s in a._buscar_servicios("tinte completo")]
     assert ids[0] == 3 and 1 not in ids
+
+
+def test_prefiere_servicio_combinado(tmp_path):
+    from app.koibox import Servicio
+
+    class AgendaFalsa:
+        def servicios(self):
+            return [
+                Servicio(1, "Manicura semipermanente", 20.0, 45, "Uñas"),
+                Servicio(2, "Manicura semipermanente", 20.0, 45, "Servicios combinados"),
+                Servicio(3, "Manicura normal", 12.0, 30, "Uñas"),
+            ]
+
+    a = Asistente.__new__(Asistente)
+    a.agenda = AgendaFalsa()
+    ids = [s["id"] for s in a._buscar_servicios("manicura semipermanente")]
+    assert ids[0] == 2 and 1 not in ids
