@@ -290,3 +290,15 @@ def test_diagnostico_no_muestra_claves(monkeypatch):
     assert "secreto-de-prueba" not in r.text
     assert r.json()["variables_puestas"]["WA_VERIFY_TOKEN"] is True
     assert r.json()["variables_puestas"]["WA_TOKEN"] is False
+
+
+def test_ignora_mensajes_de_otro_numero():
+    from app.main import solo_nuestro_numero
+    payload = {"entry": [{"changes": [
+        {"field": "messages", "value": {"metadata": {"phone_number_id": "PRUEBA"}, "messages": [{"id": "a"}]}},
+        {"field": "messages", "value": {"metadata": {"phone_number_id": "NUESTRO"}, "messages": [{"id": "b"}]}},
+    ]}]}
+    limpio = solo_nuestro_numero(payload, "NUESTRO")
+    cambios = limpio["entry"][0]["changes"]
+    assert len(cambios) == 1
+    assert cambios[0]["value"]["messages"][0]["id"] == "b"

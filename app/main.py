@@ -142,13 +142,29 @@ def verificar(request: Request) -> Response:
     raise HTTPException(status_code=403)
 
 
+def solo_nuestro_numero(payload: dict, phone_number_id: str) -> dict:
+    """Quita los avisos de otros números de la app (p. ej. el de prueba de Meta):
+    el asistente solo atiende, y solo contesta, por el número configurado."""
+    if not phone_number_id:
+        return payload
+    entradas = []
+    for entry in payload.get("entry", []):
+        cambios = [c for c in entry.get("changes", [])
+                   if (c.get("value", {}).get("metadata", {}) or {}).get("phone_number_id", phone_number_id)
+                   == phone_number_id]
+        if len(cambios) != len(entry.get("changes", [])):
+            log.info("Ignorado aviso de otro número de WhatsApp (no es %s)", phone_number_id)
+        entradas.append({**entry, "changes": cambios})
+    return {**payload, "entry": entradas}
+
+
 @app.post("/webhook")
 async def recibir(request: Request, tareas: BackgroundTasks) -> dict:
     s, store, _, _ = componentes()
     cuerpo = await request.body()
     if not firma_valida(s.wa_app_secret, cuerpo, request.headers.get("X-Hub-Signature-256")):
         raise HTTPException(status_code=401)
-    payload = json.loads(cuerpo)
+    payload = solo_nuestro_numero(json.loads(cuerpo), s.wa_phone_number_id)
 
     # Si recepción contesta desde la app del móvil (coexistencia), el asistente se calla.
     for entry in payload.get("entry", []):
