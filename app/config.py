@@ -44,6 +44,8 @@ class Settings:
     avisos_a: tuple[str, ...] = ()
 
     db_path: str = "data/conversaciones.sqlite3"
+    # Guía de estilo del salón (rasgos y ejemplos reales); ver app/estilo.py
+    estilo_path: str = "estilo/estilo.md"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -64,4 +66,5 @@ class Settings:
                 t.strip() for t in os.environ.get("AVISOS_A", "").split(",") if t.strip()
             ),
             db_path=os.environ.get("DB_PATH", cls.db_path),
+            estilo_path=os.environ.get("ESTILO_PATH", cls.estilo_path),
         )

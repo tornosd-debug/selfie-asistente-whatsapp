@@ -174,6 +174,9 @@ async def recibir(request: Request, tareas: BackgroundTasks) -> dict:
                     if eco.get("to"):
                         store.pasar_a_humano(eco["to"])
                         log.info("Recepción contestó a %s desde la app: asistente en pausa", eco["to"])
+                        # Se guarda como ejemplo de cómo habla el equipo (ver app/estilo.py)
+                        if eco.get("type") == "text":
+                            store.anotar_respuesta_equipo(eco["to"], eco.get("text", {}).get("body", ""))
 
     # Estados de entrega (sent/delivered/read/failed): si Meta no pudo entregar, que conste el motivo.
     for entry in payload.get("entry", []):
@@ -199,6 +202,7 @@ def procesar(m: dict) -> None:
             if not store.en_manos_humanas(m["telefono"]):
                 wa.enviar_texto(m["telefono"], SOLO_TEXTO)
             return
+        store.anotar_mensaje_clienta(m["telefono"], m["texto"])
         respuesta = asistente.responder(m["telefono"], m["nombre"], m["texto"])
         if respuesta:
             wa.enviar_texto(m["telefono"], respuesta)

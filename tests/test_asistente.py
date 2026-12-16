@@ -302,3 +302,86 @@ def test_ignora_mensajes_de_otro_numero():
     cambios = limpio["entry"][0]["changes"]
     assert len(cambios) == 1
     assert cambios[0]["value"]["messages"][0]["id"] == "b"
+
+
+# --- Estilo del salón -----------------------------------------------------
+EXPORT_ANDROID = """\
+12/11/26, 10:02 - Los mensajes y las llamadas están cifrados de extremo a extremo.
+12/11/26, 10:02 - María López: Hola buenas! Teníais hueco para láser mañana?
+12/11/26, 10:03 - María López: Soy María, mi móvil es 600 111 222
+12/11/26, 10:05 - Selfie Beauty: Hola María!! 😊 Sí, mañana a las 11:30 con Marga, ¿te va bien?
+Si no, a las 17:00 también.
+12/11/26, 10:06 - María López: <Multimedia omitido>
+12/11/26, 10:07 - María López: Perfecto a las 11:30
+12/11/26, 10:08 - Selfie Beauty: Genial, te la dejo apuntada. Cualquier cosa nos dices, besitos 💕
+"""
+
+EXPORT_IPHONE = """\
+[13/11/26, 18:40:11] Selfie Beauty: ‎Este chat es con una cuenta de empresa.
+[13/11/26, 18:41:02] Ana Ruiz: Cuánto cuesta el corte? escribidme a ana.ruiz@gmail.com
+[13/11/26, 18:45:30] Selfie Beauty: Hola Ana! El corte y peinado son 25 €. ¿Quieres que te busque hueco? 😊
+"""
+
+
+def test_parsear_export_y_anonimizar():
+    from app.estilo import detectar_salon, intercambios, parsear_export
+
+    a, b = parsear_export(EXPORT_ANDROID), parsear_export(EXPORT_IPHONE)
+    assert all("Multimedia" not in m.texto and "cifrados" not in m.texto for m in a)
+    assert a[2].texto.endswith("Si no, a las 17:00 también.")  # línea de continuación
+    assert detectar_salon([a, b]) == "Selfie Beauty"
+
+    pares = intercambios(a, "Selfie Beauty") + intercambios(b, "Selfie Beauty")
+    assert len(pares) == 3
+    todo = " ".join(p.clienta + p.salon for p in pares)
+    for dato in ("María", "Maria", "López", "600 111 222", "Ana", "ana.ruiz@gmail.com"):
+        assert dato not in todo
+    assert "[nombre]" in pares[0].salon and "[teléfono]" in pares[0].clienta
+    assert "Marga" in pares[0].salon  # los nombres del equipo se quedan
+
+
+def test_generar_guia(tmp_path):
+    from app import estilo
+
+    (tmp_path / "a.txt").write_text(EXPORT_ANDROID, encoding="utf-8")
+    (tmp_path / "b.txt").write_text(EXPORT_IPHONE, encoding="utf-8")
+    salida = tmp_path / "estilo.md"
+    assert estilo.main([str(tmp_path / "a.txt"), str(tmp_path / "b.txt"), "--salida", str(salida)]) == 0
+    guia = salida.read_text(encoding="utf-8")
+    assert "## Rasgos" in guia and "de tú" in guia and "😊" in guia
+    assert guia.count("Selfie: ") == 3 and "López" not in guia
+
+
+def test_asistente_usa_la_guia(entorno, tmp_path):
+    fk, koibox, _, store = entorno
+    guia = tmp_path / "estilo.md"
+    guia.write_text("# Cómo hablamos\nSelfie: Hola guapa!! 😊", encoding="utf-8")
+    settings = Settings(koibox_api_key="k", db_path=":memory:", estilo_path=str(guia))
+    claude = FakeClaude([resp(texto("Hola guapa!!"))])
+    capturado = {}
+
+    def create(**kw):
+        capturado.update(kw)
+        return claude._create(**kw)
+
+    claude.messages.create = create
+    Asistente(settings, koibox, store, claude=claude).responder("34600111222", "Ana", "hola")
+    system = capturado["system"]
+    assert "Hola guapa!!" in system[-1]["text"] and system[-1]["cache_control"]
+    # Sin guía, el asistente funciona igual
+    settings2 = Settings(koibox_api_key="k", db_path=":memory:", estilo_path=str(tmp_path / "no.md"))
+    assert len(Asistente(settings2, koibox, store, claude=claude)._system("Ana")) == 2
+
+
+def test_guarda_respuestas_del_equipo(tmp_path):
+    from app.estilo import intercambios_de_bd
+
+    ruta = str(tmp_path / "db.sqlite3")
+    s = Store(ruta)
+    assert not s.anotar_respuesta_equipo("34600", "Hola!")  # sin mensaje previo de la clienta
+    s.anotar_mensaje_clienta("34600", "Hola, precio del láser?")
+    s.anotar_mensaje_clienta("34600", "de piernas")
+    assert s.anotar_respuesta_equipo("34600", "Hola guapa! Piernas completas son 60 € 😊")
+    assert s.ejemplos_equipo() == [("Hola, precio del láser?\nde piernas", "Hola guapa! Piernas completas son 60 € 😊")]
+    pares = intercambios_de_bd(ruta)
+    assert pares[0].salon.startswith("Hola guapa")
