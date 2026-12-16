@@ -11,6 +11,8 @@ import time
 # Tras este tiempo sin mensajes, la conversación empieza de cero.
 CADUCIDAD_SEGUNDOS = 12 * 3600
 MAX_MENSAJES = 40
+# Una respuesta del equipo cuenta como ejemplo si llega en las 24 h siguientes al mensaje de la clienta
+VENTANA_EJEMPLO_SEGUNDOS = 24 * 3600
 
 
 class Store:
@@ -34,6 +36,20 @@ class Store:
                 );
                 CREATE TABLE IF NOT EXISTS recordatorios (
                     cita_id INTEGER PRIMARY KEY,
+                    ts REAL NOT NULL
+                );
+                -- Último mensaje de cada clienta, para emparejarlo con la respuesta del equipo
+                CREATE TABLE IF NOT EXISTS ultimo_de_clienta (
+                    telefono TEXT PRIMARY KEY,
+                    texto TEXT NOT NULL,
+                    ts REAL NOT NULL
+                );
+                -- Respuestas reales del equipo desde el móvil: de aquí se aprende el estilo
+                CREATE TABLE IF NOT EXISTS ejemplos_equipo (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    telefono TEXT NOT NULL,
+                    clienta TEXT NOT NULL,
+                    equipo TEXT NOT NULL,
                     ts REAL NOT NULL
                 );
                 """
@@ -88,6 +104,44 @@ class Store:
                 "SELECT humano_hasta FROM conversaciones WHERE telefono = ?", (telefono,)
             ).fetchone()
         return bool(fila and fila[0] > time.time())
+
+    # --- Ejemplos de cómo contesta el equipo ----------------------------
+    def anotar_mensaje_clienta(self, telefono: str, texto: str) -> None:
+        """Guarda lo último que escribió la clienta (se acumula si manda varios seguidos)."""
+        ahora = time.time()
+        with self._lock:
+            fila = self._db.execute(
+                "SELECT texto, ts FROM ultimo_de_clienta WHERE telefono = ?", (telefono,)
+            ).fetchone()
+            if fila and ahora - fila[1] < VENTANA_EJEMPLO_SEGUNDOS:
+                texto = f"{fila[0]}\n{texto}"
+            self._db.execute(
+                "INSERT OR REPLACE INTO ultimo_de_clienta VALUES (?, ?, ?)", (telefono, texto[-2000:], ahora)
+            )
+            self._db.commit()
+
+    def anotar_respuesta_equipo(self, telefono: str, texto: str) -> bool:
+        """Empareja la respuesta del equipo con el último mensaje de la clienta. False si no hay pareja."""
+        if not texto.strip():
+            return False
+        ahora = time.time()
+        with self._lock:
+            fila = self._db.execute(
+                "SELECT texto, ts FROM ultimo_de_clienta WHERE telefono = ?", (telefono,)
+            ).fetchone()
+            if not fila or ahora - fila[1] > VENTANA_EJEMPLO_SEGUNDOS:
+                return False
+            self._db.execute(
+                "INSERT INTO ejemplos_equipo (telefono, clienta, equipo, ts) VALUES (?, ?, ?, ?)",
+                (telefono, fila[0], texto, ahora),
+            )
+            # Si el equipo manda varios mensajes seguidos, cada uno queda como ejemplo de la misma pregunta
+            self._db.commit()
+            return True
+
+    def ejemplos_equipo(self) -> list[tuple[str, str]]:
+        with self._lock:
+            return self._db.execute("SELECT clienta, equipo FROM ejemplos_equipo ORDER BY id").fetchall()
 
     # --- Recordatorios --------------------------------------------------
     def recordatorio_enviado(self, cita_id: int) -> bool:

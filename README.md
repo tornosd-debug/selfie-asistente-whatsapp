@@ -30,6 +30,15 @@ hablar en ese chat durante 12 horas.
 Modelo de IA: Claude Haiku 5.5 (`claude-haiku-5-5`) con esfuerzo bajo, el más
 barato, por el tope de 70 €/mes. Se cambia con `CLAUDE_MODEL` sin tocar código.
 
+## Tono: cómo habla el equipo
+
+El asistente imita cómo contesta el equipo por WhatsApp, sin perder la
+profesionalidad. Lo aprende de `estilo/estilo.md`: rasgos y ejemplos reales
+sacados de conversaciones del salón, sin datos de clientas. Se puede retocar a
+mano. Además, cada vez que alguien del equipo contesta desde la app del móvil,
+el servidor guarda la pareja pregunta/respuesta (tabla `ejemplos_equipo`) para
+poder regenerar la guía más adelante. Ver `estilo/README.md`.
+
 ## Coste mensual estimado
 
 - Servidor: 5–10 €.

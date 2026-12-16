@@ -27,8 +27,9 @@ log = logging.getLogger("selfie")
 
 app = FastAPI(title="Selfie Beauty · asistente de WhatsApp")
 
-SOLO_TEXTO = ("Por ahora solo puedo leer mensajes de texto. ¿Me lo escribes, por favor? "
-              "Si prefieres, llámanos al 954 42 48 13.")
+# Mismo mensaje que la respuesta rápida "audiosyllamadas" del equipo
+SOLO_TEXTO = ("Buenas, no podemos escuchar audios ni llamadas de WhatsApp (llamadas normales sí). "
+              "¿Nos lo escribes, por favor? Si prefieres, llámanos al 954 42 48 13.")
 
 
 @lru_cache
@@ -174,6 +175,9 @@ async def recibir(request: Request, tareas: BackgroundTasks) -> dict:
                     if eco.get("to"):
                         store.pasar_a_humano(eco["to"])
                         log.info("Recepción contestó a %s desde la app: asistente en pausa", eco["to"])
+                        # Se guarda como ejemplo de cómo habla el equipo (ver app/estilo.py)
+                        if eco.get("type") == "text":
+                            store.anotar_respuesta_equipo(eco["to"], eco.get("text", {}).get("body", ""))
 
     # Estados de entrega (sent/delivered/read/failed): si Meta no pudo entregar, que conste el motivo.
     for entry in payload.get("entry", []):
@@ -199,6 +203,7 @@ def procesar(m: dict) -> None:
             if not store.en_manos_humanas(m["telefono"]):
                 wa.enviar_texto(m["telefono"], SOLO_TEXTO)
             return
+        store.anotar_mensaje_clienta(m["telefono"], m["texto"])
         respuesta = asistente.responder(m["telefono"], m["nombre"], m["texto"])
         if respuesta:
             wa.enviar_texto(m["telefono"], respuesta)
