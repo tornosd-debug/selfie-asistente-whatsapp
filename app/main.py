@@ -27,8 +27,9 @@ log = logging.getLogger("selfie")
 
 app = FastAPI(title="Selfie Beauty · asistente de WhatsApp")
 
-SOLO_TEXTO = ("Por ahora solo puedo leer mensajes de texto. ¿Me lo escribes, por favor? "
-              "Si prefieres, llámanos al 954 42 48 13.")
+# Mismo mensaje que la respuesta rápida "audiosyllamadas" del equipo
+SOLO_TEXTO = ("Buenas, no podemos escuchar audios ni llamadas de WhatsApp (llamadas normales sí). "
+              "¿Nos lo escribes, por favor? Si prefieres, llámanos al 954 42 48 13.")
 
 
 @lru_cache

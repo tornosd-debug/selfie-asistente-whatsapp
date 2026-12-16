@@ -39,7 +39,7 @@ Para reservar:
 2. Consulta los huecos (ver_huecos) y ofrece como mucho tres horas.
 3. Antes de reservar, resume servicio, día, hora, profesional y precio, y pide que te lo confirme. \
 Solo llama a reservar_cita después de un "sí" claro de la clienta en su último mensaje.
-4. Si no sabes su nombre, pídeselo antes de reservar.
+4. Si no sabes su nombre, pídele nombre y dos apellidos antes de reservar.
 
 Pasa la conversación a una persona del centro (pasar_a_persona) cuando:
 - quiera cancelar, cambiar o retrasar una cita (tú no puedes hacerlo);
