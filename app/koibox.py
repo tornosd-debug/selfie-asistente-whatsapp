@@ -1,8 +1,12 @@
 """Cliente mínimo de la API de Koibox (https://docs.koibox.cloud).
 
-Solo usa lo que el asistente necesita: servicios, huecos libres, clientes y
-crear citas. La API de Koibox no permite cancelar ni modificar citas: eso lo
-hace recepción.
+Solo usa lo que el asistente necesita: servicios (normales y combinados),
+huecos libres, clientes y crear citas. Cambiar o anular citas lo hace recepción.
+
+Los servicios combinados de Koibox (/api/servicios-combinados/) son otra entidad,
+con sus propios ids. Para que el resto del código los trate igual, aquí se
+exponen como Servicio con id NEGATIVO (-id del combinado) y categoría
+"Servicios combinados"; al hablar con Koibox se separan otra vez.
 """
 
 from __future__ import annotations
@@ -34,6 +38,14 @@ def _duracion_a_minutos(valor: str | None) -> int:
     partes = [int(p) for p in str(valor).split(":")]
     horas, minutos = partes[0], partes[1] if len(partes) > 1 else 0
     return horas * 60 + minutos
+
+
+CATEGORIA_COMBINADOS = "Servicios combinados"
+
+
+def _separar(ids: list[int]) -> tuple[list[int], list[int]]:
+    """(ids de servicios normales, ids de Koibox de los combinados)."""
+    return [i for i in ids if i > 0], [-i for i in ids if i < 0]
 
 
 def _nombre_categoria(valor) -> str:
@@ -78,22 +90,41 @@ class KoiboxClient:
 
     # --- Servicios ------------------------------------------------------
     def servicios(self) -> list[Servicio]:
-        """Servicios reservables online con precio > 0 (se excluyen los internos)."""
+        """Servicios reservables online con precio > 0 (se excluyen los internos),
+        y después los servicios combinados activos y online (id negativo)."""
         if self._servicios is not None and time.time() - self._servicios_ts < self._cache_segundos:
             return self._servicios
         crudos = self._paginado("servicios/", {"is_disponible_online": "true"})
         servicios = []
+        precios: dict[int, float] = {}
         for s in crudos:
             precio = float(s.get("precio") or 0)
             duracion = _duracion_a_minutos(s.get("duracion"))
+            precios[int(s["id"])] = precio
             if precio <= 0 or duracion <= 0:
                 continue
             servicios.append(Servicio(
                 id=int(s["id"]), nombre=str(s.get("nombre", "")).strip(), precio=precio,
                 duracion_min=duracion, categoria=_nombre_categoria(s.get("categoria")),
             ))
+        servicios += self._combinados(precios)
         self._servicios, self._servicios_ts = servicios, time.time()
         return servicios
+
+    def _combinados(self, precios: dict[int, float]) -> list[Servicio]:
+        crudos = self._paginado("servicios-combinados/", {"is_active": "true", "is_online": "true"})
+        combinados = []
+        for c in crudos:
+            items = [i for i in c.get("items") or [] if i.get("tipo") == "s" and i.get("servicio")]
+            precio = sum(precios.get(int(i["servicio"]), 0) for i in items)
+            duracion = _duracion_a_minutos(c.get("duracion_total"))
+            if not items or duracion <= 0:
+                continue
+            combinados.append(Servicio(
+                id=-int(c["id"]), nombre=str(c.get("descripcion", "")).strip(), precio=precio,
+                duracion_min=duracion, categoria=CATEGORIA_COMBINADOS,
+            ))
+        return combinados
 
     def servicio(self, servicio_id: int) -> Servicio | None:
         return next((s for s in self.servicios() if s.id == servicio_id), None)
@@ -102,7 +133,9 @@ class KoiboxClient:
     def horas_disponibles(self, fecha: str, servicio_ids: list[int],
                           empleada_id: int | None = None) -> list[dict]:
         params: list[tuple[str, str]] = [("fecha", fecha), ("is_solapamiento", "true")]
-        params += [("servicios", str(i)) for i in servicio_ids]
+        normales, combinados = _separar(servicio_ids)
+        params += [("servicios", str(i)) for i in normales]
+        params += [("servicios_combinados", str(i)) for i in combinados]
         if empleada_id:
             params.append(("user", str(empleada_id)))
         data = self._request("GET", "agenda/horas-disponibles/", params=params)
@@ -113,13 +146,19 @@ class KoiboxClient:
         duracion = sum((s.duracion_min for s in (self.servicio(i) for i in servicio_ids) if s), 0)
         if duracion <= 0:
             raise KoiboxError("Servicio desconocido o sin duración")
-        inicio = datetime.strptime(f"{fecha} {hora_inicio}", "%Y-%m-%d %H:%M")
-        fin = (inicio + timedelta(minutes=duracion)).strftime("%H:%M")
+        normales, combinados = _separar(servicio_ids)
         cuerpo = {
-            "fecha": fecha, "hora_inicio": hora_inicio, "hora_fin": fin, "titulo": titulo,
-            "user": empleada_id, "cliente": cliente_id, "servicios": servicio_ids,
-            "observaciones": observaciones,
+            "fecha": fecha, "hora_inicio": hora_inicio, "titulo": titulo,
+            "user": empleada_id, "cliente": cliente_id, "observaciones": observaciones,
         }
+        if normales:
+            cuerpo["servicios"] = normales
+        if combinados:
+            # Koibox divide la cita por servicios y calcula el final; no admite hora_fin.
+            cuerpo["servicios_combinados"] = combinados
+        else:
+            inicio = datetime.strptime(f"{fecha} {hora_inicio}", "%Y-%m-%d %H:%M")
+            cuerpo["hora_fin"] = (inicio + timedelta(minutes=duracion)).strftime("%H:%M")
         return self._request("POST", "agenda/", json=cuerpo)
 
     def citas_de_cliente(self, cliente_id: int, desde: str) -> list[dict]:

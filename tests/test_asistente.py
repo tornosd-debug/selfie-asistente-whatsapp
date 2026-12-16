@@ -44,6 +44,13 @@ class FakeKoibox:
                  "categoria": {"nombre": "Peluquería"}},
                 {"id": 3, "nombre": "Incidencia", "precio": "0.00", "duracion": "00:15:00", "categoria": None},
             ]})
+        if p == "/api/servicios-combinados/":
+            return httpx.Response(200, json={"count": 1, "next": None, "results": [
+                {"id": 40, "descripcion": "Corte y peinado", "is_active": True, "is_online": True,
+                 "duracion_total": "00:50:00",
+                 "items": [{"servicio": 2, "sort": 1, "duracion": None, "tipo": "s"},
+                           {"servicio": None, "sort": 2, "duracion": "00:10:00", "tipo": "e"}]},
+            ]})
         if p == "/api/agenda/horas-disponibles/":
             return httpx.Response(200, json=[{"user": 5, "hora": "10:00"}, {"user": 5, "hora": "11:30"}])
         if p == "/api/clientes/" and req.method == "GET":
@@ -102,7 +109,7 @@ def entorno():
 def test_servicios_excluye_internos(entorno):
     _, koibox, _, _ = entorno
     nombres = [s.nombre for s in koibox.servicios()]
-    assert "Incidencia" not in nombres and len(nombres) == 2
+    assert "Incidencia" not in nombres and len(nombres) == 3  # 2 normales + 1 combinado
     assert koibox.servicio(1).duracion_min == 45
 
 
@@ -455,3 +462,20 @@ def test_reserva_pone_primero_el_combinado():
                               "empleada_id": 5, "nombre_clienta": "Ana", "confirmado_por_clienta": True})
     assert AgendaFalsa.creada["servicio_ids"] == [2, 1]
     assert r["servicio"] == "Corte + color raíz + Manicura"
+
+
+def test_combinados_de_koibox(entorno):
+    fk, koibox, settings, store = entorno
+    comb = koibox.servicio(-40)
+    assert comb.categoria == "Servicios combinados" and comb.precio == 25.0 and comb.duracion_min == 50
+    a = Asistente(settings, koibox, store, claude=FakeClaude([]))
+    ids = [s["id"] for s in a._buscar_servicios("corte y peinado")]
+    assert ids == [-40]  # el normal con el mismo nombre no se ofrece
+    koibox.horas_disponibles(FECHA, [-40, 1])
+    q = fk.peticiones[-1].url.params
+    assert q.get_list("servicios_combinados") == ["40"] and q.get_list("servicios") == ["1"]
+    koibox.crear_cita(fecha=FECHA, hora_inicio="10:00", servicio_ids=[-40, 1], empleada_id=5,
+                      cliente_id=7, titulo="x")
+    cuerpo = fk.citas_creadas[-1]
+    assert cuerpo["servicios_combinados"] == [40] and cuerpo["servicios"] == [1]
+    assert "hora_fin" not in cuerpo
