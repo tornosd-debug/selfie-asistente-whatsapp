@@ -37,7 +37,7 @@ la guía de estilo los pone (menú de bienvenida, avisos y confirmación).
 - Color de pelo: "tinte" significa color. Si no dice "completo", es siempre raíz. El color se \
 reserva siempre con un servicio de la categoría de servicios combinados, nunca con el color suelto.
 - Si un servicio está a la vez en servicios combinados y en otra categoría, elige siempre el de \
-servicios combinados.
+servicios combinados. Si la cita lleva varios servicios, el combinado va el primero y después los demás.
 
 Para reservar:
 1. Averigua el servicio (buscar_servicios), el día y, si tiene preferencia, la profesional.
@@ -318,6 +318,10 @@ class Asistente:
         clave = (e["fecha"], e["hora"], e["empleada_id"])
         if clave not in self._huecos_vistos.get(telefono, set()):
             raise ValueError("ese hueco no se ha consultado; usa ver_huecos primero")
+        # En la cita, primero el servicio combinado y después los demás.
+        por_id = {i: self.agenda.servicio(i) for i in e["servicio_ids"]}
+        e = {**e, "servicio_ids": sorted(
+            e["servicio_ids"], key=lambda i: not (por_id[i] and _es_combinado(por_id[i])))}
         # Volver a comprobar justo antes de reservar: el hueco puede haberse ocupado
         libres = self.agenda.horas_disponibles(e["fecha"], e["servicio_ids"], e["empleada_id"])
         if not any(h["hora"] == e["hora"] and h["user"] == e["empleada_id"] for h in libres):
@@ -327,7 +331,7 @@ class Asistente:
         if cliente is None:
             partes = e["nombre_clienta"].strip().split(maxsplit=1)
             cliente = self.agenda.crear_cliente(partes[0], telefono, partes[1] if len(partes) > 1 else "")
-        servicios = [self.agenda.servicio(i) for i in e["servicio_ids"]]
+        servicios = [por_id[i] for i in e["servicio_ids"]]
         titulo = " + ".join(s.nombre for s in servicios if s)
         cita = self.agenda.crear_cita(
             fecha=e["fecha"], hora_inicio=e["hora"], servicio_ids=e["servicio_ids"],

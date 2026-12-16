@@ -422,3 +422,36 @@ def test_prefiere_servicio_combinado(tmp_path):
     a.agenda = AgendaFalsa()
     ids = [s["id"] for s in a._buscar_servicios("manicura semipermanente")]
     assert ids[0] == 2 and 1 not in ids
+
+
+def test_reserva_pone_primero_el_combinado():
+    from app.koibox import Servicio
+
+    servicios = {1: Servicio(1, "Manicura", 12.0, 30, "Uñas"),
+                 2: Servicio(2, "Corte + color raíz", 45.0, 90, "Servicios combinados")}
+
+    class AgendaFalsa:
+        creada = None
+
+        def servicio(self, i):
+            return servicios[i]
+
+        def horas_disponibles(self, fecha, ids, emp):
+            return [{"hora": "10:00", "user": emp}]
+
+        def buscar_cliente_por_movil(self, tel):
+            return {"id": 7}
+
+        def crear_cita(self, **kw):
+            AgendaFalsa.creada = kw
+            return {"id": 99}
+
+    a = Asistente.__new__(Asistente)
+    a.agenda = AgendaFalsa()
+    fecha = (date.today() + timedelta(days=3)).isoformat()
+    a._validar_fecha = lambda f: None
+    a._huecos_vistos = {"34600": {(fecha, "10:00", 5)}}
+    r = a._reservar("34600", {"servicio_ids": [1, 2], "fecha": fecha, "hora": "10:00",
+                              "empleada_id": 5, "nombre_clienta": "Ana", "confirmado_por_clienta": True})
+    assert AgendaFalsa.creada["servicio_ids"] == [2, 1]
+    assert r["servicio"] == "Corte + color raíz + Manicura"
