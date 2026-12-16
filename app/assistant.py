@@ -181,6 +181,15 @@ el cambio en una línea ("Te paso la cita al jueves 19 a las 17:00 con Marga, ¿
 ("¿Te anulo la cita del viernes 20 a las 11:30?") y, tras su sí, anular_cita."""
 
 
+SILENCIO = "SILENCIO"
+NOTA_YA_PASADA = (
+    "[Ya pasaste esta conversación a recepción y aún no ha contestado nadie del equipo. Si este mensaje "
+    "sigue con ese mismo asunto o solo insiste, contesta exactamente SILENCIO y nada más: ya le escribirá "
+    "una compañera. Si es otra cosa que puedes resolver tú (dudas, precios, horarios, reservar), "
+    "respóndela con normalidad.]"
+)
+
+
 SINONIMOS = {"tinte": "color", "tintes": "color", "tenir": "color", "colores": "color"}
 
 
@@ -216,17 +225,22 @@ class Asistente:
 
     # --- API pública ----------------------------------------------------
     def responder(self, telefono: str, nombre_perfil: str, texto: str) -> str | None:
-        """Devuelve el texto a enviar, o None si la conversación la lleva una persona."""
-        if self.store.en_manos_humanas(telefono):
+        """Devuelve el texto a enviar, o None si no hay que contestar."""
+        pausa = self.store.pausa(telefono)
+        if pausa == "equipo":  # una persona del equipo está llevando el chat: no se interrumpe
             return None
         mensajes = _sin_razonamiento(self.store.historial(telefono))
         ahora = datetime.now(self.tz)
         dias = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
         contexto = (f"[Contexto: {dias[ahora.weekday()]} {ahora:%Y-%m-%d}, {ahora:%H:%M} en Sevilla. "
                     f"Nombre de perfil de WhatsApp: {nombre_perfil or 'desconocido'}.]")
+        if pausa == "asistente":
+            contexto += " " + NOTA_YA_PASADA
         mensajes.append({"role": "user", "content": [{"type": "text", "text": contexto},
                                                      {"type": "text", "text": texto}]})
         respuesta = self._bucle(telefono, nombre_perfil, mensajes)
+        if respuesta and respuesta.strip().strip(".").upper() == SILENCIO:
+            respuesta = None
         # El razonamiento interno solo vale dentro de este turno: no se guarda para el siguiente.
         self.store.guardar(telefono, _sin_razonamiento(mensajes))
         return respuesta
@@ -489,7 +503,7 @@ class Asistente:
         return {"ok": True, "anulada": {"fecha": cita.get("fecha"), "hora": str(cita.get("hora_inicio", ""))[:5]}}
 
     def _pasar(self, telefono: str, motivo: str) -> None:
-        self.store.pasar_a_humano(telefono)
+        self.store.pasar_a_humano(telefono, por="asistente")
         log.info("Conversación %s pasada a persona: %s", telefono, motivo)
         if self.avisar_equipo:
             try:

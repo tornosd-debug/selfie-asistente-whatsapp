@@ -180,10 +180,12 @@ def test_pasar_a_persona_silencia_al_asistente(entorno):
     claude = FakeClaude([
         resp(herramienta("pasar_a_persona", {"motivo": "Quiere cancelar"}), stop="tool_use"),
         resp(texto("Le paso tu mensaje a una compañera.")),
+        resp(texto("SILENCIO")),
     ])
     a = Asistente(settings, koibox, store, claude=claude, avisar_equipo=lambda t, m: avisos.append((t, m)))
     a.responder("34600111222", "Lucía", "Quiero anular mi cita")
     assert avisos == [("34600111222", "Quiere cancelar")]
+    # Lee el mensaje nuevo, pero si insiste en lo mismo no contesta
     assert a.responder("34600111222", "Lucía", "¿Hola?") is None
 
 
@@ -597,3 +599,20 @@ def test_diagnostico_estados(monkeypatch):
     r = TestClient(main.app).get("/diagnostico/estados").json()
     assert r["estados"] == [{"id": 1, "nombre": "Pendiente", "citas": 2},
                             {"id": 4, "nombre": "Anulada cliente", "citas": 1}]
+
+
+def test_tras_pasarla_lee_antes_de_callar(entorno):
+    _, koibox, settings, store = entorno
+    claude = FakeClaude([resp(texto("SILENCIO")),
+                         resp(texto("Abrimos de 10:00 a 20:30."))])
+    a = Asistente(settings, koibox, store, claude=claude)
+    a._pasar("34600111222", "quiere hablar de una queja")
+    assert store.pausa("34600111222") == "asistente"
+    assert a.responder("34600111222", "Lucía", "¿me contestáis?") is None
+    assert "Ya pasaste esta conversación" in json.dumps(claude.llamadas[0], ensure_ascii=False)
+    assert a.responder("34600111222", "Lucía", "¿a qué hora abrís?") == "Abrimos de 10:00 a 20:30."
+    # Si ya contesta una persona del equipo, el asistente no lee ni habla
+    store.pasar_a_humano("34600111222")
+    assert store.pausa("34600111222") == "equipo"
+    assert a.responder("34600111222", "Lucía", "otra cosa") is None
+    assert len(claude.llamadas) == 2

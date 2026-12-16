@@ -54,6 +54,11 @@ class Store:
                 );
                 """
             )
+            columnas = {f[1] for f in self._db.execute("PRAGMA table_info(conversaciones)")}
+            if "pausa_por" not in columnas:
+                # Quién pausó al asistente: "equipo" (contestó una persona) o "asistente" (la pasó él)
+                self._db.execute("ALTER TABLE conversaciones ADD COLUMN pausa_por TEXT NOT NULL DEFAULT ''")
+                self._db.commit()
 
     # --- Deduplicación (Meta puede reenviar el mismo mensaje) -------------
     def marcar_procesado(self, wamid: str) -> bool:
@@ -88,22 +93,29 @@ class Store:
             self._db.commit()
 
     # --- Paso a persona -------------------------------------------------
-    def pasar_a_humano(self, telefono: str, horas: float = 12) -> None:
+    def pasar_a_humano(self, telefono: str, horas: float = 12, por: str = "equipo") -> None:
         with self._lock:
             self._db.execute(
-                """INSERT INTO conversaciones (telefono, mensajes, actualizado, humano_hasta)
-                   VALUES (?, '[]', ?, ?)
-                   ON CONFLICT(telefono) DO UPDATE SET humano_hasta = excluded.humano_hasta""",
-                (telefono, time.time(), time.time() + horas * 3600),
+                """INSERT INTO conversaciones (telefono, mensajes, actualizado, humano_hasta, pausa_por)
+                   VALUES (?, '[]', ?, ?, ?)
+                   ON CONFLICT(telefono) DO UPDATE SET humano_hasta = excluded.humano_hasta,
+                                                       pausa_por = excluded.pausa_por""",
+                (telefono, time.time(), time.time() + horas * 3600, por),
             )
             self._db.commit()
 
-    def en_manos_humanas(self, telefono: str) -> bool:
+    def pausa(self, telefono: str) -> str | None:
+        """None si el asistente puede hablar; si no, quién lo pausó ("equipo" o "asistente")."""
         with self._lock:
             fila = self._db.execute(
-                "SELECT humano_hasta FROM conversaciones WHERE telefono = ?", (telefono,)
+                "SELECT humano_hasta, pausa_por FROM conversaciones WHERE telefono = ?", (telefono,)
             ).fetchone()
-        return bool(fila and fila[0] > time.time())
+        if not fila or fila[0] <= time.time():
+            return None
+        return fila[1] or "equipo"
+
+    def en_manos_humanas(self, telefono: str) -> bool:
+        return self.pausa(telefono) is not None
 
     # --- Ejemplos de cómo contesta el equipo ----------------------------
     def anotar_mensaje_clienta(self, telefono: str, texto: str) -> None:
