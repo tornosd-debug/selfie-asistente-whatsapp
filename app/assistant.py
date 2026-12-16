@@ -34,6 +34,8 @@ sin listas largas ni formato Markdown (nada de asteriscos ni almohadillas). Emoj
 la guía de estilo los pone (menú de bienvenida, avisos y confirmación).
 - Nunca inventes precios, duraciones, servicios ni huecos: consúltalos siempre con las herramientas.
 - Si hay varios servicios parecidos, pregunta cuál quiere antes de buscar huecos.
+- Color de pelo: "tinte" significa color. Si no dice "completo", es siempre raíz. El color se \
+reserva siempre con un servicio de la categoría de servicios combinados, nunca con el color suelto.
 
 Para reservar:
 1. Averigua el servicio (buscar_servicios), el día y, si tiene preferencia, la profesional.
@@ -130,6 +132,9 @@ HERRAMIENTAS = [
         },
     },
 ]
+
+
+SINONIMOS = {"tinte": "color", "tintes": "color", "tenir": "color", "colores": "color"}
 
 
 def _normalizar(texto: str) -> str:
@@ -247,9 +252,18 @@ class Asistente:
         raise ValueError(f"Herramienta desconocida: {nombre}")
 
     def _buscar_servicios(self, texto: str) -> list[dict]:
-        palabras = [p for p in _normalizar(texto).split() if len(p) > 2]
+        palabras = [SINONIMOS.get(p, p) for p in _normalizar(texto).split() if len(p) > 2]
+        servicios = self.agenda.servicios()
+        if "color" in palabras:
+            # El color se reserva siempre desde los servicios combinados, y si no
+            # piden "completo" es raíz.
+            combinados = [s for s in servicios if "combinad" in _normalizar(s.categoria)]
+            if combinados:
+                servicios = combinados
+            if "completo" not in palabras and "raiz" not in palabras:
+                palabras.append("raiz")
         puntuados = []
-        for s in self.agenda.servicios():
+        for s in servicios:
             nombre = _normalizar(f"{s.nombre} {s.categoria}")
             puntos = sum(1 for p in palabras if p in nombre)
             if puntos:

@@ -385,3 +385,23 @@ def test_guarda_respuestas_del_equipo(tmp_path):
     assert s.ejemplos_equipo() == [("Hola, precio del láser?\nde piernas", "Hola guapa! Piernas completas son 60 € 😊")]
     pares = intercambios_de_bd(ruta)
     assert pares[0].salon.startswith("Hola guapa")
+
+
+def test_tinte_es_color_raiz_de_combinados(tmp_path):
+    from app.koibox import Servicio
+
+    class AgendaFalsa:
+        def servicios(self):
+            return [
+                Servicio(1, "Color raíz", 30.0, 60, "Peluquería"),
+                Servicio(2, "Corte + color raíz", 45.0, 90, "Servicios combinados"),
+                Servicio(3, "Lavar y peinar + color completo", 60.0, 120, "Servicios combinados"),
+                Servicio(4, "Lavar y peinar + color raíz", 40.0, 90, "Servicios combinados"),
+            ]
+
+    a = Asistente.__new__(Asistente)
+    a.agenda = AgendaFalsa()
+    ids = [s["id"] for s in a._buscar_servicios("quiero un tinte")]
+    assert 1 not in ids and 3 not in ids[:2] and set(ids[:2]) == {2, 4}
+    ids = [s["id"] for s in a._buscar_servicios("tinte completo")]
+    assert ids[0] == 3 and 1 not in ids
