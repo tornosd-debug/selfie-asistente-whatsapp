@@ -1,19 +1,26 @@
 # Asistente de WhatsApp · Selfie Beauty
 
 Contesta a las clientas por WhatsApp, consulta los huecos reales de la agenda de
-Koibox y reserva citas. Cuando no puede resolver algo (cancelar o cambiar una cita,
-dudas de salud, quejas, pagos) pasa la conversación al equipo, que la sigue desde
+Koibox y reserva citas. Cuando no puede resolver algo (dudas de salud, quejas, pagos) pasa la conversación al equipo, que la sigue desde
 la app de WhatsApp Business del móvil.
 
 ## Qué hace y qué no
 
 | Hace | No hace (lo pasa a recepción) |
 |---|---|
-| Responder dudas de servicios, precios y horario | Cancelar o mover citas: la API de Koibox no lo permite |
+| Responder dudas de servicios, precios y horario | Cambiar o anular citas con menos de 24 h, o citas de servicios enlazados |
 | Buscar huecos libres por servicio, día y profesional | Consejos médicos o contraindicaciones |
 | Reservar la cita en Koibox tras un "sí" explícito | Cobros, bonos, quejas |
 | Crear la ficha de la clienta si es nueva | Audios e imágenes (pide que lo escriban) |
 | Enviar recordatorios el día antes (opcional) | |
+| Cambiar o anular citas (opcional, `CAMBIOS_CITAS=si`) | |
+
+### Activar cambios y anulaciones
+
+1. Abre `/diagnostico/estados` en el servidor: lista los estados de cita de Koibox
+   (id y nombre, sin datos de clientas). Apunta el id de la anulación por la clienta.
+2. En Railway pon `ESTADO_ANULADA_ID=<ese id>` y `CAMBIOS_CITAS=si`.
+3. Prueba con una cita de prueba a tu nombre, nunca con la de una clienta.
 
 Si alguien de recepción contesta desde la app del móvil, el asistente deja de
 hablar en ese chat durante 12 horas.

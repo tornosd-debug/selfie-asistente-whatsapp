@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from datetime import date, timedelta
 from functools import lru_cache
 
 import anthropic
@@ -131,6 +132,27 @@ def diagnostico(waba: str | None = None) -> dict:
         except httpx.HTTPError as e:
             resultado["waba_apps_suscritas"] = {"error": type(e).__name__}
     return resultado
+
+
+@app.get("/diagnostico/estados")
+def estados_de_citas() -> dict:
+    """Estados de cita que usa este centro en Koibox (id, nombre y cuántas citas), para
+    saber qué id poner en ESTADO_ANULADA_ID. Solo lectura y sin datos de clientas."""
+    clave = os.environ.get("KOIBOX_API_KEY", "").strip()
+    if not clave:
+        raise HTTPException(503, "Falta KOIBOX_API_KEY")
+    k = KoiboxClient(clave, os.environ.get("KOIBOX_BASE_URL", Settings.koibox_base_url))
+    hoy = date.today()
+    citas = k.citas_entre((hoy - timedelta(days=30)).isoformat(), (hoy + timedelta(days=15)).isoformat())
+    cuenta: dict[tuple, int] = {}
+    for c in citas:
+        e = c.get("estado")
+        if isinstance(e, dict):
+            clave_e = (e.get("id", e.get("value")), e.get("nombre") or e.get("text") or "")
+            cuenta[clave_e] = cuenta.get(clave_e, 0) + 1
+    return {"citas_revisadas": len(citas),
+            "estados": [{"id": i, "nombre": n, "citas": c}
+                        for (i, n), c in sorted(cuenta.items(), key=lambda x: -x[1])]}
 
 
 @app.get("/webhook")

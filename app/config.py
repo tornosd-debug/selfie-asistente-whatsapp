@@ -46,6 +46,12 @@ class Settings:
     db_path: str = "data/conversaciones.sqlite3"
     # Guía de estilo del salón (rasgos y ejemplos reales); ver app/estilo.py
     estilo_path: str = "estilo/estilo.md"
+    # Cambiar y anular citas desde WhatsApp. Apagado hasta probarlo con una cita de prueba.
+    cambios_citas: bool = False
+    # Id del estado "Anulada" en Koibox (ver /diagnostico/estados). Sin él no se anula.
+    estado_anulada_id: int | None = None
+    # Con menos antelación que esto, cambios y anulaciones pasan a recepción.
+    horas_minimas_cambio: int = 24
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -67,4 +73,7 @@ class Settings:
             ),
             db_path=os.environ.get("DB_PATH", cls.db_path),
             estilo_path=os.environ.get("ESTILO_PATH", cls.estilo_path),
+            cambios_citas=os.environ.get("CAMBIOS_CITAS", "no").strip().lower() in ("si", "sí", "1", "true"),
+            estado_anulada_id=int(os.environ["ESTADO_ANULADA_ID"]) if os.environ.get("ESTADO_ANULADA_ID", "").strip() else None,
+            horas_minimas_cambio=int(os.environ.get("HORAS_MINIMAS_CAMBIO", "24")),
         )

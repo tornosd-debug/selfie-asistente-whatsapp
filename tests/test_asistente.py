@@ -180,10 +180,12 @@ def test_pasar_a_persona_silencia_al_asistente(entorno):
     claude = FakeClaude([
         resp(herramienta("pasar_a_persona", {"motivo": "Quiere cancelar"}), stop="tool_use"),
         resp(texto("Le paso tu mensaje a una compañera.")),
+        resp(texto("SILENCIO")),
     ])
     a = Asistente(settings, koibox, store, claude=claude, avisar_equipo=lambda t, m: avisos.append((t, m)))
     a.responder("34600111222", "Lucía", "Quiero anular mi cita")
     assert avisos == [("34600111222", "Quiere cancelar")]
+    # Lee el mensaje nuevo, pero si insiste en lo mismo no contesta
     assert a.responder("34600111222", "Lucía", "¿Hola?") is None
 
 
@@ -479,3 +481,138 @@ def test_combinados_de_koibox(entorno):
     cuerpo = fk.citas_creadas[-1]
     assert cuerpo["servicios_combinados"] == [40] and cuerpo["servicios"] == [1]
     assert "hora_fin" not in cuerpo
+
+
+# --- Cambiar y anular citas -------------------------------------------------
+
+class AgendaCambios:
+    """Agenda falsa con citas de dos clientas para probar cambiar/anular."""
+
+    def __init__(self, citas):
+        self.citas = citas
+        self.parches: list[tuple[int, dict]] = []
+
+    def buscar_cliente_por_movil(self, tel):
+        return {"id": 7} if tel == "34600111222" else {"id": 8}
+
+    def citas_de_cliente(self, cliente_id, desde):
+        return [c for c in self.citas if c["cliente"] == cliente_id]
+
+    def horas_disponibles(self, fecha, ids, emp):
+        return [{"hora": "17:00", "user": emp}]
+
+    def actualizar_cita(self, cita_id, cambios):
+        self.parches.append((cita_id, cambios))
+        return {"id": cita_id}
+
+
+def _cita(id_, dias, cliente=7, **extra):
+    f = (date.today() + timedelta(days=dias)).isoformat()
+    return {"id": id_, "cliente": cliente, "fecha": f, "hora_inicio": "10:00:00", "hora_fin": "11:30:00",
+            "titulo": "Corte y color", "user": {"value": 5, "text": "Marga"},
+            "estado": {"id": 1, "nombre": "Pendiente"}, "servicios": [{"id": 2}], **extra}
+
+
+def _asistente_cambios(agenda, **ajustes):
+    s = Settings(koibox_api_key="k", db_path=":memory:", empleadas={"5": "Marga"},
+                 cambios_citas=True, estado_anulada_id=4, **ajustes)
+    return Asistente(s, agenda, Store(":memory:"), claude=FakeClaude([]))
+
+
+def test_sin_activar_no_hay_cambios():
+    a = Asistente(Settings(koibox_api_key="k", db_path=":memory:"), AgendaCambios([]),
+                  Store(":memory:"), claude=FakeClaude([]))
+    nombres = {h["name"] for h in a.herramientas}
+    assert "cambiar_cita" not in nombres and "anular_cita" not in nombres
+    assert "tú no puedes hacerlo" in a._prompt_negocio()
+    with pytest.raises(ValueError):
+        a._ejecutar("34600111222", "anular_cita", {"cita_id": 1, "confirmado_por_clienta": True})
+
+
+def test_anular_cita_propia():
+    ag = AgendaCambios([_cita(1, 3), _cita(2, 3, cliente=8)])
+    a = _asistente_cambios(ag)
+    assert {"cambiar_cita", "anular_cita"} <= {h["name"] for h in a.herramientas}
+    assert a._mis_citas("34600111222")["citas"][0]["se_puede_cambiar"] is True
+    with pytest.raises(ValueError):  # sin confirmar
+        a._anular("34600111222", {"cita_id": 1, "confirmado_por_clienta": False})
+    with pytest.raises(ValueError):  # cita de otra clienta
+        a._anular("34600111222", {"cita_id": 2, "confirmado_por_clienta": True})
+    a._anular("34600111222", {"cita_id": 1, "confirmado_por_clienta": True})
+    assert ag.parches[0][0] == 1 and ag.parches[0][1]["estado"] == 4
+
+
+def test_no_cambia_con_poca_antelacion_ni_citas_enlazadas():
+    ag = AgendaCambios([_cita(1, 0), _cita(2, 5), _cita(3, 5, parent=2)])
+    a = _asistente_cambios(ag)
+    estados = {c["cita_id"]: c["se_puede_cambiar"] for c in a._mis_citas("34600111222")["citas"]}
+    assert estados == {1: False, 2: False, 3: False}
+    for i in (1, 2, 3):
+        with pytest.raises(ValueError):
+            a._anular("34600111222", {"cita_id": i, "confirmado_por_clienta": True})
+    assert ag.parches == []
+
+
+def test_cambiar_cita():
+    ag = AgendaCambios([_cita(1, 3)])
+    a = _asistente_cambios(ag)
+    nueva = (date.today() + timedelta(days=5)).isoformat()
+    e = {"cita_id": 1, "fecha": nueva, "hora": "17:00", "empleada_id": 5, "confirmado_por_clienta": True}
+    with pytest.raises(ValueError):  # hueco no consultado
+        a._cambiar("34600111222", e)
+    a._huecos_vistos.setdefault("34600111222", set()).add((nueva, "17:00", 5))
+    r = a._cambiar("34600111222", e)
+    assert r["ok"] and ag.parches == [(1, {"fecha": nueva, "hora_inicio": "17:00", "user": 5,
+                                           "titulo": "Corte y color", "hora_fin": "18:30"})]
+
+
+def test_koibox_actualizar_cita(entorno):
+    fk, koibox, _, _ = entorno
+    peticiones = []
+
+    def handler(req):
+        peticiones.append(req)
+        return httpx.Response(200, json={"id": 555})
+
+    koibox._http = httpx.Client(transport=httpx.MockTransport(handler))
+    koibox.actualizar_cita(555, {"estado": 4})
+    assert peticiones[0].method == "PATCH" and peticiones[0].url.path == "/api/agenda/555/"
+    assert json.loads(peticiones[0].content) == {"estado": 4}
+
+
+def test_diagnostico_estados(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app import main
+
+    class KFalso:
+        def __init__(self, *a, **k):
+            pass
+
+        def citas_entre(self, desde, hasta):
+            return [{"estado": {"id": 1, "nombre": "Pendiente", "cliente": "x"}},
+                    {"estado": {"id": 4, "nombre": "Anulada cliente"}},
+                    {"estado": {"id": 1, "nombre": "Pendiente"}}]
+
+    monkeypatch.setenv("KOIBOX_API_KEY", "k")
+    monkeypatch.setattr(main, "KoiboxClient", KFalso)
+    r = TestClient(main.app).get("/diagnostico/estados").json()
+    assert r["estados"] == [{"id": 1, "nombre": "Pendiente", "citas": 2},
+                            {"id": 4, "nombre": "Anulada cliente", "citas": 1}]
+
+
+def test_tras_pasarla_lee_antes_de_callar(entorno):
+    _, koibox, settings, store = entorno
+    claude = FakeClaude([resp(texto("SILENCIO")),
+                         resp(texto("Abrimos de 10:00 a 20:30."))])
+    a = Asistente(settings, koibox, store, claude=claude)
+    a._pasar("34600111222", "quiere hablar de una queja")
+    assert store.pausa("34600111222") == "asistente"
+    assert a.responder("34600111222", "Lucía", "¿me contestáis?") is None
+    assert "Ya pasaste esta conversación" in json.dumps(claude.llamadas[0], ensure_ascii=False)
+    assert a.responder("34600111222", "Lucía", "¿a qué hora abrís?") == "Abrimos de 10:00 a 20:30."
+    # Si ya contesta una persona del equipo, el asistente no lee ni habla
+    store.pasar_a_humano("34600111222")
+    assert store.pausa("34600111222") == "equipo"
+    assert a.responder("34600111222", "Lucía", "otra cosa") is None
+    assert len(claude.llamadas) == 2
