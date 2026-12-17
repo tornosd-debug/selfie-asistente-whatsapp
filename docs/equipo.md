@@ -113,3 +113,14 @@ Como en Koibox: cada servicio lleva la cabina o el equipo que necesita y cada ci
   Agenda. Los que no existían se crean desactivados y la copia de Koibox los adopta por nombre.
 - En la agenda, «Por cabina y equipo» pone una columna por recurso. ⛔ = a esa hora hay más citas
   en la cabina o equipo de las que admite (se mira todo el día, aunque la vista esté filtrada).
+
+## ¿De quién es cada chat? (número compartido)
+
+Cada conversación de WhatsApp (y cada llamada) se une sola a la ficha que tiene ese móvil. Si el número
+está en varias fichas (madre e hija, pareja…), no se adivina:
+
+- OlivIA le pregunta quién es, diciendo solo esos nombres, antes de mirar o reservar citas, y guarda la
+  respuesta. El chat queda unido a esa ficha también en la bandeja.
+- En la bandeja sale «Este número está en N fichas. ¿Quién es?» para elegirla a mano. Si el número no
+  está en ninguna ficha (escribe desde otro móvil), se puede buscar su ficha y unirla.
+- Lo elegido a mano no lo cambian los mensajes siguientes. «Quitar» vuelve al enlace automático.

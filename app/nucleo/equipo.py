@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from .acceso import cifrar_clave, clave_correcta, emitir_pase
 from .api import Quien, nucleo_actual, quien, sesion, solo_admin
-from .comunicacion import registrar_mensaje
+from .comunicacion import clientas_por_telefono, confirmar_clienta, enlazar_clienta, registrar_mensaje
 from .modelos import ROLES, AccesoDatos, Clienta, Conversacion, Mensaje, Profesional, Usuaria, ahora
 from .nucleo import Nucleo
 
@@ -244,6 +244,47 @@ def cambiar_asistente(conversacion_id: int, datos: CambioAsistente, q: Quien = D
     (n.reanudar_asistente if datos.activo else n.pausar_asistente)(v.contacto)
     log.info("%s %s a OlivIA en la conversación %s", q.nombre, "devuelve el chat" if datos.activo else "pausa", v.id)
     return _estado_asistente(n, v)
+
+
+# --- ¿De quién es este chat? (número compartido por varias fichas) ---------------
+
+class EleccionFicha(BaseModel):
+    clienta_id: int | None = None  # None: volver al enlace automático por teléfono
+
+
+def _fichas(s: Session, v: Conversacion) -> dict:
+    posibles = clientas_por_telefono(s, v.contacto) if v.canal in ("whatsapp", "telefono") else []
+    return {"clienta_id": v.clienta_id, "confirmada": v.clienta_confirmada,
+            "posibles": [{"id": c.id, "nombre": c.nombre_completo, "fecha_ultima_cita": c.fecha_ultima_cita or None}
+                         for c in posibles]}
+
+
+@router.get("/conversaciones/{conversacion_id}/fichas")
+def fichas_conversacion(conversacion_id: int, _: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
+    v = s.get(Conversacion, conversacion_id)
+    if v is None:
+        raise HTTPException(404, "No existe")
+    return _fichas(s, v)
+
+
+@router.put("/conversaciones/{conversacion_id}/clienta")
+def elegir_clienta(conversacion_id: int, datos: EleccionFicha, q: Quien = Depends(quien),
+                   s: Session = Depends(sesion)) -> dict:
+    """El equipo dice de quién es el chat (cualquier ficha: también si escribe desde otro número)."""
+    v = s.get(Conversacion, conversacion_id)
+    if v is None:
+        raise HTTPException(404, "No existe")
+    if datos.clienta_id is None:
+        v.clienta_confirmada = False
+        enlazar_clienta(s, v)
+    else:
+        c = s.get(Clienta, datos.clienta_id)
+        if c is None:
+            raise HTTPException(404, "Esa ficha no existe")
+        confirmar_clienta(s, v, c)
+    s.commit()
+    log.info("%s une la conversación %s a la ficha %s", q.nombre, v.id, v.clienta_id)
+    return _fichas(s, v)
 
 
 # --- Importar la exportación de clientas de Koibox (solo administración) ---------

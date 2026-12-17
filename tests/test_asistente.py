@@ -451,12 +451,16 @@ def test_reserva_pone_primero_el_combinado():
         def buscar_cliente_por_movil(self, tel):
             return {"id": 7}
 
+        def clientes_por_movil(self, tel, maximo=10):
+            return [{"id": 7, "nombre": "Lucía"}]
+
         def crear_cita(self, **kw):
             AgendaFalsa.creada = kw
             return {"id": 99}
 
     a = Asistente.__new__(Asistente)
     a.agenda = AgendaFalsa()
+    a.store, a.fichas = Store(":memory:"), None
     fecha = (date.today() + timedelta(days=3)).isoformat()
     a._validar_fecha = lambda f: None
     a._huecos_vistos = {"34600": {(fecha, "10:00", 5)}}
@@ -494,6 +498,9 @@ class AgendaCambios:
 
     def buscar_cliente_por_movil(self, tel):
         return {"id": 7} if tel == "34600111222" else {"id": 8}
+
+    def clientes_por_movil(self, tel, maximo=10):
+        return [{"id": self.buscar_cliente_por_movil(tel)["id"], "nombre": "Clienta"}]
 
     def citas_de_cliente(self, cliente_id, desde):
         return [c for c in self.citas if c["cliente"] == cliente_id]
@@ -618,3 +625,50 @@ def test_tras_pasarla_lee_antes_de_callar(entorno):
     assert store.pausa("34600111222") == "equipo"
     assert a.responder("34600111222", "Lucía", "otra cosa") is None
     assert len(claude.llamadas) == 2
+
+
+def test_no_ofrece_descuentos(entorno):
+    _, koibox, settings, store = entorno
+    a = Asistente(settings, koibox, store, claude=FakeClaude([]))
+    prompt = a._prompt_negocio()
+    assert "10 %" not in prompt and "No ofrezcas descuentos" in prompt
+
+
+def test_numero_compartido_pregunta_quien_es(entorno):
+    fk, koibox, settings, store = entorno
+    fk.clientes.append({"id": 8, "nombre": "Carmen", "apellido1": "Ruiz", "movil": "600111222"})
+
+    class Nucleo:
+        elegida = None
+
+        def fichas_de_telefono(self, tel):
+            return {"elegida": None, "fichas": [{"koibox_id": 7, "nombre": "Lucía"},
+                                                {"koibox_id": 8, "nombre": "Carmen Ruiz"}]}
+
+        def elegir_ficha(self, tel, kid):
+            Nucleo.elegida = kid
+            return True
+
+    claude = FakeClaude([
+        resp(herramienta("mis_citas", {}), stop="tool_use"),
+        resp(texto("¿Eres Lucía o Carmen?")),
+        resp(herramienta("elegir_ficha", {"cliente_id": 8}), stop="tool_use"),
+        resp(herramienta("mis_citas", {}, id_="tu_2"), stop="tool_use"),
+        resp(texto("Tienes cita mañana a las 10:00.")),
+        resp(texto("¡De nada!")),
+    ])
+    a = Asistente(settings, koibox, store, claude=claude, fichas=Nucleo())
+    a.responder("34600111222", "Lucía", "¿Cuándo tengo cita?")
+    primero = claude.llamadas[0][-1]["content"][0]["text"]
+    assert "varias fichas" in primero and "Carmen Ruiz (cliente_id 8)" in primero
+    error = claude.llamadas[1][-1]["content"][0]
+    assert error["is_error"] and "elegir_ficha" in error["content"]
+    a.responder("34600111222", "Lucía", "Soy Carmen")
+    assert Nucleo.elegida == 8 and store.ficha_elegida("34600111222") == 8
+    # Ya elegida: ni error ni aviso en el contexto
+    assert not claude.llamadas[4][-1]["content"][0].get("is_error")
+    a.responder("34600111222", "Lucía", "Gracias")
+    assert "varias fichas" not in claude.llamadas[5][-1]["content"][0]["text"]
+    # Un id que no es de este número no vale
+    with pytest.raises(ValueError):
+        a._elegir_ficha("34600111222", 12345)

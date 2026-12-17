@@ -239,7 +239,7 @@ def bandeja(estado: str = "abierta", canal: str | None = None, s: Session = Depe
         salida.append({
             "id": v.id, "canal": v.canal, "contacto": v.contacto,
             "nombre": v.clienta.nombre_completo if v.clienta else v.nombre_contacto,
-            "clienta_id": v.clienta_id, "estado": v.estado, "asignada_a": v.asignada_a, "no_leidos": v.no_leidos,
+            "clienta_id": v.clienta_id, "clienta_confirmada": v.clienta_confirmada, "estado": v.estado, "asignada_a": v.asignada_a, "no_leidos": v.no_leidos,
             "ultimo_mensaje_en": v.ultimo_mensaje_en.isoformat(),
             "ultimo_mensaje": _mensaje(ultimo) if ultimo else None,
         })

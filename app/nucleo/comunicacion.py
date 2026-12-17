@@ -15,12 +15,34 @@ from .sync import normalizar_movil
 DIAS_CONSERVAR_MENSAJES = 90
 
 
-def clienta_por_telefono(sesion: Session, telefono: str) -> Clienta | None:
+def clientas_por_telefono(sesion: Session, telefono: str, maximo: int = 10) -> list[Clienta]:
+    """Fichas activas con ese móvil (una familia puede compartir número)."""
     numero = normalizar_movil(telefono)
     if not numero:
-        return None
-    return sesion.scalar(select(Clienta).where(Clienta.movil_normalizado == numero)
-                         .order_by(Clienta.ficha_leida_en.desc().nulls_last(), Clienta.id).limit(1))
+        return []
+    return list(sesion.scalars(select(Clienta).where(Clienta.movil_normalizado == numero,
+                                                     Clienta.activa.is_(True))
+                               .order_by(Clienta.ficha_leida_en.desc().nulls_last(), Clienta.id).limit(maximo)))
+
+
+def clienta_por_telefono(sesion: Session, telefono: str) -> Clienta | None:
+    """La ficha de ese móvil solo si es una; con varias no se adivina."""
+    fichas = clientas_por_telefono(sesion, telefono, maximo=2)
+    return fichas[0] if len(fichas) == 1 else None
+
+
+def enlazar_clienta(sesion: Session, conv: Conversacion) -> None:
+    """Une la conversación a la ficha de su teléfono. Si el número está en varias fichas, la deja
+    sin ficha hasta que el equipo o la clienta (preguntada por OlivIA) diga quién es."""
+    if conv.clienta_confirmada or conv.canal not in ("whatsapp", "telefono"):
+        return
+    clienta = clienta_por_telefono(sesion, conv.contacto)
+    conv.clienta_id = clienta.id if clienta else None
+
+
+def confirmar_clienta(sesion: Session, conv: Conversacion, clienta: Clienta | None) -> None:
+    conv.clienta_id = clienta.id if clienta else None
+    conv.clienta_confirmada = clienta is not None
 
 
 def conversacion(sesion: Session, canal: str, contacto: str, nombre: str = "") -> Conversacion:
@@ -35,9 +57,7 @@ def conversacion(sesion: Session, canal: str, contacto: str, nombre: str = "") -
         sesion.flush()
     if nombre and not conv.nombre_contacto:
         conv.nombre_contacto = nombre
-    if conv.clienta_id is None and canal in ("whatsapp", "telefono"):
-        clienta = clienta_por_telefono(sesion, contacto)
-        conv.clienta_id = clienta.id if clienta else None
+    enlazar_clienta(sesion, conv)
     return conv
 
 

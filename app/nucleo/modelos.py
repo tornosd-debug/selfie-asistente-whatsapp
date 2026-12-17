@@ -235,6 +235,9 @@ class Conversacion(Base):
     contacto: Mapped[str] = mapped_column(String(120))
     nombre_contacto: Mapped[str] = mapped_column(String(200), default="")
     clienta_id: Mapped[int | None] = mapped_column(ForeignKey("clientas.id"), index=True)
+    # True si la eligió el equipo o la propia clienta (número compartido por varias fichas):
+    # entonces el enlace automático por teléfono ya no la cambia
+    clienta_confirmada: Mapped[bool] = mapped_column(Boolean, default=False)
     estado: Mapped[str] = mapped_column(String(20), default="abierta")  # abierta | cerrada
     asignada_a: Mapped[str] = mapped_column(String(80), default="")
     no_leidos: Mapped[int] = mapped_column(Integer, default=0)

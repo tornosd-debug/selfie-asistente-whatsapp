@@ -75,7 +75,7 @@ def componentes() -> tuple[Settings, Store, WhatsAppClient, Asistente]:
         for destino in s.avisos_a:
             wa.enviar_texto(destino, f"Atender por WhatsApp a +{telefono}: {motivo}")
 
-    return s, store, wa, Asistente(s, koibox, store, avisar_equipo=avisar_equipo)
+    return s, store, wa, Asistente(s, koibox, store, avisar_equipo=avisar_equipo, fichas=nucleo_global())
 
 
 @app.on_event("startup")

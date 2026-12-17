@@ -24,7 +24,7 @@ PROMPT_NEGOCIO = """\
 Eres OlivIA, la asistente virtual con inteligencia artificial de {negocio}, un centro de estética y peluquería en Sevilla \
 (barrio de Nervión, Calle Luis Montoto 24, 41018). Abierto desde 2001. Horario: lunes a viernes \
 de 10:00 a 20:30 y sábados de 9:00 a 14:30; domingos cerrado. Teléfono fijo: 954 42 48 13. \
-Web: selfie-beauty.com. Las clientas nuevas tienen un 10 % de descuento en su primera visita.
+Web: selfie-beauty.com.
 
 Atiendes por WhatsApp. Tu trabajo: resolver dudas sobre servicios y precios, y reservar citas en la agenda.
 Te presentas como OlivIA, de Selfie Beauty, en tu primer mensaje de cada conversación. Si te preguntan \
@@ -36,6 +36,8 @@ Cómo escribes (si más abajo hay una guía de estilo del equipo, su tono manda 
 sin listas largas ni formato Markdown (nada de asteriscos ni almohadillas). Emojis solo donde \
 la guía de estilo los pone (menú de bienvenida, avisos y confirmación).
 - Nunca inventes precios, duraciones, servicios ni huecos: consúltalos siempre con las herramientas.
+- No ofrezcas descuentos, promociones ni regalos. Si preguntan por alguno, di que se lo confirma una compañera \
+y pásala (pasar_a_persona).
 - Si hay varios servicios parecidos, pregunta cuál quiere antes de buscar huecos.
 - Color de pelo: "tinte" significa color. Si no dice "completo", es siempre raíz. El color se \
 reserva siempre con un servicio de la categoría de servicios combinados, nunca con el color suelto.
@@ -51,6 +53,10 @@ y ofrécele otra compañera u otro día.
 3. Antes de reservar, resume servicio, día, hora, profesional y precio, y pide que te lo confirme. \
 Solo llama a reservar_cita después de un "sí" claro de la clienta en su último mensaje.
 4. Si no sabes su nombre, pídele nombre y dos apellidos antes de reservar.
+
+Si el número de quien escribe está en varias fichas (lo verás entre corchetes o te lo dirá una herramienta), \
+pregúntale quién de ellas es, diciendo solo esos nombres, y llama a elegir_ficha con su respuesta antes de \
+mirar o reservar citas. Si no es ninguna, elegir_ficha con cliente_id 0 y pídele nombre y dos apellidos.
 
 Pasa la conversación a una persona del centro (pasar_a_persona) cuando:
 - quiera cancelar, cambiar o retrasar una cita (tú no puedes hacerlo);
@@ -127,6 +133,18 @@ HERRAMIENTAS = [
         "strict": True,
         "input_schema": {"type": "object", "properties": {}, "required": [],
                          "additionalProperties": False},
+    },
+    {
+        "name": "elegir_ficha",
+        "description": "Cuando el número está en varias fichas: guarda cuál es la persona que escribe. "
+                       "cliente_id de la lista que te dieron, o 0 si no es ninguna (clienta nueva).",
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {"cliente_id": {"type": "integer"}},
+            "required": ["cliente_id"],
+            "additionalProperties": False,
+        },
     },
     {
         "name": "pasar_a_persona",
@@ -209,7 +227,7 @@ def _es_combinado(servicio) -> bool:
 
 class Asistente:
     def __init__(self, settings: Settings, agenda: Agenda, store: Store,
-                 claude: anthropic.Anthropic | None = None, avisar_equipo=None):
+                 claude: anthropic.Anthropic | None = None, avisar_equipo=None, fichas=None):
         self.s = settings
         self.agenda = agenda
         self.store = store
@@ -217,6 +235,10 @@ class Asistente:
         self.tz = ZoneInfo(settings.timezone)
         # Función opcional (telefono_clienta, motivo) -> None para avisar a recepción
         self.avisar_equipo = avisar_equipo
+        # Opcional: el núcleo (BD propia), que sabe las fichas de cada número sin preguntar a Koibox.
+        # Objeto con fichas_de_telefono(tel) -> {"elegida", "fichas": [{"koibox_id", "nombre"}]}
+        # y elegir_ficha(tel, koibox_id) -> bool (une el chat de la bandeja a esa ficha).
+        self.fichas = fichas
         self.estilo = estilo.cargar(settings.estilo_path)
         if self.estilo:
             log.info("Guía de estilo cargada de %s", settings.estilo_path)
@@ -241,6 +263,9 @@ class Asistente:
                     f"Nombre de perfil de WhatsApp: {nombre_perfil or 'desconocido'}.]")
         if pausa == "asistente":
             contexto += " " + NOTA_YA_PASADA
+        varias = self._aviso_varias_fichas(telefono)
+        if varias:
+            contexto += " " + varias
         mensajes.append({"role": "user", "content": [{"type": "text", "text": contexto},
                                                      {"type": "text", "text": texto}]})
         respuesta = self._bucle(telefono, nombre_perfil, mensajes)
@@ -336,6 +361,8 @@ class Asistente:
             return self._anular(telefono, entrada)
         if nombre == "mis_citas":
             return self._mis_citas(telefono)
+        if nombre == "elegir_ficha":
+            return self._elegir_ficha(telefono, int(entrada["cliente_id"]))
         if nombre == "pasar_a_persona":
             self._pasar(telefono, entrada["motivo"])
             return {"ok": True}
@@ -411,7 +438,7 @@ class Asistente:
         if not any(h["hora"] == e["hora"] and h["user"] == e["empleada_id"] for h in libres):
             raise ValueError("ese hueco acaba de ocuparse; ofrece otras horas")
 
-        cliente = self.agenda.buscar_cliente_por_movil(telefono)
+        cliente = self._cliente(telefono)
         if cliente is None:
             partes = e["nombre_clienta"].strip().split(maxsplit=1)
             cliente = self.agenda.crear_cliente(partes[0], telefono, partes[1] if len(partes) > 1 else "")
@@ -426,7 +453,7 @@ class Asistente:
                 "servicio": titulo, "precio_eur": sum(s.precio for s in servicios if s)}
 
     def _mis_citas(self, telefono: str) -> dict:
-        cliente = self.agenda.buscar_cliente_por_movil(telefono)
+        cliente = self._cliente(telefono)
         if cliente is None:
             return {"citas": [], "nota": "No hay ninguna clienta con este número en la agenda"}
         citas = self._citas_vigentes(int(cliente["id"]))
@@ -463,7 +490,7 @@ class Asistente:
 
     def _cita_de_la_clienta(self, telefono: str, cita_id: int) -> dict:
         """Devuelve la cita solo si es de quien escribe y se puede cambiar; si no, error."""
-        cliente = self.agenda.buscar_cliente_por_movil(telefono)
+        cliente = self._cliente(telefono)
         if cliente is None:
             raise ValueError("no hay ninguna clienta con este número; pásala a una persona")
         citas = self._citas_vigentes(int(cliente["id"]))
@@ -509,6 +536,71 @@ class Asistente:
         log.info("Cita %s anulada por WhatsApp", cita["id"])
         return {"ok": True, "anulada": {"fecha": cita.get("fecha"), "hora": str(cita.get("hora_inicio", ""))[:5]}}
 
+    # --- ¿Quién escribe? -------------------------------------------------
+    def _fichas_y_elegida(self, telefono: str) -> tuple[list[dict], int | None]:
+        """Fichas de Koibox con este número y la que dijo ser (0 = ninguna). Primero el núcleo, que
+        no gasta peticiones a Koibox; si no la tiene (clienta recién creada), Koibox."""
+        elegida = self.store.ficha_elegida(telefono)
+        if self.fichas is not None:
+            try:
+                d = self.fichas.fichas_de_telefono(telefono)
+                if d["fichas"]:
+                    # Lo que eligió el equipo en la bandeja manda sobre lo guardado aquí
+                    return d["fichas"], d["elegida"] or elegida
+            except Exception:  # noqa: BLE001 - sin núcleo se pregunta a Koibox
+                log.exception("No se pudieron leer las fichas del núcleo")
+        fichas = [{"koibox_id": int(c["id"]), "nombre": " ".join(
+                    str(c.get(k) or "").strip() for k in ("nombre", "apellido1") if c.get(k))}
+                  for c in self.agenda.clientes_por_movil(telefono)]
+        return fichas, elegida
+
+    def _cliente(self, telefono: str) -> dict | None:
+        """La ficha de quien escribe ({"id": ...}) o None si no tiene. Si el número está en varias
+        y aún no ha dicho quién es, error para que se lo pregunte."""
+        fichas, elegida = self._fichas_y_elegida(telefono)
+        ids = {f["koibox_id"] for f in fichas}
+        if elegida == 0:
+            return None
+        if elegida in ids:
+            return {"id": elegida}
+        if len(fichas) == 1:
+            return {"id": fichas[0]["koibox_id"]}
+        if not fichas:
+            return None
+        raise ValueError("este número está en varias fichas: " + _lista_fichas(fichas)
+                         + ". Pregúntale quién de ellas es y llama a elegir_ficha")
+
+    def _aviso_varias_fichas(self, telefono: str) -> str:
+        """Nota para el contexto si el número está en varias fichas y no ha dicho quién es.
+        Solo con el núcleo: así no se pregunta a Koibox en cada mensaje."""
+        if self.fichas is None or self.store.ficha_elegida(telefono) is not None:
+            return ""
+        try:
+            d = self.fichas.fichas_de_telefono(telefono)
+        except Exception:  # noqa: BLE001
+            log.exception("No se pudieron leer las fichas del núcleo")
+            return ""
+        if d["elegida"] or len(d["fichas"]) < 2:
+            return ""
+        return (f"[Este número está en varias fichas: {_lista_fichas(d['fichas'])}. Antes de mirar o reservar "
+                "citas, pregúntale quién de ellas es y llama a elegir_ficha.]")
+
+    def _elegir_ficha(self, telefono: str, cliente_id: int) -> dict:
+        if cliente_id == 0:
+            self.store.elegir_ficha(telefono, 0)
+            return {"ok": True, "nota": "Clienta nueva: pídele nombre y dos apellidos para reservar"}
+        fichas, _ = self._fichas_y_elegida(telefono)
+        ficha = next((f for f in fichas if f["koibox_id"] == cliente_id), None)
+        if ficha is None:
+            raise ValueError("ese cliente_id no es de las fichas de este número")
+        self.store.elegir_ficha(telefono, cliente_id)
+        if self.fichas is not None:
+            try:
+                self.fichas.elegir_ficha(telefono, cliente_id)
+            except Exception:  # noqa: BLE001 - la bandeja no debe romper la respuesta
+                log.exception("No se pudo unir el chat a la ficha en la bandeja")
+        return {"ok": True, "nombre": ficha["nombre"]}
+
     def _pasar(self, telefono: str, motivo: str) -> None:
         self.store.pasar_a_humano(telefono, por="asistente")
         log.info("Conversación %s pasada a persona: %s", telefono, motivo)
@@ -517,6 +609,10 @@ class Asistente:
                 self.avisar_equipo(telefono, motivo)
             except Exception:  # un fallo del aviso no debe romper la respuesta
                 log.exception("No se pudo avisar al equipo")
+
+
+def _lista_fichas(fichas: list[dict]) -> str:
+    return ", ".join(f"{f['nombre'] or 'sin nombre'} (cliente_id {f['koibox_id']})" for f in fichas)
 
 
 def _texto(valor, clave: str = "text") -> str:

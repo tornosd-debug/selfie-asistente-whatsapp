@@ -215,9 +215,62 @@ async function abrirConversacion(id) {
     pintarConversaciones();
     pintarContador(estado.conversaciones);
   }
-  if (c?.clienta_id) cargarFicha(c.clienta_id, $("#ficha-bandeja"));
-  else $("#ficha-bandeja").innerHTML = `<h3>${esc(c?.nombre || "+" + (c?.contacto || ""))}</h3>
-      <p class="nota">Este número no coincide con ninguna clienta de Koibox.</p>`;
+  const aside = $("#ficha-bandeja");
+  aside.innerHTML = `<div class="quien-es"></div><div class="ficha-datos"></div>`;
+  pintarFichaChat(c);
+}
+
+// Ficha del chat. Si el número está en varias fichas, el equipo (o la clienta, preguntada por OlivIA) dice quién es.
+async function pintarFichaChat(c) {
+  const aside = $("#ficha-bandeja");
+  const caja = $(".quien-es", aside), datos = $(".ficha-datos", aside);
+  if (!c || !caja) return;
+  let f = { clienta_id: c.clienta_id, confirmada: c.clienta_confirmada, posibles: [] };
+  if (c.canal === "whatsapp" || c.canal === "telefono") {
+    try { f = await api(`/conversaciones/${c.id}/fichas`); } catch { /* se queda con lo que hay */ }
+  }
+  if (estado.conversacion !== c.id) return;
+  const opciones = f.posibles.map((p) => `<option value="${p.id}" ${p.id === f.clienta_id ? "selected" : ""}>${esc(p.nombre)}${p.fecha_ultima_cita ? " · última cita " + esc(p.fecha_ultima_cita) : ""}</option>`).join("");
+  if (f.posibles.length > 1) {
+    caja.innerHTML = `<label class="aviso-firma">Este número está en ${f.posibles.length} fichas. ¿Quién es?
+        <select class="elegir-ficha"><option value="">${f.clienta_id ? "Volver a no saberlo" : "Sin elegir (OlivIA se lo pregunta)"}</option>${opciones}</select></label>`;
+  } else if (f.confirmada) {
+    caja.innerHTML = `<p class="nota">Ficha elegida a mano. <button class="enlace quitar-ficha">Quitar</button></p>`;
+  } else if (!f.clienta_id) {
+    caja.innerHTML = `<h3>${esc(c.nombre || "+" + c.contacto)}</h3>
+      <p class="nota">Este número no está en ninguna ficha. Si es una clienta que escribe desde otro número, únela a su ficha:</p>
+      <input class="buscar-ficha" placeholder="Nombre, apellido, móvil o email" autocomplete="off"><ul class="resultados opciones-ficha"></ul>`;
+  } else {
+    caja.innerHTML = "";
+  }
+  const unir = async (id) => {
+    try {
+      const r = await api(`/conversaciones/${c.id}/clienta`, { method: "PUT", body: JSON.stringify({ clienta_id: id }) });
+      c.clienta_id = r.clienta_id;
+      c.clienta_confirmada = r.confirmada;
+      pintarFichaChat(c);
+      cargarBandeja(true);
+    } catch (err) { alert(err.message); }
+  };
+  $(".elegir-ficha", caja)?.addEventListener("change", (e) => unir(e.target.value ? Number(e.target.value) : null));
+  $(".quitar-ficha", caja)?.addEventListener("click", () => unir(null));
+  const buscador = $(".buscar-ficha", caja);
+  if (buscador) {
+    let espera;
+    buscador.addEventListener("input", () => {
+      clearTimeout(espera);
+      const q = buscador.value.trim();
+      if (q.length < 2) { $(".opciones-ficha", caja).innerHTML = ""; return; }
+      espera = setTimeout(async () => {
+        const lista = await api(`/clientas?q=${encodeURIComponent(q)}`).catch(() => []);
+        $(".opciones-ficha", caja).innerHTML = lista.slice(0, 10).map((x) => `<li data-id="${x.id}">${esc(x.nombre)} <small>${esc(x.movil || "")}</small></li>`).join("")
+          || `<li class="vacio">Sin resultados.</li>`;
+        $$(".opciones-ficha li[data-id]", caja).forEach((li) => li.addEventListener("click", () => unir(Number(li.dataset.id))));
+      }, 250);
+    });
+  }
+  if (f.clienta_id) cargarFicha(f.clienta_id, datos);
+  else datos.innerHTML = "";
 }
 
 async function cargarMensajes(id, silencioso = false) {

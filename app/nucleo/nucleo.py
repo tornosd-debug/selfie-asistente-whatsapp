@@ -15,7 +15,7 @@ from functools import lru_cache
 import httpx
 
 from .cifrado import Cifrador, cifrador_desde_entorno
-from .comunicacion import registrar_mensaje
+from .comunicacion import clientas_por_telefono, confirmar_clienta, conversacion, registrar_mensaje
 from .db import crear_engine, fabrica_sesiones, migrar, url_desde_entorno
 from .sync import LectorKoibox, Sincronizador
 
@@ -72,6 +72,29 @@ class Nucleo:
                 sesion.commit()
         except Exception:  # noqa: BLE001
             log.exception("No se pudo guardar el mensaje de WhatsApp en el núcleo")
+
+    # --- Número compartido por varias fichas (lo usa OlivIA) ------------------
+    def fichas_de_telefono(self, telefono: str) -> dict:
+        """{"elegida": koibox_id | None, "fichas": [{"koibox_id", "nombre"}]} de ese WhatsApp.
+        Solo fichas que existen en Koibox: el asistente reserva allí."""
+        with self.sesiones() as s:
+            conv = conversacion(s, "whatsapp", telefono)
+            fichas = [{"koibox_id": c.koibox_id, "nombre": " ".join(x for x in (c.nombre, c.apellido1) if x)}
+                      for c in clientas_por_telefono(s, telefono) if c.koibox_id]
+            elegida = conv.clienta.koibox_id if conv.clienta_confirmada and conv.clienta else None
+            s.commit()
+        return {"elegida": elegida, "fichas": fichas}
+
+    def elegir_ficha(self, telefono: str, koibox_id: int) -> bool:
+        """La clienta ha dicho quién es: la conversación queda unida a esa ficha."""
+        with self.sesiones() as s:
+            conv = conversacion(s, "whatsapp", telefono)
+            ficha = next((c for c in clientas_por_telefono(s, telefono) if c.koibox_id == koibox_id), None)
+            if ficha is None:
+                return False
+            confirmar_clienta(s, conv, ficha)
+            s.commit()
+        return True
 
 
 @lru_cache
