@@ -43,7 +43,7 @@ Koibox (pendiente). Cada copia queda apuntada en la tabla `sincronizaciones`
 3. Variables `NUCLEO_API_TOKEN` y `KOIBOX_WEBHOOK_SECRETO`: dos claves largas
    inventadas (por ejemplo, de un generador de contraseñas). No las pegues en el chat.
 4. `SYNC_KOIBOX=si`. Al desplegar, el servidor crea las tablas y hace la primera copia larga.
-5. Comprobar: `GET /api/v1/estado` con el token muestra cuántas citas y clientas hay.
+5. Comprobar: abrir `https://<servidor>/diagnostico/nucleo` en el navegador (solo cifras, sin datos de clientas) o `GET /api/v1/estado` con el token.
 6. Avisos de Koibox (opcional, para tener los cambios al momento): en Koibox >
    Webhooks, crear tres, cada uno con su dirección:
    - Cita creada y cita actualizada → `https://<servidor>/api/v1/koibox/aviso/<KOIBOX_WEBHOOK_SECRETO>/cita`
