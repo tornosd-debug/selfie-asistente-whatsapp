@@ -441,3 +441,34 @@ def test_app_del_equipo_se_revalida_siempre():
     c = TestClient(app)
     r = c.get("/equipo/app.js")
     assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"
+
+
+def test_chat_que_atiende_olivia_va_en_verde_sin_contador_ni_parpadeo(cliente_api, tmp_path):
+    from app.store import Store
+    _, n, c = cliente_api
+    store = Store(str(tmp_path / "asistente.sqlite3"))
+    n.estado_asistente = store.pausa_hasta
+    n.pausar_asistente = lambda tel: store.pasar_a_humano(tel, por="equipo")
+    n.reanudar_asistente = store.devolver_al_asistente
+
+    def fila():
+        return next(x for x in c.get("/api/v1/bandeja", headers=ADMIN).json()["conversaciones"]
+                    if x["contacto"] == "34655000111")
+
+    n.registrar_whatsapp(telefono="34655000111", sentido="entrante", autor="clienta", texto="Hola")
+    v = fila()
+    assert v["olivia_atiende"] is True and v["no_leidos"] == 0 and v["pasada_al_equipo"] is False
+    n.registrar_whatsapp(telefono="34655000111", sentido="saliente", autor="asistente", texto="Hola, soy OlivIA")
+    # Pasada sin pausa (p. ej. la pausa ya caducó): no parpadea mientras OlivIA contesta
+    n.marcar_pasada("34655000111")
+    assert fila()["pasada_al_equipo"] is False
+    # OlivIA la pasa (queda en pausa): parpadea y cuenta los mensajes nuevos de la clienta
+    store.pasar_a_humano("34655000111", por="asistente")
+    n.registrar_whatsapp(telefono="34655000111", sentido="entrante", autor="clienta", texto="¿Hola?")
+    v = fila()
+    assert v["olivia_atiende"] is False and v["pasada_al_equipo"] is True and v["no_leidos"] == 1
+    # Devolverla a OlivIA quita el parpadeo
+    r = c.post(f"/api/v1/conversaciones/{v['id']}/asistente", headers=ADMIN, json={"activo": True})
+    assert r.status_code == 200
+    store.pasar_a_humano("34655000111", por="equipo")
+    assert fila()["pasada_al_equipo"] is False

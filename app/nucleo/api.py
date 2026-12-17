@@ -225,8 +225,22 @@ def ficha(clienta_id: int, s: Session = Depends(sesion), n: Nucleo = Depends(nuc
 
 # --- Bandeja ------------------------------------------------------------
 
+def olivia_atiende(n: Nucleo, v: Conversacion) -> bool:
+    """True si OlivIA está contestando este chat (WhatsApp y sin pausa). Si no se puede saber, False."""
+    leer = getattr(n, "estado_asistente", None)
+    if v.canal != "whatsapp" or leer is None:
+        return False
+    try:
+        por, _ = leer(v.contacto)
+    except Exception:  # noqa: BLE001
+        log.exception("No se pudo leer el estado de OlivIA")
+        return False
+    return por is None
+
+
 @router.get("/bandeja")
-def bandeja(estado: str = "abierta", canal: str | None = None, s: Session = Depends(sesion)) -> dict:
+def bandeja(estado: str = "abierta", canal: str | None = None, s: Session = Depends(sesion),
+            n: Nucleo = Depends(nucleo_actual)) -> dict:
     """Conversaciones de todos los canales, la más reciente primero, y las tareas pendientes."""
     q = select(Conversacion).options(selectinload(Conversacion.clienta)) \
         .order_by(Conversacion.ultimo_mensaje_en.desc()).limit(100)
@@ -237,11 +251,14 @@ def bandeja(estado: str = "abierta", canal: str | None = None, s: Session = Depe
     salida = []
     for v in s.scalars(q):
         ultimo = s.scalar(select(Mensaje).where(Mensaje.conversacion_id == v.id).order_by(Mensaje.id.desc()).limit(1))
+        atiende = olivia_atiende(n, v)
         salida.append({
             "id": v.id, "canal": v.canal, "contacto": v.contacto,
             "nombre": v.clienta.nombre_completo if v.clienta else v.nombre_contacto,
             "clienta_id": v.clienta_id, "clienta_confirmada": v.clienta_confirmada, "estado": v.estado,
-            "pasada_al_equipo": pide_atencion(v), "asignada_a": v.asignada_a, "no_leidos": v.no_leidos,
+            "olivia_atiende": atiende,
+            "pasada_al_equipo": not atiende and pide_atencion(v), "asignada_a": v.asignada_a,
+            "no_leidos": 0 if atiende else v.no_leidos,
             "ultimo_mensaje_en": v.ultimo_mensaje_en.isoformat(),
             "ultimo_mensaje": _mensaje(ultimo) if ultimo else None,
         })

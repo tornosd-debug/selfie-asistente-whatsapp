@@ -194,8 +194,8 @@ function pintarConversaciones() {
     return;
   }
   ul.innerHTML = estado.conversaciones.map((c) => `
-    <li data-id="${c.id}" class="${c.id === estado.conversacion ? "elegida" : ""} ${c.pasada_al_equipo ? "pasada" : ""}"
-        title="${c.pasada_al_equipo ? "OlivIA ha pasado este chat al equipo" : ""}">
+    <li data-id="${c.id}" class="${c.id === estado.conversacion ? "elegida" : ""} ${c.pasada_al_equipo ? "pasada" : ""} ${c.olivia_atiende ? "olivia" : ""}"
+        title="${c.pasada_al_equipo ? "OlivIA ha pasado este chat al equipo" : c.olivia_atiende ? "OlivIA está atendiendo este chat" : ""}">
       <div class="fila"><span class="nombre ${c.no_leidos ? "no-leidos" : ""}"><span class="asterisco ${c.clienta_id ? "es-clienta" : "no-clienta"}"
           title="${c.clienta_id ? "Clienta del centro" : "No es clienta (o no se sabe cuál de la ficha)"}">*</span> ${esc(c.nombre || "+" + c.contacto)}</span>
         <span class="hora">${hora(c.ultimo_mensaje_en)}</span></div>
