@@ -1,0 +1,272 @@
+"""Pruebas del núcleo: copia de Koibox (solo lectura), bandeja y API. Sin red."""
+
+from __future__ import annotations
+
+import os
+from datetime import date, timedelta
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, inspect, select, text
+
+from app.main import app
+from app.nucleo.api import nucleo_actual
+from app.nucleo.comunicacion import purgar_mensajes, registrar_llamada, registrar_mensaje
+from app.nucleo.modelos import (Cita, Clienta, Conversacion, EstadoCita, Mensaje, PasoCombinado, Profesional,
+                                Servicio, ServicioCombinado, Tarea, ahora)
+from app.nucleo.nucleo import Nucleo
+from app.nucleo.planificador import copia_larga_reciente, proxima_noche
+from app.nucleo.sync import normalizar_movil
+
+HOY = date.today()
+MANANA = (HOY + timedelta(days=1)).isoformat()
+BASE = "https://api.koibox.cloud/api"
+
+
+def cita_koibox(i: int, cliente: int = 7) -> dict:
+    return {"id": i, "fecha": MANANA, "hora_inicio": "10:00:00", "hora_fin": "10:45:00", "titulo": "Láser",
+            "user": {"value": 16792, "text": "MARGA", "color": "#ff0000"},
+            "cliente": {"value": cliente, "text": "Lucía García", "movil": "600111222"},
+            "estado": {"id": 2, "nombre": "Pendiente"}, "precio": 60,
+            "servicios": [{"id": 1, "nombre": "Láser piernas", "precio": "60.00", "duracion": "00:45:00",
+                           "categoria": {"id": 3, "nombre": "Láser"}, "is_active": True}],
+            "updated": "2026-12-17T10:00:00+01:00"}
+
+
+class FakeKoibox:
+    def __init__(self):
+        self.peticiones: list[httpx.Request] = []
+        self.citas = [cita_koibox(i) for i in range(100, 160)]  # 60 citas: dos páginas
+        self.limitar_una_vez = True
+
+    def handler(self, req: httpx.Request) -> httpx.Response:
+        self.peticiones.append(req)
+        assert req.method == "GET", "El núcleo nunca escribe en Koibox"
+        assert req.headers["X-Koibox-Key"] == "k" and req.headers["User-Agent"] == "selfie-nucleo/1.0"
+        p, q = req.url.path, req.url.params
+        if p == "/api/servicios/":
+            return self.pagina([
+                {"id": 1, "nombre": "Láser piernas", "precio": "60.00", "duracion": "00:45:00",
+                 "categoria": {"id": 3, "nombre": "Láser"}, "is_active": True, "is_disponible_online": True,
+                 "users": [{"value": 16792, "text": "MARGA"}, 16681]},
+                {"id": 2, "nombre": "Incidencia", "precio": "0.00", "duracion": "00:15:00", "is_active": True}])
+        if p == "/api/servicios-combinados/":
+            return self.pagina([{"id": 40, "descripcion": "Color y corte", "is_active": True, "is_online": True,
+                                 "items": [{"servicio": 1, "sort": 1, "tipo": "s"},
+                                           {"servicio": None, "sort": 2, "duracion": "00:20:00", "tipo": "e"}]}])
+        if p == "/api/recursos":
+            return self.pagina([{"id": 9, "nombre": "Cabina 1", "capacidad": 1, "is_active": True}])
+        if p == "/api/horarios/":
+            return self.pagina([{"id": 500 + int(q["week"]), "user": 16792, "year": q["year"], "week": q["week"],
+                                 "lunes": [{"hora_inicio": "09:00:00", "hora_fin": "14:00:00"}]}])
+        if p == "/api/bloqueos/":
+            return self.pagina([{"id": 70, "user": 16792, "fecha": MANANA, "hora_inicio": "14:00:00",
+                                 "hora_fin": "15:00:00", "titulo": "Comida"}])
+        if p == "/api/agenda/":
+            if self.limitar_una_vez:
+                self.limitar_una_vez = False
+                return httpx.Response(429, headers={"Retry-After": "0"})
+            offset = int(q.get("offset", 0))
+            trozo = self.citas[offset:offset + 50]
+            siguiente = (f"{BASE}/agenda/?fecha__gte={q['fecha__gte']}&fecha__lte={q['fecha__lte']}"
+                         f"&limit=50&offset={offset + 50}") if offset + 50 < len(self.citas) else None
+            return httpx.Response(200, json={"count": len(self.citas), "next": siguiente, "results": trozo})
+        if p.startswith("/api/agenda/"):
+            return httpx.Response(200, json=cita_koibox(int(p.split("/")[3]), cliente=8))
+        if p == "/api/clientes/":
+            ids = [int(i) for i in q["id__in"].split(",")]
+            return self.pagina([self.ficha(i) for i in ids])
+        if p.startswith("/api/clientes/"):
+            return httpx.Response(200, json=self.ficha(int(p.split("/")[3])))
+        return httpx.Response(404, json={"detail": "no"})
+
+    @staticmethod
+    def ficha(i: int) -> dict:
+        return {"id": i, "nombre": "Lucía", "apellido1": "García", "movil": "600 11 12 22" if i == 7 else "611000000",
+                "email": "l@example.com", "dni": "12345678Z", "informacion_clinica": "Alergia X",
+                "is_agree_notificaciones_sms": True, "total_citas_realizadas": 12, "importe_ventas": 540.5}
+
+    @staticmethod
+    def pagina(resultados: list[dict]) -> httpx.Response:
+        return httpx.Response(200, json={"count": len(resultados), "next": None, "results": resultados})
+
+
+def url_de_pruebas(tmp_path) -> str:
+    """SQLite por defecto. Con NUCLEO_TEST_URL=postgresql+psycopg://... se prueba en Postgres
+    (¡borra todo lo que haya en esa base de datos!)."""
+    url = os.environ.get("NUCLEO_TEST_URL")
+    if not url:
+        return f"sqlite:///{tmp_path}/nucleo.sqlite3"
+    with create_engine(url).begin() as c:
+        c.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
+    return url
+
+
+@pytest.fixture
+def entorno(tmp_path):
+    fk = FakeKoibox()
+    n = Nucleo(url_de_pruebas(tmp_path), koibox_api_key="k", pausa=0,
+               http=httpx.Client(transport=httpx.MockTransport(fk.handler)),
+               profesionales={"16792": "Marga", "16681": "Laura"}, api_token="t0k3n", webhook_secreto="s3cr3t")
+    return fk, n
+
+
+def test_migracion_crea_todas_las_tablas(entorno):
+    _, n = entorno
+    tablas = set(inspect(n.engine).get_table_names())
+    assert {"citas", "clientas", "conversaciones", "mensajes", "llamadas", "tareas", "alembic_version"} <= tablas
+
+
+def test_normalizar_movil():
+    assert normalizar_movil("600 11 12 22") == "34600111222"
+    assert normalizar_movil("+34 600111222") == "34600111222"
+    assert normalizar_movil("0034600111222") == "34600111222"
+    assert normalizar_movil("954424813") == "34954424813"
+
+
+def test_copia_catalogo(entorno):
+    fk, n = entorno
+    n.sync.profesionales()
+    n.sync.catalogo()
+    with n.sesiones() as s:
+        laser = s.scalar(select(Servicio).where(Servicio.koibox_id == 1))
+        assert laser.duracion_min == 45 and float(laser.precio) == 60 and laser.online
+        assert laser.categoria.nombre == "Láser"
+        assert sorted(p.nombre for p in laser.profesionales) == ["Laura", "Marga"]
+        combinado = s.scalar(select(ServicioCombinado))
+        assert [(p.tipo, p.duracion_min) for p in combinado.pasos] == [("servicio", None), ("espera", 20)]
+        assert s.scalar(select(PasoCombinado).where(PasoCombinado.tipo == "servicio")).servicio_id == laser.id
+    assert all(r.method == "GET" for r in fk.peticiones)
+
+
+def test_copia_citas_y_completa_fichas_sin_datos_de_salud(entorno):
+    fk, n = entorno
+    assert n.sync.citas(HOY, HOY + timedelta(days=14)) == 60
+    agenda = [r for r in fk.peticiones if r.url.path == "/api/agenda/"]
+    assert len(agenda) == 3  # 429 + dos páginas siguiendo "next"
+    assert all(r.url.params["limit"] == "50" for r in agenda)
+    with n.sesiones() as s:
+        cita = s.scalar(select(Cita).where(Cita.koibox_id == 100))
+        assert cita.hora_inicio.strftime("%H:%M") == "10:00" and cita.estado.nombre == "Pendiente"
+        assert cita.profesional.nombre == "Marga" and cita.profesional.color == "#ff0000"
+        assert [x.nombre for x in cita.servicios] == ["Láser piernas"]
+        lucia = s.scalar(select(Clienta))
+        assert lucia.ficha_leida_en is not None and lucia.movil_normalizado == "34600111222"
+        assert lucia.total_citas_realizadas == 12
+        assert not hasattr(lucia, "dni") and not hasattr(lucia, "informacion_clinica")
+    # La ficha completa se pidió una sola vez, en grupo
+    assert len([r for r in fk.peticiones if r.url.path == "/api/clientes/"]) == 1
+
+
+def test_cita_que_desaparece_queda_marcada(entorno):
+    fk, n = entorno
+    n.sync.citas(HOY, HOY + timedelta(days=14))
+    fk.citas = fk.citas[1:]
+    n.sync.citas(HOY, HOY + timedelta(days=14))
+    with n.sesiones() as s:
+        assert s.scalar(select(Cita).where(Cita.koibox_id == 100)).borrada_en_koibox
+        assert not s.scalar(select(Cita).where(Cita.koibox_id == 101)).borrada_en_koibox
+        assert s.scalar(select(EstadoCita.nombre)) == "Pendiente"
+
+
+def test_repaso_largo_solo_lee(entorno):
+    fk, n = entorno
+    fk.citas = fk.citas[:3]
+    n.sync.repaso_largo()
+    with n.sesiones() as s:
+        assert s.scalar(select(Profesional).where(Profesional.koibox_id == 16792)).nombre == "Marga"
+    assert fk.peticiones and all(r.method == "GET" for r in fk.peticiones)
+
+
+def test_bandeja_mensajes_y_llamadas(entorno):
+    _, n = entorno
+    n.sync.citas(HOY, HOY + timedelta(days=1))
+    with n.sesiones() as s:
+        m = registrar_mensaje(s, canal="whatsapp", contacto="34600111222", sentido="entrante", autor="clienta",
+                              texto="Hola", id_externo="wamid.1", nombre="Lu")
+        assert m is not None
+        assert registrar_mensaje(s, canal="whatsapp", contacto="34600111222", sentido="entrante",
+                                 autor="clienta", texto="Hola", id_externo="wamid.1") is None
+        conv = s.scalar(select(Conversacion))
+        assert conv.clienta.nombre_completo == "Lucía García" and conv.no_leidos == 1
+        # Dos perdidas: una sola tarea; luego una atendida la da por hecha
+        registrar_llamada(s, telefono="600111222", sentido="entrante", estado="perdida", id_externo="c1")
+        registrar_llamada(s, telefono="600111222", sentido="entrante", estado="perdida", id_externo="c2")
+        tareas = s.scalars(select(Tarea)).all()
+        assert len(tareas) == 1 and tareas[0].titulo == "Devolver llamada a Lucía García"
+        registrar_llamada(s, telefono="+34600111222", sentido="saliente", estado="atendida", id_externo="c3")
+        assert tareas[0].hecha_en is not None
+        # Mensajes de más de 90 días se borran
+        viejo = registrar_mensaje(s, canal="web", contacto="sesion-1", sentido="entrante", autor="clienta",
+                                  texto="antiguo", cuando=ahora() - timedelta(days=91))
+        s.commit()
+        assert purgar_mensajes(s) == 1
+        s.commit()
+        assert s.get(Mensaje, viejo.id) is None
+
+
+def test_registrar_whatsapp_nunca_rompe(entorno):
+    _, n = entorno
+    n.registrar_whatsapp(telefono="34600111222", sentido="raro", autor="clienta", texto="x")  # no lanza
+    n.registrar_whatsapp(telefono="34600111222", sentido="entrante", autor="clienta", texto="Hola")
+    with n.sesiones() as s:
+        assert s.scalar(select(Mensaje.texto)) == "Hola"
+
+
+@pytest.fixture
+def cliente_api(entorno):
+    fk, n = entorno
+    app.dependency_overrides[nucleo_actual] = lambda: n
+    yield fk, n, TestClient(app)
+    app.dependency_overrides.clear()
+
+
+def test_api_pide_token(cliente_api):
+    _, _, c = cliente_api
+    assert c.get("/api/v1/estado").status_code == 401
+    assert c.get("/api/v1/estado", headers={"Authorization": "Bearer otro"}).status_code == 401
+    r = c.get("/api/v1/estado", headers={"Authorization": "Bearer t0k3n"})
+    assert r.status_code == 200 and r.json()["base_de_datos"] in ("sqlite", "postgresql")
+
+
+def test_api_ficha_agenda_y_bandeja(cliente_api):
+    _, n, c = cliente_api
+    h = {"Authorization": "Bearer t0k3n"}
+    n.sync.citas(HOY, HOY + timedelta(days=14))
+    n.registrar_whatsapp(telefono="34600111222", sentido="entrante", autor="clienta", texto="¿Tenéis hueco?",
+                         id_externo="wamid.9")
+    agenda = c.get("/api/v1/citas", params={"desde": MANANA}, headers=h).json()
+    assert len(agenda) == 60 and agenda[0]["profesional"] == "Marga"
+    encontrada = c.get("/api/v1/clientas", params={"q": "600111"}, headers=h).json()
+    assert len(encontrada) == 1
+    ficha = c.get(f"/api/v1/clientas/{encontrada[0]['id']}", headers=h).json()
+    assert len(ficha["proximas_citas"]) == 10 and ficha["conversaciones"][0]["no_leidos"] == 1
+    assert "dni" not in ficha["clienta"]
+    bandeja = c.get("/api/v1/bandeja", headers=h).json()
+    conv = bandeja["conversaciones"][0]
+    assert conv["nombre"] == "Lucía García" and conv["ultimo_mensaje"]["texto"] == "¿Tenéis hueco?"
+    assert c.post(f"/api/v1/conversaciones/{conv['id']}/leida", params={"cerrar": True}, headers=h).status_code == 200
+    assert c.get("/api/v1/bandeja", headers=h).json()["conversaciones"] == []
+
+
+def test_aviso_de_koibox_relee_la_cita(cliente_api):
+    fk, n, c = cliente_api
+    assert c.post("/api/v1/koibox/aviso/malo/cita", json={"id": 321}).status_code == 404
+    r = c.post("/api/v1/koibox/aviso/s3cr3t/cita", json={"id": 321, "titulo": "dato falso"})
+    assert r.status_code == 200
+    with n.sesiones() as s:
+        cita = s.scalar(select(Cita).where(Cita.koibox_id == 321))
+        assert cita.titulo == "Láser"  # leído de Koibox, no del cuerpo del aviso
+        assert cita.clienta.ficha_leida_en is not None
+    assert any(r.url.path == "/api/agenda/321/" for r in fk.peticiones)
+
+
+def test_planificador(entorno):
+    from datetime import datetime
+    assert proxima_noche(datetime(2026, 12, 17, 2, 0)) == datetime(2026, 12, 17, 3, 30)
+    assert proxima_noche(datetime(2026, 12, 17, 4, 0)) == datetime(2026, 12, 18, 3, 30)
+    _, n = entorno
+    assert not copia_larga_reciente(n)
+    n.sync.catalogo()
+    assert copia_larga_reciente(n)

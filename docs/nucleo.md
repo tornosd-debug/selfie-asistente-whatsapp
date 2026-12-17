@@ -1,0 +1,66 @@
+# Núcleo del programa de gestión (fase 1)
+
+Base de datos propia y API dentro del mismo servidor del asistente. Es la base
+que compartirán la app del equipo, la web nueva y el asistente. Diseño completo:
+https://claude.ai/artifact/8JHqqpM2W2VGqSEq4YAgB1
+
+## Qué hace ya
+
+- **Copia de Koibox, solo lectura.** Profesionales, catálogo (servicios,
+  combinados, recursos), horarios, bloqueos, citas y fichas de clientas. Nunca
+  escribe en Koibox. No copia el DNI ni la información clínica.
+- **Bandeja.** Guarda cada mensaje de WhatsApp (de la clienta, del asistente y
+  del equipo desde el móvil) en conversaciones unidas a la ficha de la clienta
+  por su móvil. Las tablas de llamadas y tareas ya están; las llenará la
+  centralita en la fase 2 (una llamada perdida crea la tarea "Devolver llamada").
+- **Borra los mensajes de más de 90 días** cada noche, como dice el texto de privacidad.
+- **API privada** en `/api/v1` (con `Authorization: Bearer <NUCLEO_API_TOKEN>`):
+  `estado`, `profesionales`, `servicios`, `citas?desde=&hasta=`, `clientas?q=`,
+  `clientas/{id}` (la ficha con citas, conversaciones, llamadas y tareas),
+  `bandeja`, `conversaciones/{id}/mensajes`, y `sync/{catalogo|citas|todo}`
+  para lanzar una copia a mano.
+
+## Cómo se copia de Koibox
+
+Koibox prohíbe las descargas masivas y su API no permite pedir "lo cambiado
+desde ayer". Por eso:
+
+| Cuándo | Qué | Peticiones aprox. |
+|---|---|---|
+| Al momento | Avisos de Koibox de cita, clienta o servicio: se relee ese elemento por su id | 1–2 |
+| Cada 15 min | Citas de hoy a +14 días | ~20 |
+| Cada noche (03:30) | Catálogo, horarios (6 semanas), bloqueos y citas de −30 a +120 días | ~200 |
+
+Las fichas completas se piden de 50 en 50, solo de las clientas que aparecen en
+las citas. Las clientas sin citas cercanas se cargarán con la exportación de
+Koibox (pendiente). Cada copia queda apuntada en la tabla `sincronizaciones`
+(se ve en `/api/v1/estado`).
+
+## Puesta en marcha en Railway
+
+1. En el proyecto de Railway: **New > Database > PostgreSQL**.
+2. En el servicio del asistente, variable `DATABASE_URL` = `${{Postgres.DATABASE_URL}}`.
+3. Variables `NUCLEO_API_TOKEN` y `KOIBOX_WEBHOOK_SECRETO`: dos claves largas
+   inventadas (por ejemplo, de un generador de contraseñas). No las pegues en el chat.
+4. `SYNC_KOIBOX=si`. Al desplegar, el servidor crea las tablas y hace la primera copia larga.
+5. Comprobar: `GET /api/v1/estado` con el token muestra cuántas citas y clientas hay.
+6. Avisos de Koibox (opcional, para tener los cambios al momento): en Koibox >
+   Webhooks, crear tres, cada uno con su dirección:
+   - Cita creada y cita actualizada → `https://<servidor>/api/v1/koibox/aviso/<KOIBOX_WEBHOOK_SECRETO>/cita`
+   - Cliente creado y cliente actualizado → `.../cliente`
+   - Servicio creado y servicio actualizado → `.../servicio`
+
+Si el núcleo falla al arrancar, el asistente sigue funcionando sin él
+(`NUCLEO=no` lo apaga del todo).
+
+## Cambiar las tablas
+
+Editar `app/nucleo/modelos.py` y crear la migración:
+
+```
+alembic revision --autogenerate -m "qué cambia"
+```
+
+El servidor aplica las migraciones al arrancar. Las pruebas usan SQLite; para
+probar en Postgres: `NUCLEO_TEST_URL=postgresql+psycopg://... pytest tests/test_nucleo.py`
+(borra esa base de datos).

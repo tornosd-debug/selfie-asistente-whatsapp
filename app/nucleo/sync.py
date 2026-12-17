@@ -1,0 +1,447 @@
+"""Copia de Koibox al núcleo, en modo SOLO LECTURA.
+
+Reglas de Koibox (docs.koibox.cloud, "Responsible use" y AGENTS.md) que esto respeta:
+- Solo endpoints documentados, y aquí solo GET: el núcleo nunca escribe en Koibox.
+- Nada de descargas masivas: se piden ventanas de fechas, con pausas entre páginas.
+- Páginas de 50 como máximo, siguiendo `next` hasta que sea null.
+- Reintento solo en 429 (esperando Retry-After), 5xx y errores de red.
+
+La API no deja pedir "lo cambiado desde ayer", así que la copia combina:
+avisos de Koibox (webhooks, ver api.py), un repaso corto de las citas próximas
+y un repaso largo cada noche (ver planificador.py).
+"""
+
+from __future__ import annotations
+
+import logging
+import time as reloj
+from collections.abc import Callable, Iterable
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal, InvalidOperation
+
+import httpx
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
+
+from .modelos import (Bloqueo, Categoria, Cita, Clienta, EstadoCita, Horario, PasoCombinado, Profesional,
+                      Recurso, Servicio, ServicioCombinado, Sincronizacion, ahora)
+
+log = logging.getLogger("selfie.nucleo.sync")
+
+# Campos de la ficha de Koibox que NO se copian (datos de salud y documento de identidad)
+CAMPOS_EXCLUIDOS = ("informacion_clinica", "dni")
+DIAS_SEMANA = ("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")
+
+
+class KoiboxLecturaError(Exception):
+    pass
+
+
+class LectorKoibox:
+    """Cliente de Koibox que solo sabe leer (GET)."""
+
+    def __init__(self, api_key: str, base_url: str = "https://api.koibox.cloud/api",
+                 http: httpx.Client | None = None, pausa: float = 0.3):
+        self._http = http or httpx.Client(timeout=30.0)
+        self._base = base_url.rstrip("/")
+        self._cabeceras = {"X-Koibox-Key": api_key, "User-Agent": "selfie-nucleo/1.0"}
+        self._pausa = pausa
+        self.peticiones = 0
+
+    def get(self, ruta_o_url: str, params: dict | list | None = None) -> object:
+        url = ruta_o_url if ruta_o_url.startswith("http") else f"{self._base}/{ruta_o_url.lstrip('/')}"
+        for intento in range(5):
+            self.peticiones += 1
+            try:
+                r = self._http.get(url, headers=self._cabeceras, params=params)
+            except httpx.TransportError as e:
+                if intento == 4:
+                    raise KoiboxLecturaError(f"Koibox GET {url}: {type(e).__name__}") from e
+                reloj.sleep(2 ** intento)
+                continue
+            if r.status_code == 429 or r.status_code >= 500:
+                if intento == 4:
+                    break
+                espera = r.headers.get("Retry-After", "")
+                reloj.sleep(min(int(espera), 60) if espera.isdigit() else 2 ** intento)
+                continue
+            if r.status_code >= 400:
+                raise KoiboxLecturaError(f"Koibox GET {url} -> {r.status_code}: {r.text[:200]}")
+            return r.json()
+        raise KoiboxLecturaError(f"Koibox GET {url}: sin respuesta tras varios intentos")
+
+    def lista(self, ruta: str, params: dict | None = None) -> list[dict]:
+        """Recorre todas las páginas siguiendo `next`."""
+        resultados: list[dict] = []
+        datos = self.get(ruta, {**(params or {}), "limit": 50})
+        while True:
+            resultados.extend(datos.get("results", []))
+            siguiente = datos.get("next")
+            if not siguiente:
+                return resultados
+            if self._pausa:
+                reloj.sleep(self._pausa)
+            datos = self.get(siguiente)
+
+
+# --- Conversión de datos de Koibox ----------------------------------------
+
+def _id(valor) -> int | None:
+    """Koibox da unas veces el id y otras un objeto ({"id"} o {"value", "text"})."""
+    if isinstance(valor, dict):
+        valor = valor.get("id", valor.get("value"))
+    try:
+        return int(valor) if valor not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _txt(valor) -> str:
+    return "" if valor is None else str(valor).strip()
+
+
+def _fecha(valor) -> date | None:
+    try:
+        return date.fromisoformat(str(valor)[:10]) if valor else None
+    except ValueError:
+        return None
+
+
+def _hora(valor) -> time | None:
+    try:
+        return time.fromisoformat(str(valor)[:8]) if valor else None
+    except ValueError:
+        return None
+
+
+def _minutos(valor) -> int:
+    if not valor:
+        return 0
+    try:
+        partes = [int(p) for p in str(valor).split(":")]
+    except ValueError:
+        return 0
+    return partes[0] * 60 + (partes[1] if len(partes) > 1 else 0)
+
+
+def _dinero(valor) -> Decimal | None:
+    try:
+        return Decimal(str(valor)).quantize(Decimal("0.01")) if valor not in (None, "") else None
+    except InvalidOperation:
+        return None
+
+
+def normalizar_movil(movil: str | None, prefijo: str = "34") -> str:
+    """'600 11 12 22', '+34600111222' o '0034600111222' -> '34600111222'."""
+    digitos = "".join(c for c in str(movil or "") if c.isdigit())
+    if digitos.startswith("00"):
+        digitos = digitos[2:]
+    if len(digitos) == 9 and digitos[0] in "6789":
+        digitos = prefijo + digitos
+    return digitos
+
+
+def _por_koibox(sesion: Session, modelo, koibox_id: int | None):
+    if koibox_id is None:
+        return None
+    return sesion.scalar(select(modelo).where(modelo.koibox_id == koibox_id))
+
+
+def _obtener(sesion: Session, modelo, koibox_id: int, **valores):
+    """Busca por koibox_id; si no está, lo crea. Actualiza los valores dados."""
+    fila = _por_koibox(sesion, modelo, koibox_id)
+    if fila is None:
+        fila = modelo(koibox_id=koibox_id, **valores)
+        sesion.add(fila)
+        sesion.flush()
+    else:
+        for k, v in valores.items():
+            setattr(fila, k, v)
+    return fila
+
+
+class Sincronizador:
+    def __init__(self, lector: LectorKoibox, sesiones: sessionmaker[Session],
+                 profesionales_conocidas: dict[str, str] | None = None):
+        self.lector = lector
+        self.sesiones = sesiones
+        # EMPLEADAS_JSON del asistente: {"16792": "Marga", ...}
+        self.profesionales_conocidas = profesionales_conocidas or {}
+
+    # --- Registro de cada copia -------------------------------------------
+    def _registrar(self, tipo: str, trabajo: Callable[[Session], int]) -> int:
+        antes = self.lector.peticiones
+        with self.sesiones() as sesion:
+            registro = Sincronizacion(tipo=tipo)
+            sesion.add(registro)
+            sesion.commit()
+            try:
+                n = trabajo(sesion)
+                registro.ok, registro.elementos = True, n
+                sesion.commit()
+            except Exception as e:
+                sesion.rollback()
+                registro.error = f"{type(e).__name__}: {e}"[:1000]
+                log.exception("Falló la copia de %s desde Koibox", tipo)
+                raise
+            finally:
+                registro.fin = ahora()
+                registro.peticiones = self.lector.peticiones - antes
+                sesion.add(registro)
+                sesion.commit()
+            return n
+
+    # --- Profesionales ----------------------------------------------------
+    def _profesional(self, sesion: Session, valor) -> Profesional | None:
+        kid = _id(valor)
+        if kid is None:
+            return None
+        fila = _por_koibox(sesion, Profesional, kid)
+        nombre = _txt(valor.get("text")) if isinstance(valor, dict) else ""
+        nombre = self.profesionales_conocidas.get(str(kid)) or nombre
+        if fila is None:
+            fila = Profesional(koibox_id=kid, nombre=nombre or f"Profesional {kid}")
+            sesion.add(fila)
+            sesion.flush()
+        elif nombre:
+            fila.nombre = nombre
+        if isinstance(valor, dict) and valor.get("color"):
+            fila.color = _txt(valor["color"])
+        return fila
+
+    def profesionales(self) -> int:
+        """Da de alta las profesionales de EMPLEADAS_JSON (Koibox no tiene endpoint de empleados)."""
+        def trabajo(sesion: Session) -> int:
+            for kid, nombre in self.profesionales_conocidas.items():
+                self._profesional(sesion, {"value": kid, "text": nombre})
+            return len(self.profesionales_conocidas)
+        return self._registrar("profesionales", trabajo)
+
+    # --- Catálogo ---------------------------------------------------------
+    def guardar_servicio(self, sesion: Session, s: dict) -> Servicio:
+        categoria = None
+        cat = s.get("categoria")
+        if isinstance(cat, dict) and _id(cat) is not None:
+            categoria = _obtener(sesion, Categoria, _id(cat),
+                                 nombre=_txt(cat.get("nombre") or cat.get("text")),
+                                 activa=bool(cat.get("is_active", True)))
+        elif _id(cat) is not None:
+            categoria = _por_koibox(sesion, Categoria, _id(cat))
+        fila = _obtener(
+            sesion, Servicio, int(s["id"]), nombre=_txt(s.get("nombre")), detalle=_txt(s.get("detalle")),
+            precio=_dinero(s.get("precio")) or Decimal("0"), duracion_min=_minutos(s.get("duracion")),
+            categoria_id=categoria.id if categoria else None, activo=bool(s.get("is_active", True)),
+            online=bool(s.get("is_disponible_online")), descuento_online=int(s.get("descuento_online") or 0),
+        )
+        usuarios = s.get("users")
+        if isinstance(usuarios, list):
+            fila.profesionales = [p for p in (self._profesional(sesion, u) for u in usuarios) if p]
+        return fila
+
+    def catalogo(self) -> int:
+        def trabajo(sesion: Session) -> int:
+            n = 0
+            for s in self.lector.lista("servicios/"):
+                self.guardar_servicio(sesion, s)
+                n += 1
+            for c in self.lector.lista("servicios-combinados/"):
+                self._guardar_combinado(sesion, c)
+                n += 1
+            for r in self.lector.lista("recursos"):
+                _obtener(sesion, Recurso, int(r["id"]), nombre=_txt(r.get("nombre")),
+                         capacidad=int(r.get("capacidad") or 1), activo=bool(r.get("is_active", True)))
+                n += 1
+            return n
+        return self._registrar("catalogo", trabajo)
+
+    def _guardar_combinado(self, sesion: Session, c: dict) -> None:
+        fila = _obtener(sesion, ServicioCombinado, int(c["id"]), nombre=_txt(c.get("descripcion")),
+                        activo=bool(c.get("is_active", True)), online=bool(c.get("is_online")))
+        pasos = []
+        for item in sorted(c.get("items") or [], key=lambda i: i.get("sort") or 0):
+            servicio = _por_koibox(sesion, Servicio, _id(item.get("servicio")))
+            pasos.append(PasoCombinado(
+                orden=int(item.get("sort") or 0), tipo="servicio" if item.get("tipo") == "s" else "espera",
+                servicio_id=servicio.id if servicio else None,
+                duracion_min=_minutos(item.get("duracion")) or None,
+            ))
+        fila.pasos = pasos
+
+    # --- Horarios y bloqueos --------------------------------------------
+    def horarios(self, semanas: int = 6, hoy: date | None = None) -> int:
+        hoy = hoy or date.today()
+
+        def trabajo(sesion: Session) -> int:
+            n = 0
+            vistas = set()
+            for i in range(semanas):
+                anio, semana, _ = (hoy + timedelta(weeks=i)).isocalendar()
+                if (anio, semana) in vistas:
+                    continue
+                vistas.add((anio, semana))
+                for h in self.lector.lista("horarios/", {"year": str(anio), "week": str(semana)}):
+                    profesional = self._profesional(sesion, h.get("user"))
+                    tramos = {d: [[_txt(t.get("hora_inicio"))[:5], _txt(t.get("hora_fin"))[:5]]
+                                  for t in (h.get(d) or [])] for d in DIAS_SEMANA}
+                    _obtener(sesion, Horario, int(h["id"]), profesional_id=profesional.id if profesional else None,
+                             anio=_txt(h.get("year")), semana=_txt(h.get("week")), tramos=tramos)
+                    n += 1
+            return n
+        return self._registrar("horarios", trabajo)
+
+    def bloqueos(self, desde: date, hasta: date) -> int:
+        def trabajo(sesion: Session) -> int:
+            n = 0
+            for b in self.lector.lista("bloqueos/", {"fecha__gte": desde.isoformat(), "fecha__lte": hasta.isoformat()}):
+                profesional = self._profesional(sesion, b.get("user"))
+                _obtener(sesion, Bloqueo, int(b["id"]), profesional_id=profesional.id if profesional else None,
+                         fecha=_fecha(b.get("fecha")), hora_inicio=_hora(b.get("hora_inicio")),
+                         hora_fin=_hora(b.get("hora_fin")), titulo=_txt(b.get("titulo")))
+                n += 1
+            return n
+        return self._registrar("bloqueos", trabajo)
+
+    # --- Clientas -------------------------------------------------------
+    def guardar_clienta(self, sesion: Session, c: dict, completa: bool = True) -> Clienta:
+        """`completa` = ficha de /api/clientes/; si no, los pocos datos que trae una cita."""
+        kid = _id(c)
+        fila = _por_koibox(sesion, Clienta, kid)
+        if fila is None:
+            fila = Clienta(koibox_id=kid)
+            sesion.add(fila)
+        if completa:
+            fila.nombre, fila.apellido1 = _txt(c.get("nombre")), _txt(c.get("apellido1"))
+            fila.apellido2 = _txt(c.get("apellido2"))
+            fila.fecha_nacimiento = _fecha(c.get("fecha_nacimiento"))
+            fila.acepta_sms = bool(c.get("is_agree_notificaciones_sms"))
+            fila.acepta_email = bool(c.get("is_agree_notificaciones_email"))
+            fila.acepta_rgpd = bool(c.get("is_agree_rgpd"))
+            fila.activa = bool(c.get("is_active", True))
+            fila.total_citas_realizadas = int(c.get("total_citas_realizadas") or 0)
+            fila.importe_ventas = _dinero(c.get("importe_ventas")) or Decimal("0")
+            fila.fecha_ultima_cita = _txt(c.get("fecha_ultima_cita_realizada"))
+            fila.fecha_alta = _txt(c.get("fecha_alta"))
+            fila.ficha_leida_en = ahora()
+        elif not fila.ficha_leida_en:
+            # ClienteSimple trae el nombre completo en "text"
+            fila.nombre = fila.nombre or _txt(c.get("text"))
+        for campo in ("movil", "fijo", "email", "notas"):
+            if c.get(campo) is not None:
+                setattr(fila, campo, _txt(c.get(campo)))
+        if fila.movil:
+            prefijo = _txt(c.get("prefijo_tel")) or "34"
+            fila.movil_normalizado = normalizar_movil(fila.movil, prefijo if prefijo.isdigit() else "34")
+        sesion.flush()
+        return fila
+
+    def clientas_por_id(self, ids: Iterable[int]) -> int:
+        """Lee la ficha completa de estas clientas, de 50 en 50."""
+        ids = sorted(set(ids))
+
+        def trabajo(sesion: Session) -> int:
+            n = 0
+            for i in range(0, len(ids), 50):
+                grupo = ids[i:i + 50]
+                for c in self.lector.lista("clientes/", {"id__in": ",".join(map(str, grupo))}):
+                    self.guardar_clienta(sesion, c)
+                    n += 1
+            return n
+        return self._registrar("clientas", trabajo) if ids else 0
+
+    # --- Citas ----------------------------------------------------------
+    def guardar_cita(self, sesion: Session, c: dict) -> Cita:
+        profesional = self._profesional(sesion, c.get("user"))
+        clienta = None
+        if _id(c.get("cliente")) is not None:
+            datos = c["cliente"] if isinstance(c.get("cliente"), dict) else {"id": c["cliente"]}
+            clienta = self.guardar_clienta(sesion, datos, completa=False)
+        estado = None
+        e = c.get("estado")
+        if _id(e) is not None:
+            nombre = _txt(e.get("nombre") or e.get("text")) if isinstance(e, dict) else ""
+            estado = _por_koibox(sesion, EstadoCita, _id(e))
+            if estado is None:
+                estado = EstadoCita(koibox_id=_id(e), nombre=nombre or f"Estado {_id(e)}")
+                sesion.add(estado)
+                sesion.flush()
+            elif nombre:
+                estado.nombre = nombre
+        servicios = []
+        for s in c.get("servicios") or []:
+            if isinstance(s, dict):
+                servicios.append(self.guardar_servicio(sesion, s) if s.get("id") and s.get("nombre")
+                                 else _por_koibox(sesion, Servicio, _id(s)))
+            else:
+                servicios.append(_por_koibox(sesion, Servicio, _id(s)))
+        fila = _obtener(
+            sesion, Cita, int(c["id"]), fecha=_fecha(c.get("fecha")), hora_inicio=_hora(c.get("hora_inicio")),
+            hora_fin=_hora(c.get("hora_fin")), profesional_id=profesional.id if profesional else None,
+            clienta_id=clienta.id if clienta else None, estado_id=estado.id if estado else None,
+            titulo=_txt(c.get("titulo")), notas=_txt(c.get("notas")), observaciones=_txt(c.get("observaciones")),
+            precio=_dinero(c.get("precio")), origen=_txt(c.get("origen")), padre_koibox_id=_id(c.get("parent")),
+            actualizada_koibox=_txt(c.get("updated")), borrada_en_koibox=False,
+        )
+        fila.servicios = list({s.id: s for s in servicios if s}.values())
+        return fila
+
+    def citas(self, desde: date, hasta: date, completar_clientas: bool = True) -> int:
+        """Copia las citas entre dos fechas. Las que ya no están en Koibox se marcan como borradas."""
+        nuevas_clientas: list[int] = []
+
+        def trabajo(sesion: Session) -> int:
+            vistas = set()
+            for c in self.lector.lista("agenda/", {"fecha__gte": desde.isoformat(), "fecha__lte": hasta.isoformat()}):
+                cita = self.guardar_cita(sesion, c)
+                vistas.add(cita.koibox_id)
+                if cita.clienta and not cita.clienta.ficha_leida_en:
+                    nuevas_clientas.append(cita.clienta.koibox_id)
+            for cita in sesion.scalars(select(Cita).where(Cita.fecha >= desde, Cita.fecha <= hasta,
+                                                          Cita.koibox_id.is_not(None))):
+                if cita.koibox_id not in vistas:
+                    cita.borrada_en_koibox = True
+            return len(vistas)
+
+        n = self._registrar(f"citas {desde.isoformat()}..{hasta.isoformat()}", trabajo)
+        if completar_clientas and nuevas_clientas:
+            self.clientas_por_id(nuevas_clientas)
+        return n
+
+    # --- Un solo elemento (avisos de Koibox) ------------------------------
+    def una(self, recurso: str, koibox_id: int) -> None:
+        """Vuelve a leer de Koibox lo que avisó un webhook. No se fía del cuerpo del aviso,
+        porque Koibox no firma los webhooks."""
+        rutas = {"cita": f"agenda/{koibox_id}/", "clienta": f"clientes/{koibox_id}/",
+                 "servicio": f"servicio/{koibox_id}"}
+        if recurso not in rutas:
+            raise ValueError(f"Recurso desconocido: {recurso}")
+
+        def trabajo(sesion: Session) -> int:
+            datos = self.lector.get(rutas[recurso])
+            if recurso == "cita":
+                cita = self.guardar_cita(sesion, datos)
+                if cita.clienta and not cita.clienta.ficha_leida_en:
+                    self.guardar_clienta(sesion, self.lector.get(f"clientes/{cita.clienta.koibox_id}/"))
+            elif recurso == "clienta":
+                self.guardar_clienta(sesion, datos)
+            else:
+                self.guardar_servicio(sesion, datos)
+            return 1
+        self._registrar(f"aviso {recurso}", trabajo)
+
+    # --- Repasos --------------------------------------------------------
+    def repaso_corto(self, hoy: date | None = None) -> int:
+        hoy = hoy or date.today()
+        return self.citas(hoy, hoy + timedelta(days=14))
+
+    def repaso_largo(self, hoy: date | None = None) -> None:
+        hoy = hoy or date.today()
+        self.profesionales()
+        self.catalogo()
+        self.horarios(hoy=hoy)
+        self.bloqueos(hoy, hoy + timedelta(days=120))
+        # Por tramos de 30 días, para que un fallo no obligue a repetirlo todo
+        inicio = hoy - timedelta(days=30)
+        while inicio <= hoy + timedelta(days=120):
+            fin = min(inicio + timedelta(days=29), hoy + timedelta(days=120))
+            self.citas(inicio, fin)
+            inicio = fin + timedelta(days=1)

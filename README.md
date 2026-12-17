@@ -25,6 +25,13 @@ la app de WhatsApp Business del móvil.
 Si alguien de recepción contesta desde la app del móvil, el asistente deja de
 hablar en ese chat durante 12 horas.
 
+## Núcleo del programa de gestión
+
+El servidor también lleva el núcleo del futuro programa de gestión: una base de
+datos propia que copia Koibox en modo solo lectura, guarda todas las
+conversaciones y ofrece una API (`/api/v1`) para la app del equipo y la web.
+Ver [docs/nucleo.md](docs/nucleo.md).
+
 ## Cómo está hecho
 
 - `app/main.py`: servidor web que recibe los mensajes de Meta (webhook).
@@ -33,6 +40,7 @@ hablar en ese chat durante 12 horas.
 - `app/whatsapp.py`: envío de mensajes por la WhatsApp Cloud API, sin intermediarios.
 - `app/recordatorios.py`: recordatorios del día siguiente (cron diario).
 - `app/store.py`: historial de conversaciones en un archivo SQLite.
+- `app/nucleo/`: núcleo del programa de gestión (tablas, copia de Koibox, bandeja, API).
 
 Modelo de IA: Claude Haiku 5.5 (`claude-haiku-5-5`) con esfuerzo bajo, el más
 barato, por el tope de 70 €/mes. Se cambia con `CLAUDE_MODEL` sin tocar código.
