@@ -172,6 +172,9 @@ class KoiboxClient:
         return self._paginado("agenda/", {"fecha__gte": desde, "fecha__lte": hasta})
 
     # --- Clientes -------------------------------------------------------
+    def cliente(self, cliente_id: int) -> dict:
+        return self._request("GET", f"clientes/{int(cliente_id)}/")
+
     def buscar_cliente_por_movil(self, movil: str) -> dict | None:
         for variante in _variantes_movil(movil):
             data = self._request("GET", "clientes/", params={"movil": variante, "limit": 1})

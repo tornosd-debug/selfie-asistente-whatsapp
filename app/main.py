@@ -8,8 +8,9 @@ from __future__ import annotations
 import json
 import logging
 import os
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from functools import lru_cache
+from zoneinfo import ZoneInfo
 
 import anthropic
 import httpx
@@ -17,11 +18,12 @@ import httpx
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, Response
 from fastapi.responses import PlainTextResponse
 
+from . import plantillas, recordatorios
 from .assistant import Asistente
 from .config import Settings
 from .koibox import KoiboxClient
 from .store import Store
-from .whatsapp import WhatsAppClient, extraer_mensajes, firma_valida
+from .whatsapp import WhatsAppClient, extraer_cobros, extraer_mensajes, firma_valida
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("selfie")
@@ -46,6 +48,22 @@ def componentes() -> tuple[Settings, Store, WhatsAppClient, Asistente]:
             wa.enviar_texto(destino, f"Atender por WhatsApp a +{telefono}: {motivo}")
 
     return s, store, wa, Asistente(s, koibox, store, avisar_equipo=avisar_equipo)
+
+
+@lru_cache
+def contexto_recordatorios() -> recordatorios.Contexto:
+    s, store, wa, asistente = componentes()
+    return recordatorios.Contexto(s, asistente.agenda, store, wa,
+                                  avisar_equipo=asistente.avisar_equipo, asistente=asistente)
+
+
+@app.on_event("startup")
+def programar_recordatorios() -> None:
+    """Con RECORDATORIOS_ACTIVOS=si, manda cada día los recordatorios de mañana (ver app/recordatorios.py)."""
+    if os.environ.get("RECORDATORIOS_ACTIVOS", "no").strip().lower() not in ("si", "sí", "1", "true"):
+        log.info("Recordatorios apagados (RECORDATORIOS_ACTIVOS != si)")
+        return
+    recordatorios.arrancar_programador(contexto_recordatorios)
 
 
 @app.on_event("startup")
@@ -155,6 +173,45 @@ def estados_de_citas() -> dict:
                         for (i, n), c in sorted(cuenta.items(), key=lambda x: -x[1])]}
 
 
+@app.get("/diagnostico/recordatorios")
+def diagnostico_recordatorios() -> dict:
+    """Qué haría la próxima tanda y cuánto llevamos gastado este mes. Solo lectura, sin datos de clientas."""
+    ctx = contexto_recordatorios()
+    s = ctx.settings
+    ahora = datetime.now(ZoneInfo(s.timezone))
+    mes = recordatorios.mes_de(ahora)
+    gasto = ctx.store.gasto_mes(mes, s.precios_eur)
+    resultado: dict = {
+        "activos": s.recordatorios_activos,
+        "modo_prueba_solo_a": len(s.recordatorios_solo_a),
+        "plantilla": s.recordatorio_plantilla, "idioma": s.recordatorio_idioma,
+        "hora": s.recordatorio_hora, "hora_limite": s.recordatorio_hora_limite,
+        "anular_desde_recordatorio": bool(s.recordatorio_anular and s.estado_anulada_id),
+        "confirmar_en_koibox": bool(s.estado_confirmada_id),
+        "gasto_whatsapp_mes": {**gasto, "tope_euros": s.tope_whatsapp_eur_mes},
+        "respuestas_mes": ctx.store.resumen_respuestas(mes),
+    }
+    try:
+        sim = recordatorios.enviar_tanda(ctx, simular=True)
+        resultado["proxima_tanda"] = {
+            **{k: sim[k] for k in ("fecha_citas", "clientas", "omitidos", "parado_por_tope")},
+            "se_mandarian": sim["enviados"],
+            "coste_estimado_euros": round(sim["enviados"] * s.precios_eur.get("utility", 0), 2),
+        }
+    except Exception as e:  # noqa: BLE001
+        resultado["proxima_tanda"] = {"error": type(e).__name__, "detalle": str(e)[:200]}
+    waba = os.environ.get("WA_WABA_ID", "").strip()
+    if waba.isdigit():
+        try:
+            resultado["plantilla_en_meta"] = [
+                {"idioma": p.get("language"), "estado": p.get("status"), "categoria": p.get("category"),
+                 "motivo_rechazo": p.get("rejected_reason")}
+                for p in plantillas.estado(s.recordatorio_plantilla)] or "no existe todavía"
+        except Exception as e:  # noqa: BLE001
+            resultado["plantilla_en_meta"] = {"error": type(e).__name__}
+    return resultado
+
+
 @app.get("/webhook")
 def verificar(request: Request) -> Response:
     """Meta llama aquí una vez al configurar el webhook."""
@@ -201,6 +258,11 @@ async def recibir(request: Request, tareas: BackgroundTasks) -> dict:
                         if eco.get("type") == "text":
                             store.anotar_respuesta_equipo(eco["to"], eco.get("text", {}).get("body", ""))
 
+    # Lo que Meta dice que cobra: para llevar la cuenta del gasto del mes (tope de recordatorios)
+    mes = recordatorios.mes_de(datetime.now(ZoneInfo(s.timezone)))
+    for cobro in extraer_cobros(payload):
+        store.anotar_facturable(cobro["wamid"], cobro["categoria"], mes)
+
     # Estados de entrega (sent/delivered/read/failed): si Meta no pudo entregar, que conste el motivo.
     for entry in payload.get("entry", []):
         for change in entry.get("changes", []):
@@ -224,6 +286,13 @@ def procesar(m: dict) -> None:
         if m["tipo"] not in ("text", "button", "interactive") or not m["texto"].strip():
             if not store.en_manos_humanas(m["telefono"]):
                 wa.enviar_texto(m["telefono"], SOLO_TEXTO)
+            return
+        if recordatorios.es_respuesta(m.get("payload")):
+            recordatorios.atender_boton(contexto_recordatorios(), m["telefono"], m["nombre"],
+                                        m["payload"], m["texto"])
+            return
+        if recordatorios.es_baja(m["texto"]):
+            recordatorios.atender_baja(contexto_recordatorios(), m["telefono"])
             return
         store.anotar_mensaje_clienta(m["telefono"], m["texto"])
         respuesta = asistente.responder(m["telefono"], m["nombre"], m["texto"])

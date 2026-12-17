@@ -11,6 +11,21 @@ import os
 from dataclasses import dataclass, field
 
 
+# Tarifa Meta en EUR para números +34 desde el 1-oct-2026 (comprobar en la tabla oficial de Meta
+# y corregir con PRECIOS_WHATSAPP_JSON si cambia). "service" = respuestas dentro de las 24 h,
+# gratis las 1.000 primeras de cada mes: Meta lo indica en cada aviso de estado (billable).
+PRECIOS_EUR = {"utility": 0.0166, "service": 0.0166, "marketing": 0.0585, "authentication": 0.0166}
+
+
+def _si(name: str) -> bool:
+    return os.environ.get(name, "no").strip().lower() in ("si", "sí", "1", "true")
+
+
+def _int_o_none(name: str) -> int | None:
+    v = os.environ.get(name, "").strip()
+    return int(v) if v else None
+
+
 def _req(name: str) -> str:
     value = os.environ.get(name, "").strip()
     if not value:
@@ -53,6 +68,25 @@ class Settings:
     # Con menos antelación que esto, cambios y anulaciones pasan a recepción.
     horas_minimas_cambio: int = 24
 
+    # --- Recordatorios de cita (ver docs/recordatorios.md). Apagados por defecto. ---
+    recordatorios_activos: bool = False
+    recordatorio_plantilla: str = "recordatorio_cita"
+    recordatorio_idioma: str = "es_ES"
+    # A partir de esta hora (local) se mandan los del día siguiente; después de la hora límite ya no
+    recordatorio_hora: str = "11:00"
+    recordatorio_hora_limite: str = "20:00"
+    recordatorio_dias_antes: int = 1
+    # Modo prueba: si hay números aquí, SOLO se envía a ellos (formato 34600111222)
+    recordatorios_solo_a: tuple[str, ...] = ()
+    # "Anular cita" desde el recordatorio anula en Koibox sin pasar por recepción (necesita estado_anulada_id)
+    recordatorio_anular: bool = False
+    # Si se pone, "Confirmo" cambia la cita a este estado de Koibox; si no, solo se anota aquí
+    estado_confirmada_id: int | None = None
+
+    # --- Control de gasto de WhatsApp (tarifas Meta en EUR para España, por mensaje entregado) ---
+    tope_whatsapp_eur_mes: float = 35.0
+    precios_eur: dict[str, float] = field(default_factory=lambda: dict(PRECIOS_EUR))
+
     @classmethod
     def from_env(cls) -> "Settings":
         return cls(
@@ -76,4 +110,17 @@ class Settings:
             cambios_citas=os.environ.get("CAMBIOS_CITAS", "no").strip().lower() in ("si", "sí", "1", "true"),
             estado_anulada_id=int(os.environ["ESTADO_ANULADA_ID"]) if os.environ.get("ESTADO_ANULADA_ID", "").strip() else None,
             horas_minimas_cambio=int(os.environ.get("HORAS_MINIMAS_CAMBIO", "24")),
+            recordatorios_activos=_si("RECORDATORIOS_ACTIVOS"),
+            recordatorio_plantilla=os.environ.get("RECORDATORIO_PLANTILLA", cls.recordatorio_plantilla),
+            recordatorio_idioma=os.environ.get("RECORDATORIO_IDIOMA", cls.recordatorio_idioma),
+            recordatorio_hora=os.environ.get("RECORDATORIO_HORA", cls.recordatorio_hora),
+            recordatorio_hora_limite=os.environ.get("RECORDATORIO_HORA_LIMITE", cls.recordatorio_hora_limite),
+            recordatorio_dias_antes=int(os.environ.get("RECORDATORIO_DIAS_ANTES", "1")),
+            recordatorios_solo_a=tuple(
+                t.strip().lstrip("+") for t in os.environ.get("RECORDATORIOS_SOLO_A", "").split(",") if t.strip()
+            ),
+            recordatorio_anular=_si("RECORDATORIO_ANULAR"),
+            estado_confirmada_id=_int_o_none("ESTADO_CONFIRMADA_ID"),
+            tope_whatsapp_eur_mes=float(os.environ.get("TOPE_WHATSAPP_EUR_MES", "35")),
+            precios_eur={**PRECIOS_EUR, **json.loads(os.environ.get("PRECIOS_WHATSAPP_JSON", "{}"))},
         )
