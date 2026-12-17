@@ -5,9 +5,9 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -203,3 +203,69 @@ def responder(conversacion_id: int, datos: Respuesta, q: Quien = Depends(quien),
             log.exception("No se pudo pausar el asistente")
     s.commit()
     return {"ok": True, "mensaje_id": m.id if m else None}
+
+
+# --- OlivIA en cada conversación: ver si está en pausa, pausarla o devolverle el chat ---
+
+class CambioAsistente(BaseModel):
+    activo: bool
+
+
+def _estado_asistente(n: Nucleo, v: Conversacion) -> dict:
+    if v.canal != "whatsapp" or n.estado_asistente is None:
+        return {"disponible": False, "pausa": None, "hasta": None}
+    try:
+        por, hasta = n.estado_asistente(v.contacto)
+    except Exception:  # noqa: BLE001
+        log.exception("No se pudo leer el estado del asistente")
+        return {"disponible": False, "pausa": None, "hasta": None}
+    return {"disponible": True, "pausa": por,
+            "hasta": datetime.fromtimestamp(hasta, timezone.utc).isoformat() if hasta else None}
+
+
+@router.get("/conversaciones/{conversacion_id}/asistente")
+def ver_asistente(conversacion_id: int, _: Quien = Depends(quien), n: Nucleo = Depends(nucleo_actual),
+                  s: Session = Depends(sesion)) -> dict:
+    v = s.get(Conversacion, conversacion_id)
+    if v is None:
+        raise HTTPException(404, "No existe")
+    return _estado_asistente(n, v)
+
+
+@router.post("/conversaciones/{conversacion_id}/asistente")
+def cambiar_asistente(conversacion_id: int, datos: CambioAsistente, q: Quien = Depends(quien),
+                      n: Nucleo = Depends(nucleo_actual), s: Session = Depends(sesion)) -> dict:
+    """activo=false: el equipo se queda el chat (12 h). activo=true: OlivIA vuelve a contestar ya."""
+    v = s.get(Conversacion, conversacion_id)
+    if v is None:
+        raise HTTPException(404, "No existe")
+    if v.canal != "whatsapp" or n.pausar_asistente is None or n.reanudar_asistente is None:
+        raise HTTPException(503, "OlivIA no está conectada a este chat")
+    (n.reanudar_asistente if datos.activo else n.pausar_asistente)(v.contacto)
+    log.info("%s %s a OlivIA en la conversación %s", q.nombre, "devuelve el chat" if datos.activo else "pausa", v.id)
+    return _estado_asistente(n, v)
+
+
+# --- Importar la exportación de clientas de Koibox (solo administración) ---------
+
+MAX_ARCHIVO = 15 * 1024 * 1024
+
+
+@router.post("/importar/clientas")
+async def importar_clientas_archivo(archivo: UploadFile = File(...), q: Quien = Depends(solo_admin),
+                                    n: Nucleo = Depends(nucleo_actual), s: Session = Depends(sesion)) -> dict:
+    """Sube el Excel o CSV que exporta Koibox. Devuelve solo cifras, nunca datos de clientas."""
+    from .importar import importar_clientas, leer_tabla
+    datos = await archivo.read(MAX_ARCHIVO + 1)
+    if len(datos) > MAX_ARCHIVO:
+        raise HTTPException(413, "El archivo pasa de 15 MB")
+    try:
+        filas = leer_tabla(archivo.filename or "", datos)
+        resultado = importar_clientas(s, n.cifrador, filas)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    except Exception as e:  # noqa: BLE001
+        log.exception("No se pudo leer el archivo de clientas")
+        raise HTTPException(400, "No se pudo leer el archivo. Prueba a guardarlo como .xlsx o CSV.") from e
+    log.info("%s importó clientas", q.nombre)
+    return resultado

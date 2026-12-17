@@ -185,3 +185,65 @@ def test_llamadas_de_zadarma(cliente_api, monkeypatch):
     assert _aviso_zadarma(c, devuelta).status_code == 200
     assert c.get("/api/v1/bandeja", headers=ADMIN).json()["tareas"] == []
     assert c.post("/api/v1/zadarma/aviso", content="event=NOTIFY_START").json()["ignorado"] == "NOTIFY_START"
+
+
+def test_pausar_y_devolver_a_olivia(cliente_api, tmp_path):
+    from app.store import Store
+    _, n, c = cliente_api
+    store = Store(str(tmp_path / "asistente.sqlite3"))
+    n.registrar_whatsapp(telefono="34600111222", sentido="entrante", autor="clienta", texto="Hola", id_externo="w1")
+    conv = c.get("/api/v1/bandeja", headers=ADMIN).json()["conversaciones"][0]["id"]
+    # Sin WhatsApp conectado no hay nada que pausar
+    assert c.get(f"/api/v1/conversaciones/{conv}/asistente", headers=ADMIN).json()["disponible"] is False
+    assert c.post(f"/api/v1/conversaciones/{conv}/asistente", headers=ADMIN, json={"activo": False}).status_code == 503
+    n.pausar_asistente = lambda tel: store.pasar_a_humano(tel, por="equipo")
+    n.estado_asistente = store.pausa_hasta
+    n.reanudar_asistente = store.devolver_al_asistente
+    crear(c)
+    h = entrar(c)
+    assert c.get(f"/api/v1/conversaciones/{conv}/asistente", headers=h).json() == \
+        {"disponible": True, "pausa": None, "hasta": None}
+    r = c.post(f"/api/v1/conversaciones/{conv}/asistente", headers=h, json={"activo": False}).json()
+    assert r["pausa"] == "equipo" and r["hasta"] and store.en_manos_humanas("34600111222")
+    r = c.post(f"/api/v1/conversaciones/{conv}/asistente", headers=h, json={"activo": True}).json()
+    assert r["pausa"] is None and not store.en_manos_humanas("34600111222")
+    assert c.get(f"/api/v1/conversaciones/{conv}/asistente").status_code == 401
+
+
+def test_importar_exportacion_de_clientas(cliente_api):
+    import io
+    from openpyxl import Workbook
+    from app.nucleo.cifrado import Cifrador
+    from app.nucleo.modelos import Clienta
+    _, n, c = cliente_api
+    n.cifrador = n.sync.cifrador = Cifrador("una-clave-de-pruebas-larga-y-aleatoria-123")
+    n.sync.citas(HOY, HOY)  # Lucía (id Koibox 7) ya está, leída de la API
+    crear(c)
+    csv = ("Id;Nombre;Apellidos;Teléfono móvil;E-mail;DNI;Fecha de nacimiento;Observaciones;Columna rara\n"
+           "7;Otra;Persona;600 11 12 22;;99999999R;01/02/1990;nota nueva;x\n"
+           "900;Ana;Pérez Gil;+34 655 44 33 22;ana@example.com;11111111H;15/03/1985;Piel seca;y\n"
+           ";Sin;Contacto;;;;;;\n"
+           ";Eva;Mora;;eva@example.com;;;;\n")
+    archivo = {"archivo": ("clientes.csv", csv.encode("cp1252"), "text/csv")}
+    assert c.post("/api/v1/importar/clientas", headers=entrar(c), files=archivo).status_code == 403
+    r = c.post("/api/v1/importar/clientas", headers=ADMIN, files=archivo)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert (d["filas"], d["creadas"], d["omitidas"], d["dni_cifrados"]) == (4, 2, 1, 1)
+    assert d["columnas_ignoradas"] == ["Columna rara"] and "Ana" not in r.text
+    with n.sesiones() as s:
+        lucia = s.query(Clienta).filter_by(koibox_id=7).one()
+        assert lucia.nombre == "Lucía" and lucia.notas == "nota nueva"  # no se pisa el nombre de Koibox
+        ana = s.query(Clienta).filter_by(koibox_id=900).one()
+        assert (ana.apellido1, ana.apellido2, ana.movil_normalizado) == ("Pérez", "Gil", "34655443322")
+        assert n.cifrador.descifrar(ana.dni_cifrado) == "11111111H" and ana.fecha_nacimiento.year == 1985
+    # Repetirla no duplica; un Excel también vale
+    libro = Workbook()
+    libro.active.append(["Nombre", "Apellido 1", "Móvil", "Email"])
+    libro.active.append(["Ana", "Pérez", "655443322", "ana@example.com"])
+    b = io.BytesIO()
+    libro.save(b)
+    d = c.post("/api/v1/importar/clientas", headers=ADMIN, files={"archivo": ("c.xlsx", b.getvalue())}).json()
+    assert d["creadas"] == 0 and d["filas"] == 1
+    malo = c.post("/api/v1/importar/clientas", headers=ADMIN, files={"archivo": ("x.csv", b"a;b\n1;2\n")})
+    assert malo.status_code == 400

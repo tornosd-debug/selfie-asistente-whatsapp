@@ -45,6 +45,9 @@ class Nucleo:
         # Los pone el servidor del asistente (main.py) cuando WhatsApp está configurado
         self.enviar_whatsapp: Callable[[str, str], str | None] | None = None
         self.pausar_asistente: Callable[[str], None] | None = None
+        # (quién pausó: "equipo" | "asistente" | None, hasta: epoch | None)
+        self.estado_asistente: Callable[[str], tuple[str | None, float | None]] | None = None
+        self.reanudar_asistente: Callable[[str], None] | None = None
 
     @classmethod
     def desde_entorno(cls) -> "Nucleo":

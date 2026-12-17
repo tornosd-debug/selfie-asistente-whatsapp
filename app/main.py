@@ -122,6 +122,8 @@ def conectar_whatsapp_a_bandeja(n) -> None:
 
     n.enviar_whatsapp = enviar
     n.pausar_asistente = lambda telefono: componentes()[1].pasar_a_humano(telefono, por="equipo")
+    n.estado_asistente = lambda telefono: componentes()[1].pausa_hasta(telefono)
+    n.reanudar_asistente = lambda telefono: componentes()[1].devolver_al_asistente(telefono)
 
 
 def guardar_en_bandeja(**datos) -> None:

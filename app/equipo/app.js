@@ -232,7 +232,7 @@ async function cargarMensajes(id, silencioso = false) {
     const d = m.creado.slice(0, 10);
     const separador = d !== dia ? `<div class="dia-separador">${fechaLarga(d)}</div>` : "";
     dia = d;
-    const autor = m.sentido === "entrante" ? "" : m.autor === "asistente" ? "Asistente" : (m.usuaria || "Equipo");
+    const autor = m.sentido === "entrante" ? "" : m.autor === "asistente" ? "OlivIA" : (m.usuaria || "Equipo");
     return `${separador}<div class="mensaje ${m.sentido} ${m.autor}"><span class="texto">${esc(m.texto)}</span><span class="pie">${autor ? esc(autor) + " · " : ""}${new Date(m.creado).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</span></div>`;
   }).join("");
   const ultimaEntrante = [...mensajes].reverse().find((m) => m.sentido === "entrante");
@@ -252,6 +252,7 @@ async function cargarMensajes(id, silencioso = false) {
       <button class="enlace" id="ver-ficha">Ficha</button>
       <button class="secundario" id="cerrar-conv">${c.estado === "cerrada" ? "Cerrada" : "Cerrar"}</button>
     </div>
+    <div class="olivia-estado" id="olivia-estado" hidden></div>
     <div class="mensajes">${burbujas || `<p class="vacio">${c.canal === "telefono" ? "Las llamadas de este número están en su ficha." : "Sin mensajes."}</p>`}</div>${pie}`;
   const lista = $(".mensajes", chat);
   if (estabaAbajo) lista.scrollTop = lista.scrollHeight;
@@ -270,9 +271,40 @@ async function cargarMensajes(id, silencioso = false) {
     pintarConversaciones();
   });
   $("#ver-ficha").addEventListener("click", () => $("#vista-bandeja").classList.toggle("con-ficha"));
+  if (c.canal === "whatsapp") pintarOlivia(id);
   $("#cerrar-conv").addEventListener("click", async () => {
     await api(`/conversaciones/${id}/leida?cerrar=true`, { method: "POST" });
     cargarBandeja();
+  });
+}
+
+// OlivIA en este chat: si está contestando o en pausa, y el botón para cambiarlo
+async function pintarOlivia(id, datos = null, _ = true) {
+  const caja = $("#olivia-estado");
+  if (!caja) return;
+  if (!datos && estado.olivia?.id === id) pintarOlivia(id, estado.olivia.datos, false); // sin parpadeo al refrescar
+  if (!datos) { try { datos = await api(`/conversaciones/${id}/asistente`); } catch { return; } }
+  estado.olivia = { id, datos };
+  if (estado.conversacion !== id || !datos.disponible) { caja.hidden = true; return; }
+  const hasta = datos.hasta ? new Date(datos.hasta) : null;
+  const cuando = hasta ? (hasta.toDateString() === new Date().toDateString() ? "hasta las " : "hasta mañana a las ")
+    + hasta.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) : "";
+  const texto = datos.pausa === "equipo" ? `OlivIA en pausa ${cuando}: lleváis vosotras este chat.`
+    : datos.pausa === "asistente" ? `OlivIA pasó este chat al equipo ${cuando}.`
+    : "OlivIA está contestando este chat.";
+  caja.hidden = false;
+  caja.className = `olivia-estado ${datos.pausa ? "en-pausa" : "activa"}`;
+  caja.innerHTML = `<span>${esc(texto)}</span>
+    <button class="secundario" id="cambiar-olivia">${datos.pausa ? "Devolver a OlivIA" : "Pausar OlivIA"}</button>`;
+  $("#cambiar-olivia").addEventListener("click", async (e) => {
+    e.target.disabled = true;
+    try {
+      const r = await api(`/conversaciones/${id}/asistente`, { method: "POST", body: JSON.stringify({ activo: !!datos.pausa }) });
+      pintarOlivia(id, r);
+    } catch (err) {
+      alert(err.message);
+      e.target.disabled = false;
+    }
   });
 }
 
@@ -697,6 +729,28 @@ function elegirServicioContra(id, todas) {
     }
   });
 }
+
+$("#form-importar").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const salida = $("#resultado-importar");
+  const boton = $("button", e.target);
+  boton.disabled = true;
+  salida.textContent = "Importando… (puede tardar un minuto)";
+  try {
+    const r = await fetch(`${API}/importar/clientas`, { method: "POST", body: new FormData(e.target),
+      headers: { Authorization: `Bearer ${localStorage.getItem("pase")}` } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : `Error ${r.status}`);
+    salida.innerHTML = `<b>Hecho.</b> ${d.filas} filas: ${d.creadas} nuevas, ${d.actualizadas} completadas, ${d.sin_cambios} sin cambios, ${d.omitidas} sin nombre o sin contacto.
+      ${d.dni_descartados ? `<br>${d.dni_descartados} DNI no guardados: falta la clave de cifrado.` : ""}
+      ${d.columnas_ignoradas.length ? `<br>Columnas no usadas: ${esc(d.columnas_ignoradas.join(", "))}.` : ""}`;
+    e.target.reset();
+  } catch (err) {
+    salida.innerHTML = `<span class="error">${esc(err.message)}</span>`;
+  } finally {
+    boton.disabled = false;
+  }
+});
 
 $("#form-usuaria").addEventListener("submit", async (e) => {
   e.preventDefault();

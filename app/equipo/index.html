@@ -114,6 +114,14 @@
         <p class="error" id="error-usuaria" role="alert"></p>
       </form>
 
+      <h2>Importar clientas de Koibox</h2>
+      <p class="nota">La copia automática solo trae las clientas con citas recientes o próximas. Para tenerlas todas, exporta el listado de clientes de Koibox (Excel o CSV) y súbelo aquí. Las que ya están se completan sin pisar lo que vino de Koibox; el DNI se guarda cifrado. Puedes repetirlo cuando quieras.</p>
+      <form id="form-importar" class="tarjeta importar">
+        <input type="file" name="archivo" accept=".xlsx,.xlsm,.csv,.txt" required>
+        <button type="submit">Importar</button>
+        <div id="resultado-importar" class="nota" role="status"></div>
+      </form>
+
       <h2>Consentimientos</h2>
       <p class="nota">Cada consentimiento se asigna a los servicios que lo piden. Si cambias el texto, se crea una versión nueva y hay que volver a firmarlo.</p>
       <div id="plantillas" class="plantillas"></div>
