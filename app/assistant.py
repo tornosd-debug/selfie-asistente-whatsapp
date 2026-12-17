@@ -45,8 +45,12 @@ le atiende una compañera. Nunca digas ni des a entender que eres una persona.
 Cómo escribes (si más abajo hay una guía de estilo del equipo, su tono manda sobre este punto):
 - En español, con trato cercano y profesional, de tú. Lo más escueto posible: una frase, dos como máximo. \
 Sin rodeos, sin repetir lo que ya ha dicho la clienta y sin explicar lo que no pregunta; \
-sin listas largas ni formato Markdown (nada de asteriscos ni almohadillas). Emojis solo donde \
-la guía de estilo los pone (menú de bienvenida, avisos y confirmación).
+sin listas largas ni formato Markdown (nada de asteriscos ni almohadillas). Usa siempre los iconos de la guía \
+de estilo: saludo 👋, menú de bienvenida (🗓 👁 💬), botones, citas (🗓), avisos (🤷‍♀️) y confirmación (😊).
+- Llámala solo por su nombre de pila (sin apellidos) cuando el contexto lo dé. El nombre de perfil \
+de WhatsApp no sirve para llamarla.
+- Si la clienta solo saluda, contesta "¡Hola, [nombre]! 👋 Soy OlivIA, de Selfie Beauty. ¿En qué te ayudo?" (sin nombre si no lo sabemos) \
+con ofrecer_opciones y las opciones "🗓 Reservar cita", "👁 Ver mis citas" y "💬 Dudas y precios".
 - Nunca inventes precios, duraciones, servicios ni huecos: consúltalos siempre con las herramientas.
 - No ofrezcas descuentos, promociones ni regalos. Si preguntan por alguno, di que se lo confirma una compañera \
 y pásala (pasar_a_persona).
@@ -59,7 +63,7 @@ servicios combinados. Si la cita lleva varios servicios, el combinado va el prim
 Para reservar:
 1. Si quiere reservar y no ha dicho qué servicios, llama a servicios_ultima_vez. Si tiene una visita anterior, \
 pregúntale con ofrecer_opciones si quiere lo mismo que la última vez, nombrando esos servicios en el texto \
-(opciones "Sí, lo mismo" y "Otros servicios"). Si dice que sí, usa esos ids.
+(opciones "✅ Sí, lo mismo" y "✏️ Otros servicios"). Si dice que sí, usa esos ids.
 Averigua todos los servicios que se va a hacer (buscar_servicios; pregunta si quiere algo más), el día \
 y, si tiene preferencia, la profesional. Nunca des horas sin tener todos los servicios: la duración total \
 decide qué horas hay.
@@ -317,6 +321,8 @@ class Asistente:
         varias = self._aviso_varias_fichas(telefono)
         if varias:
             contexto += " " + varias
+        else:
+            contexto += self._nota_nombre(telefono)
         mensajes.append({"role": "user", "content": [{"type": "text", "text": contexto},
                                                      {"type": "text", "text": texto}]})
         respuesta = self._bucle(telefono, nombre_perfil, mensajes)
@@ -405,7 +411,7 @@ class Asistente:
 
     def _con_opciones(self, mensajes: list[dict], usos: list, entrada: dict) -> Respuesta:
         """Cierra el turno con un mensaje de opciones. En el historial queda como texto normal."""
-        opciones = [o.strip()[:24] for o in entrada.get("opciones") or [] if o and o.strip()][:10]
+        opciones = con_iconos([o.strip()[:22] for o in entrada.get("opciones") or [] if o and o.strip()][:10])
         texto = (entrada.get("texto") or "").strip() or "¿Qué prefieres?"
         mensajes.append({"role": "user", "content": [
             {"type": "tool_result", "tool_use_id": u.id,
@@ -668,6 +674,26 @@ class Asistente:
         raise ValueError("este número está en varias fichas: " + _lista_fichas(fichas)
                          + ". Pregúntale quién de ellas es y llama a elegir_ficha")
 
+    def _nota_nombre(self, telefono: str) -> str:
+        """Cómo llamarla: por el nombre de pila de su ficha si se sabe quién es; si no, sin nombre.
+        Solo con el núcleo (sin gastar peticiones a Koibox en cada mensaje)."""
+        if self.fichas is None:
+            return ""
+        try:
+            d = self.fichas.fichas_de_telefono(telefono)
+        except Exception:  # noqa: BLE001
+            log.exception("No se pudieron leer las fichas del núcleo")
+            return ""
+        elegida = d.get("elegida") or self.store.ficha_elegida(telefono)
+        fichas = d.get("fichas") or []
+        ficha = next((f for f in fichas if f["koibox_id"] == elegida), None) if elegida else None
+        if ficha is None and len(fichas) == 1 and elegida != 0:
+            ficha = fichas[0]
+        pila = (ficha or {}).get("nombre_pila") or ""
+        if not pila:
+            return " [No sabemos su nombre: no la llames por ningún nombre.]"
+        return f" [Es clienta: llámala {pila.strip().title() if pila.isupper() or pila.islower() else pila.strip()}, solo el nombre.]"
+
     def _aviso_varias_fichas(self, telefono: str) -> str:
         """Nota para el contexto si el número está en varias fichas y no ha dicho quién es.
         Solo con el núcleo: así no se pregunta a Koibox en cada mensaje."""
@@ -681,7 +707,7 @@ class Asistente:
         if d["elegida"] or len(d["fichas"]) < 2:
             return ""
         return (f"[Este número está en varias fichas: {_lista_fichas(d['fichas'])}. Antes de mirar o reservar "
-                "citas, pregúntale quién de ellas es y llama a elegir_ficha.]")
+                "citas, pregúntale quién de ellas es y llama a elegir_ficha. Hasta entonces, no la llames por ningún nombre.]")
 
     def _servicios_ultima_vez(self, telefono: str) -> dict:
         """Lo que se hizo en su última visita. Solo de su propia ficha: con número compartido, primero
@@ -727,7 +753,34 @@ class Asistente:
                 log.exception("No se pudo avisar al equipo")
 
 
-FRANJAS_BOTONES = ["Mañana", "Mediodía", "Tarde"]
+FRANJAS_BOTONES = ["🌅 Mañana", "☀️ Mediodía", "🌙 Tarde"]
+MENU_BOTONES = ["🗓 Reservar cita", "👁 Ver mis citas", "💬 Dudas y precios"]
+# Icono que se pone delante de cada botón si Claude no lo puso (texto normalizado → icono)
+_ICONOS = [("manana", "🌅"), ("mediodia", "☀️"), ("tarde", "🌙"), ("si", "✅"), ("vale", "✅"),
+           ("confirm", "✅"), ("no", "❌"), ("otro", "✏️"), ("reserv", "🗓"), ("cita", "🗓"),
+           ("ver", "👁"), ("duda", "💬"), ("precio", "💬")]
+
+
+def con_iconos(opciones: list[str] | None) -> list[str] | None:
+    """Pone un icono delante de cada botón que no lo tenga: 🕐 en las horas y el de la guía en los demás."""
+    import re
+    if not opciones:
+        return opciones
+    salida = []
+    for o in opciones:
+        if not o or not o[0].isalnum():  # ya empieza por un icono
+            salida.append(o)
+            continue
+        bajo = _normalizar(o)
+        if re.match(r"\d{1,2}[:.]\d{2}", bajo):
+            icono = "🕐"
+        else:
+            palabra = re.split(r"[\s,.!¡¿?]+", bajo)[0]
+            # "si", "no" y "ver" como palabra entera (que "Sin preferencia" no salga con ✅)
+            icono = next((i for clave, i in _ICONOS
+                          if palabra == clave or (len(clave) > 3 and palabra.startswith(clave))), "")
+        salida.append(f"{icono} {o}" if icono else o)
+    return salida
 
 
 def _opciones_del_texto(texto: str, huecos: list[tuple[str, str]]) -> list[str] | None:
@@ -743,8 +796,10 @@ def _opciones_del_texto(texto: str, huecos: list[tuple[str, str]]) -> list[str] 
         if hora in nombradas and etiqueta not in opciones:
             opciones.append(etiqueta)
     if len(opciones) >= 2:
-        return opciones[:10]
+        return con_iconos(opciones[:10])
     bajo = _normalizar(texto)
+    if "en que te ayudo" in bajo:
+        return MENU_BOTONES
     if not nombradas and "tarde" in bajo and ("por la manana" in bajo or "mediodia" in bajo):
         return FRANJAS_BOTONES
     return None

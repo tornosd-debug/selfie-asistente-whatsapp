@@ -131,7 +131,8 @@ class Nucleo:
         Solo fichas que existen en Koibox: el asistente reserva allí."""
         with self.sesiones() as s:
             conv = conversacion(s, "whatsapp", telefono)
-            fichas = [{"koibox_id": c.koibox_id, "nombre": " ".join(x for x in (c.nombre, c.apellido1) if x)}
+            fichas = [{"koibox_id": c.koibox_id, "nombre": " ".join(x for x in (c.nombre, c.apellido1) if x),
+                       "nombre_pila": (c.nombre or "").strip()}
                       for c in clientas_por_telefono(s, telefono) if c.koibox_id]
             elegida = conv.clienta.koibox_id if conv.clienta_confirmada and conv.clienta else None
             s.commit()
