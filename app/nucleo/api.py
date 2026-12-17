@@ -18,6 +18,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .acceso import leer_pase
+from .comunicacion import pide_atencion
 from .modelos import (Cita, Clienta, Conversacion, Llamada, Mensaje, Profesional, Servicio, ServicioCombinado,
                       Sincronizacion, Tarea, Usuaria, Venta, ahora)
 from .nucleo import Nucleo, nucleo_global
@@ -239,7 +240,8 @@ def bandeja(estado: str = "abierta", canal: str | None = None, s: Session = Depe
         salida.append({
             "id": v.id, "canal": v.canal, "contacto": v.contacto,
             "nombre": v.clienta.nombre_completo if v.clienta else v.nombre_contacto,
-            "clienta_id": v.clienta_id, "clienta_confirmada": v.clienta_confirmada, "estado": v.estado, "asignada_a": v.asignada_a, "no_leidos": v.no_leidos,
+            "clienta_id": v.clienta_id, "clienta_confirmada": v.clienta_confirmada, "estado": v.estado,
+            "pasada_al_equipo": pide_atencion(v), "asignada_a": v.asignada_a, "no_leidos": v.no_leidos,
             "ultimo_mensaje_en": v.ultimo_mensaje_en.isoformat(),
             "ultimo_mensaje": _mensaje(ultimo) if ultimo else None,
         })
@@ -261,8 +263,12 @@ def marcar_leida(conversacion_id: int, cerrar: bool = False, s: Session = Depend
     if v is None:
         raise HTTPException(404, "No existe")
     v.no_leidos = 0
+    if v.pasada_al_equipo_en is not None:
+        # La ha visto una compañera: deja de parpadear; si en 30 min nadie contesta, vuelve
+        v.pasada_vista_en = ahora()
     if cerrar:
         v.estado = "cerrada"
+        v.pasada_al_equipo_en = v.pasada_vista_en = None
     s.commit()
     return {"ok": True}
 

@@ -194,8 +194,10 @@ function pintarConversaciones() {
     return;
   }
   ul.innerHTML = estado.conversaciones.map((c) => `
-    <li data-id="${c.id}" class="${c.id === estado.conversacion ? "elegida" : ""}">
-      <div class="fila"><span class="nombre ${c.no_leidos ? "no-leidos" : ""}">${esc(c.nombre || "+" + c.contacto)}</span>
+    <li data-id="${c.id}" class="${c.id === estado.conversacion ? "elegida" : ""} ${c.pasada_al_equipo ? "pasada" : ""}"
+        title="${c.pasada_al_equipo ? "OlivIA ha pasado este chat al equipo" : ""}">
+      <div class="fila"><span class="nombre ${c.no_leidos ? "no-leidos" : ""}"><span class="asterisco ${c.clienta_id ? "es-clienta" : "no-clienta"}"
+          title="${c.clienta_id ? "Clienta del centro" : "No es clienta (o no se sabe cuál de la ficha)"}">*</span> ${esc(c.nombre || "+" + c.contacto)}</span>
         <span class="hora">${hora(c.ultimo_mensaje_en)}</span></div>
       <div class="fila"><span class="extracto">${c.ultimo_mensaje ? esc((c.ultimo_mensaje.sentido === "saliente" ? "Tú: " : "") + c.ultimo_mensaje.texto) : ""}</span>
         <span><span class="canal ${c.canal}">${NOMBRE_CANAL[c.canal] || c.canal}</span>${c.no_leidos ? ` <span class="contador">${c.no_leidos}</span>` : ""}</span></div>
@@ -209,9 +211,10 @@ async function abrirConversacion(id) {
   pintarConversaciones();
   await cargarMensajes(id);
   const c = estado.conversaciones.find((x) => x.id === id);
-  if (c?.no_leidos) {
+  if (c?.no_leidos || c?.pasada_al_equipo) {
     await api(`/conversaciones/${id}/leida`, { method: "POST" });
     c.no_leidos = 0;
+    c.pasada_al_equipo = false;
     pintarConversaciones();
     pintarContador(estado.conversaciones);
   }

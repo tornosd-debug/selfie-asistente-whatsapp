@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
@@ -13,6 +13,21 @@ from .sync import normalizar_movil
 
 # El texto de privacidad de la web promete borrar los mensajes a los 90 días
 DIAS_CONSERVAR_MENSAJES = 90
+# Chat que OlivIA pasó al equipo: si una compañera lo abre y no contesta, vuelve a parpadear pasado este tiempo
+MINUTOS_REAVISO = 30
+
+
+def pide_atencion(conv: Conversacion, momento: datetime | None = None) -> bool:
+    """True si el chat debe parpadear: OlivIA lo pasó al equipo y nadie lo ha abierto, o se abrió
+    hace más de MINUTOS_REAVISO sin que nadie contestara."""
+    if conv.pasada_al_equipo_en is None:
+        return False
+    if conv.pasada_vista_en is None:
+        return True
+    visto = conv.pasada_vista_en
+    if visto.tzinfo is None:  # SQLite no guarda la zona
+        visto = visto.replace(tzinfo=timezone.utc)
+    return (momento or ahora()) - visto >= timedelta(minutes=MINUTOS_REAVISO)
 
 
 def clientas_por_telefono(sesion: Session, telefono: str, maximo: int = 10) -> list[Clienta]:
@@ -79,12 +94,22 @@ def registrar_mensaje(sesion: Session, *, canal: str, contacto: str, sentido: st
         conv.estado = "abierta"
     elif autor == "equipo":
         conv.no_leidos = 0
+        conv.pasada_al_equipo_en = conv.pasada_vista_en = None
     try:
         sesion.flush()
     except IntegrityError:  # el mismo mensaje llegó dos veces a la vez
         sesion.rollback()
         return None
     return mensaje
+
+
+def marcar_pasada(sesion: Session, telefono: str, cuando: datetime | None = None) -> Conversacion:
+    """OlivIA pasó el chat al equipo: queda abierta y parpadeando hasta que una compañera la abra."""
+    conv = conversacion(sesion, "whatsapp", telefono)
+    conv.pasada_al_equipo_en = cuando or ahora()
+    conv.pasada_vista_en = None
+    conv.estado = "abierta"
+    return conv
 
 
 def registrar_llamada(sesion: Session, *, telefono: str, sentido: str, estado: str, duracion_seg: int = 0,

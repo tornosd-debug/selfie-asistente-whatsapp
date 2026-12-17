@@ -402,3 +402,36 @@ def test_numero_compartido_no_se_adivina(cliente_api):
     assert r.json()["clienta_id"] is None and r.json()["confirmada"] is False
     assert c.put(f"/api/v1/conversaciones/{compartida['id']}/clienta", headers=ADMIN,
                  json={"clienta_id": 99999}).status_code == 404
+
+
+def test_chat_pasado_al_equipo_parpadea_hasta_abrirlo(cliente_api):
+    _, n, c = cliente_api
+    n.registrar_whatsapp(telefono="34644000111", sentido="entrante", autor="clienta", texto="Quiero una queja")
+    n.marcar_pasada("34644000111")
+    v = next(x for x in c.get("/api/v1/bandeja", headers=ADMIN).json()["conversaciones"] if x["contacto"] == "34644000111")
+    assert v["pasada_al_equipo"] is True and v["clienta_id"] is None
+    crear(c)
+    c.post(f"/api/v1/conversaciones/{v['id']}/leida", headers=entrar(c))
+    with n.sesiones() as s:
+        from app.nucleo.modelos import Conversacion
+        assert s.get(Conversacion, v["id"]).pasada_vista_en is not None
+    v = next(x for x in c.get("/api/v1/bandeja", headers=ADMIN).json()["conversaciones"] if x["id"] == v["id"])
+    assert v["pasada_al_equipo"] is False
+    # Contestar desde el móvil también cuenta como visto
+    n.marcar_pasada("34644000111")
+    n.registrar_whatsapp(telefono="34644000111", sentido="saliente", autor="equipo", texto="Te llamo ahora")
+    v = next(x for x in c.get("/api/v1/bandeja", headers=ADMIN).json()["conversaciones"] if x["id"] == v["id"])
+    assert v["pasada_al_equipo"] is False
+
+
+def test_vuelve_a_parpadear_si_nadie_contesta_en_30_min():
+    from app.nucleo.comunicacion import pide_atencion
+    from app.nucleo.modelos import Conversacion
+    t0 = ahora()
+    v = Conversacion(canal="whatsapp", contacto="34600", pasada_al_equipo_en=t0)
+    assert pide_atencion(v, t0)
+    v.pasada_vista_en = t0
+    assert not pide_atencion(v, t0 + timedelta(minutes=29))
+    assert pide_atencion(v, t0 + timedelta(minutes=30))
+    v.pasada_vista_en = t0.replace(tzinfo=None)  # como lo devuelve SQLite
+    assert pide_atencion(v, t0 + timedelta(minutes=31))

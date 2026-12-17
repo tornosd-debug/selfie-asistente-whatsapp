@@ -15,7 +15,8 @@ from functools import lru_cache
 import httpx
 
 from .cifrado import Cifrador, cifrador_desde_entorno
-from .comunicacion import clientas_por_telefono, confirmar_clienta, conversacion, registrar_mensaje
+from .comunicacion import (clientas_por_telefono, confirmar_clienta, conversacion, marcar_pasada,
+                           registrar_mensaje)
 from .db import crear_engine, fabrica_sesiones, migrar, url_desde_entorno
 from .sync import LectorKoibox, Sincronizador
 
@@ -72,6 +73,15 @@ class Nucleo:
                 sesion.commit()
         except Exception:  # noqa: BLE001
             log.exception("No se pudo guardar el mensaje de WhatsApp en el núcleo")
+
+    def marcar_pasada(self, telefono: str) -> None:
+        """OlivIA pasó el chat al equipo. Nunca rompe el flujo del asistente."""
+        try:
+            with self.sesiones() as s:
+                marcar_pasada(s, telefono)
+                s.commit()
+        except Exception:  # noqa: BLE001
+            log.exception("No se pudo marcar el chat como pasado al equipo")
 
     # --- Número compartido por varias fichas (lo usa OlivIA) ------------------
     def fichas_de_telefono(self, telefono: str) -> dict:

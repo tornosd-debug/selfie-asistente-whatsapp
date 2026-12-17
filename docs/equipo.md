@@ -124,3 +124,11 @@ está en varias fichas (madre e hija, pareja…), no se adivina:
 - En la bandeja sale «Este número está en N fichas. ¿Quién es?» para elegirla a mano. Si el número no
   está en ninguna ficha (escribe desde otro móvil), se puede buscar su ficha y unirla.
 - Lo elegido a mano no lo cambian los mensajes siguientes. «Quitar» vuelve al enlace automático.
+
+## Marcas de la bandeja
+
+- Asterisco **azul**: el chat está unido a la ficha de una clienta del centro. **Rojo**: no lo está
+  (número sin ficha, o número compartido sin saber aún quién es).
+- Chat **parpadeando**: OlivIA lo ha pasado al equipo y ninguna compañera lo ha abierto. Al abrirlo deja de
+  parpadear; si en 30 minutos nadie contesta, vuelve a parpadear. Contestar (desde la bandeja o el móvil)
+  o cerrar el chat lo apaga del todo.

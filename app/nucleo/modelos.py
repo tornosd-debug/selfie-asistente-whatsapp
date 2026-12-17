@@ -238,6 +238,10 @@ class Conversacion(Base):
     # True si la eligió el equipo o la propia clienta (número compartido por varias fichas):
     # entonces el enlace automático por teléfono ya no la cambia
     clienta_confirmada: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Cuándo OlivIA la pasó al equipo. Parpadea hasta que una compañera la abre; si en 30 min nadie
+    # contesta, vuelve a parpadear. Se borra al contestar el equipo o cerrarla.
+    pasada_al_equipo_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pasada_vista_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     estado: Mapped[str] = mapped_column(String(20), default="abierta")  # abierta | cerrada
     asignada_a: Mapped[str] = mapped_column(String(80), default="")
     no_leidos: Mapped[int] = mapped_column(Integer, default=0)

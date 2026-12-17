@@ -71,6 +71,9 @@ def componentes() -> tuple[Settings, Store, WhatsAppClient, Asistente]:
     koibox = KoiboxClient(s.koibox_api_key, s.koibox_base_url)
 
     def avisar_equipo(telefono: str, motivo: str) -> None:
+        n = nucleo_global()
+        if n is not None:
+            n.marcar_pasada(telefono)  # en la bandeja parpadea hasta que una compañera lo abra
         # Solo llega si la persona avisada escribió al número en las últimas 24 h (regla de Meta).
         for destino in s.avisos_a:
             wa.enviar_texto(destino, f"Atender por WhatsApp a +{telefono}: {motivo}")
