@@ -410,7 +410,7 @@ async function cargarFicha(clientaId, destino) {
     ${estado.yo.ve_salud ? `<h4>Datos de salud</h4><div class="privado"><button class="secundario ver-privado">Ver información clínica y DNI</button>
       <p class="nota">Queda registrado quién lo consulta.</p></div>` : ""}
     <h4>Consentimientos</h4><div class="consentimientos"><p class="nota">Cargando…</p></div>
-    ${estado.yo.ve_salud ? `<h4>Casillas de salud</h4><div class="condiciones"><p class="nota">Cargando…</p></div>` : ""}
+    <div class="bloque-salud" hidden><h4>Casillas de salud</h4><div class="condiciones"></div></div>
     ${f.tareas_pendientes.length ? `<h4>Pendiente</h4>${f.tareas_pendientes.map((t) => `<div class="cita-linea">${esc(t.titulo)}</div>`).join("")}` : ""}
     <h4>Próximas citas</h4>${f.proximas_citas.map(linea).join("") || '<p class="nota">Ninguna.</p>'}
     <h4>Últimas citas</h4>${f.ultimas_citas.map(linea).join("") || '<p class="nota">Ninguna.</p>'}
@@ -473,7 +473,9 @@ async function cargarSalud(clientaId, clienta, destino) {
   $$("button[data-accion]", cajaC).forEach((b) => b.addEventListener("click", () => pedirFirma(clientaId, b)));
   $$("button.pdf", cajaC).forEach((b) => b.addEventListener("click", () => abrirPdf(b.dataset.firma)));
 
-  if (!cajaS) return;
+  // Solo si una próxima cita lleva un servicio que pide las casillas de salud
+  if (!cajaS || !datos.salud_necesaria || !estado.yo.ve_salud) return;
+  $(".bloque-salud", destino).hidden = false;
   const marcadas = new Set(datos.condiciones || []);
   const todas = await api("/salud/condiciones").catch(() => ({}));
   cajaS.innerHTML = `<div class="casillas">${Object.entries(todas).map(([k, v]) =>

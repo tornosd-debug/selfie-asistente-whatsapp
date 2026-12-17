@@ -47,6 +47,8 @@ clientas tienen que volver a firmar. Las contraindicaciones van dentro del propi
   **Firmar aquí (tablet)**. El enlace es de un solo uso y caduca a los 14 días.
 - La clienta lee el texto, marca sus casillas de salud, escribe su nombre y firma con el dedo.
   Se guarda la firma, la fecha, la IP, el navegador y una huella SHA-256; el PDF sale en la ficha.
+- Las casillas de salud solo aparecen en la ficha si una próxima cita lleva un servicio cuyo consentimiento
+  las pide. Si no, no se ven (ni se descifran).
 - Las casillas de salud van cifradas con `NUCLEO_CLAVE_CIFRADO`. Solo las ven y cambian las cuentas
   con permiso de datos de salud, y queda registrado. Las demás solo ven el aviso de la cita.
 - Todo es una comparación fija: los datos de salud **nunca** van a la IA.

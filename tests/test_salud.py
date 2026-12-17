@@ -156,3 +156,16 @@ def test_mandar_enlace_por_whatsapp_solo_en_24h(preparado):
     with n.sesiones() as s:
         m = s.scalar(select(Mensaje).where(Mensaje.sentido == "saliente"))
         assert m.autor == "equipo" and m.id_externo == "wamid.firma"
+
+
+def test_casillas_de_salud_solo_si_un_servicio_las_pide(preparado):
+    n, c, laser, lucia = preparado
+    salud = c.get(f"/api/v1/clientas/{lucia}/salud", headers=ADMIN).json()
+    assert salud["salud_necesaria"] is False and "condiciones" not in salud
+    with n.sesiones() as s:
+        assert s.scalar(select(AccesoDatos)) is None  # ni se descifran ni queda acceso
+    # Su próxima cita lleva un servicio con consentimiento que pide las casillas
+    c.post("/api/v1/consentimientos", headers=ADMIN,
+           json={"nombre": "Láser diodo", "texto": TEXTO, "servicio_ids": [laser], "pide_cuestionario": True})
+    salud = c.get(f"/api/v1/clientas/{lucia}/salud", headers=ADMIN).json()
+    assert salud["salud_necesaria"] is True and salud["condiciones"] == []
