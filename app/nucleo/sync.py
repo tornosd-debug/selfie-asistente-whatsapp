@@ -14,7 +14,9 @@ y un repaso largo cada noche (ver planificador.py).
 from __future__ import annotations
 
 import logging
+import re
 import time as reloj
+import unicodedata
 from collections.abc import Callable, Iterable
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
@@ -31,6 +33,55 @@ log = logging.getLogger("selfie.nucleo.sync")
 # Campos de la ficha de Koibox que NO se copian (datos de salud y documento de identidad)
 CAMPOS_EXCLUIDOS = ("informacion_clinica", "dni")
 DIAS_SEMANA = ("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")
+
+
+# Palabras que indican un posible dato de salud en las notas de una ficha.
+# Se buscan sin tildes y en minúsculas; solo se cuentan, el texto no se guarda.
+PALABRAS_SALUD = {
+    "alergia": r"alergi|alergic",
+    "embarazo o lactancia": r"embaraz|lactan|gestacion",
+    "medicacion": r"medicac|medicament|pastilla|toma \w+ ?mg|antibiotic|anticoagul|sintrom|roacutan|isotretino",
+    "contraindicacion": r"contraindic",
+    "enfermedad o diagnostico": r"diabet|hipertens|tension alta|cancer|oncolog|quimio|epileps|tiroid|"
+                                r"lupus|psoriasis|dermatitis|rosacea|herpes|vitiligo|enfermedad",
+    "cirugia o implantes": r"cirugi|operad|operacion|marcapasos|protesis|implante|placa metal",
+    "piel o reacciones": r"reaccion|irritac|quemadur|manchas? por|sensibilidad",
+}
+
+
+def _sin_tildes(texto: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", texto.lower()) if unicodedata.category(c) != "Mn")
+
+
+def _aplanar(valor) -> str:
+    """Todo el texto de un campo que puede ser texto, lista u objeto."""
+    if valor is None or isinstance(valor, bool):
+        return ""
+    if isinstance(valor, dict):
+        return " ".join(_aplanar(v) for v in valor.values())
+    if isinstance(valor, list):
+        return " ".join(_aplanar(v) for v in valor)
+    return str(valor).strip()
+
+
+def _claves_con_dato(valor, prefijo: str = "") -> list[str]:
+    """Nombres de los apartados con algo escrito (los nombres de campo, nunca su contenido)."""
+    if not isinstance(valor, dict):
+        return []
+    claves = []
+    for k, v in valor.items():
+        nombre = f"{prefijo}{k}"
+        if isinstance(v, dict):
+            claves += _claves_con_dato(v, nombre + ".")
+        elif _aplanar(v):
+            claves.append(nombre)
+    return claves
+
+
+def revisar_texto(texto: str) -> list[str]:
+    """Qué grupos de PALABRAS_SALUD aparecen en el texto."""
+    limpio = _sin_tildes(texto)
+    return [grupo for grupo, patron in PALABRAS_SALUD.items() if re.search(patron, limpio)]
 
 
 class KoiboxLecturaError(Exception):
@@ -371,6 +422,51 @@ class Sincronizador:
                     n += 1
             return n
         return self._registrar("clientas", trabajo) if ids else 0
+
+    def revisar_notas(self) -> dict | None:
+        """Lee otra vez las fichas de las clientas ya copiadas y CUENTA cuántas tienen
+        `informacion_clinica` o `notas` con palabras de salud. No guarda ningún texto:
+        el resultado son cifras, en sincronizaciones.resumen (tipo "revision_notas")."""
+        with self.sesiones() as sesion:
+            ids = sorted(k for k in sesion.scalars(select(Clienta.koibox_id)) if k is not None)
+        if not ids:
+            return None  # aún no hay clientas copiadas
+        resumen: dict = {"fichas": 0, "informacion_clinica": {}, "notas": {}}
+        for campo in ("informacion_clinica", "notas"):
+            resumen[campo] = {"con_texto": 0, "con_palabras_salud": 0,
+                              "por_grupo": {g: 0 for g in PALABRAS_SALUD}}
+        apartados: dict[str, int] = {}
+        tipos: dict[str, int] = {}
+
+        def trabajo(sesion: Session) -> int:
+            for i in range(0, len(ids), 50):
+                grupo = ids[i:i + 50]
+                for c in self.lector.lista("clientes/", {"id__in": ",".join(map(str, grupo))}):
+                    resumen["fichas"] += 1
+                    clinica = c.get("informacion_clinica")
+                    tipos[type(clinica).__name__] = tipos.get(type(clinica).__name__, 0) + 1
+                    for clave in _claves_con_dato(clinica):
+                        apartados[clave] = apartados.get(clave, 0) + 1
+                    for campo, valor in (("informacion_clinica", clinica), ("notas", c.get("notas"))):
+                        texto = _aplanar(valor)
+                        if not texto:
+                            continue
+                        r = resumen[campo]
+                        r["con_texto"] += 1
+                        grupos = revisar_texto(texto)
+                        if grupos:
+                            r["con_palabras_salud"] += 1
+                        for g in grupos:
+                            r["por_grupo"][g] += 1
+            resumen["informacion_clinica"]["tipo_de_campo"] = tipos
+            resumen["informacion_clinica"]["apartados_rellenos"] = dict(
+                sorted(apartados.items(), key=lambda x: -x[1])[:30])
+            registro = sesion.scalars(select(Sincronizacion).where(Sincronizacion.tipo == "revision_notas")
+                                      .order_by(Sincronizacion.id.desc()).limit(1)).first()
+            registro.resumen = resumen
+            return resumen["fichas"]
+        self._registrar("revision_notas", trabajo)
+        return resumen
 
     # --- Citas ----------------------------------------------------------
     def guardar_cita(self, sesion: Session, c: dict) -> Cita:

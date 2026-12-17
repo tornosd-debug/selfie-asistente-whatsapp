@@ -268,3 +268,5 @@ class Sincronizacion(Base):
     elementos: Mapped[int] = mapped_column(Integer, default=0)
     peticiones: Mapped[int] = mapped_column(Integer, default=0)
     error: Mapped[str] = mapped_column(Text, default="")
+    # Solo cifras (p. ej. la revisión de notas): nunca texto de las fichas
+    resumen: Mapped[dict | None] = mapped_column(JSON)

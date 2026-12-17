@@ -318,3 +318,25 @@ def test_sigue_redirecciones(entorno):
     with n.sesiones() as s:
         from app.nucleo.modelos import Recurso
         assert s.scalar(select(Recurso.nombre)) == "Cabina 1"
+
+
+def test_revision_de_notas_solo_cuenta(entorno, monkeypatch):
+    import app.main as main
+    _, n = entorno
+    assert n.sync.revisar_notas() is None  # sin clientas no hace nada
+    n.sync.citas(HOY, HOY + timedelta(days=1))
+    r = n.sync.revisar_notas()
+    assert r["fichas"] == 1
+    assert r["informacion_clinica"]["con_texto"] == 1
+    assert r["informacion_clinica"]["con_palabras_salud"] == 1
+    assert r["informacion_clinica"]["por_grupo"]["alergia"] == 1
+    monkeypatch.setattr(main, "nucleo_global", lambda: n)
+    d = TestClient(app).get("/diagnostico/nucleo").json()
+    assert d["revision_notas"]["fichas"] == 1
+    assert "Alergia X" not in str(d) and "Lucía" not in str(d)
+
+
+def test_revisar_texto():
+    from app.nucleo.sync import revisar_texto
+    assert revisar_texto("Está EMBARAZADA, toma Sintrom") == ["embarazo o lactancia", "medicacion"]
+    assert revisar_texto("tinte 6.0 raíz, le gusta el agua tibia") == []

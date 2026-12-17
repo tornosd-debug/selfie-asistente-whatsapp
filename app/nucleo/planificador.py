@@ -51,14 +51,25 @@ def copia_larga_reciente(nucleo: Nucleo, horas: int = 20) -> bool:
     return ahora() - ultima < timedelta(hours=horas)
 
 
+def revision_notas_hecha(nucleo: Nucleo) -> bool:
+    with nucleo.sesiones() as sesion:
+        return sesion.scalar(select(Sincronizacion.id).where(Sincronizacion.tipo == "revision_notas",
+                                                             Sincronizacion.ok.is_(True)).limit(1)) is not None
+
+
 async def bucle(nucleo: Nucleo, zona: str = "Europe/Madrid") -> None:
     tz = ZoneInfo(zona)
     noche = proxima_noche(datetime.now(tz))
     if nucleo.sync_activo and nucleo.sync and not await asyncio.to_thread(copia_larga_reciente, nucleo):
         # Primera vez (o tras mucho sin copiar): copia larga al arrancar, sin esperar a la noche
         noche = datetime.now(tz)
+    revisar = True
     while True:
         try:
+            if revisar and nucleo.sync_activo and nucleo.sync and not await asyncio.to_thread(
+                    revision_notas_hecha, nucleo):
+                # Una sola vez: cifras de cuántas fichas tienen datos de salud (ver sync.revisar_notas)
+                revisar = await asyncio.to_thread(nucleo.sync.revisar_notas) is None
             if datetime.now(tz) >= noche:
                 await asyncio.to_thread(tareas_nocturnas, nucleo)
                 noche = proxima_noche(datetime.now(tz))
