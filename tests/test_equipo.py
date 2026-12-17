@@ -342,3 +342,23 @@ def test_importar_ventas(cliente_api):
     assert {x["ticket"] for x in ficha["ventas"]} == {"2610001", "R-2600001"}
     assert c.post("/api/v1/importar/ventas", headers=ADMIN,
                   files={"archivo": ("x.csv", b"a;b\n1;2\n")}).status_code == 400
+
+
+def test_plantillas_de_importacion(cliente_api):
+    import io
+    from openpyxl import load_workbook
+    from app.nucleo.importar import importar_citas, importar_clientas, importar_ventas
+    _, n, c = cliente_api
+    for tipo, funcion in (("clientas", importar_clientas), ("citas", importar_citas), ("ventas", importar_ventas)):
+        r = c.get(f"/api/v1/importar/plantilla/{tipo}")
+        assert r.status_code == 200 and "spreadsheet" in r.headers["content-type"]
+        libro = load_workbook(io.BytesIO(r.content))
+        filas = [list(x) for x in libro.worksheets[0].iter_rows(values_only=True)]
+        assert len(filas) == 1  # solo títulos, sin datos
+        # El importador reconoce todas las columnas de su plantilla
+        with n.sesiones() as s:
+            if tipo == "clientas":
+                assert importar_clientas(s, None, filas)["columnas_ignoradas"] == []
+            else:
+                funcion(s, filas)
+    assert c.get("/api/v1/importar/plantilla/otra").status_code == 404

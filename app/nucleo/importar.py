@@ -560,3 +560,56 @@ def importar_ventas(s: Session, filas: list[list]) -> dict:
     r["importe"] = round(r["importe"], 2)
     log.info("Importación de ventas: %s", r)
     return r
+
+
+# --- Plantillas vacías para cada importador ------------------------------------------
+
+PLANTILLAS = {
+    "clientas": {
+        "columnas": ["Nombre", "Primer apellido", "Segundo apellido", "Móvil", "Fijo", "Email", "DNI",
+                     "Fecha de nacimiento", "Observaciones"],
+        "ayuda": ["Una fila por clienta. Hacen falta el nombre y el móvil o el email.",
+                  "Móvil con o sin +34 y con o sin espacios. Fecha de nacimiento como 31/12/1990.",
+                  "Si ya existe (mismo móvil o email), solo se rellenan los huecos.",
+                  "Vale también el Excel de Koibox: Clientes → Exportar."],
+    },
+    "citas": {
+        "columnas": ["Cliente", "Teléfono", "Empleado", "Fecha", "Hora", "Título", "Estado", "Observaciones",
+                     "Servicios"],
+        "ayuda": ["Una fila por cita. Fecha como 2024-05-31 y hora como 10:30.",
+                  "Servicios: uno por línea dentro de la celda (Alt+Intro), con el nombre del catálogo.",
+                  "Solo se importan citas de hace más de un mes; las recientes llegan solas de Koibox.",
+                  "Vale también el Excel de Koibox: Agenda → Exportar."],
+    },
+    "ventas": {
+        "columnas": ["Fecha venta", "Ticket", "Email", "Cliente", "Empleado", "Concepto", "Categoría", "Cantidad",
+                     "Subtotal", "Impuesto", "Cuota", "Descuento", "Total", "Forma de pago", "Deuda"],
+        "ayuda": ["Por cada ticket: una fila por servicio o producto (Empleado = quien lo hizo) y después una fila",
+                  "con Concepto «Total Ticket» (Empleado = quien cobró, Forma de pago y Total del ticket).",
+                  "Las devoluciones llevan ticket «R-…» e importes negativos. Un ticket ya importado no se repite.",
+                  "Vale también el Excel de Koibox: Caja → Buscar venta → Exportar ventas."],
+    },
+}
+
+
+def plantilla_xlsx(tipo: str) -> bytes:
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    p = PLANTILLAS[tipo]
+    libro = Workbook()
+    hoja = libro.active
+    hoja.title = "General" if tipo == "ventas" else tipo.capitalize()
+    hoja.append(p["columnas"])
+    for celda in hoja[1]:
+        celda.font = Font(bold=True, color="FFFFFF")
+        celda.fill = PatternFill("solid", fgColor="A2546F")
+    for i, nombre in enumerate(p["columnas"], 1):
+        hoja.column_dimensions[hoja.cell(1, i).column_letter].width = max(14, len(nombre) + 4)
+    hoja.freeze_panes = "A2"
+    ayuda = libro.create_sheet("Cómo rellenarla")
+    ayuda.column_dimensions["A"].width = 110
+    for linea in ["Rellena la primera hoja a partir de la fila 2, sin cambiar los títulos.", *p["ayuda"]]:
+        ayuda.append([linea])
+    b = io.BytesIO()
+    libro.save(b)
+    return b.getvalue()

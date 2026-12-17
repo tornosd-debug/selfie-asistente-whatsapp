@@ -117,6 +117,7 @@
       <h2>Importar clientas de Koibox</h2>
       <p class="nota">La copia automática solo trae las clientas con citas recientes o próximas. Para tenerlas todas, exporta el listado de clientes de Koibox (Excel o CSV) y súbelo aquí. Las que ya están se completan sin pisar lo que vino de Koibox; el DNI se guarda cifrado. Puedes repetirlo cuando quieras.</p>
       <form id="form-importar" class="tarjeta importar">
+        <a class="plantilla-enlace" href="/api/v1/importar/plantilla/clientas" download>Descargar plantilla (Excel)</a>
         <input type="file" name="archivo" accept=".xlsx,.xlsm,.csv,.txt" required>
         <button type="submit">Importar</button>
         <div id="resultado-importar" class="nota" role="status"></div>
@@ -125,6 +126,7 @@
       <h2>Importar historial de citas de Koibox</h2>
       <p class="nota">En Koibox: Agenda → Exportar (elige las fechas). Solo se importan las citas de hace más de un mes; las recientes y futuras ya llegan solas. No se duplican si lo repites. Si son muchos años, mejor de año en año.</p>
       <form id="form-importar-citas" class="tarjeta importar">
+        <a class="plantilla-enlace" href="/api/v1/importar/plantilla/citas" download>Descargar plantilla (Excel)</a>
         <input type="file" name="archivo" accept=".xlsx,.xlsm,.csv,.txt,.tsv" required>
         <button type="submit">Importar citas</button>
         <div class="nota resultado" role="status"></div>
@@ -133,6 +135,7 @@
       <h2>Importar ventas de Koibox</h2>
       <p class="nota">En Koibox: Caja → Buscar venta → Exportar ventas (elige las fechas). Sube el Excel tal cual. Guarda cada ticket con sus servicios, quién los hizo y quién cobró. No duplica tickets.</p>
       <form id="form-importar-ventas" class="tarjeta importar">
+        <a class="plantilla-enlace" href="/api/v1/importar/plantilla/ventas" download>Descargar plantilla (Excel)</a>
         <input type="file" name="archivo" accept=".xlsx,.xlsm,.csv" required>
         <button type="submit">Importar ventas</button>
         <div class="nota resultado" role="status"></div>
