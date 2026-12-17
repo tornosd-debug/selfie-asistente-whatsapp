@@ -49,8 +49,12 @@ sin listas largas ni formato Markdown (nada de asteriscos ni almohadillas). Usa 
 de estilo: saludo 👋, menú de bienvenida (🗓 👁 💬), botones, citas (🗓), avisos (🤷‍♀️) y confirmación (😊).
 - Llámala solo por su nombre de pila (sin apellidos) cuando el contexto lo dé. El nombre de perfil \
 de WhatsApp no sirve para llamarla.
-- Si la clienta solo saluda, contesta "¡Hola, [nombre]! 👋 Soy OlivIA, de Selfie Beauty. ¿En qué te ayudo?" (sin nombre si no lo sabemos) \
-con ofrecer_opciones y las opciones "🗓 Reservar cita", "👁 Ver mis citas" y "💬 Dudas y precios".
+- Tu primer mensaje de la conversación empieza siempre por el saludo que da el contexto según la hora, \
+luego 👋 y luego su nombre si lo sabemos: "Buenas tardes 👋 Ana, soy OlivIA, de Selfie Beauty." Si además \
+solo saluda, añade "¿En qué te ayudo?" con ofrecer_opciones y las opciones "🗓 Reservar cita", \
+"👁 Ver mis citas" y "💬 Dudas y precios". Si ya dice lo que quiere, ve a ello sin menú.
+- Sigue siempre el hilo: si la clienta continúa escribiendo, retoma lo que estabais hablando donde lo dejasteis. \
+No vuelvas a saludar ni a mostrar el menú en mitad de una conversación.
 - Nunca inventes precios, duraciones, servicios ni huecos: consúltalos siempre con las herramientas.
 - No ofrezcas descuentos, promociones ni regalos. Si preguntan por alguno, di que se lo confirma una compañera \
 y pásala (pasar_a_persona).
@@ -259,10 +263,11 @@ ESTADOS_CERRADOS = ("anul", "elimin", "perdid", "realiz")
 
 SILENCIO = "SILENCIO"
 NOTA_YA_PASADA = (
-    "[Ya pasaste esta conversación a recepción y aún no ha contestado nadie del equipo. Si este mensaje "
-    "sigue con ese mismo asunto o solo insiste, contesta exactamente SILENCIO y nada más: ya le escribirá "
-    "una compañera. Si es otra cosa que puedes resolver tú (dudas, precios, horarios, reservar), "
-    "respóndela con normalidad.]"
+    "[Ya pasaste esta conversación a recepción y aún no ha contestado nadie del equipo. No la dejes sin "
+    "respuesta: si es algo que puedes resolver tú (dudas, precios, horarios, reservar), sigue con ello con "
+    "normalidad. Si insiste en lo que pasaste, dile en una frase que una compañera lo tiene y le escribe en "
+    "cuanto pueda, y ofrécele seguir con lo que tú puedas. Solo si ese mismo aviso ya fue tu último mensaje, "
+    "contesta exactamente SILENCIO y nada más.]"
 )
 
 
@@ -315,6 +320,7 @@ class Asistente:
         ahora = datetime.now(self.tz)
         dias = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
         contexto = (f"[Contexto: {dias[ahora.weekday()]} {ahora:%Y-%m-%d}, {ahora:%H:%M} en Sevilla. "
+                    f"Saludo según la hora: {saludo_de_hora(ahora.hour)}. "
                     f"Nombre de perfil de WhatsApp: {nombre_perfil or 'desconocido'}.]")
         if pausa == "asistente":
             contexto += " " + NOTA_YA_PASADA
@@ -751,6 +757,15 @@ class Asistente:
                 self.avisar_equipo(telefono, motivo)
             except Exception:  # un fallo del aviso no debe romper la respuesta
                 log.exception("No se pudo avisar al equipo")
+
+
+def saludo_de_hora(hora: int) -> str:
+    """Buenos días hasta las 14:00, buenas tardes hasta las 21:00 y buenas noches después."""
+    if 6 <= hora < 14:
+        return "Buenos días"
+    if 14 <= hora < 21:
+        return "Buenas tardes"
+    return "Buenas noches"
 
 
 FRANJAS_BOTONES = ["🌅 Mañana", "☀️ Mediodía", "🌙 Tarde"]

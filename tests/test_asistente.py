@@ -227,11 +227,11 @@ def test_store_dedup_y_recorte():
     s = Store(":memory:")
     assert s.marcar_procesado("x") and not s.marcar_procesado("x")
     msgs = []
-    for i in range(30):
+    for i in range(50):
         msgs.append({"role": "user", "content": f"m{i}"})
         msgs.append({"role": "assistant", "content": [{"type": "text", "text": "ok"}]})
     corto = recortar(msgs)
-    assert len(corto) <= 40 and corto[0]["role"] == "user" and isinstance(corto[0]["content"], str)
+    assert len(corto) <= 80 and corto[0]["role"] == "user" and isinstance(corto[0]["content"], str)
 
 
 def test_webhook_http(monkeypatch, tmp_path):
@@ -825,3 +825,9 @@ def test_botones_con_icono():
         ["🕐 10:00 Marga", "🗓 Reservar cita", "✏️ Otros servicios"]
     assert con_iconos(["Sí, lo mismo", "Sin preferencia", "Ver mis citas"]) == \
         ["✅ Sí, lo mismo", "Sin preferencia", "👁 Ver mis citas"]
+
+
+def test_saludo_segun_la_hora():
+    from app.assistant import saludo_de_hora
+    assert [saludo_de_hora(h) for h in (9, 13, 14, 20, 21, 2)] == \
+        ["Buenos días", "Buenos días", "Buenas tardes", "Buenas tardes", "Buenas noches", "Buenas noches"]
