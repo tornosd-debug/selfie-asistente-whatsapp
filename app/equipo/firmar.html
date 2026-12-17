@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Consentimiento · Selfie Beauty</title>
+  <style>
+    :root { --tinta: #2f2a33; --suave: #6f6874; --linea: #e4dfdb; --acento: #a2546f; --error: #b3261e; --ok: #2e7d5b;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--tinta); background: #f6f3f1; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(680px, 100%); margin: 0 auto; padding: 1.2rem 1rem 3rem; }
+    header { display: flex; align-items: baseline; gap: .6rem; margin-bottom: 1rem; }
+    header strong { font-size: 1.15rem; }
+    header span { color: var(--suave); font-size: .9rem; }
+    .tarjeta { background: #fff; border: 1px solid var(--linea); border-radius: 12px; padding: 1.1rem; margin-bottom: 1rem; }
+    h1 { font-size: 1.3rem; margin: 0 0 .3rem; }
+    h2 { font-size: 1.05rem; margin: 0 0 .6rem; }
+    .nota { color: var(--suave); font-size: .88rem; }
+    .texto { white-space: pre-wrap; line-height: 1.5; font-size: .98rem; max-height: 55vh; overflow: auto;
+      border: 1px solid var(--linea); border-radius: 8px; padding: .8rem; background: #fcfbfa; }
+    .casillas { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .45rem .8rem; }
+    label.casilla { display: flex; gap: .5rem; align-items: flex-start; font-size: .95rem; }
+    label.casilla input { width: 1.2rem; height: 1.2rem; margin-top: .1rem; flex: none; }
+    label.campo { display: grid; gap: .3rem; font-size: .95rem; margin-bottom: .8rem; }
+    input[type=text] { font: inherit; border: 1px solid var(--linea); border-radius: 8px; padding: .6rem; }
+    .lienzo { position: relative; border: 2px dashed var(--linea); border-radius: 10px; background: #fff; touch-action: none; }
+    canvas { display: block; width: 100%; height: 190px; cursor: crosshair; }
+    .lienzo .pista { position: absolute; inset: 0; display: grid; place-items: center; color: #b9b2bd; pointer-events: none; }
+    .fila { display: flex; gap: .6rem; align-items: center; justify-content: space-between; margin-top: .4rem; }
+    button { font: inherit; border: 0; border-radius: 8px; padding: .7rem 1.2rem; cursor: pointer; background: var(--acento); color: #fff; }
+    button.secundario { background: #f5e7ec; color: var(--acento); padding: .4rem .8rem; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .enviar { width: 100%; font-size: 1.05rem; margin-top: .6rem; }
+    .error { color: var(--error); min-height: 1.2em; }
+    .hecho { text-align: center; padding: 2rem 1rem; }
+    .hecho b { color: var(--ok); font-size: 1.2rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <header><strong>Selfie Beauty</strong><span>Consentimiento informado</span></header>
+    <div id="contenido"><p class="nota">Cargando…</p></div>
+  </main>
+  <script>
+  "use strict";
+  const token = location.pathname.split("/").filter(Boolean).pop();
+  const caja = document.getElementById("contenido");
+  const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const final = (titulo, texto) => { caja.innerHTML = `<div class="tarjeta hecho"><b>${esc(titulo)}</b><p>${esc(texto)}</p></div>`; };
+
+  async function cargar() {
+    let r;
+    try { r = await fetch(`/api/v1/firma/${encodeURIComponent(token)}`); }
+    catch { return final("Sin conexión", "Vuelve a intentarlo en un momento."); }
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return final(r.status === 410 ? "Enlace no disponible" : "No encontrado", d.detail || "Este enlace no es válido.");
+    pintar(d);
+  }
+
+  function pintar(d) {
+    const casillas = Object.entries(d.condiciones).map(([clave, texto]) =>
+      `<label class="casilla"><input type="checkbox" name="condicion" value="${esc(clave)}"> ${esc(texto)}</label>`).join("");
+    caja.innerHTML = `
+      <div class="tarjeta">
+        <h1>${esc(d.consentimiento)}</h1>
+        <p class="nota">Hola, ${esc(d.clienta)}. Léelo con calma y, si estás de acuerdo, fírmalo abajo. Versión ${d.version} del texto.</p>
+        <div class="texto">${esc(d.texto)}</div>
+      </div>
+      <form id="form" class="tarjeta">
+        ${d.pide_cuestionario ? `<h2>Tu salud</h2>
+          <p class="nota">Marca lo que te afecte ahora mismo. Solo lo ve el personal autorizado del centro y sirve para avisar si algún tratamiento no te conviene.</p>
+          <div class="casillas">${casillas}</div>
+          <label class="casilla" style="margin-top:.6rem"><input type="checkbox" id="ninguna"> No me afecta ninguna</label>
+          <hr style="border:0;border-top:1px solid var(--linea);margin:1rem 0">` : ""}
+        <label class="campo">Nombre y apellidos de quien firma <input type="text" id="nombre" required minlength="3" maxlength="200" autocomplete="name"></label>
+        <div>Firma</div>
+        <div class="lienzo"><canvas id="lienzo"></canvas><div class="pista" id="pista">Firma aquí con el dedo</div></div>
+        <div class="fila"><span class="nota">Puedes borrarla y repetirla.</span><button type="button" class="secundario" id="borrar">Borrar firma</button></div>
+        <label class="casilla" style="margin-top:1rem"><input type="checkbox" id="acepta"> He leído el texto, he podido preguntar mis dudas y doy mi consentimiento.</label>
+        <button class="enviar" type="submit" id="enviar">Firmar</button>
+        <p class="error" id="error" role="alert"></p>
+      </form>`;
+    const ninguna = document.getElementById("ninguna");
+    if (ninguna) {
+      ninguna.addEventListener("change", () => { if (ninguna.checked) caja.querySelectorAll("[name=condicion]").forEach((x) => { x.checked = false; }); });
+      caja.querySelectorAll("[name=condicion]").forEach((x) => x.addEventListener("change", () => { if (x.checked) ninguna.checked = false; }));
+    }
+    const lienzo = prepararLienzo();
+    document.getElementById("borrar").addEventListener("click", lienzo.borrar);
+    document.getElementById("form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const error = document.getElementById("error");
+      const marcadas = [...caja.querySelectorAll("[name=condicion]:checked")].map((x) => x.value);
+      if (d.pide_cuestionario && !marcadas.length && !ninguna.checked) return (error.textContent = "Marca lo que te afecte o «No me afecta ninguna».");
+      if (!lienzo.firmado()) return (error.textContent = "Falta tu firma.");
+      if (!document.getElementById("acepta").checked) return (error.textContent = "Marca la casilla de consentimiento.");
+      const boton = document.getElementById("enviar");
+      boton.disabled = true;
+      error.textContent = "";
+      try {
+        const r = await fetch(`/api/v1/firma/${encodeURIComponent(token)}`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ nombre: document.getElementById("nombre").value.trim(), firma_png: lienzo.png(), acepta: true, condiciones: marcadas }),
+        });
+        const res = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(typeof res.detail === "string" ? res.detail : "Revisa los datos.");
+        final("¡Firmado, gracias!", "Ya lo tenemos en tu ficha. Puedes cerrar esta página.");
+      } catch (err) {
+        error.textContent = err.message || "No se pudo enviar. Inténtalo otra vez.";
+        boton.disabled = false;
+      }
+    });
+  }
+
+  function prepararLienzo() {
+    const c = document.getElementById("lienzo");
+    const ctx = c.getContext("2d");
+    let trazos = 0, dibujando = false;
+    function ajustar() {
+      const r = c.getBoundingClientRect(), k = window.devicePixelRatio || 1;
+      c.width = r.width * k; c.height = r.height * k;
+      ctx.setTransform(k, 0, 0, k, 0, 0);
+      ctx.lineWidth = 2.4; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#1c1a20";
+      trazos = 0; document.getElementById("pista").hidden = false;
+    }
+    const punto = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    c.addEventListener("pointerdown", (e) => { dibujando = true; c.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...punto(e)); });
+    c.addEventListener("pointermove", (e) => {
+      if (!dibujando) return;
+      ctx.lineTo(...punto(e)); ctx.stroke(); trazos++;
+      document.getElementById("pista").hidden = true;
+    });
+    const parar = () => { dibujando = false; };
+    c.addEventListener("pointerup", parar); c.addEventListener("pointercancel", parar);
+    ajustar();
+    return {
+      borrar: () => { ctx.clearRect(0, 0, c.width, c.height); ajustar(); },
+      firmado: () => trazos > 8,
+      png: () => c.toDataURL("image/png"),
+    };
+  }
+
+  cargar();
+  </script>
+</body>
+</html>

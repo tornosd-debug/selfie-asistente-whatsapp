@@ -24,6 +24,7 @@ from .koibox import KoiboxClient
 from .nucleo.api import router as router_nucleo
 from .nucleo.centralita import router as router_centralita
 from .nucleo.equipo import router as router_equipo
+from .nucleo.salud import router as router_salud
 from .nucleo.nucleo import nucleo_global
 from .nucleo.planificador import bucle as bucle_nucleo
 from .store import Store
@@ -36,6 +37,16 @@ app = FastAPI(title="Selfie Beauty · asistente de WhatsApp y núcleo de gestió
 app.include_router(router_nucleo)
 app.include_router(router_equipo)
 app.include_router(router_centralita)
+app.include_router(router_salud)
+
+
+@app.get("/firmar/{token}", include_in_schema=False)
+def pagina_firma(token: str) -> Response:
+    """Página pública donde la clienta lee y firma un consentimiento (los datos los pide por la API)."""
+    from fastapi.responses import FileResponse
+    return FileResponse(os.path.join(os.path.dirname(__file__), "equipo", "firmar.html"),
+                        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+                                 "X-Robots-Tag": "noindex"})
 @app.get("/equipo", include_in_schema=False)
 def equipo_sin_barra() -> RedirectResponse:
     return RedirectResponse("/equipo/")
