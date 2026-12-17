@@ -686,14 +686,14 @@ def test_franja_y_horas_con_botones(entorno):
     ])
     a = Asistente(settings, koibox, store, claude=claude)
     r = a.responder("34600111222", "Lucía", "Quiero láser piernas mañana")
-    assert r == "¿Mañana, mediodía o tarde?" and r.opciones == ["Mañana", "Mediodía", "Tarde"]
+    assert r == "¿Mañana, mediodía o tarde?" and r.opciones == ["🌅 Mañana", "☀️ Mediodía", "🌙 Tarde"]
     r = a.responder("34600111222", "Lucía", "Mañana")
-    assert r.opciones == ["10:00 Marga", "11:30 Marga"]
+    assert r.opciones == ["🕐 10:00 Marga", "🕐 11:30 Marga"]
     huecos = json.loads(claude.llamadas[2][-1]["content"][0]["content"])
     assert [h["hora"] for h in huecos["huecos"]] == ["10:00", "11:30"]
     # El historial alterna bien y recuerda lo que se ofreció
     historial = store.historial("34600111222")
-    assert "[Opciones: 10:00 Marga | 11:30 Marga]" in historial[-1]["content"][0]["text"]
+    assert "[Opciones: 🕐 10:00 Marga | 🕐 11:30 Marga]" in historial[-1]["content"][0]["text"]
     roles = [m["role"] for m in historial]
     assert all(x != y for x, y in zip(roles, roles[1:]))
 
@@ -752,8 +752,8 @@ def test_pone_botones_aunque_conteste_con_texto(entorno):
         resp(texto("Perfecto, te espero.")),
     ])
     a = Asistente(settings, koibox, store, claude=claude)
-    assert a.responder("34600111222", "Lucía", "Quiero láser").opciones == ["Mañana", "Mediodía", "Tarde"]
-    assert a.responder("34600111222", "Lucía", "Mañana").opciones == ["10:00 Marga", "11:30 Marga"]
+    assert a.responder("34600111222", "Lucía", "Quiero láser").opciones == ["🌅 Mañana", "☀️ Mediodía", "🌙 Tarde"]
+    assert a.responder("34600111222", "Lucía", "Mañana").opciones == ["🕐 10:00 Marga", "🕐 11:30 Marga"]
     assert a.responder("34600111222", "Lucía", "Vale").opciones == []
 
 
@@ -776,7 +776,7 @@ def test_ofrece_lo_mismo_que_la_ultima_vez(entorno):
     ])
     a = Asistente(settings, koibox, store, claude=claude, fichas=Fichas())
     r = a.responder("34600111222", "Lucía", "Quiero cita")
-    assert r.opciones == ["Sí, lo mismo", "Otros servicios"]
+    assert r.opciones == ["✅ Sí, lo mismo", "✏️ Otros servicios"]
     ultima = json.loads(claude.llamadas[1][-1]["content"][0]["content"])
     assert ultima == {"fecha": "2026-11-20", "servicios": [{"id": 1, "nombre": "Láser piernas completas"}]}
 
@@ -795,3 +795,33 @@ def test_ultima_vez_con_numero_compartido_pregunta_quien_es(entorno):
     a = Asistente(settings, koibox, store, claude=FakeClaude([]), fichas=Fichas())
     with pytest.raises(ValueError):
         a._servicios_ultima_vez("34600111222")
+
+
+def test_la_llama_por_su_nombre_de_pila_solo_si_sabe_quien_es(entorno):
+    fk, koibox, settings, store = entorno
+
+    class Fichas:
+        fichas = [{"koibox_id": 7, "nombre": "LUCÍA PÉREZ", "nombre_pila": "LUCÍA"}]
+
+        def fichas_de_telefono(self, tel):
+            return {"elegida": None, "fichas": self.fichas}
+
+    f = Fichas()
+    a = Asistente(settings, koibox, store, claude=FakeClaude([]), fichas=f)
+    assert "llámala Lucía, solo el nombre" in a._nota_nombre("34600111222")
+    f.fichas = []
+    assert "no la llames por ningún nombre" in a._nota_nombre("34600111222")
+    f.fichas = [{"koibox_id": 7, "nombre": "Lucía Pérez", "nombre_pila": "Lucía"},
+                {"koibox_id": 8, "nombre": "Carmen Pérez", "nombre_pila": "Carmen"}]
+    assert "ningún nombre" in a._nota_nombre("34600111222")
+    store.elegir_ficha("34600111222", 8)
+    assert "llámala Carmen" in a._nota_nombre("34600111222")
+
+
+def test_botones_con_icono():
+    from app.assistant import con_iconos
+    assert con_iconos(["Mañana", "Mediodía", "Tarde"]) == ["🌅 Mañana", "☀️ Mediodía", "🌙 Tarde"]
+    assert con_iconos(["10:00 Marga", "🗓 Reservar cita", "Otros servicios"]) == \
+        ["🕐 10:00 Marga", "🗓 Reservar cita", "✏️ Otros servicios"]
+    assert con_iconos(["Sí, lo mismo", "Sin preferencia", "Ver mis citas"]) == \
+        ["✅ Sí, lo mismo", "Sin preferencia", "👁 Ver mis citas"]

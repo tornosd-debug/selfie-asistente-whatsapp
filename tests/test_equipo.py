@@ -387,7 +387,8 @@ def test_numero_compartido_no_se_adivina(cliente_api):
     assert sorted(p["nombre"] for p in f["posibles"]) == ["Ana Ruiz", "Eva Ruiz"]
     # OlivIA: fichas del número y elección de la clienta
     assert n.fichas_de_telefono("34622000111") == {"elegida": None, "fichas": [
-        {"koibox_id": 501, "nombre": "Ana Ruiz"}, {"koibox_id": 502, "nombre": "Eva Ruiz"}]}
+        {"koibox_id": 501, "nombre": "Ana Ruiz", "nombre_pila": "Ana"},
+        {"koibox_id": 502, "nombre": "Eva Ruiz", "nombre_pila": "Eva"}]}
     assert n.elegir_ficha("34622000111", 999) is False
     assert n.elegir_ficha("34622000111", 502) is True
     assert n.fichas_de_telefono("34622000111")["elegida"] == 502
