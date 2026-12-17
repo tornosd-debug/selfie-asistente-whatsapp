@@ -38,8 +38,9 @@ def _clave(texto: object) -> str:
 
 # columna normalizada -> campo
 COLUMNAS = {
-    "id": "koibox_id", "id cliente": "koibox_id", "codigo": "koibox_id", "codigo cliente": "koibox_id",
-    "n cliente": "koibox_id", "num cliente": "koibox_id", "numero cliente": "koibox_id", "id koibox": "koibox_id",
+    # El «Código» de la exportación de Koibox es el número de clienta que ve el equipo, NO el id de la API:
+    # no se usa para cruzar (se cruza por móvil o email).
+    "id": "koibox_id", "id cliente": "koibox_id", "id koibox": "koibox_id",
     "nombre": "nombre", "nombre cliente": "nombre",
     "apellido1": "apellido1", "apellido 1": "apellido1", "primer apellido": "apellido1", "apellido": "apellido1",
     "apellido2": "apellido2", "apellido 2": "apellido2", "segundo apellido": "apellido2",
@@ -57,7 +58,7 @@ COLUMNAS = {
     "ultima cita": "fecha_ultima_cita", "fecha ultima cita": "fecha_ultima_cita", "ultima visita": "fecha_ultima_cita",
     "citas realizadas": "total_citas_realizadas", "total citas": "total_citas_realizadas", "n citas": "total_citas_realizadas",
     "importe ventas": "importe_ventas", "total ventas": "importe_ventas", "ventas": "importe_ventas",
-    "total gastado": "importe_ventas", "facturado": "importe_ventas",
+    "total gastado": "importe_ventas", "facturado": "importe_ventas", "ingresos": "importe_ventas",
     "sms": "acepta_sms", "acepta sms": "acepta_sms", "notificaciones sms": "acepta_sms",
     "acepta email": "acepta_email", "notificaciones email": "acepta_email",
     "rgpd": "acepta_rgpd", "acepta rgpd": "acepta_rgpd", "lopd": "acepta_rgpd", "proteccion de datos": "acepta_rgpd",
@@ -150,8 +151,7 @@ def importar_clientas(s: Session, cifrador: Cifrador | None, filas: list[list]) 
     inicio, mapa, desconocidas = _cabecera(filas)
     campos = set(mapa.values())
     if not campos & {"nombre", "nombre_completo"} or not campos & {"movil", "telefono", "email", "koibox_id"}:
-        raise ValueError("No reconozco las columnas: hacen falta al menos el nombre y el móvil, el email o el código "
-                         "de cliente. Revisa que la primera fila sea la de los títulos.")
+        raise ValueError("No reconozco las columnas: hacen falta al menos el nombre y el móvil o el email. Revisa que la primera fila sea la de los títulos.")
     datos = filas[inicio + 1:]
     if len(datos) > MAX_FILAS:
         raise ValueError(f"Demasiadas filas (máximo {MAX_FILAS}).")

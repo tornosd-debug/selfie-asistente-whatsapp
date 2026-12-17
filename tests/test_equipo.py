@@ -219,7 +219,7 @@ def test_importar_exportacion_de_clientas(cliente_api):
     n.cifrador = n.sync.cifrador = Cifrador("una-clave-de-pruebas-larga-y-aleatoria-123")
     n.sync.citas(HOY, HOY)  # Lucía (id Koibox 7) ya está, leída de la API
     crear(c)
-    csv = ("Código;Nombre;Apellidos;Teléfono móvil;E-mail;DNI;Fecha de nacimiento;Observaciones;Columna rara\n"
+    csv = ("Id;Nombre;Apellidos;Teléfono móvil;E-mail;DNI;Fecha de nacimiento;Observaciones;Columna rara\n"
            "7;Otra;Persona;600 11 12 22;;99999999R;01/02/1990;nota nueva;x\n"
            "900;Ana;Pérez Gil;+34 655 44 33 22;ana@example.com;11111111H;15/03/1985;Piel seca;y\n"
            ";Sin;Contacto;;;;;;\n"
