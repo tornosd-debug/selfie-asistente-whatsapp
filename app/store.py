@@ -11,6 +11,8 @@ import time
 # Tras este tiempo sin mensajes, la conversación empieza de cero.
 CADUCIDAD_SEGUNDOS = 12 * 3600
 MAX_MENSAJES = 80
+AVISO_DEVUELTO = ("[Aviso del equipo, no de la clienta: os devolvemos este chat. Ya NO está con ninguna compañera: "
+                  "atiéndela tú desde ahora y retoma lo que pedía. No le digas que una compañera le escribirá.]")
 # Una respuesta del equipo cuenta como ejemplo si llega en las 24 h siguientes al mensaje de la clienta
 VENTANA_EJEMPLO_SEGUNDOS = 24 * 3600
 
@@ -144,9 +146,18 @@ class Store:
         return fila[1] or "equipo", fila[0]
 
     def devolver_al_asistente(self, telefono: str) -> None:
+        """El equipo le devuelve el chat. Se deja dicho en su historial: si no, OlivIA lee que lo pasó a
+        una compañera y sigue contestando que "una compañera te escribirá"."""
         with self._lock:
-            self._db.execute("UPDATE conversaciones SET humano_hasta = 0, pausa_por = '' WHERE telefono = ?",
-                             (telefono,))
+            fila = self._db.execute("SELECT mensajes FROM conversaciones WHERE telefono = ?", (telefono,)).fetchone()
+            mensajes = json.loads(fila[0]) if fila else []
+            if mensajes:
+                mensajes += [
+                    {"role": "user", "content": [{"type": "text", "text": AVISO_DEVUELTO}]},
+                    {"role": "assistant", "content": [{"type": "text", "text": "Entendido, sigo yo con ella."}]},
+                ]
+            self._db.execute("UPDATE conversaciones SET humano_hasta = 0, pausa_por = '', mensajes = ? WHERE telefono = ?",
+                             (json.dumps(recortar(mensajes), ensure_ascii=False), telefono))
             self._db.commit()
 
     def en_manos_humanas(self, telefono: str) -> bool:

@@ -863,3 +863,21 @@ def test_ultima_visita_sale_de_koibox_si_el_nucleo_no_la_tiene(entorno):
     a.agenda.citas_de_cliente = citas_de_cliente
     r = a._servicios_ultima_vez("34600111222")
     assert pedidas == [7] and r["fecha"] == "2026-03-02" and [s["id"] for s in r["servicios"]] == [1]
+
+
+def test_al_devolverle_el_chat_olivia_sabe_que_vuelve_a_ser_suyo(entorno):
+    _, koibox, settings, store = entorno
+    claude = FakeClaude([
+        resp(herramienta("pasar_a_persona", {"motivo": "No encuentra su última visita"}), stop="tool_use"),
+        resp(texto("Le paso tu consulta a una compañera.")),
+        resp(texto("Claro, dime qué servicio quieres.")),
+    ])
+    a = Asistente(settings, koibox, store, claude=claude)
+    a.responder("34600111222", "David", "quiero cita")
+    store.devolver_al_asistente("34600111222")
+    assert store.pausa("34600111222") is None
+    assert a.responder("34600111222", "David", "quiero que me la des tú") == "Claro, dime qué servicio quieres."
+    enviado = json.dumps(claude.llamadas[-1], ensure_ascii=False)
+    assert "Ya NO está con ninguna compañera" in enviado and "Ya pasaste" not in enviado
+    roles = [m["role"] for m in claude.llamadas[-1]]
+    assert all(x != y for x, y in zip(roles, roles[1:]))
