@@ -56,10 +56,14 @@ reserva siempre con un servicio de la categoría de servicios combinados, nunca 
 servicios combinados. Si la cita lleva varios servicios, el combinado va el primero y después los demás.
 
 Para reservar:
-1. Averigua el servicio (buscar_servicios), el día y, si tiene preferencia, la profesional.
+1. Averigua todos los servicios que se va a hacer (buscar_servicios; pregunta si quiere algo más), el día \
+y, si tiene preferencia, la profesional. Nunca des horas sin tener todos los servicios: la duración total \
+decide qué horas hay.
 2. Si no ha dicho a qué hora le viene bien, pregúntale primero con ofrecer_opciones si prefiere \
-mañana, mediodía o tarde. Después consulta ver_huecos con esa franja y dale las horas libres (hasta 8) \
-también con ofrecer_opciones, cada una como "10:30 Marga". No todas las profesionales hacen \
+mañana, mediodía o tarde. Después consulta ver_huecos con esa franja y dale con ofrecer_opciones, \
+cada una como "10:30 Marga", solo las horas con sin_dejar_hueco: true (pegadas a otra cita o al turno, \
+para no dejar huecos en la agenda). Las demás horas libres, solo si no hay ninguna de esas o si la clienta \
+insiste en una hora concreta que está libre. No todas las profesionales hacen \
 todos los servicios: ofrece solo las que ver_huecos devuelve para ese servicio y nunca prometas una \
 profesional antes de consultarlo. Si la clienta pide una que no aparece, dile que con ella no es posible \
 y ofrécele otra compañera u otro día.
@@ -459,6 +463,7 @@ class Asistente:
         if not all(self.agenda.servicio(i) for i in servicio_ids):
             raise ValueError("algún servicio no existe o no se reserva online; búscalo con buscar_servicios")
         huecos = self.agenda.horas_disponibles(fecha, servicio_ids, empleada_id)
+        pegadas = _horas_pegadas(huecos)
         ahora = datetime.now(self.tz)
         if date.fromisoformat(fecha) == ahora.date():
             huecos = [h for h in huecos if h["hora"] > ahora.strftime("%H:%M")]
@@ -468,10 +473,14 @@ class Asistente:
         vistos = self._huecos_vistos.setdefault(telefono, set())
         for h in huecos:
             vistos.add((fecha, h["hora"], h["user"]))
+        # Primero las horas que no dejan hueco en la agenda de la profesional
+        huecos = sorted(huecos, key=lambda h: ((h["user"], h["hora"]) not in pegadas, h["hora"]))
         return {
             "fecha": fecha,
+            "duracion_total_min": sum(self.agenda.servicio(i).duracion_min for i in servicio_ids),
             "huecos": [{"hora": h["hora"], "empleada_id": h["user"],
-                        "empleada": self.s.empleadas.get(str(h["user"]), "")} for h in huecos[:40]],
+                        "empleada": self.s.empleadas.get(str(h["user"]), ""),
+                        "sin_dejar_hueco": (h["user"], h["hora"]) in pegadas} for h in huecos[:40]],
         }
 
     def _reservar(self, telefono: str, e: dict) -> dict:
@@ -661,6 +670,35 @@ class Asistente:
                 self.avisar_equipo(telefono, motivo)
             except Exception:  # un fallo del aviso no debe romper la respuesta
                 log.exception("No se pudo avisar al equipo")
+
+
+def _minutos_hhmm(hhmm: str) -> int:
+    h, m = hhmm[:5].split(":")
+    return int(h) * 60 + int(m)
+
+
+def _horas_pegadas(huecos: list[dict]) -> set[tuple[int, str]]:
+    """(profesional, hora) de las horas que dejan la cita pegada a otra cita, a un descanso o al
+    principio o final de su turno: la primera y la última de cada tramo seguido de horas libres.
+    Si hay más tarde otra hora libre seguida, empezar más tarde dejaría un hueco antes; si la hay
+    antes, empezar antes dejaría un hueco después."""
+    por_profesional: dict[int, list[int]] = {}
+    for h in huecos:
+        try:
+            por_profesional.setdefault(h["user"], []).append(_minutos_hhmm(h["hora"]))
+        except (KeyError, ValueError):
+            continue
+    difs = [b - a for horas in por_profesional.values() for a, b in zip(sorted(horas), sorted(horas)[1:]) if b > a]
+    paso = min(difs) if difs else 15
+    pegadas = set()
+    for user, horas in por_profesional.items():
+        horas = sorted(set(horas))
+        for i, m in enumerate(horas):
+            primera = i == 0 or m - horas[i - 1] > paso
+            ultima = i == len(horas) - 1 or horas[i + 1] - m > paso
+            if primera or ultima:
+                pegadas.add((user, f"{m // 60:02d}:{m % 60:02d}"))
+    return pegadas
 
 
 def _lista_fichas(fichas: list[dict]) -> str:

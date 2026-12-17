@@ -720,3 +720,23 @@ def test_enviar_opciones_botones_o_lista():
     assert botones["type"] == "button" and [b["reply"]["title"] for b in botones["action"]["buttons"]] == \
         ["Mañana", "Mediodía", "Tarde"]
     assert lista["type"] == "list" and len(lista["action"]["sections"][0]["rows"]) == 5
+
+
+def test_horas_pegadas_no_dejan_huecos():
+    from app.assistant import _horas_pegadas
+    # Marga: libre 10:00-11:00 (tramo seguido cada 15 min) y 12:30; Laura: solo 17:00
+    huecos = [{"user": 5, "hora": h} for h in ("10:00", "10:15", "10:30", "10:45", "11:00", "12:30")] + \
+             [{"user": 6, "hora": "17:00"}]
+    assert _horas_pegadas(huecos) == {(5, "10:00"), (5, "11:00"), (5, "12:30"), (6, "17:00")}
+
+
+def test_ver_huecos_pone_primero_las_pegadas(entorno):
+    _, koibox, settings, store = entorno
+    a = Asistente(settings, koibox, store, claude=FakeClaude([]))
+    a.agenda = SimpleNamespace(
+        servicio=koibox.servicio,
+        horas_disponibles=lambda f, s, e: [{"user": 5, "hora": h} for h in ("10:00", "10:30", "11:00", "11:30")])
+    r = a._ver_huecos("346", [1], FECHA, None, "mañana")
+    assert [(h["hora"], h["sin_dejar_hueco"]) for h in r["huecos"]] == \
+        [("10:00", True), ("11:30", True), ("10:30", False), ("11:00", False)]
+    assert r["duracion_total_min"] == 45
