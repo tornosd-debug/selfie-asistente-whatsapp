@@ -65,13 +65,13 @@ COLUMNAS = {
 }
 
 
-def leer_tabla(nombre: str, datos: bytes) -> list[list]:
+def leer_tabla(nombre: str, datos: bytes, maximo: int = MAX_FILAS) -> list[list]:
     """Filas (la primera, la cabecera) de un .xlsx o un .csv."""
     if nombre.lower().endswith((".xlsx", ".xlsm")) or datos[:2] == b"PK":
         from openpyxl import load_workbook
         libro = load_workbook(io.BytesIO(datos), read_only=True, data_only=True)
         hoja = libro.worksheets[0]
-        filas = [list(f) for f, _ in zip(hoja.iter_rows(values_only=True), range(MAX_FILAS + 1))]
+        filas = [list(f) for f, _ in zip(hoja.iter_rows(values_only=True), range(maximo + 1))]
         libro.close()
         return filas
     if nombre.lower().endswith(".xls"):
@@ -87,7 +87,7 @@ def leer_tabla(nombre: str, datos: bytes) -> list[list]:
     except csv.Error:
         class dialecto(csv.excel):  # noqa: N801
             delimiter = ";" if texto[:2000].count(";") > texto[:2000].count(",") else ","
-    return [f for f, _ in zip(csv.reader(io.StringIO(texto), dialecto), range(MAX_FILAS + 1))]
+    return [f for f, _ in zip(csv.reader(io.StringIO(texto), dialecto), range(maximo + 1))]
 
 
 def _cabecera(filas: list[list]) -> tuple[int, dict[int, str], list[str]]:
@@ -246,4 +246,317 @@ def importar_clientas(s: Session, cifrador: Cifrador | None, filas: list[list]) 
             r["sin_cambios"] += 1
     s.commit()
     log.info("Importación de clientas: %s", {k: v for k, v in r.items() if k != "columnas_ignoradas"})
+    return r
+
+
+# --- Historial de citas (exportación de la Agenda de Koibox) ----------------------
+#
+# Columnas de Koibox (vistas 2026-12-17): Código, Cliente, Teléfono, Empleado, Fecha (AAAA-MM-DD),
+# Hora (HH:MM:SS), Título, Estado, Observaciones, Fecha último movimiento, Servicios (uno por línea,
+# " -Nombre"), Recursos. No trae precio: los importes vendrán de la exportación de ventas.
+#
+# - Solo se importan citas de hace más de DIAS_COPIA días: las recientes y futuras ya las trae
+#   la copia automática por la API (y así no se duplican).
+# - Las citas importadas no llevan id de Koibox (origen «exportación»): la copia automática nunca
+#   las marca como borradas ni las pisa.
+# - No se duplican: se cruza por clienta, fecha, hora y profesional.
+
+from datetime import time, timedelta  # noqa: E402
+
+from .modelos import Cita, EstadoCita, Profesional, Servicio  # noqa: E402
+
+DIAS_COPIA = 31
+MAX_FILAS_CITAS = 400_000
+ORIGEN_EXPORTACION = "exportación Koibox"
+
+COLUMNAS_CITAS = {
+    "codigo": "codigo", "id": "codigo", "id cita": "codigo",
+    "cliente": "cliente", "clienta": "cliente", "nombre cliente": "cliente",
+    "telefono": "telefono", "movil": "telefono", "telefono movil": "telefono",
+    "empleado": "empleado", "empleada": "empleado", "profesional": "empleado",
+    "fecha": "fecha", "fecha cita": "fecha",
+    "hora": "hora", "hora inicio": "hora", "inicio": "hora",
+    "hora fin": "hora_fin", "fin": "hora_fin",
+    "titulo": "titulo",
+    "estado": "estado",
+    "observaciones": "observaciones", "notas": "observaciones",
+    "servicios": "servicios", "servicio": "servicios",
+}
+
+
+def _hora(v) -> time | None:
+    if isinstance(v, time):
+        return v
+    if isinstance(v, datetime):
+        return v.time()
+    t = _txt(v)
+    for formato in ("%H:%M:%S", "%H:%M"):
+        try:
+            return datetime.strptime(t, formato).time()
+        except ValueError:
+            continue
+    return None
+
+
+def _servicios_de(texto) -> list[str]:
+    nombres = []
+    for linea in _txt(texto).replace("\r", "\n").split("\n"):
+        n = linea.strip().lstrip("-•·").strip()
+        if n:
+            nombres.append(n)
+    return nombres
+
+
+def importar_citas(s: Session, filas: list[list], hoy: date | None = None) -> dict:
+    hoy = hoy or date.today()
+    limite = hoy - timedelta(days=DIAS_COPIA)
+    # Cabecera: la fila (de las 10 primeras) que más columnas reconoce
+    inicio, mapa = -1, {}
+    for i, fila in enumerate(filas[:10]):
+        m = {}
+        for j, celda in enumerate(fila):
+            campo = COLUMNAS_CITAS.get(_clave(celda))
+            if campo and campo not in m.values():
+                m[j] = campo
+        if len(m) > len(mapa):
+            inicio, mapa = i, m
+    if not {"fecha", "cliente"} <= set(mapa.values()):
+        raise ValueError("No reconozco las columnas: esto no parece la exportación de la Agenda de Koibox "
+                         "(faltan Fecha o Cliente).")
+    datos = filas[inicio + 1:]
+    if len(datos) > MAX_FILAS_CITAS:
+        raise ValueError(f"Demasiadas filas (máximo {MAX_FILAS_CITAS}). Expórtalo por años.")
+
+    clientas = list(s.scalars(select(Clienta)))
+    por_movil = {c.movil_normalizado: c for c in clientas if c.movil_normalizado}
+    por_nombre: dict[str, Clienta] = {}
+    for c in clientas:
+        por_nombre.setdefault(_clave(c.nombre_completo), c)
+    profesionales = {_clave(p.nombre): p for p in s.scalars(select(Profesional))}
+    servicios = {_clave(x.nombre): x for x in s.scalars(select(Servicio))}
+    estados = {_clave(e.nombre): e for e in s.scalars(select(EstadoCita))}
+    existentes = set(s.execute(select(Cita.clienta_id, Cita.fecha, Cita.hora_inicio, Cita.profesional_id)
+                               .where(Cita.fecha < limite)).all())
+
+    r = {"filas": len(datos), "importadas": 0, "ya_estaban": 0, "recientes_omitidas": 0, "omitidas": 0,
+         "clientas_nuevas": 0, "servicios_sin_catalogo": 0, "profesionales_nuevas": 0}
+    sin_catalogo: set[str] = set()
+    for fila in datos:
+        v = {campo: fila[j] if j < len(fila) else None for j, campo in mapa.items()}
+        fecha = _fecha(v.get("fecha"))
+        nombre = _txt(v.get("cliente"))
+        if fecha is None or not nombre:
+            r["omitidas"] += 1
+            continue
+        if fecha >= limite:
+            r["recientes_omitidas"] += 1
+            continue
+        # Clienta: por móvil; si no, por nombre completo; si no, nueva
+        movil = _txt(v.get("telefono"))
+        movil_n = normalizar_movil(movil) if movil else ""
+        c = (por_movil.get(movil_n) if len(movil_n) >= 9 else None) or por_nombre.get(_clave(nombre))
+        if c is None:
+            partes = nombre.split()
+            c = Clienta(nombre=partes[0][:120], apellido1=(partes[1] if len(partes) > 1 else "")[:120],
+                        apellido2=" ".join(partes[2:])[:120], movil=movil[:30], movil_normalizado=movil_n[:20])
+            s.add(c)
+            s.flush()
+            r["clientas_nuevas"] += 1
+            if movil_n:
+                por_movil[movil_n] = c
+            por_nombre[_clave(nombre)] = c
+        # Profesional y estado por nombre (se crean si no existen: antiguas empleadas)
+        p = None
+        empleado = _txt(v.get("empleado"))
+        if empleado:
+            p = profesionales.get(_clave(empleado))
+            if p is None:
+                p = Profesional(nombre=empleado[:120], activa=False)
+                s.add(p)
+                s.flush()
+                profesionales[_clave(empleado)] = p
+                r["profesionales_nuevas"] += 1
+        e = None
+        estado = _txt(v.get("estado"))
+        if estado:
+            e = estados.get(_clave(estado))
+            if e is None:
+                e = EstadoCita(nombre=estado[:80])
+                s.add(e)
+                s.flush()
+                estados[_clave(estado)] = e
+        hora = _hora(v.get("hora"))
+        clave = (c.id, fecha, hora, p.id if p else None)
+        if clave in existentes:
+            r["ya_estaban"] += 1
+            continue
+        existentes.add(clave)
+        nombres = _servicios_de(v.get("servicios"))
+        encontrados = []
+        for n in nombres:
+            sv = servicios.get(_clave(n))
+            if sv is None:
+                sin_catalogo.add(n)
+                r["servicios_sin_catalogo"] += 1
+            elif sv not in encontrados:
+                encontrados.append(sv)
+        titulo = _txt(v.get("titulo")) or ", ".join(nombres)
+        cita = Cita(fecha=fecha, hora_inicio=hora, hora_fin=_hora(v.get("hora_fin")), clienta_id=c.id,
+                    profesional_id=p.id if p else None, estado_id=e.id if e else None, titulo=titulo[:300],
+                    observaciones=_txt(v.get("observaciones")), origen=ORIGEN_EXPORTACION)
+        cita.servicios = encontrados
+        s.add(cita)
+        r["importadas"] += 1
+        if r["importadas"] % 2000 == 0:
+            s.flush()
+    s.commit()
+    r["servicios_sin_catalogo_distintos"] = len(sin_catalogo)
+    log.info("Importación de citas: %s", r)
+    return r
+
+
+# --- Ventas (Caja → Buscar venta → Exportar ventas, hoja «General») ---------------
+#
+# Estructura vista en la exportación de Koibox (2026-12-17): por cada ticket, una fila por
+# concepto (servicio o producto, con Empleado = quien lo hizo), luego una fila «Total Ticket»
+# (Empleado = quien cobró, Forma de pago, Deuda) y una fila vacía. Los tickets «R-…» son
+# rectificativas (devoluciones), con importes negativos.
+# - Un ticket que ya está no se vuelve a importar.
+# - Clienta por email; si no, por nombre completo; si no, se guarda solo el nombre.
+
+from zoneinfo import ZoneInfo  # noqa: E402
+
+from .modelos import LineaVenta, Venta  # noqa: E402
+
+TZ_CENTRO = ZoneInfo("Europe/Madrid")
+TOTAL_TICKET = "total ticket"
+
+COLUMNAS_VENTAS = {
+    "fecha venta": "fecha", "fecha": "fecha", "ticket": "ticket", "codigo de cliente": "codigo_cliente",
+    "email": "email", "cliente": "cliente", "empleado": "empleado", "concepto": "concepto",
+    "categoria": "categoria", "cantidad": "cantidad", "subtotal": "subtotal", "impuesto": "impuesto",
+    "cuota": "cuota", "descuento": "descuento", "total": "total", "forma de pago": "forma_pago",
+    "deuda": "deuda",
+}
+
+
+def _num(v) -> Decimal:
+    if isinstance(v, (int, float, Decimal)):
+        return Decimal(str(v)).quantize(Decimal("0.01"))
+    return (_dinero(v) or Decimal("0")).quantize(Decimal("0.01"))
+
+
+def _momento(v) -> datetime | None:
+    if isinstance(v, datetime):
+        d = v
+    else:
+        t = _txt(v)
+        d = None
+        for formato in ("%Y-%m-%d %H:%M:%S", "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M", "%Y-%m-%d %H:%M", "%d/%m/%Y", "%Y-%m-%d"):
+            try:
+                d = datetime.strptime(t.split(".")[0], formato)
+                break
+            except ValueError:
+                continue
+        if d is None:
+            return None
+    return d.replace(tzinfo=TZ_CENTRO) if d.tzinfo is None else d
+
+
+def importar_ventas(s: Session, filas: list[list]) -> dict:
+    inicio, mapa = -1, {}
+    for i, fila in enumerate(filas[:10]):
+        m = {}
+        for j, celda in enumerate(fila):
+            campo = COLUMNAS_VENTAS.get(_clave(celda))
+            if campo and campo not in m.values():
+                m[j] = campo
+        if len(m) > len(mapa):
+            inicio, mapa = i, m
+    if not {"ticket", "concepto", "total"} <= set(mapa.values()):
+        raise ValueError("No reconozco las columnas: esto no parece la exportación de ventas de Koibox "
+                         "(Caja → Buscar venta → Exportar ventas).")
+    datos = filas[inicio + 1:]
+    if len(datos) > MAX_FILAS_CITAS:
+        raise ValueError("Demasiadas filas: expórtalo por años.")
+
+    clientas = list(s.scalars(select(Clienta)))
+    por_email = {c.email.lower(): c for c in clientas if c.email}
+    por_nombre: dict[str, Clienta] = {}
+    for c in clientas:
+        por_nombre.setdefault(_clave(c.nombre_completo), c)
+    profesionales = {_clave(p.nombre): p for p in s.scalars(select(Profesional))}
+    servicios = {_clave(x.nombre): x for x in s.scalars(select(Servicio))}
+    ya = set(s.scalars(select(Venta.ticket)))
+
+    def profesional(nombre: str) -> Profesional | None:
+        if not nombre:
+            return None
+        p = profesionales.get(_clave(nombre))
+        if p is None:
+            p = Profesional(nombre=nombre[:120], activa=False)
+            s.add(p)
+            s.flush()
+            profesionales[_clave(nombre)] = p
+            r["profesionales_nuevas"] += 1
+        return p
+
+    r = {"tickets": 0, "importados": 0, "ya_estaban": 0, "lineas": 0, "devoluciones": 0,
+         "sin_clienta": 0, "profesionales_nuevas": 0, "importe": 0.0, "desde": None, "hasta": None}
+    lineas: list[dict] = []
+    for fila in datos + [[]]:
+        v = {campo: fila[j] if j < len(fila) else None for j, campo in mapa.items()}
+        if not any(_txt(x) for x in v.values()):
+            continue
+        ticket = _txt(v.get("ticket"))
+        if _clave(v.get("concepto")) != TOTAL_TICKET:
+            if ticket:
+                lineas.append(v)
+            continue
+        # Fila «Total Ticket»: cierra el ticket con sus líneas
+        propias = [x for x in lineas if _txt(x.get("ticket")) == ticket]
+        lineas = [x for x in lineas if _txt(x.get("ticket")) != ticket]
+        r["tickets"] += 1
+        if not ticket or ticket in ya:
+            r["ya_estaban"] += 1
+            continue
+        fecha = _momento(v.get("fecha")) or (_momento(propias[0].get("fecha")) if propias else None)
+        if fecha is None:
+            continue
+        email = _txt(v.get("email")).lower()
+        nombre = _txt(v.get("cliente"))
+        c = (por_email.get(email) if email else None) or (por_nombre.get(_clave(nombre)) if nombre else None)
+        if c is None:
+            r["sin_clienta"] += 1
+        venta = Venta(ticket=ticket[:40], fecha=fecha, clienta_id=c.id if c else None, nombre_clienta=nombre[:200],
+                      cobrada_por_id=(p.id if (p := profesional(_txt(v.get("empleado")))) else None),
+                      forma_pago=_txt(v.get("forma_pago"))[:40], subtotal=_num(v.get("subtotal")),
+                      impuestos=_num(v.get("cuota")), descuento=_num(v.get("descuento")),
+                      total=_num(v.get("total")), deuda=_num(v.get("deuda")), origen="exportación Koibox")
+        for x in propias:
+            concepto = _txt(x.get("concepto"))
+            pct = _txt(x.get("impuesto")).replace("%", "").replace(",", ".")
+            hecha = profesional(_txt(x.get("empleado")))
+            sv = servicios.get(_clave(concepto))
+            venta.lineas.append(LineaVenta(
+                concepto=concepto[:300], categoria=_txt(x.get("categoria"))[:120], servicio_id=sv.id if sv else None,
+                realizada_por_id=hecha.id if hecha else None,
+                cantidad=_num(x.get("cantidad")) if _txt(x.get("cantidad")) else Decimal("1"),
+                subtotal=_num(x.get("subtotal")), impuesto_pct=Decimal(pct) if pct.replace(".", "").isdigit() else None,
+                cuota=_num(x.get("cuota")), descuento=_num(x.get("descuento")), total=_num(x.get("total"))))
+        s.add(venta)
+        ya.add(ticket)
+        r["importados"] += 1
+        r["lineas"] += len(propias)
+        r["importe"] += float(venta.total)
+        if ticket.upper().startswith("R-"):
+            r["devoluciones"] += 1
+        dia = fecha.date().isoformat()
+        r["desde"] = min(r["desde"] or dia, dia)
+        r["hasta"] = max(r["hasta"] or dia, dia)
+        if r["importados"] % 1000 == 0:
+            s.flush()
+    s.commit()
+    r["importe"] = round(r["importe"], 2)
+    log.info("Importación de ventas: %s", r)
     return r

@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .acceso import leer_pase
 from .modelos import (Cita, Clienta, Conversacion, Llamada, Mensaje, Profesional, Servicio, ServicioCombinado,
-                      Sincronizacion, Tarea, Usuaria, ahora)
+                      Sincronizacion, Tarea, Usuaria, Venta, ahora)
 from .nucleo import Nucleo, nucleo_global
 from .sync import normalizar_movil
 
@@ -200,6 +200,8 @@ def ficha(clienta_id: int, s: Session = Depends(sesion), n: Nucleo = Depends(nuc
                       .order_by(Conversacion.ultimo_mensaje_en.desc()))
     llamadas = s.scalars(select(Llamada).where(Llamada.clienta_id == c.id).order_by(Llamada.inicio.desc()).limit(10))
     tareas = s.scalars(select(Tarea).where(Tarea.clienta_id == c.id, Tarea.hecha_en.is_(None)))
+    ventas = s.scalars(select(Venta).where(Venta.clienta_id == c.id).options(selectinload(Venta.lineas))
+                       .order_by(Venta.fecha.desc()).limit(10))
     return {
         "clienta": _clienta(c), "proximas_citas": _con_avisos(s, n, list(proximas)),
         "ultimas_citas": [_cita(x) for x in pasadas],
@@ -208,6 +210,8 @@ def ficha(clienta_id: int, s: Session = Depends(sesion), n: Nucleo = Depends(nuc
         "llamadas": [{"inicio": l.inicio.isoformat(), "sentido": l.sentido, "estado": l.estado,
                       "duracion_seg": l.duracion_seg} for l in llamadas],
         "tareas_pendientes": [_tarea(t) for t in tareas],
+        "ventas": [{"fecha": v.fecha.isoformat(), "ticket": v.ticket, "total": float(v.total),
+                    "conceptos": [l.concepto for l in v.lineas]} for v in ventas],
     }
 
 

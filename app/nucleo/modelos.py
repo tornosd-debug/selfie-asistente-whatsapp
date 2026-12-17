@@ -408,3 +408,51 @@ class FirmaConsentimiento(Base):
 
     clienta: Mapped[Clienta] = relationship()
     version: Mapped[VersionConsentimiento] = relationship()
+
+
+# --- Ventas (tickets de caja) ------------------------------------------------------
+# Por ahora vienen de la exportación de ventas de Koibox; con la caja propia (fase 4)
+# se crearán aquí mismo. Cada línea guarda quién hizo el servicio (producción) y el
+# ticket quién lo cobró (venta).
+
+class Venta(Base):
+    __tablename__ = "ventas"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticket: Mapped[str] = mapped_column(String(40), unique=True)  # «R-…» = rectificativa (devolución)
+    fecha: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    clienta_id: Mapped[int | None] = mapped_column(ForeignKey("clientas.id"), index=True)
+    nombre_clienta: Mapped[str] = mapped_column(String(200), default="")
+    cobrada_por_id: Mapped[int | None] = mapped_column(ForeignKey("profesionales.id"))
+    forma_pago: Mapped[str] = mapped_column(String(40), default="")
+    subtotal: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    impuestos: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    descuento: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    total: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    deuda: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    origen: Mapped[str] = mapped_column(String(40), default="")
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+    clienta: Mapped[Clienta | None] = relationship()
+    cobrada_por: Mapped[Profesional | None] = relationship()
+    lineas: Mapped[list["LineaVenta"]] = relationship(back_populates="venta", cascade="all, delete-orphan",
+                                                      order_by="LineaVenta.id")
+
+
+class LineaVenta(Base):
+    __tablename__ = "lineas_venta"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    venta_id: Mapped[int] = mapped_column(ForeignKey("ventas.id", ondelete="CASCADE"), index=True)
+    concepto: Mapped[str] = mapped_column(String(300))
+    categoria: Mapped[str] = mapped_column(String(120), default="")
+    servicio_id: Mapped[int | None] = mapped_column(ForeignKey("servicios.id"), index=True)
+    realizada_por_id: Mapped[int | None] = mapped_column(ForeignKey("profesionales.id"), index=True)
+    cantidad: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=1)
+    subtotal: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    impuesto_pct: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    cuota: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    descuento: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    total: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+
+    venta: Mapped[Venta] = relationship(back_populates="lineas")
+    servicio: Mapped[Servicio | None] = relationship()
+    realizada_por: Mapped[Profesional | None] = relationship()

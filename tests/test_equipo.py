@@ -247,3 +247,98 @@ def test_importar_exportacion_de_clientas(cliente_api):
     assert d["creadas"] == 0 and d["filas"] == 1
     malo = c.post("/api/v1/importar/clientas", headers=ADMIN, files={"archivo": ("x.csv", b"a;b\n1;2\n")})
     assert malo.status_code == 400
+
+
+def test_importar_historial_de_citas(cliente_api):
+    from datetime import date
+    from app.nucleo.modelos import Cita, Clienta, Profesional
+    _, n, c = cliente_api
+    n.sync.catalogo()
+    n.sync.citas(HOY, HOY + timedelta(days=1))  # Lucía (600111222) y una cita reciente
+    viejo = (HOY - timedelta(days=400)).isoformat()
+    tsv = ("Código\tCliente\tTeléfono\tEmpleado\tFecha\tHora\tTítulo\tEstado\tObservaciones\t"
+           "Fecha último movimiento\tServicios\tRecursos\n"
+           f'1\tLucía García\t600111222\tMARGA\t{viejo}\t10:00:00\t\tRealizada\t(1) - Láser\t\t" -Láser piernas\n -Servicio de 2019"\t\n'
+           f"2\tNueva Clienta Ruiz\t611 999 888\tAntigua Empleada\t{viejo}\t12:30:00\tTinte\tRealizada\t\t\t -Tinte viejo\t\n"
+           f"3\tLucía García\t600111222\tMarga\t{HOY.isoformat()}\t10:00:00\t\tPendiente\t\t\t -Láser piernas\t\n"
+           f"4\t\t\t\t{viejo}\t\t\t\t\t\t\t\n")
+    archivo = {"archivo": ("agenda.txt", tsv.encode("utf-8"), "text/plain")}
+    crear(c)
+    assert c.post("/api/v1/importar/citas", headers=entrar(c), files=archivo).status_code == 403
+    d = c.post("/api/v1/importar/citas", headers=ADMIN, files=archivo).json()
+    assert (d["importadas"], d["recientes_omitidas"], d["omitidas"], d["clientas_nuevas"]) == (2, 1, 1, 1)
+    assert d["profesionales_nuevas"] == 1 and d["servicios_sin_catalogo_distintos"] == 2
+    again = c.post("/api/v1/importar/citas", headers=ADMIN, files=archivo).json()
+    assert again["importadas"] == 0 and again["ya_estaban"] == 2
+    with n.sesiones() as s:
+        vieja = s.query(Cita).filter(Cita.fecha == date.fromisoformat(viejo), Cita.observaciones != "").one()
+        assert vieja.koibox_id is None and [x.nombre for x in vieja.servicios] == ["Láser piernas"]
+        assert vieja.profesional.nombre == "Marga" and vieja.clienta.movil_normalizado == "34600111222"
+        assert s.query(Profesional).filter_by(nombre="Antigua Empleada").one().activa is False
+        assert s.query(Clienta).filter_by(movil_normalizado="34611999888").one().apellido1 == "Clienta"
+    # La copia automática no marca como borradas las importadas
+    n.sync.citas(HOY - timedelta(days=500), HOY)
+    with n.sesiones() as s:
+        assert not any(x.borrada_en_koibox for x in s.query(Cita).filter(Cita.koibox_id.is_(None)))
+    ficha = c.get(f"/api/v1/clientas/{vieja.clienta_id}", headers=ADMIN).json()
+    assert any(x["fecha"] == viejo for x in ficha["ultimas_citas"])
+
+
+def _ventas_koibox() -> bytes:
+    """Excel con la forma de la exportación de ventas de Koibox (datos inventados)."""
+    import io
+    from datetime import datetime
+    from openpyxl import Workbook
+    cab = ["Fecha venta", "Fecha emisión", "Ticket", "Código de cliente", "DNI", "Email", "Cliente", "Empleado",
+           "Concepto", "Código barras", "Referencia", "Categoría", "Cantidad", "Subtotal", "Impuesto", "Cuota",
+           "Descuento", "Total", "Forma de pago", "Deuda", "Pagado", "Saldo monedero ingresado",
+           "Impuesto saldo monedero", "Subtotal saldo monedero ingresado", "Observaciones"]
+    f = datetime(2026, 11, 3, 10, 30)
+    libro = Workbook()
+    h = libro.active
+    h.title = "General"
+    h.append(cab)
+    def linea(t, cliente, email, emp, concepto, total):
+        h.append([f, None, t, 7, None, email, cliente, emp, concepto, None, None, "Láser", 1,
+                  round(total / 1.21, 2), "21.00%", round(total - total / 1.21, 2), 0, total] + [None] * 7)
+    def cierre(t, cliente, email, emp, total, pago):
+        h.append([f, f, t, 7, None, email, cliente, emp, "Total Ticket", None, None, None, None,
+                  round(total / 1.21, 2), None, round(total - total / 1.21, 2), 0, total, pago, 0, "Sí", 0,
+                  None, None, None])
+        h.append([None] * len(cab))
+    linea(2610001, "Lucía García", "l@example.com", "Marga", "Láser piernas", 60)
+    linea(2610001, "Lucía García", "l@example.com", "Laura", "Producto X", 15)
+    cierre(2610001, "Lucía García", "l@example.com", "Laura", 75, "Tarjeta")
+    linea(2610002, "Desconocida Pérez", None, "Nueva Empleada", "Corte", 20)
+    cierre(2610002, "Desconocida Pérez", None, "Nueva Empleada", 20, "Efectivo")
+    linea("R-2600001", "Lucía García", "l@example.com", "Marga", "Láser piernas", -60)
+    cierre("R-2600001", "Lucía García", "l@example.com", "Marga", -60, "Tarjeta")
+    libro.create_sheet("Por empleado").append(["Fecha venta", "Ticket"])
+    b = io.BytesIO()
+    libro.save(b)
+    return b.getvalue()
+
+
+def test_importar_ventas(cliente_api):
+    from app.nucleo.modelos import Venta
+    _, n, c = cliente_api
+    n.sync.catalogo()
+    n.sync.citas(HOY, HOY)  # Lucía, con email l@example.com
+    crear(c)
+    archivo = {"archivo": ("Ventas.xlsx", _ventas_koibox())}
+    assert c.post("/api/v1/importar/ventas", headers=entrar(c), files=archivo).status_code == 403
+    d = c.post("/api/v1/importar/ventas", headers=ADMIN, files=archivo).json()
+    assert (d["importados"], d["lineas"], d["devoluciones"], d["sin_clienta"]) == (3, 4, 1, 1)
+    assert d["importe"] == 35.0 and d["profesionales_nuevas"] == 1 and d["desde"] == "2026-11-03"
+    assert "Lucía" not in str(d)
+    assert c.post("/api/v1/importar/ventas", headers=ADMIN, files=archivo).json()["ya_estaban"] == 3
+    with n.sesiones() as s:
+        v = s.query(Venta).filter_by(ticket="2610001").one()
+        assert v.cobrada_por.nombre == "Laura" and v.forma_pago == "Tarjeta" and float(v.total) == 75
+        assert [(l.concepto, l.realizada_por.nombre, l.servicio is not None) for l in v.lineas] == \
+            [("Láser piernas", "Marga", True), ("Producto X", "Laura", False)]
+        lucia = v.clienta_id
+    ficha = c.get(f"/api/v1/clientas/{lucia}", headers=ADMIN).json()
+    assert {x["ticket"] for x in ficha["ventas"]} == {"2610001", "R-2600001"}
+    assert c.post("/api/v1/importar/ventas", headers=ADMIN,
+                  files={"archivo": ("x.csv", b"a;b\n1;2\n")}).status_code == 400
