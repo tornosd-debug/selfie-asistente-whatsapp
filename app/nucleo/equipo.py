@@ -7,7 +7,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -310,3 +310,14 @@ async def importar_ventas_archivo(archivo: UploadFile = File(...), q: Quien = De
         raise HTTPException(400, "No se pudo leer el archivo. Sube el Excel tal cual lo da Koibox.") from e
     log.info("%s importó ventas", q.nombre)
     return resultado
+
+
+@router.get("/importar/plantilla/{tipo}")
+def plantilla(tipo: str) -> Response:
+    """Excel vacío con las columnas de cada importador (sin datos: no pide cuenta)."""
+    from .importar import PLANTILLAS, plantilla_xlsx
+    if tipo not in PLANTILLAS:
+        raise HTTPException(404, "No existe")
+    return Response(plantilla_xlsx(tipo),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="plantilla-{tipo}-olivia.xlsx"'})
