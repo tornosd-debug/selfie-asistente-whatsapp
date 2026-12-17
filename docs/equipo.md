@@ -1,4 +1,4 @@
-# BeautIA: app del equipo (fase 2)
+# OlivIA: app del equipo (fase 2)
 
 Dirección: `https://<servidor>/equipo/`. Se puede instalar en el móvil o la tablet («Añadir a pantalla de inicio»).
 

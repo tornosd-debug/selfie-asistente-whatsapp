@@ -128,6 +128,6 @@ def test_fallo_de_whatsapp_no_guarda_el_mensaje(cliente_api):
 def test_la_app_se_sirve():
     c = TestClient(app)
     r = c.get("/equipo/")
-    assert r.status_code == 200 and "BeautIA" in r.text
+    assert r.status_code == 200 and "OlivIA" in r.text
     assert c.get("/equipo", follow_redirects=False).status_code in (301, 302, 307)
     assert c.get("/equipo/manifest.webmanifest").status_code == 200
