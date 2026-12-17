@@ -25,13 +25,14 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from .cifrado import Cifrador
 from .modelos import (Bloqueo, Categoria, Cita, Clienta, EstadoCita, Horario, PasoCombinado, Profesional,
                       Recurso, Servicio, ServicioCombinado, Sincronizacion, ahora)
 
 log = logging.getLogger("selfie.nucleo.sync")
 
-# Campos de la ficha de Koibox que NO se copian (datos de salud y documento de identidad)
-CAMPOS_EXCLUIDOS = ("informacion_clinica", "dni")
+# Campos de la ficha de Koibox que solo se guardan cifrados (ver cifrado.py)
+CAMPOS_PRIVADOS = ("informacion_clinica", "dni")
 DIAS_SEMANA = ("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")
 
 
@@ -219,8 +220,10 @@ def _obtener(sesion: Session, modelo, koibox_id: int, **valores):
 
 class Sincronizador:
     def __init__(self, lector: LectorKoibox, sesiones: sessionmaker[Session],
-                 profesionales_conocidas: dict[str, str] | None = None):
+                 profesionales_conocidas: dict[str, str] | None = None, cifrador: Cifrador | None = None):
         self.lector = lector
+        # Sin cifrador, la información clínica y el DNI no se copian
+        self.cifrador = cifrador
         self.sesiones = sesiones
         # EMPLEADAS_JSON del asistente: {"16792": "Marga", ...}
         self.profesionales_conocidas = profesionales_conocidas or {}
@@ -397,6 +400,11 @@ class Sincronizador:
             fila.fecha_ultima_cita = _txt(c.get("fecha_ultima_cita_realizada"))
             fila.fecha_alta = _txt(c.get("fecha_alta"))
             fila.ficha_leida_en = ahora()
+            if self.cifrador:
+                clinica, dni = c.get("informacion_clinica"), _txt(c.get("dni"))
+                fila.informacion_clinica_cifrada = self.cifrador.cifrar(clinica) if clinica else None
+                fila.dni_cifrado = self.cifrador.cifrar(dni) if dni else None
+                fila.privados_leidos_en = ahora()
         elif not fila.ficha_leida_en:
             # ClienteSimple trae el nombre completo en "text"
             fila.nombre = fila.nombre or _txt(c.get("text"))
@@ -422,6 +430,17 @@ class Sincronizador:
                     n += 1
             return n
         return self._registrar("clientas", trabajo) if ids else 0
+
+    def completar_privados(self) -> int:
+        """Con la clave puesta, vuelve a leer una vez las fichas que se copiaron sin
+        la información clínica y el DNI (las de antes de activar el cifrado)."""
+        if not self.cifrador:
+            return 0
+        with self.sesiones() as sesion:
+            ids = list(sesion.scalars(select(Clienta.koibox_id).where(
+                Clienta.ficha_leida_en.is_not(None), Clienta.privados_leidos_en.is_(None),
+                Clienta.koibox_id.is_not(None))))
+        return self.clientas_por_id(ids)
 
     def revisar_notas(self) -> dict | None:
         """Lee otra vez las fichas de las clientas ya copiadas y CUENTA cuántas tienen

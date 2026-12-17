@@ -154,7 +154,7 @@ def test_copia_citas_y_completa_fichas_sin_datos_de_salud(entorno):
         lucia = s.scalar(select(Clienta))
         assert lucia.ficha_leida_en is not None and lucia.movil_normalizado == "34600111222"
         assert lucia.total_citas_realizadas == 12
-        assert not hasattr(lucia, "dni") and not hasattr(lucia, "informacion_clinica")
+        assert lucia.dni_cifrado is None and lucia.informacion_clinica_cifrada is None  # sin clave
     # La ficha completa se pidió una sola vez, en grupo
     assert len([r for r in fk.peticiones if r.url.path == "/api/clientes/"]) == 1
 
@@ -340,3 +340,25 @@ def test_revisar_texto():
     from app.nucleo.sync import revisar_texto
     assert revisar_texto("Está EMBARAZADA, toma Sintrom") == ["embarazo o lactancia", "medicacion"]
     assert revisar_texto("tinte 6.0 raíz, le gusta el agua tibia") == []
+
+
+def test_datos_privados_cifrados(cliente_api):
+    from app.nucleo.cifrado import Cifrador
+    _, n, c = cliente_api
+    n.sync.citas(HOY, HOY + timedelta(days=1))  # sin clave: no se copian
+    with n.sesiones() as s:
+        lucia = s.scalar(select(Clienta))
+        assert lucia.informacion_clinica_cifrada is None and lucia.privados_leidos_en is None
+    clave = Cifrador("una-clave-de-pruebas-larga-y-aleatoria-123")
+    n.sync.cifrador = clave
+    assert n.sync.completar_privados() == 1
+    assert n.sync.completar_privados() == 0  # ya están
+    with n.sesiones() as s:
+        lucia = s.scalar(select(Clienta))
+        assert "Alergia" not in lucia.informacion_clinica_cifrada and "12345678Z" not in lucia.dni_cifrado
+        assert clave.descifrar(lucia.informacion_clinica_cifrada) == "Alergia X"
+        assert clave.descifrar(lucia.dni_cifrado) == "12345678Z"
+    with pytest.raises(ValueError):
+        Cifrador("otra-clave-distinta-de-pruebas-0000000").descifrar(lucia.dni_cifrado)
+    ficha = c.get(f"/api/v1/clientas/{lucia.id}", headers={"Authorization": "Bearer t0k3n"}).json()
+    assert "Alergia" not in str(ficha) and "12345678Z" not in str(ficha)

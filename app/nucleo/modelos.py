@@ -143,6 +143,10 @@ class Clienta(Base):
     fecha_alta: Mapped[str] = mapped_column(String(40), default="")
     # Cuándo se leyó la ficha completa de Koibox (None = solo los datos que trae una cita)
     ficha_leida_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Datos privados, cifrados (ver cifrado.py): nunca van a la IA ni a la API general
+    informacion_clinica_cifrada: Mapped[str | None] = mapped_column(Text)
+    dni_cifrado: Mapped[str | None] = mapped_column(Text)
+    privados_leidos_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
     actualizado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, onupdate=ahora)
 

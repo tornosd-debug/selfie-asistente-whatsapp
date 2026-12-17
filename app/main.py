@@ -196,11 +196,13 @@ def diagnostico_nucleo() -> dict:
         copias = [{"tipo": r.tipo, "inicio": r.inicio.isoformat(), "ok": r.ok, "elementos": r.elementos,
                    "peticiones": r.peticiones, "error": (r.error or "")[:200] or None}
                   for r in s.scalars(select(Sincronizacion).order_by(Sincronizacion.id.desc()).limit(10))]
+        privados = s.scalar(select(func.count()).select_from(Clienta).where(Clienta.privados_leidos_en.is_not(None)))
         revision = s.scalars(select(Sincronizacion).where(Sincronizacion.tipo == "revision_notas",
                                                           Sincronizacion.ok.is_(True))
                              .order_by(Sincronizacion.id.desc()).limit(1)).first()
     return {"activo": True, "base_de_datos": n.engine.dialect.name, "copia_koibox_activa": n.sync_activo,
             "token_api_puesto": bool(n.api_token), "secreto_avisos_puesto": bool(n.webhook_secreto),
+            "cifrado_activo": bool(n.cifrador), "fichas_con_datos_privados": privados,
             "cuentas": cuentas, "ultimas_copias": copias,
             "revision_notas": ({"fecha": revision.inicio.isoformat(), **(revision.resumen or {})}
                                if revision else None)}
