@@ -165,6 +165,27 @@ def datos_privados(clienta_id: int, q: Quien = Depends(quien), n: Nucleo = Depen
     return {"informacion_clinica": clinica, "dni": dni, "leido_de_koibox": c.privados_leidos_en is not None}
 
 
+@router.get("/clientas/{clienta_id}/dni")
+def dni_de_clienta(clienta_id: int, q: Quien = Depends(quien), n: Nucleo = Depends(nucleo_actual),
+                   s: Session = Depends(sesion)) -> dict:
+    """El DNI, descifrado, para la ficha de la app del equipo. Cada consulta queda registrada.
+    La información clínica no sale aquí: irá con los consentimientos de cada servicio."""
+    c = s.get(Clienta, clienta_id)
+    if c is None:
+        raise HTTPException(404, "No existe")
+    if not c.dni_cifrado:
+        return {"dni": None}
+    if n.cifrador is None:
+        raise HTTPException(503, "Falta NUCLEO_CLAVE_CIFRADO en el servidor")
+    try:
+        dni = n.cifrador.descifrar(c.dni_cifrado)
+    except ValueError as e:
+        raise HTTPException(500, str(e)) from e
+    s.add(AccesoDatos(usuaria=q.nombre, clienta_id=c.id, que="dni"))
+    s.commit()
+    return {"dni": dni}
+
+
 # --- Contestar desde la bandeja --------------------------------------------
 
 @router.post("/conversaciones/{conversacion_id}/responder")
@@ -354,6 +375,93 @@ async def importar_ventas_archivo(archivo: UploadFile = File(...), q: Quien = De
         raise HTTPException(400, "No se pudo leer el archivo. Sube el Excel tal cual lo da Koibox.") from e
     log.info("%s importó ventas", q.nombre)
     return resultado
+
+
+# --- Copia completa de Koibox en JSON (clientas → citas → ventas) -------------------
+MAX_ARCHIVO_JSON = 600 * 1024 * 1024
+_importando = threading.Lock()
+
+
+def _importar_json_en_segundo_plano(n: Nucleo, tipo: str, ruta: str, quien_importa: str) -> None:
+    import os
+
+    from .importar_json import ImportadorJSON
+    from .modelos import Sincronizacion
+    with n.sesiones() as s:
+        registro = Sincronizacion(tipo=f"json_{tipo}", resumen={"leidos": 0})
+        s.add(registro)
+        s.commit()
+        rid = registro.id
+
+    def avance(i: int) -> None:
+        with n.sesiones() as s2:
+            r = s2.get(Sincronizacion, rid)
+            r.resumen, r.elementos = {"leidos": i}, i
+            s2.commit()
+    try:
+        with open(ruta, "rb") as f:
+            resultado = ImportadorJSON(n.sesiones, n.cifrador, avance).importar(tipo, f)
+        with n.sesiones() as s:
+            r = s.get(Sincronizacion, rid)
+            r.ok, r.resumen, r.fin = True, resultado, ahora()
+            r.elementos = resultado.get("leidas", resultado.get("leidos", 0))
+            s.commit()
+        log.info("%s importó la copia JSON de %s: %s", quien_importa, tipo, resultado)
+    except Exception as e:  # noqa: BLE001
+        log.exception("Falló la importación JSON de %s", tipo)
+        with n.sesiones() as s:
+            r = s.get(Sincronizacion, rid)
+            r.error, r.fin = f"{type(e).__name__}: {e}"[:500], ahora()
+            s.commit()
+    finally:
+        os.unlink(ruta)
+        _importando.release()
+
+
+@router.post("/importar/koibox-json/{tipo}")
+async def importar_json(tipo: str, archivo: UploadFile = File(...), q: Quien = Depends(solo_admin),
+                        n: Nucleo = Depends(nucleo_actual)) -> dict:
+    """Sube un JSON de la copia completa de Koibox. Se importa en segundo plano; el avance se ve en
+    GET /importar/koibox-json. Orden: clientas, luego citas, luego ventas."""
+    import shutil
+    import tempfile
+
+    from .importar_json import TIPOS
+    if tipo not in TIPOS:
+        raise HTTPException(404, "Tipo desconocido: clientas, citas o ventas")
+    if not _importando.acquire(blocking=False):
+        raise HTTPException(409, "Ya hay una importación en marcha: espera a que termine")
+    try:
+        tmp = tempfile.NamedTemporaryFile(prefix=f"koibox-{tipo}-", suffix=".json", delete=False)
+        with tmp:
+            total = 0
+            while bloque := await archivo.read(4 * 1024 * 1024):
+                total += len(bloque)
+                if total > MAX_ARCHIVO_JSON:
+                    raise HTTPException(413, "El archivo pasa de 600 MB")
+                tmp.write(bloque)
+    except BaseException:
+        _importando.release()
+        try:
+            import os
+            os.unlink(tmp.name)
+        except Exception:  # noqa: BLE001
+            pass
+        raise
+    hilo = threading.Thread(target=_importar_json_en_segundo_plano, args=(n, tipo, tmp.name, q.nombre), daemon=True)
+    hilo.start()
+    log.info("%s sube la copia JSON de %s (%d MB)", q.nombre, tipo, total // (1024 * 1024))
+    return {"ok": True, "tipo": tipo, "mb": round(total / 1024 / 1024, 1)}
+
+
+@router.get("/importar/koibox-json")
+def estado_importar_json(_: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> list[dict]:
+    """Últimas importaciones JSON: solo cifras."""
+    from .modelos import Sincronizacion
+    filas = s.scalars(select(Sincronizacion).where(Sincronizacion.tipo.like("json_%"))
+                      .order_by(Sincronizacion.id.desc()).limit(10))
+    return [{"tipo": f.tipo[5:], "inicio": f.inicio.isoformat(), "fin": f.fin.isoformat() if f.fin else None,
+             "ok": f.ok, "error": f.error, "resumen": f.resumen} for f in filas]
 
 
 @router.get("/importar/plantilla/{tipo}")

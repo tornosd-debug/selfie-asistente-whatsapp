@@ -194,7 +194,7 @@ function pintarConversaciones() {
     return;
   }
   ul.innerHTML = estado.conversaciones.map((c) => `
-    <li data-id="${c.id}" class="${c.id === estado.conversacion ? "elegida" : ""} ${c.pasada_al_equipo ? "pasada" : ""} ${c.olivia_atiende ? "olivia" : ""}"
+    <li data-id="${c.id}" class="${c.id === estado.conversacion ? "elegida" : ""} ${c.pasada_al_equipo ? "pasada" : ""} ${c.parpadea ? "parpadea" : ""} ${c.olivia_atiende ? "olivia" : ""}"
         title="${c.pasada_al_equipo ? "OlivIA ha pasado este chat al equipo" : c.olivia_atiende ? "OlivIA está atendiendo este chat" : ""}">
       <div class="fila"><span class="nombre ${c.no_leidos ? "no-leidos" : ""}"><span class="asterisco ${c.clienta_id ? "es-clienta" : "no-clienta"}"
           title="${c.clienta_id ? "Clienta del centro" : "No es clienta (o no se sabe cuál de la ficha)"}">*</span> ${esc(c.nombre || "+" + c.contacto)}</span>
@@ -211,10 +211,10 @@ async function abrirConversacion(id) {
   pintarConversaciones();
   await cargarMensajes(id);
   const c = estado.conversaciones.find((x) => x.id === id);
-  if (c?.no_leidos || c?.pasada_al_equipo) {
+  if (c?.no_leidos || c?.parpadea) {
     await api(`/conversaciones/${id}/leida`, { method: "POST" });
     c.no_leidos = 0;
-    c.pasada_al_equipo = false;
+    c.parpadea = false;
     pintarConversaciones();
     pintarContador(estado.conversaciones);
   }
@@ -401,14 +401,13 @@ async function cargarFicha(clientaId, destino) {
     <dl>
       <dt>Móvil</dt><dd>${c.movil ? `<a href="tel:${esc(c.movil)}">${esc(c.movil)}</a>` : "—"}</dd>
       <dt>Email</dt><dd>${esc(c.email || "—")}</dd>
+      <dt>DNI</dt><dd class="dni">…</dd>
       <dt>Citas hechas</dt><dd>${c.total_citas_realizadas}</dd>
       <dt>Gastado</dt><dd>${euros(c.importe_ventas)}</dd>
       <dt>Última cita</dt><dd>${esc(c.fecha_ultima_cita || "—")}</dd>
       <dt>Avisos SMS</dt><dd>${c.acepta_sms ? "Sí" : "No"}</dd>
     </dl>
     ${c.notas ? `<h4>Notas</h4><div class="notas">${esc(c.notas)}</div>` : ""}
-    ${estado.yo.ve_salud ? `<h4>Datos de salud</h4><div class="privado"><button class="secundario ver-privado">Ver información clínica y DNI</button>
-      <p class="nota">Queda registrado quién lo consulta.</p></div>` : ""}
     <h4>Consentimientos</h4><div class="consentimientos"><p class="nota">Cargando…</p></div>
     <div class="bloque-salud" hidden><h4>Casillas de salud</h4><div class="condiciones"></div></div>
     ${f.tareas_pendientes.length ? `<h4>Pendiente</h4>${f.tareas_pendientes.map((t) => `<div class="cita-linea">${esc(t.titulo)}</div>`).join("")}` : ""}
@@ -418,19 +417,10 @@ async function cargarFicha(clientaId, destino) {
       <div class="estado">${esc(v.conceptos.join(", "))}</div></div>`).join("")}` : ""}
     ${f.llamadas.length ? `<h4>Llamadas</h4>${f.llamadas.map((l) => `<div class="cita-linea">${hora(l.inicio)} · ${l.sentido} · ${l.estado}</div>`).join("")}` : ""}`;
   cargarSalud(clientaId, c, destino);
-  const boton = destino.querySelector(".ver-privado");
-  if (boton) boton.addEventListener("click", async () => {
-    const caja = boton.parentElement;
-    try {
-      const p = await api(`/clientas/${clientaId}/privado`);
-      const clinica = p.informacion_clinica == null ? "" : typeof p.informacion_clinica === "string"
-        ? p.informacion_clinica : JSON.stringify(p.informacion_clinica, null, 1);
-      caja.innerHTML = `<dl><dt>DNI</dt><dd>${esc(p.dni || "—")}</dd></dl>
-        <div class="notas">${esc(clinica || (p.leido_de_koibox ? "Sin información clínica." : "Aún no se ha copiado de Koibox."))}</div>`;
-    } catch (err) {
-      caja.innerHTML = `<p class="error">${esc(err.message)}</p>`;
-    }
-  });
+  const celdaDni = destino.querySelector(".dni");
+  api(`/clientas/${clientaId}/dni`)
+    .then((p) => { celdaDni.textContent = p.dni || "—"; })
+    .catch(() => { celdaDni.textContent = "—"; });
 }
 
 // --- Consentimientos y salud en la ficha -------------------------------------
@@ -893,6 +883,50 @@ $("#form-importar-ventas").addEventListener("submit", async (e) => {
     if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : `Error ${r.status}`);
     salida.innerHTML = `<b>Hecho.</b> ${d.importados} tickets nuevos (${d.lineas} líneas, ${euros(d.importe)})${d.desde ? ` del ${d.desde} al ${d.hasta}` : ""}.
       ${d.ya_estaban} ya estaban. ${d.devoluciones} devoluciones. ${d.sin_clienta ? `${d.sin_clienta} tickets sin clienta reconocida (se guarda el nombre).` : ""}`;
+    e.target.reset();
+  } catch (err) {
+    salida.innerHTML = `<span class="error">${esc(err.message)}</span>`;
+  } finally {
+    boton.disabled = false;
+  }
+});
+
+// Copia completa de Koibox en JSON: se sube y se importa en segundo plano
+const NOMBRES_JSON = { clientas: "clientas", citas: "citas", ventas: "ventas" };
+function textoImportacionJson(x) {
+  const r = x.resumen || {};
+  if (x.error) return `<span class="error">${esc(NOMBRES_JSON[x.tipo] || x.tipo)}: falló (${esc(x.error)})</span>`;
+  if (!x.fin) return `${esc(NOMBRES_JSON[x.tipo] || x.tipo)}: importando… ${Number(r.leidos || 0).toLocaleString("es-ES")} leídos`;
+  const partes = Object.entries(r).filter(([k, v]) => v !== null && v !== 0).map(([k, v]) =>
+    `${esc(k.replaceAll("_", " "))}: ${typeof v === "number" ? v.toLocaleString("es-ES") : esc(v)}`);
+  return `<b>${esc(NOMBRES_JSON[x.tipo] || x.tipo)} hecho.</b> ${partes.join(" · ")}`;
+}
+async function seguirImportacionJson(salida) {
+  for (;;) {
+    let lista = [];
+    try { lista = await api("/importar/koibox-json"); } catch { /* sin conexión: se reintenta */ }
+    const ultima = lista[0];
+    if (ultima) salida.innerHTML = textoImportacionJson(ultima);
+    if (ultima && ultima.fin) return;
+    await new Promise((ok) => setTimeout(ok, 4000));
+  }
+}
+$("#form-importar-json").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const salida = $(".resultado", e.target);
+  const boton = $("button", e.target);
+  const datos = new FormData(e.target);
+  const tipo = datos.get("tipo");
+  datos.delete("tipo");
+  boton.disabled = true;
+  salida.textContent = "Subiendo el archivo… (puede tardar unos minutos; no cierres la página)";
+  try {
+    const r = await fetch(`${API}/importar/koibox-json/${tipo}`, { method: "POST", body: datos,
+      headers: { Authorization: `Bearer ${localStorage.getItem("pase")}` } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : `Error ${r.status}`);
+    salida.textContent = `Subido (${d.mb} MB). Importando…`;
+    await seguirImportacionJson(salida);
     e.target.reset();
   } catch (err) {
     salida.innerHTML = `<span class="error">${esc(err.message)}</span>`;
