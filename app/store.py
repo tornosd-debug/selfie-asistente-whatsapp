@@ -44,6 +44,35 @@ class Store:
                     texto TEXT NOT NULL,
                     ts REAL NOT NULL
                 );
+                -- Cada recordatorio enviado (uno por clienta y día) y lo que contestó
+                CREATE TABLE IF NOT EXISTS recordatorios_enviados (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    telefono TEXT NOT NULL,
+                    fecha_cita TEXT NOT NULL,
+                    cita_ids TEXT NOT NULL,
+                    texto TEXT NOT NULL DEFAULT '',
+                    wamid TEXT NOT NULL DEFAULT '',
+                    mes TEXT NOT NULL,
+                    ts REAL NOT NULL,
+                    respuesta TEXT NOT NULL DEFAULT ''
+                );
+                -- Días en que ya se lanzó la tanda (para no repetirla si el servidor se reinicia)
+                CREATE TABLE IF NOT EXISTS tandas_recordatorios (
+                    dia TEXT PRIMARY KEY,
+                    ts REAL NOT NULL
+                );
+                -- Mensajes que Meta dice que cobra (campo pricing.billable de los avisos de estado)
+                CREATE TABLE IF NOT EXISTS facturables (
+                    wamid TEXT PRIMARY KEY,
+                    mes TEXT NOT NULL,
+                    categoria TEXT NOT NULL,
+                    ts REAL NOT NULL
+                );
+                -- Clientas que pidieron no recibir recordatorios (contestaron BAJA)
+                CREATE TABLE IF NOT EXISTS sin_recordatorios (
+                    telefono TEXT PRIMARY KEY,
+                    ts REAL NOT NULL
+                );
                 -- Respuestas reales del equipo desde el móvil: de aquí se aprende el estilo
                 CREATE TABLE IF NOT EXISTS ejemplos_equipo (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -166,6 +195,112 @@ class Store:
         with self._lock:
             self._db.execute("INSERT OR IGNORE INTO recordatorios VALUES (?, ?)", (cita_id, time.time()))
             self._db.commit()
+
+
+    def anotar_intercambio(self, telefono: str, usuario: str, asistente: str) -> None:
+        """Añade al historial un turno que no pasó por Claude (recordatorio, botones), para que el
+        asistente sepa de qué se habla. Solo si no hay un turno a medias (para no descuadrarlos)."""
+        mensajes = self.historial(telefono)
+        if mensajes and mensajes[-1].get("role") != "assistant":
+            return
+        mensajes += [{"role": "user", "content": usuario},
+                     {"role": "assistant", "content": [{"type": "text", "text": asistente}]}]
+        self.guardar(telefono, mensajes)
+
+    # --- Recordatorios con respuesta ------------------------------------
+    def registrar_recordatorio(self, telefono: str, fecha_cita: str, cita_ids: list[int],
+                               mes: str, texto: str = "") -> int:
+        with self._lock:
+            cur = self._db.execute(
+                """INSERT INTO recordatorios_enviados (telefono, fecha_cita, cita_ids, texto, mes, ts)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (telefono, fecha_cita, json.dumps(cita_ids), texto, mes, time.time()),
+            )
+            self._db.commit()
+            return int(cur.lastrowid)
+
+    def confirmar_envio_recordatorio(self, rec_id: int, wamid: str, cita_ids: list[int]) -> None:
+        with self._lock:
+            self._db.execute("UPDATE recordatorios_enviados SET wamid = ? WHERE id = ?", (wamid, rec_id))
+            self._db.executemany("INSERT OR IGNORE INTO recordatorios VALUES (?, ?)",
+                                 [(c, time.time()) for c in cita_ids])
+            self._db.commit()
+
+    def borrar_recordatorio(self, rec_id: int) -> None:
+        """Si Meta rechaza el envío, no queda rastro (se reintentará en la próxima tanda)."""
+        with self._lock:
+            self._db.execute("DELETE FROM recordatorios_enviados WHERE id = ? AND wamid = ''", (rec_id,))
+            self._db.commit()
+
+    def recordatorio(self, rec_id: int) -> dict | None:
+        with self._lock:
+            fila = self._db.execute(
+                "SELECT id, telefono, fecha_cita, cita_ids, texto, wamid, respuesta FROM recordatorios_enviados "
+                "WHERE id = ?", (rec_id,)
+            ).fetchone()
+        if not fila:
+            return None
+        return {"id": fila[0], "telefono": fila[1], "fecha_cita": fila[2], "cita_ids": json.loads(fila[3]),
+                "texto": fila[4], "wamid": fila[5], "respuesta": fila[6]}
+
+    def anotar_respuesta_recordatorio(self, rec_id: int, respuesta: str) -> None:
+        with self._lock:
+            self._db.execute("UPDATE recordatorios_enviados SET respuesta = ? WHERE id = ?", (respuesta, rec_id))
+            self._db.commit()
+
+    def resumen_respuestas(self, mes: str) -> dict[str, int]:
+        with self._lock:
+            filas = self._db.execute(
+                "SELECT respuesta, COUNT(*) FROM recordatorios_enviados WHERE mes = ? AND wamid != '' "
+                "GROUP BY respuesta", (mes,)
+            ).fetchall()
+        return {(r or "sin_respuesta"): n for r, n in filas}
+
+    def empezar_tanda(self, dia: str) -> bool:
+        """True la primera vez que se pide para ese día; False si ya se lanzó."""
+        with self._lock:
+            try:
+                self._db.execute("INSERT INTO tandas_recordatorios VALUES (?, ?)", (dia, time.time()))
+                self._db.commit()
+                return True
+            except sqlite3.IntegrityError:
+                return False
+
+    # --- Bajas ----------------------------------------------------------
+    def dar_de_baja(self, telefono: str) -> None:
+        with self._lock:
+            self._db.execute("INSERT OR IGNORE INTO sin_recordatorios VALUES (?, ?)", (telefono, time.time()))
+            self._db.commit()
+
+    def de_baja(self, telefono: str) -> bool:
+        with self._lock:
+            return self._db.execute(
+                "SELECT 1 FROM sin_recordatorios WHERE telefono = ?", (telefono,)
+            ).fetchone() is not None
+
+    # --- Gasto de WhatsApp ----------------------------------------------
+    def anotar_facturable(self, wamid: str, categoria: str, mes: str) -> None:
+        with self._lock:
+            self._db.execute("INSERT OR IGNORE INTO facturables VALUES (?, ?, ?, ?)",
+                             (wamid, mes, categoria or "desconocida", time.time()))
+            self._db.commit()
+
+    def gasto_mes(self, mes: str, precios: dict[str, float]) -> dict:
+        """Gasto estimado del mes en euros: lo que Meta ya marcó como cobrable, más los
+        recordatorios enviados cuyo aviso de cobro aún no ha llegado (se cuentan como utilidad)."""
+        with self._lock:
+            por_categoria = dict(self._db.execute(
+                "SELECT categoria, COUNT(*) FROM facturables WHERE mes = ? GROUP BY categoria", (mes,)
+            ).fetchall())
+            pendientes = self._db.execute(
+                """SELECT COUNT(*) FROM recordatorios_enviados r WHERE r.mes = ? AND r.wamid != ''
+                   AND NOT EXISTS (SELECT 1 FROM facturables f WHERE f.wamid = r.wamid)""", (mes,)
+            ).fetchone()[0]
+        precio_def = max(precios.values()) if precios else 0.0
+        euros = sum(n * precios.get(c, precio_def) for c, n in por_categoria.items())
+        euros += pendientes * precios.get("utility", precio_def)
+        return {"euros": round(euros, 2), "mensajes_cobrados": por_categoria,
+                "recordatorios_sin_confirmar_cobro": pendientes}
 
 
 def _es_texto_de_usuario(m: dict) -> bool:

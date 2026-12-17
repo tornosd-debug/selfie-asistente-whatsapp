@@ -271,6 +271,8 @@ def test_recordatorios_agrupa_por_clienta(entorno):
          "estado": {"nombre": "Pendiente"}},
         {"id": 3, "cliente": {"value": 8}, "hora_inicio": "11:00:00", "titulo": "Láser",
          "estado": {"nombre": "Anulada por el usuario"}},
+        {"id": 4, "cliente": {"value": 9}, "hora_inicio": "13:00:00", "titulo": "Láser",
+         "estado": {"nombre": "Eliminada"}},
     ]
     original = fk.handler
 
@@ -283,8 +285,8 @@ def test_recordatorios_agrupa_por_clienta(entorno):
 
     koibox._http = httpx.Client(transport=httpx.MockTransport(handler))
     envios = preparar(koibox, FECHA)
-    assert envios == [{"cita_id": 2, "telefono": "34600111222", "nombre": "Lucía", "hora": "10:00",
-                       "servicios": "Corte, Manicura"}]
+    assert envios == [{"cita_ids": [2, 1], "fecha": FECHA, "telefono": "34600111222", "nombre": "Lucía",
+                       "hora": "10:00", "servicios": "Corte, Manicura"}]
 
 
 def test_diagnostico_no_muestra_claves(monkeypatch):
