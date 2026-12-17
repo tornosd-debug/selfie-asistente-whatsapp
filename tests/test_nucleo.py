@@ -280,3 +280,41 @@ def test_diagnostico_nucleo_solo_cifras(entorno, monkeypatch):
     r = TestClient(app).get("/diagnostico/nucleo").json()
     assert r["cuentas"]["citas"] == 60 and r["cuentas"]["clientas"] == 1
     assert "Lucía" not in str(r) and "600111222" not in str(r)
+
+
+def test_un_fallo_no_para_el_repaso_largo(entorno):
+    fk, n = entorno
+    original = fk.handler
+
+    def con_fallo(req):
+        if req.url.path == "/api/recursos":
+            return httpx.Response(200, text="<html>no</html>", headers={"content-type": "text/html"})
+        return original(req)
+
+    n.sync.lector._http = httpx.Client(transport=httpx.MockTransport(con_fallo))
+    fk.citas = fk.citas[:3]
+    n.sync.repaso_largo()
+    with n.sesiones() as s:
+        assert s.scalar(select(Servicio).where(Servicio.koibox_id == 1)) is not None
+        assert s.scalar(select(Cita).where(Cita.koibox_id == 100)) is not None
+        from app.nucleo.modelos import Sincronizacion
+        fallo = s.scalar(select(Sincronizacion).where(Sincronizacion.tipo == "recursos"))
+        assert not fallo.ok and "sin JSON" in fallo.error and "text/html" in fallo.error
+
+
+def test_sigue_redirecciones(entorno):
+    fk, n = entorno
+    original = fk.handler
+
+    def redirige(req):
+        if req.url.path == "/api/recursos":
+            return httpx.Response(301, headers={"Location": f"{BASE}/recursos/"})
+        if req.url.path == "/api/recursos/":
+            return original(httpx.Request("GET", f"{BASE}/recursos", headers=req.headers))
+        return original(req)
+
+    n.sync.lector._http = httpx.Client(transport=httpx.MockTransport(redirige), follow_redirects=True)
+    n.sync.catalogo()
+    with n.sesiones() as s:
+        from app.nucleo.modelos import Recurso
+        assert s.scalar(select(Recurso.nombre)) == "Cabina 1"

@@ -42,7 +42,8 @@ class LectorKoibox:
 
     def __init__(self, api_key: str, base_url: str = "https://api.koibox.cloud/api",
                  http: httpx.Client | None = None, pausa: float = 0.3):
-        self._http = http or httpx.Client(timeout=30.0)
+        # Koibox puede redirigir (p. ej. a la ruta con "/" final o de http a https)
+        self._http = http or httpx.Client(timeout=30.0, follow_redirects=True)
         self._base = base_url.rstrip("/")
         self._cabeceras = {"X-Koibox-Key": api_key, "User-Agent": "selfie-nucleo/1.0"}
         self._pausa = pausa
@@ -67,7 +68,12 @@ class LectorKoibox:
                 continue
             if r.status_code >= 400:
                 raise KoiboxLecturaError(f"Koibox GET {url} -> {r.status_code}: {r.text[:200]}")
-            return r.json()
+            try:
+                return r.json()
+            except ValueError:
+                raise KoiboxLecturaError(
+                    f"Koibox GET {r.request.url} -> {r.status_code} sin JSON "
+                    f"({r.headers.get('content-type', '?')}): {r.text[:120]!r}") from None
         raise KoiboxLecturaError(f"Koibox GET {url}: sin respuesta tras varios intentos")
 
     def lista(self, ruta: str, params: dict | None = None) -> list[dict]:
@@ -239,20 +245,38 @@ class Sincronizador:
         return fila
 
     def catalogo(self) -> int:
-        def trabajo(sesion: Session) -> int:
+        """Servicios, combinados y recursos. Cada parte se registra aparte: si una falla, las otras siguen."""
+        def servicios(sesion: Session) -> int:
             n = 0
             for s in self.lector.lista("servicios/"):
                 self.guardar_servicio(sesion, s)
                 n += 1
+            return n
+
+        def combinados(sesion: Session) -> int:
+            n = 0
             for c in self.lector.lista("servicios-combinados/"):
                 self._guardar_combinado(sesion, c)
                 n += 1
+            return n
+
+        def recursos(sesion: Session) -> int:
+            n = 0
             for r in self.lector.lista("recursos"):
                 _obtener(sesion, Recurso, int(r["id"]), nombre=_txt(r.get("nombre")),
                          capacidad=int(r.get("capacidad") or 1), activo=bool(r.get("is_active", True)))
                 n += 1
             return n
-        return self._registrar("catalogo", trabajo)
+
+        total, fallos = 0, []
+        for tipo, trabajo in (("catalogo", servicios), ("combinados", combinados), ("recursos", recursos)):
+            try:
+                total += self._registrar(tipo, trabajo)
+            except Exception as e:  # noqa: BLE001 - queda en sincronizaciones
+                fallos.append(e)
+        if len(fallos) == 3:
+            raise fallos[0]
+        return total
 
     def _guardar_combinado(self, sesion: Session, c: dict) -> None:
         fila = _obtener(sesion, ServicioCombinado, int(c["id"]), nombre=_txt(c.get("descripcion")),
@@ -434,14 +458,18 @@ class Sincronizador:
         return self.citas(hoy, hoy + timedelta(days=14))
 
     def repaso_largo(self, hoy: date | None = None) -> None:
+        """Cada paso va aparte: un fallo queda en `sincronizaciones` y no impide los siguientes."""
         hoy = hoy or date.today()
-        self.profesionales()
-        self.catalogo()
-        self.horarios(hoy=hoy)
-        self.bloqueos(hoy, hoy + timedelta(days=120))
-        # Por tramos de 30 días, para que un fallo no obligue a repetirlo todo
+        pasos = [self.profesionales, self.catalogo, lambda: self.horarios(hoy=hoy),
+                 lambda: self.bloqueos(hoy, hoy + timedelta(days=120))]
+        # Citas por tramos de 30 días, para que un fallo no obligue a repetirlo todo
         inicio = hoy - timedelta(days=30)
         while inicio <= hoy + timedelta(days=120):
             fin = min(inicio + timedelta(days=29), hoy + timedelta(days=120))
-            self.citas(inicio, fin)
+            pasos.append(lambda a=inicio, b=fin: self.citas(a, b))
             inicio = fin + timedelta(days=1)
+        for paso in pasos:
+            try:
+                paso()
+            except Exception:  # noqa: BLE001 - ya registrado
+                pass
