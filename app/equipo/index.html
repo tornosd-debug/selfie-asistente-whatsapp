@@ -77,6 +77,10 @@
         <input type="date" id="dia">
         <button id="dia-siguiente" aria-label="Día siguiente">›</button>
         <button id="hoy" class="secundario">Hoy</button>
+        <select id="agrupar" aria-label="Ver por">
+          <option value="profesional">Por profesional</option>
+          <option value="recurso">Por cabina y equipo</option>
+        </select>
         <span class="nota">Lectura desde Koibox. Las citas se siguen creando y cambiando en Koibox.</span>
       </div>
       <div id="agenda" class="agenda-rejilla"></div>
@@ -141,6 +145,22 @@
         <div class="nota resultado" role="status"></div>
       </form>
 
+      <h2>Cabinas y equipos</h2>
+      <p class="nota">Como en Koibox: cada servicio lleva la cabina o el equipo que necesita, y cada cita ocupa los suyos. «Capacidad» es cuántas citas admite a la vez; si se pasa, la cita sale con ⛔ en la agenda. Los que vienen de Koibox se cambian allí mientras lo sigamos usando.</p>
+      <div id="recursos" class="plantillas"></div>
+      <button id="nuevo-recurso" class="secundario">Nueva cabina o equipo</button>
+      <form id="form-recurso" class="tarjeta form-plantilla" hidden>
+        <h3>Nueva cabina o equipo</h3>
+        <label>Nombre <input name="nombre" required maxlength="160" placeholder="Cabina 2 · Láser diodo"></label>
+        <label>Capacidad (citas a la vez) <input name="capacidad" type="number" min="1" max="20" value="1" required></label>
+        <label>Color <input name="color" type="color" value="#8a6d5a"></label>
+        <label class="casilla fila-activa"><input type="checkbox" name="activo" checked> Activo</label>
+        <label>Servicios que lo usan <input class="buscar-servicio" placeholder="Buscar servicio…" autocomplete="off"></label>
+        <div class="lista-servicios casillas"></div>
+        <div><button type="submit">Guardar</button> <button type="button" class="secundario" id="cancelar-recurso">Cancelar</button></div>
+        <p class="error" id="error-recurso" role="alert"></p>
+      </form>
+
       <h2>Consentimientos</h2>
       <p class="nota">Cada consentimiento se asigna a los servicios que lo piden. Si cambias el texto, se crea una versión nueva y hay que volver a firmarlo.</p>
       <div id="plantillas" class="plantillas"></div>
@@ -156,13 +176,6 @@
         <div><button type="submit">Guardar</button> <button type="button" class="secundario" id="cancelar-plantilla">Cancelar</button></div>
         <p class="error" id="error-plantilla" role="alert"></p>
       </form>
-
-      <h2>Contraindicaciones por servicio</h2>
-      <p class="nota">Si una clienta tiene marcada una casilla que choca con el servicio de su cita, la cita sale con ⚠ en la agenda y en su ficha. Es una comparación fija, sin IA. Las listas las valida el centro.</p>
-      <ul id="contraindicadas" class="contraindicadas"></ul>
-      <label class="buscar-contra">Añadir o cambiar un servicio <input id="buscar-contra" placeholder="Buscar servicio…" autocomplete="off"></label>
-      <ul id="opciones-contra" class="resultados opciones-contra"></ul>
-      <div id="editar-contra" class="tarjeta editar-contra"></div>
     </section>
   </div>
 

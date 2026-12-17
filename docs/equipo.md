@@ -33,17 +33,15 @@ Dirección: `https://<servidor>/equipo/`. Se puede instalar en el móvil o la ta
 
 Solo las cuentas con «Datos de salud: Sí» (lo marca administración en «Equipo») ven el botón en la ficha. Cada consulta queda registrada (tabla `accesos_datos`: quién, qué ficha y cuándo).
 
-## Consentimientos y contraindicaciones
+## Consentimientos
 
-**Montarlo (administración, pestaña Equipo):**
-1. "Nuevo consentimiento": nombre, el texto que usáis en papel y los servicios que lo piden.
-   Si se cambia el texto, se crea una versión nueva y las clientas tienen que volver a firmar.
-2. "Contraindicaciones por servicio": para cada servicio, las casillas de salud con las que
-   no se puede hacer (embarazo, isotretinoína, marcapasos…). Las listas las valida el centro.
+**Montarlo (administración, pestaña Equipo):** "Nuevo consentimiento": nombre, el texto que usáis
+en papel y los servicios que lo piden. Si se cambia el texto, se crea una versión nueva y las
+clientas tienen que volver a firmar. Las contraindicaciones van dentro del propio consentimiento
+(el apartado aparte se quitó el 17-dic-2026 a petición del centro).
 
 **Día a día:**
-- En la agenda, ✍ = cita con un consentimiento sin firmar; ⚠ en rojo = la clienta tiene marcada
-  una casilla que choca con el servicio. El detalle sale en la ficha y al pasar el ratón.
+- En la agenda, ✍ = cita con un consentimiento sin firmar. El detalle sale en la ficha y al pasar el ratón.
 - En la ficha, cada consentimiento pendiente tiene tres botones: **Mandar por WhatsApp** (solo si la
   clienta escribió en las últimas 24 h, como cualquier mensaje libre), **Copiar enlace** y
   **Firmar aquí (tablet)**. El enlace es de un solo uso y caduca a los 14 días.
@@ -102,3 +100,16 @@ En Koibox: **Caja → Buscar venta → Exportar ventas** (con fechas). En OlivIA
   fila final «Totales» se ignoran (el importe importado cuadra con ese total).
 - Clienta por email; si no, por nombre completo. Si no se reconoce, se guarda el nombre del ticket.
 - No duplica tickets. Las últimas ventas salen en la ficha.
+
+## Cabinas y equipos (recursos)
+
+Como en Koibox: cada servicio lleva la cabina o el equipo que necesita y cada cita ocupa los suyos.
+«Capacidad» = cuántas citas admite a la vez.
+
+- Se copian solos de Koibox (recursos, los de cada servicio y los de cada cita). Mientras sigamos con
+  Koibox, esos se cambian allí. En «Equipo → Cabinas y equipos» se pueden crear otros propios y
+  decir qué servicios los usan.
+- La importación del historial de citas lee también la columna «Recursos» de la exportación de la
+  Agenda. Los que no existían se crean desactivados y la copia de Koibox los adopta por nombre.
+- En la agenda, «Por cabina y equipo» pone una columna por recurso. ⛔ = a esa hora hay más citas
+  en la cabina o equipo de las que admite (se mira todo el día, aunque la vista esté filtrada).

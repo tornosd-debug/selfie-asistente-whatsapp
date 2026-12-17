@@ -7,7 +7,8 @@ const $ = (sel, raiz = document) => raiz.querySelector(sel);
 const $$ = (sel, raiz = document) => [...raiz.querySelectorAll(sel)];
 const estado = {
   yo: null, vista: "bandeja", conversacion: null, conversaciones: [], profesionales: [],
-  dia: hoyISO(), temporizador: null,
+  dia: hoyISO(), temporizador: null, agrupar: localStorage.getItem("olivia-agrupar") || "profesional",
+  recursos: null,
 };
 
 // --- Utilidades ------------------------------------------------------------
@@ -133,7 +134,7 @@ function cambiarVista(vista) {
   $$(".vista").forEach((v) => { v.hidden = v.id !== `vista-${vista}`; });
   if (vista === "bandeja") cargarBandeja();
   if (vista === "agenda") cargarAgenda();
-  if (vista === "equipo") { cargarEquipo(); cargarConsentimientosAdmin(); }
+  if (vista === "equipo") { cargarEquipo(); cargarConsentimientosAdmin(); cargarRecursosAdmin(); }
   if (vista === "clientas") $("#buscar").focus();
 }
 
@@ -381,7 +382,7 @@ async function cargarFicha(clientaId, destino) {
 function textoAvisos(a) {
   if (!a) return "";
   const partes = [];
-  if (a.contraindicaciones?.length) partes.push(`<span class="aviso-contra">⚠ Contraindicación: ${esc(a.contraindicaciones.join(", "))}</span>`);
+  if (a.recursos_ocupados?.length) partes.push(`<span class="aviso-contra">⛔ Cabina o equipo ocupado a la vez: ${esc(a.recursos_ocupados.join(", "))}</span>`);
   if (a.consentimientos_pendientes?.length) partes.push(`<span class="aviso-firma">✍ Sin firmar: ${esc(a.consentimientos_pendientes.join(", "))}</span>`);
   return `<div class="avisos">${partes.join("")}</div>`;
 }
@@ -491,6 +492,12 @@ $("#dia").addEventListener("change", (e) => { estado.dia = e.target.value || hoy
 $("#dia-anterior").addEventListener("click", () => moverDia(-1));
 $("#dia-siguiente").addEventListener("click", () => moverDia(1));
 $("#hoy").addEventListener("click", () => { estado.dia = hoyISO(); cargarAgenda(); });
+$("#agrupar").value = estado.agrupar;
+$("#agrupar").addEventListener("change", (e) => {
+  estado.agrupar = e.target.value;
+  localStorage.setItem("olivia-agrupar", estado.agrupar);
+  cargarAgenda();
+});
 
 function moverDia(n) {
   const d = new Date(estado.dia + "T12:00:00");
@@ -515,11 +522,24 @@ async function cargarAgenda() {
     return;
   }
   const columnas = new Map();
-  for (const p of estado.profesionales.filter((x) => x.activa)) columnas.set(p.nombre, []);
-  for (const c of citas) {
-    const clave = c.profesional || "Sin asignar";
-    if (!columnas.has(clave)) columnas.set(clave, []);
-    columnas.get(clave).push(c);
+  if (estado.agrupar === "recurso") {
+    if (!estado.recursos) {
+      try { estado.recursos = await api("/recursos"); } catch { estado.recursos = []; }
+    }
+    for (const r of estado.recursos.filter((x) => x.activo)) columnas.set(r.nombre, []);
+    for (const c of citas) {
+      for (const clave of (c.recursos.length ? c.recursos : ["Sin cabina"])) {
+        if (!columnas.has(clave)) columnas.set(clave, []);
+        columnas.get(clave).push(c);
+      }
+    }
+  } else {
+    for (const p of estado.profesionales.filter((x) => x.activa)) columnas.set(p.nombre, []);
+    for (const c of citas) {
+      const clave = c.profesional || "Sin asignar";
+      if (!columnas.has(clave)) columnas.set(clave, []);
+      columnas.get(clave).push(c);
+    }
   }
   // Solo las columnas con citas o profesionales con agenda
   const alto = (HORA_FIN - HORA_INICIO) * PX_HORA;
@@ -540,13 +560,14 @@ async function cargarAgenda() {
           const h = Math.max(((fin - ini) / 60) * PX_HORA - 2, 20);
           const anulada = /anulad|perdid/i.test(c.estado || "");
           const a = c.avisos;
-          const clase = a?.contraindicaciones?.length ? "con-contra" : a?.consentimientos_pendientes?.length ? "sin-firma" : "";
-          const marca = a?.contraindicaciones?.length ? "⚠ " : a?.consentimientos_pendientes?.length ? "✍ " : "";
-          const avisoTexto = a ? [a.contraindicaciones?.length ? "Contraindicación: " + a.contraindicaciones.join(", ") : "",
+          const clase = a?.recursos_ocupados?.length ? "recurso-ocupado" : a?.consentimientos_pendientes?.length ? "sin-firma" : "";
+          const marca = (a?.recursos_ocupados?.length ? "⛔ " : "") + (a?.consentimientos_pendientes?.length ? "✍ " : "");
+          const avisoTexto = a ? [a.recursos_ocupados?.length ? "Ocupado a la vez por otra cita: " + a.recursos_ocupados.join(", ") : "",
             a.consentimientos_pendientes?.length ? "Sin firmar: " + a.consentimientos_pendientes.join(", ") : ""].filter(Boolean).join(" · ") : "";
+          const otra = estado.agrupar === "recurso" ? (c.profesional || "") : c.recursos.join(", ");
           return `<div class="cita-bloque ${anulada ? "anulada" : ""} ${clase}" style="top:${top}px;height:${h}px"
-              data-clienta="${c.clienta_id ?? ""}" title="${esc(`${c.hora_inicio}–${c.hora_fin || ""} ${c.clienta || ""} · ${c.servicios.join(", ")} · ${c.estado || ""}${avisoTexto ? " · " + avisoTexto : ""}`)}">
-              <b>${marca}${c.hora_inicio} ${esc(c.clienta || c.titulo || "")}</b>${esc(c.servicios.join(", "))}</div>`;
+              data-clienta="${c.clienta_id ?? ""}" title="${esc(`${c.hora_inicio}–${c.hora_fin || ""} ${c.clienta || ""} · ${c.servicios.join(", ")}${c.recursos.length ? " · " + c.recursos.join(", ") : ""} · ${c.profesional || ""} · ${c.estado || ""}${avisoTexto ? " · " + avisoTexto : ""}`)}">
+              <b>${marca}${c.hora_inicio} ${esc(c.clienta || c.titulo || "")}</b>${esc(c.servicios.join(", "))}${otra ? `<small>${esc(otra)}</small>` : ""}</div>`;
         }).join("")}
       </div></div>`).join("");
   $$(".cita-bloque[data-clienta]").forEach((b) => b.addEventListener("click", () => {
@@ -618,7 +639,7 @@ async function cargarEquipo() {
   }));
 }
 
-// --- Consentimientos y contraindicaciones (administración) ------------------
+// --- Consentimientos (administración) -----------------------------------------
 
 let servicios = null;
 async function cargarServicios() {
@@ -642,7 +663,6 @@ async function cargarConsentimientosAdmin() {
       <button class="secundario" data-editar="${p.id}">Editar</button>
     </div>`).join("") || `<p class="nota">Aún no hay consentimientos. Crea el primero con el texto que usáis en papel.</p>`;
   $$("[data-editar]", caja).forEach((b) => b.addEventListener("click", () => editarPlantilla(lista.find((p) => p.id === Number(b.dataset.editar)))));
-  pintarContraindicadas();
 }
 
 function selectorServicios(raiz, elegidos) {
@@ -697,40 +717,65 @@ $("#form-plantilla").addEventListener("submit", async (e) => {
   }
 });
 
-async function pintarContraindicadas() {
-  const todas = await api("/salud/condiciones");
-  const con = servicios.filter((s) => s.contraindicaciones.length);
-  $("#contraindicadas").innerHTML = con.map((s) => `<li><b>${esc(s.nombre)}</b>: ${esc(s.contraindicaciones.map((k) => todas[k] || k).join(", "))}
-      <button class="enlace" data-contra="${s.id}">Cambiar</button></li>`).join("") || `<li class="nota">Ningún servicio tiene contraindicaciones todavía.</li>`;
-  $$("[data-contra]").forEach((b) => b.addEventListener("click", () => elegirServicioContra(Number(b.dataset.contra), todas)));
-  const buscador = $("#buscar-contra");
-  buscador.oninput = () => {
-    const q = buscador.value.toLowerCase();
-    $("#opciones-contra").innerHTML = q.length < 2 ? "" : servicios.filter((s) => s.nombre.toLowerCase().includes(q)).slice(0, 20)
-      .map((s) => `<li data-id="${s.id}">${esc(s.nombre)}</li>`).join("");
-    $$("#opciones-contra li").forEach((li) => li.addEventListener("click", () => elegirServicioContra(Number(li.dataset.id), todas)));
-  };
+// --- Cabinas y equipos (administración) --------------------------------------
+
+let elegidosRecurso = () => [];
+async function cargarRecursosAdmin() {
+  const caja = $("#recursos");
+  let lista;
+  try {
+    [lista] = await Promise.all([api("/recursos"), cargarServicios()]);
+  } catch (err) {
+    caja.innerHTML = `<p class="error">${esc(err.message)}</p>`;
+    return;
+  }
+  estado.recursos = lista;
+  caja.innerHTML = lista.map((r) => `
+    <div class="plantilla ${r.activo ? "" : "inactiva"}">
+      <div><span class="muestra" style="background:${/^#[0-9a-f]{3,8}$/i.test(r.color) ? r.color : "transparent"}"></span>
+        <b>${esc(r.nombre)}</b> <small class="nota">capacidad ${r.capacidad}${r.activo ? "" : " · desactivado"}${r.de_koibox ? " · de Koibox" : ""}</small><br>
+        <small class="nota">${r.servicios.length ? esc(r.servicios.map((s) => s.nombre).join(", ")) : "Sin servicios asignados"}</small></div>
+      ${r.de_koibox ? `<small class="nota">Se cambia en Koibox</small>` : `<button class="secundario" data-recurso="${r.id}">Editar</button>`}
+    </div>`).join("") || `<p class="nota">Aún no hay cabinas ni equipos. Llegan solos con la copia de Koibox, o créalos aquí.</p>`;
+  $$("[data-recurso]", caja).forEach((b) => b.addEventListener("click", () => editarRecurso(lista.find((r) => r.id === Number(b.dataset.recurso)))));
 }
 
-function elegirServicioContra(id, todas) {
-  const s = servicios.find((x) => x.id === id);
-  const caja = $("#editar-contra");
-  $("#opciones-contra").innerHTML = "";
-  caja.innerHTML = `<p><b>${esc(s.nombre)}</b>: marca con qué no se puede hacer.</p>
-    <div class="casillas">${Object.entries(todas).map(([k, v]) =>
-      `<label class="casilla"><input type="checkbox" value="${esc(k)}" ${s.contraindicaciones.includes(k) ? "checked" : ""}> ${esc(v)}</label>`).join("")}</div>
-    <button class="guardar">Guardar</button> <span class="error"></span>`;
-  $(".guardar", caja).addEventListener("click", async () => {
-    try {
-      const r = await api(`/servicios/${id}/contraindicaciones`, { method: "PUT", body: JSON.stringify({ claves: $$("input:checked", caja).map((x) => x.value) }) });
-      s.contraindicaciones = r.contraindicaciones;
-      caja.innerHTML = "";
-      pintarContraindicadas();
-    } catch (err) {
-      $(".error", caja).textContent = err.message;
-    }
-  });
+function editarRecurso(r) {
+  const f = $("#form-recurso");
+  f.hidden = false;
+  f.dataset.id = r ? r.id : "";
+  $("h3", f).textContent = r ? `Editar: ${r.nombre}` : "Nueva cabina o equipo";
+  f.nombre.value = r?.nombre || "";
+  f.capacidad.value = r?.capacidad || 1;
+  f.color.value = /^#[0-9a-f]{6}$/i.test(r?.color || "") ? r.color : "#8a6d5a";
+  f.activo.checked = r ? r.activo : true;
+  $(".fila-activa", f).hidden = !r;
+  $(".buscar-servicio", f).value = "";
+  $("#error-recurso").textContent = "";
+  elegidosRecurso = selectorServicios(f, r ? r.servicios.map((s) => s.id) : []);
+  f.scrollIntoView({ behavior: "smooth" });
 }
+
+$("#nuevo-recurso").addEventListener("click", () => editarRecurso(null));
+$("#cancelar-recurso").addEventListener("click", () => { $("#form-recurso").hidden = true; });
+$("#form-recurso").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const datos = { nombre: f.nombre.value.trim(), capacidad: Number(f.capacidad.value), color: f.color.value, servicio_ids: elegidosRecurso() };
+  try {
+    if (f.dataset.id) {
+      datos.activo = f.activo.checked;
+      await api(`/recursos/${f.dataset.id}`, { method: "PATCH", body: JSON.stringify(datos) });
+    } else {
+      await api("/recursos", { method: "POST", body: JSON.stringify(datos) });
+    }
+    f.hidden = true;
+    servicios = null;
+    cargarRecursosAdmin();
+  } catch (err) {
+    $("#error-recurso").textContent = err.message;
+  }
+});
 
 $("#form-importar").addEventListener("submit", async (e) => {
   e.preventDefault();

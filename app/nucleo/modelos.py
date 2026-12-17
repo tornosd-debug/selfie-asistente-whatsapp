@@ -64,6 +64,7 @@ class Servicio(Base):
 
     categoria: Mapped[Categoria | None] = relationship()
     profesionales: Mapped[list[Profesional]] = relationship(secondary=servicio_profesionales)
+    recursos: Mapped[list["Recurso"]] = relationship(secondary="servicio_recursos", back_populates="servicios")
 
 
 class ServicioCombinado(Base):
@@ -89,14 +90,25 @@ class PasoCombinado(Base):
     duracion_min: Mapped[int | None] = mapped_column(Integer)
 
 
+servicio_recursos = Table(
+    "servicio_recursos", Base.metadata,
+    Column("servicio_id", ForeignKey("servicios.id", ondelete="CASCADE"), primary_key=True),
+    Column("recurso_id", ForeignKey("recursos.id", ondelete="CASCADE"), primary_key=True),
+)
+
+
 class Recurso(Base):
-    """Cabinas y máquinas."""
+    """Cabinas y equipos (láser, radiofrecuencia…). Como en Koibox: cada servicio lleva los recursos
+    que necesita y cada cita ocupa los suyos; `capacidad` = citas a la vez que admite."""
     __tablename__ = "recursos"
     id: Mapped[int] = mapped_column(primary_key=True)
     koibox_id: Mapped[int | None] = mapped_column(Integer, unique=True)
     nombre: Mapped[str] = mapped_column(String(160))
     capacidad: Mapped[int] = mapped_column(Integer, default=1)
+    color: Mapped[str] = mapped_column(String(20), default="")
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    servicios: Mapped[list["Servicio"]] = relationship(secondary=servicio_recursos, back_populates="recursos")
 
 
 class Horario(Base):
@@ -173,6 +185,12 @@ cita_servicios = Table(
     Column("servicio_id", ForeignKey("servicios.id", ondelete="CASCADE"), primary_key=True),
 )
 
+cita_recursos = Table(
+    "cita_recursos", Base.metadata,
+    Column("cita_id", ForeignKey("citas.id", ondelete="CASCADE"), primary_key=True),
+    Column("recurso_id", ForeignKey("recursos.id", ondelete="CASCADE"), primary_key=True),
+)
+
 
 class Cita(Base):
     __tablename__ = "citas"
@@ -199,6 +217,7 @@ class Cita(Base):
     clienta: Mapped[Clienta | None] = relationship()
     estado: Mapped[EstadoCita | None] = relationship()
     servicios: Mapped[list[Servicio]] = relationship(secondary=cita_servicios)
+    recursos: Mapped[list[Recurso]] = relationship(secondary=cita_recursos)
 
 
 # --- Comunicación: el eje del programa ----------------------------------

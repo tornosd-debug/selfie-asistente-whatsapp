@@ -87,7 +87,8 @@ def _cita(c: Cita) -> dict:
         "profesional_id": c.profesional_id, "clienta_id": c.clienta_id,
         "clienta": c.clienta.nombre_completo if c.clienta else None,
         "estado": c.estado.nombre if c.estado else None, "titulo": c.titulo,
-        "servicios": [s.nombre for s in c.servicios], "precio": float(c.precio) if c.precio is not None else None,
+        "servicios": [s.nombre for s in c.servicios], "recursos": [r.nombre for r in c.recursos],
+        "recurso_ids": [r.id for r in c.recursos], "precio": float(c.precio) if c.precio is not None else None,
         "borrada_en_koibox": c.borrada_en_koibox,
     }
 
@@ -136,13 +137,15 @@ def profesionales(s: Session = Depends(sesion)) -> list[dict]:
 
 @router.get("/servicios")
 def servicios(online: bool | None = None, s: Session = Depends(sesion)) -> list[dict]:
-    q = select(Servicio).options(selectinload(Servicio.categoria), selectinload(Servicio.profesionales)) \
+    q = select(Servicio).options(selectinload(Servicio.categoria), selectinload(Servicio.profesionales),
+                                 selectinload(Servicio.recursos)) \
         .where(Servicio.activo.is_(True)).order_by(Servicio.nombre)
     if online is not None:
         q = q.where(Servicio.online.is_(online))
     return [{"id": x.id, "koibox_id": x.koibox_id, "nombre": x.nombre, "precio": float(x.precio),
              "duracion_min": x.duracion_min, "categoria": x.categoria.nombre if x.categoria else None,
              "online": x.online, "profesionales": [p.nombre for p in x.profesionales],
+             "recursos": [r.nombre for r in x.recursos],
              "contraindicaciones": x.contraindicaciones or []} for x in s.scalars(q)]
 
 
@@ -150,7 +153,7 @@ def servicios(online: bool | None = None, s: Session = Depends(sesion)) -> list[
 
 def _consulta_citas():
     return select(Cita).options(selectinload(Cita.profesional), selectinload(Cita.clienta),
-                                selectinload(Cita.estado), selectinload(Cita.servicios))
+                                selectinload(Cita.estado), selectinload(Cita.servicios), selectinload(Cita.recursos))
 
 
 @router.get("/citas")
@@ -168,9 +171,13 @@ def citas(desde: date, hasta: date | None = None, profesional_id: int | None = N
 
 
 def _con_avisos(s: Session, n: Nucleo, filas: list[Cita]) -> list[dict]:
-    """Cada cita con sus avisos: consentimientos sin firmar y contraindicaciones."""
+    """Cada cita con sus avisos: consentimientos sin firmar, contraindicaciones y cabinas o equipos
+    con más citas a la vez de las que admiten."""
     from .consentimientos import avisos_para_citas
+    from .recursos import recursos_pasados
     avisos = avisos_para_citas(s, n.cifrador, filas)
+    for cid, nombres in recursos_pasados(s, {c.fecha for c in filas}).items():
+        avisos.setdefault(cid, {"consentimientos_pendientes": [], "contraindicaciones": []})["recursos_ocupados"] = nombres
     return [{**_cita(c), "avisos": avisos.get(c.id)} for c in filas]
 
 
