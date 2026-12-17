@@ -103,3 +103,22 @@ def test_importar_citas_con_recursos(cliente_api):
             assert sorted(r.nombre for r in cita.recursos) == ["Cabina 1", "Máquina vieja"]
         vieja = s.scalar(select(Recurso).where(Recurso.nombre == "Máquina vieja"))
         assert vieja.activo is False and vieja.koibox_id is None
+
+
+def test_olivia_no_da_horas_con_la_cabina_llena(cliente_api):
+    fk, n, c = cliente_api
+    con_recursos(fk)
+    n.sync.lector._http = httpx.Client(transport=httpx.MockTransport(lambda r: fk.handler(r)))
+    n.sync.catalogo()
+    n.sync.citas(HOY, HOY + timedelta(days=1))
+    # Citas 100-102 a las 10:00-10:45: Cabina 1 (capacidad 1) y Láser diodo (capacidad 2) llenos
+    assert n.horas_sin_recurso(MANANA, [1], ["09:00", "09:30", "10:30", "10:45"], 45) == {"09:30", "10:30"}
+    assert n.horas_sin_recurso(MANANA, [2], ["10:00"], 45) == set()  # servicio sin recursos
+    # Otra cabina del mismo tipo es alternativa: con la Cabina 2 libre, solo frena el láser
+    with n.sesiones() as s:
+        laser = s.scalar(select(Servicio).where(Servicio.koibox_id == 1))
+        equipo = s.scalar(select(Recurso).where(Recurso.koibox_id == 10))
+        laser.recursos = [r for r in laser.recursos if r.koibox_id != 10] + [Recurso(nombre="Cabina 2")]
+        equipo.capacidad = 5
+        s.commit()
+    assert n.horas_sin_recurso(MANANA, [1], ["10:00"], 45) == set()

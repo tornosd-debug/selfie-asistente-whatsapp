@@ -464,6 +464,9 @@ class Asistente:
             raise ValueError("algún servicio no existe o no se reserva online; búscalo con buscar_servicios")
         huecos = self.agenda.horas_disponibles(fecha, servicio_ids, empleada_id)
         pegadas = _horas_pegadas(huecos)
+        duracion = sum(self.agenda.servicio(i).duracion_min for i in servicio_ids)
+        llenas = self._horas_sin_recurso(fecha, servicio_ids, sorted({h["hora"] for h in huecos}), duracion)
+        huecos = [h for h in huecos if h["hora"] not in llenas]
         ahora = datetime.now(self.tz)
         if date.fromisoformat(fecha) == ahora.date():
             huecos = [h for h in huecos if h["hora"] > ahora.strftime("%H:%M")]
@@ -477,11 +480,23 @@ class Asistente:
         huecos = sorted(huecos, key=lambda h: ((h["user"], h["hora"]) not in pegadas, h["hora"]))
         return {
             "fecha": fecha,
-            "duracion_total_min": sum(self.agenda.servicio(i).duracion_min for i in servicio_ids),
+            "duracion_total_min": duracion,
             "huecos": [{"hora": h["hora"], "empleada_id": h["user"],
                         "empleada": self.s.empleadas.get(str(h["user"]), ""),
                         "sin_dejar_hueco": (h["user"], h["hora"]) in pegadas} for h in huecos[:40]],
         }
+
+    def _horas_sin_recurso(self, fecha: str, servicio_ids: list[int], horas: list[str], duracion: int) -> set[str]:
+        """Horas en que la cabina o el equipo del servicio ya está lleno (lo sabe el núcleo, con la
+        copia de Koibox de cada 15 min). Sin núcleo no se descarta nada."""
+        comprobar = getattr(self.fichas, "horas_sin_recurso", None)
+        if comprobar is None or not horas:
+            return set()
+        try:
+            return set(comprobar(fecha, servicio_ids, horas, duracion))
+        except Exception:  # noqa: BLE001 - si falla, se dan las horas de Koibox
+            log.exception("No se pudo comprobar la ocupación de cabinas y equipos")
+            return set()
 
     def _reservar(self, telefono: str, e: dict) -> dict:
         if not e["confirmado_por_clienta"]:

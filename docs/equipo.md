@@ -140,6 +140,9 @@ Para dar horas, OlivIA primero pregunta con botones «Mañana / Mediodía / Tard
 (hasta 8, «10:30 Marga») en una lista que la clienta toca. Antes pregunta todos los servicios, porque la
 duración total decide las horas, y ofrece solo las horas que dejan la cita pegada a otra cita, a un
 descanso o al principio o final del turno de la profesional, para no dejar huecos. Una hora suelta solo
-si no hay ninguna pegada o si la clienta insiste en una hora concreta que está libre. WhatsApp admite 3 botones como mucho: con más
+si no hay ninguna pegada o si la clienta insiste en una hora concreta que está libre.
+Además descarta las horas en que la cabina o el equipo que usa el servicio ya está lleno (según su
+capacidad y las citas copiadas de Koibox). Recursos que solo cambian en el número («Cabina 1», «Cabina 2»)
+cuentan como alternativas: basta una libre. Uno distinto («Láser diodo») hace falta además. WhatsApp admite 3 botones como mucho: con más
 opciones sale el botón «Ver opciones» que despliega la lista. En la bandeja se ven como
 «[Opciones: …]» debajo del mensaje.
