@@ -728,10 +728,36 @@ class Asistente:
             log.exception("No se pudieron leer los servicios de la última visita")
             ultima = None
         if not ultima:
-            return {"servicios": [], "nota": "No consta su última visita: pregúntale qué quiere"}
+            ultima = self._ultima_visita_koibox(int(cliente["id"]))
+        if not ultima:
+            return {"servicios": [], "nota": "No consta su última visita: pregúntale qué servicios quiere "
+                                             "(no hace falta pasarla a una compañera)"}
         # Solo los que se pueden reservar por aquí (no los internos ni los retirados)
         reservables = [s for s in ultima["servicios"] if self.agenda.servicio(int(s["id"]))]
         return {"fecha": ultima["fecha"], "servicios": reservables}
+
+    def _ultima_visita_koibox(self, cliente_id: int) -> dict | None:
+        """Sus citas de los últimos dos años en Koibox (una sola clienta, filtrado por cliente__id)."""
+        hoy = datetime.now(self.tz).date()
+        try:
+            citas = self.agenda.citas_de_cliente(cliente_id, (hoy - timedelta(days=730)).isoformat())
+        except Exception:  # noqa: BLE001
+            log.exception("No se pudo leer el historial de la clienta en Koibox")
+            return None
+        no_cuenta = ("anulad", "perdid", "eliminad")
+        pasadas = [c for c in citas if str(c.get("fecha") or "") < hoy.isoformat() and _ids_servicios(c)
+                   and not any(p in _normalizar(_texto(c.get("estado"), "nombre") or "") for p in no_cuenta)]
+        if not pasadas:
+            return None
+        dia = max(str(c["fecha"]) for c in pasadas)
+        servicios, vistos = [], set()
+        for c in sorted((c for c in pasadas if str(c["fecha"]) == dia), key=lambda c: str(c.get("hora_inicio"))):
+            for i in _ids_servicios(c):
+                sv = self.agenda.servicio(i)
+                if sv and i not in vistos:
+                    vistos.add(i)
+                    servicios.append({"id": i, "nombre": sv.nombre})
+        return {"fecha": dia, "servicios": servicios} if servicios else None
 
     def _elegir_ficha(self, telefono: str, cliente_id: int) -> dict:
         if cliente_id == 0:
@@ -890,11 +916,19 @@ def _duracion_cita(cita: dict) -> timedelta | None:
 
 
 def _sin_razonamiento(mensajes: list[dict]) -> list[dict]:
-    """Quita los bloques de razonamiento de turnos anteriores (no se reenvían entre turnos)."""
+    """Quita de los turnos anteriores lo que no debe reenviarse: el razonamiento, las notas de contexto
+    (fecha, pausa, fichas: valen solo para su turno) y los SILENCIO (el modelo los imitaba y seguía
+    callado aunque el chat ya fuera suyo)."""
     limpios = []
     for m in mensajes:
         if m["role"] == "assistant" and isinstance(m["content"], list):
             bloques = [b for b in m["content"] if b.get("type") not in ("thinking", "redacted_thinking")]
+            if [b.get("text", "").strip().strip(".").upper() for b in bloques if b.get("type") == "text"] == [SILENCIO]:
+                bloques = [{"type": "text", "text": "(no contesté: el chat estaba con el equipo)"}]
             m = {"role": "assistant", "content": bloques or [{"type": "text", "text": "…"}]}
+        elif m["role"] == "user" and isinstance(m["content"], list):
+            bloques = [b for b in m["content"]
+                       if not (b.get("type") == "text" and b.get("text", "").startswith("[Contexto:"))]
+            m = {"role": "user", "content": bloques or m["content"]}
         limpios.append(m)
     return limpios
