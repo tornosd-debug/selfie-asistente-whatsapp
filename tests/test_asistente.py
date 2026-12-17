@@ -530,10 +530,12 @@ def test_sin_activar_no_hay_cambios():
 
 
 def test_anular_cita_propia():
-    ag = AgendaCambios([_cita(1, 3), _cita(2, 3, cliente=8)])
+    ag = AgendaCambios([_cita(1, 3), _cita(2, 3, cliente=8),
+                        _cita(3, 4, estado={"id": 9, "nombre": "Eliminada"})])
     a = _asistente_cambios(ag)
     assert {"cambiar_cita", "anular_cita"} <= {h["name"] for h in a.herramientas}
-    assert a._mis_citas("34600111222")["citas"][0]["se_puede_cambiar"] is True
+    citas = a._mis_citas("34600111222")["citas"]
+    assert [c["cita_id"] for c in citas] == [1] and citas[0]["se_puede_cambiar"] is True
     with pytest.raises(ValueError):  # sin confirmar
         a._anular("34600111222", {"cita_id": 1, "confirmado_por_clienta": False})
     with pytest.raises(ValueError):  # cita de otra clienta
