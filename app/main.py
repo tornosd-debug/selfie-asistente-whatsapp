@@ -358,8 +358,13 @@ def procesar(m: dict) -> None:
         if respuesta:
             opciones = getattr(respuesta, "opciones", None)
             if opciones:
-                enviado = wa.enviar_opciones(m["telefono"], str(respuesta), opciones)
                 texto = f"{respuesta}\n[Opciones: {' | '.join(opciones)}]"
+                try:
+                    enviado = wa.enviar_opciones(m["telefono"], str(respuesta), opciones)
+                except Exception:  # noqa: BLE001 - si Meta rechaza los botones, que le llegue el texto
+                    log.exception("WhatsApp rechazó los botones; se envían como texto")
+                    texto = f"{respuesta}\n" + "\n".join(f"- {o}" for o in opciones)
+                    enviado = wa.enviar_texto(m["telefono"], texto)
             else:
                 enviado = wa.enviar_texto(m["telefono"], str(respuesta))
                 texto = str(respuesta)

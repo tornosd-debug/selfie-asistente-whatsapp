@@ -740,3 +740,18 @@ def test_ver_huecos_pone_primero_las_pegadas(entorno):
     assert [(h["hora"], h["sin_dejar_hueco"]) for h in r["huecos"]] == \
         [("10:00", True), ("11:30", True), ("10:30", False), ("11:00", False)]
     assert r["duracion_total_min"] == 45
+
+
+def test_pone_botones_aunque_conteste_con_texto(entorno):
+    _, koibox, settings, store = entorno
+    claude = FakeClaude([
+        resp(texto("¿Te viene mejor por la mañana, a mediodía o por la tarde?")),
+        resp(herramienta("ver_huecos", {"servicio_ids": [1], "fecha": FECHA, "empleada_id": None,
+                                        "franja": "mañana"}), stop="tool_use"),
+        resp(texto("Tengo a las 10:00 o a las 11:30 con Marga, ¿cuál prefieres?")),
+        resp(texto("Perfecto, te espero.")),
+    ])
+    a = Asistente(settings, koibox, store, claude=claude)
+    assert a.responder("34600111222", "Lucía", "Quiero láser").opciones == ["Mañana", "Mediodía", "Tarde"]
+    assert a.responder("34600111222", "Lucía", "Mañana").opciones == ["10:00 Marga", "11:30 Marga"]
+    assert a.responder("34600111222", "Lucía", "Vale").opciones == []

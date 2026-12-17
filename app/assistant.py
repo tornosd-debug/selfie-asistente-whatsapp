@@ -287,6 +287,8 @@ class Asistente:
                 self.herramientas.append(HERRAMIENTA_ANULAR)
         # Huecos ofrecidos en esta conversación: solo se reserva sobre ellos
         self._huecos_vistos: dict[str, set[tuple[str, str, int]]] = {}
+        # Huecos consultados en el turno actual (hora, profesional), para poner botones si no los pone Claude
+        self._huecos_turno: dict[str, list[tuple[str, str]]] = {}
 
     # --- API pública ----------------------------------------------------
     def responder(self, telefono: str, nombre_perfil: str, texto: str) -> str | None:
@@ -342,6 +344,7 @@ class Asistente:
 
     def _bucle(self, telefono: str, nombre_perfil: str, mensajes: list[dict]) -> str:
         system = self._system(nombre_perfil)
+        self._huecos_turno[telefono] = []
         for _ in range(MAX_VUELTAS):
             try:
                 resp = self.claude.messages.create(
@@ -370,7 +373,9 @@ class Asistente:
             if opciones is not None and resp.stop_reason == "tool_use":
                 return self._con_opciones(mensajes, usos, opciones.input)
             if resp.stop_reason != "tool_use" or not usos:
-                return "".join(b.text for b in resp.content if b.type == "text").strip() or "¿Me lo repites, por favor?"
+                texto = "".join(b.text for b in resp.content if b.type == "text").strip() or "¿Me lo repites, por favor?"
+                # Si da horas o pregunta la franja con texto en vez de con ofrecer_opciones, se ponen igual los botones
+                return Respuesta(texto, _opciones_del_texto(texto, self._huecos_turno.get(telefono, [])))
 
             resultados = []
             for uso in usos:
@@ -478,9 +483,13 @@ class Asistente:
             vistos.add((fecha, h["hora"], h["user"]))
         # Primero las horas que no dejan hueco en la agenda de la profesional
         huecos = sorted(huecos, key=lambda h: ((h["user"], h["hora"]) not in pegadas, h["hora"]))
+        if hasattr(self, "_huecos_turno"):
+            self._huecos_turno.setdefault(telefono, []).extend(
+                (h["hora"], self.s.empleadas.get(str(h["user"]), "")) for h in huecos)
         return {
             "fecha": fecha,
             "duracion_total_min": duracion,
+            "siguiente_paso": "Dale las horas con ofrecer_opciones (botones), no en texto.",
             "huecos": [{"hora": h["hora"], "empleada_id": h["user"],
                         "empleada": self.s.empleadas.get(str(h["user"]), ""),
                         "sin_dejar_hueco": (h["user"], h["hora"]) in pegadas} for h in huecos[:40]],
@@ -685,6 +694,29 @@ class Asistente:
                 self.avisar_equipo(telefono, motivo)
             except Exception:  # un fallo del aviso no debe romper la respuesta
                 log.exception("No se pudo avisar al equipo")
+
+
+FRANJAS_BOTONES = ["Mañana", "Mediodía", "Tarde"]
+
+
+def _opciones_del_texto(texto: str, huecos: list[tuple[str, str]]) -> list[str] | None:
+    """Botones para una respuesta en texto: las horas consultadas que nombra (si son 2 o más) o, si
+    pregunta la franja, mañana/mediodía/tarde. Si no, ninguno."""
+    import re
+    if "?" not in texto:
+        return None
+    nombradas = {f"{int(h):02d}:{m}" for h, m in re.findall(r"\b(\d{1,2})[:.](\d{2})\b", texto)}
+    opciones = []
+    for hora, empleada in huecos:
+        etiqueta = f"{hora} {empleada}".strip()
+        if hora in nombradas and etiqueta not in opciones:
+            opciones.append(etiqueta)
+    if len(opciones) >= 2:
+        return opciones[:10]
+    bajo = _normalizar(texto)
+    if not nombradas and "tarde" in bajo and ("por la manana" in bajo or "mediodia" in bajo):
+        return FRANJAS_BOTONES
+    return None
 
 
 def _minutos_hhmm(hhmm: str) -> int:
