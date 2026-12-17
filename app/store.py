@@ -10,7 +10,7 @@ import time
 
 # Tras este tiempo sin mensajes, la conversación empieza de cero.
 CADUCIDAD_SEGUNDOS = 12 * 3600
-MAX_MENSAJES = 40
+MAX_MENSAJES = 80
 # Una respuesta del equipo cuenta como ejemplo si llega en las 24 h siguientes al mensaje de la clienta
 VENTANA_EJEMPLO_SEGUNDOS = 24 * 3600
 
