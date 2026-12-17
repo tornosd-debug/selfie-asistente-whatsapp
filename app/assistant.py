@@ -181,6 +181,8 @@ el cambio en una línea ("Te paso la cita al jueves 19 a las 17:00 con Marga, ¿
 ("¿Te anulo la cita del viernes 20 a las 11:30?") y, tras su sí, anular_cita."""
 
 
+ESTADOS_CERRADOS = ("anul", "elimin", "perdid", "realiz")
+
 SILENCIO = "SILENCIO"
 NOTA_YA_PASADA = (
     "[Ya pasaste esta conversación a recepción y aún no ha contestado nadie del equipo. Si este mensaje "
@@ -439,7 +441,9 @@ class Asistente:
     def _citas_vigentes(self, cliente_id: int) -> list[dict]:
         hoy = datetime.now(self.tz).date().isoformat()
         citas = self.agenda.citas_de_cliente(cliente_id, hoy)
-        citas = [c for c in citas if "anul" not in _normalizar(_texto(c.get("estado"), "nombre"))]
+        # Solo las que siguen en pie: fuera anuladas, eliminadas, perdidas y ya realizadas.
+        citas = [c for c in citas if not any(
+            x in _normalizar(_texto(c.get("estado"), "nombre")) for x in ESTADOS_CERRADOS)]
         return sorted(citas, key=lambda c: (c.get("fecha", ""), str(c.get("hora_inicio", ""))))
 
     def _motivo_no_cambiable(self, cita: dict, todas: list[dict]) -> str | None:
