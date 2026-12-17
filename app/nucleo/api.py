@@ -18,6 +18,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .acceso import leer_pase
+from .comunicacion import pide_atencion
 from .modelos import (Cita, Clienta, Conversacion, Llamada, Mensaje, Profesional, Servicio, ServicioCombinado,
                       Sincronizacion, Tarea, Usuaria, Venta, ahora)
 from .nucleo import Nucleo, nucleo_global
@@ -87,7 +88,8 @@ def _cita(c: Cita) -> dict:
         "profesional_id": c.profesional_id, "clienta_id": c.clienta_id,
         "clienta": c.clienta.nombre_completo if c.clienta else None,
         "estado": c.estado.nombre if c.estado else None, "titulo": c.titulo,
-        "servicios": [s.nombre for s in c.servicios], "precio": float(c.precio) if c.precio is not None else None,
+        "servicios": [s.nombre for s in c.servicios], "recursos": [r.nombre for r in c.recursos],
+        "recurso_ids": [r.id for r in c.recursos], "precio": float(c.precio) if c.precio is not None else None,
         "borrada_en_koibox": c.borrada_en_koibox,
     }
 
@@ -136,13 +138,15 @@ def profesionales(s: Session = Depends(sesion)) -> list[dict]:
 
 @router.get("/servicios")
 def servicios(online: bool | None = None, s: Session = Depends(sesion)) -> list[dict]:
-    q = select(Servicio).options(selectinload(Servicio.categoria), selectinload(Servicio.profesionales)) \
+    q = select(Servicio).options(selectinload(Servicio.categoria), selectinload(Servicio.profesionales),
+                                 selectinload(Servicio.recursos)) \
         .where(Servicio.activo.is_(True)).order_by(Servicio.nombre)
     if online is not None:
         q = q.where(Servicio.online.is_(online))
     return [{"id": x.id, "koibox_id": x.koibox_id, "nombre": x.nombre, "precio": float(x.precio),
              "duracion_min": x.duracion_min, "categoria": x.categoria.nombre if x.categoria else None,
              "online": x.online, "profesionales": [p.nombre for p in x.profesionales],
+             "recursos": [r.nombre for r in x.recursos],
              "contraindicaciones": x.contraindicaciones or []} for x in s.scalars(q)]
 
 
@@ -150,7 +154,7 @@ def servicios(online: bool | None = None, s: Session = Depends(sesion)) -> list[
 
 def _consulta_citas():
     return select(Cita).options(selectinload(Cita.profesional), selectinload(Cita.clienta),
-                                selectinload(Cita.estado), selectinload(Cita.servicios))
+                                selectinload(Cita.estado), selectinload(Cita.servicios), selectinload(Cita.recursos))
 
 
 @router.get("/citas")
@@ -168,9 +172,13 @@ def citas(desde: date, hasta: date | None = None, profesional_id: int | None = N
 
 
 def _con_avisos(s: Session, n: Nucleo, filas: list[Cita]) -> list[dict]:
-    """Cada cita con sus avisos: consentimientos sin firmar y contraindicaciones."""
+    """Cada cita con sus avisos: consentimientos sin firmar, contraindicaciones y cabinas o equipos
+    con más citas a la vez de las que admiten."""
     from .consentimientos import avisos_para_citas
+    from .recursos import recursos_pasados
     avisos = avisos_para_citas(s, n.cifrador, filas)
+    for cid, nombres in recursos_pasados(s, {c.fecha for c in filas}).items():
+        avisos.setdefault(cid, {"consentimientos_pendientes": [], "contraindicaciones": []})["recursos_ocupados"] = nombres
     return [{**_cita(c), "avisos": avisos.get(c.id)} for c in filas]
 
 
@@ -232,7 +240,8 @@ def bandeja(estado: str = "abierta", canal: str | None = None, s: Session = Depe
         salida.append({
             "id": v.id, "canal": v.canal, "contacto": v.contacto,
             "nombre": v.clienta.nombre_completo if v.clienta else v.nombre_contacto,
-            "clienta_id": v.clienta_id, "estado": v.estado, "asignada_a": v.asignada_a, "no_leidos": v.no_leidos,
+            "clienta_id": v.clienta_id, "clienta_confirmada": v.clienta_confirmada, "estado": v.estado,
+            "pasada_al_equipo": pide_atencion(v), "asignada_a": v.asignada_a, "no_leidos": v.no_leidos,
             "ultimo_mensaje_en": v.ultimo_mensaje_en.isoformat(),
             "ultimo_mensaje": _mensaje(ultimo) if ultimo else None,
         })
@@ -254,8 +263,12 @@ def marcar_leida(conversacion_id: int, cerrar: bool = False, s: Session = Depend
     if v is None:
         raise HTTPException(404, "No existe")
     v.no_leidos = 0
+    if v.pasada_al_equipo_en is not None:
+        # La ha visto una compañera: deja de parpadear; si en 30 min nadie contesta, vuelve
+        v.pasada_vista_en = ahora()
     if cerrar:
         v.estado = "cerrada"
+        v.pasada_al_equipo_en = v.pasada_vista_en = None
     s.commit()
     return {"ok": True}
 

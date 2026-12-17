@@ -44,6 +44,12 @@ class Store:
                     texto TEXT NOT NULL,
                     ts REAL NOT NULL
                 );
+                -- Número compartido por varias fichas: cuál dijo ser quien escribe (0 = ninguna, es nueva)
+                CREATE TABLE IF NOT EXISTS ficha_elegida (
+                    telefono TEXT PRIMARY KEY,
+                    cliente_id INTEGER NOT NULL,
+                    ts REAL NOT NULL
+                );
                 -- Respuestas reales del equipo desde el móvil: de aquí se aprende el estilo
                 CREATE TABLE IF NOT EXISTS ejemplos_equipo (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -59,6 +65,19 @@ class Store:
                 # Quién pausó al asistente: "equipo" (contestó una persona) o "asistente" (la pasó él)
                 self._db.execute("ALTER TABLE conversaciones ADD COLUMN pausa_por TEXT NOT NULL DEFAULT ''")
                 self._db.commit()
+
+    # --- Número compartido por varias fichas ----------------------------
+    def ficha_elegida(self, telefono: str) -> int | None:
+        with self._lock:
+            fila = self._db.execute("SELECT cliente_id FROM ficha_elegida WHERE telefono = ?", (telefono,)).fetchone()
+        return fila[0] if fila else None
+
+    def elegir_ficha(self, telefono: str, cliente_id: int) -> None:
+        with self._lock:
+            self._db.execute("INSERT INTO ficha_elegida (telefono, cliente_id, ts) VALUES (?, ?, ?) "
+                             "ON CONFLICT(telefono) DO UPDATE SET cliente_id = excluded.cliente_id, ts = excluded.ts",
+                             (telefono, cliente_id, time.time()))
+            self._db.commit()
 
     # --- Deduplicación (Meta puede reenviar el mismo mensaje) -------------
     def marcar_procesado(self, wamid: str) -> bool:

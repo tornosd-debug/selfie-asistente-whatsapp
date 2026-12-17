@@ -263,7 +263,7 @@ def importar_clientas(s: Session, cifrador: Cifrador | None, filas: list[list]) 
 
 from datetime import time, timedelta  # noqa: E402
 
-from .modelos import Cita, EstadoCita, Profesional, Servicio  # noqa: E402
+from .modelos import Cita, EstadoCita, Profesional, Recurso, Servicio  # noqa: E402
 
 DIAS_COPIA = 31
 MAX_FILAS_CITAS = 400_000
@@ -281,6 +281,7 @@ COLUMNAS_CITAS = {
     "estado": "estado",
     "observaciones": "observaciones", "notas": "observaciones",
     "servicios": "servicios", "servicio": "servicios",
+    "recursos": "recursos", "recurso": "recursos", "cabina": "recursos", "cabinas": "recursos",
 }
 
 
@@ -335,11 +336,12 @@ def importar_citas(s: Session, filas: list[list], hoy: date | None = None) -> di
     profesionales = {_clave(p.nombre): p for p in s.scalars(select(Profesional))}
     servicios = {_clave(x.nombre): x for x in s.scalars(select(Servicio))}
     estados = {_clave(e.nombre): e for e in s.scalars(select(EstadoCita))}
+    recursos = {_clave(x.nombre): x for x in s.scalars(select(Recurso))}
     existentes = set(s.execute(select(Cita.clienta_id, Cita.fecha, Cita.hora_inicio, Cita.profesional_id)
                                .where(Cita.fecha < limite)).all())
 
     r = {"filas": len(datos), "importadas": 0, "ya_estaban": 0, "recientes_omitidas": 0, "omitidas": 0,
-         "clientas_nuevas": 0, "servicios_sin_catalogo": 0, "profesionales_nuevas": 0}
+         "clientas_nuevas": 0, "servicios_sin_catalogo": 0, "profesionales_nuevas": 0, "recursos_nuevos": 0}
     sin_catalogo: set[str] = set()
     for fila in datos:
         v = {campo: fila[j] if j < len(fila) else None for j, campo in mapa.items()}
@@ -405,6 +407,19 @@ def importar_citas(s: Session, filas: list[list], hoy: date | None = None) -> di
                     profesional_id=p.id if p else None, estado_id=e.id if e else None, titulo=titulo[:300],
                     observaciones=_txt(v.get("observaciones")), origen=ORIGEN_EXPORTACION)
         cita.servicios = encontrados
+        usados = []
+        for n in _servicios_de(_txt(v.get("recursos")).replace(",", "\n")):
+            rc = recursos.get(_clave(n))
+            if rc is None:
+                # Recurso antiguo o aún no copiado: se crea apagado; la copia de Koibox lo adopta por nombre
+                rc = Recurso(nombre=n[:160], activo=False)
+                s.add(rc)
+                s.flush()
+                recursos[_clave(n)] = rc
+                r["recursos_nuevos"] += 1
+            if rc not in usados:
+                usados.append(rc)
+        cita.recursos = usados
         s.add(cita)
         r["importadas"] += 1
         if r["importadas"] % 2000 == 0:
@@ -575,9 +590,10 @@ PLANTILLAS = {
     },
     "citas": {
         "columnas": ["Cliente", "Teléfono", "Empleado", "Fecha", "Hora", "Título", "Estado", "Observaciones",
-                     "Servicios"],
+                     "Servicios", "Recursos"],
         "ayuda": ["Una fila por cita. Fecha como 2024-05-31 y hora como 10:30.",
                   "Servicios: uno por línea dentro de la celda (Alt+Intro), con el nombre del catálogo.",
+                  "Recursos (cabina o equipo): igual, uno por línea o separados por comas.",
                   "Solo se importan citas de hace más de un mes; las recientes llegan solas de Koibox.",
                   "Vale también el Excel de Koibox: Agenda → Exportar."],
     },

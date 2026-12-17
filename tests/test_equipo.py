@@ -362,3 +362,76 @@ def test_plantillas_de_importacion(cliente_api):
             else:
                 funcion(s, filas)
     assert c.get("/api/v1/importar/plantilla/otra").status_code == 404
+
+
+def test_numero_compartido_no_se_adivina(cliente_api):
+    from app.nucleo.comunicacion import registrar_mensaje
+    from app.nucleo.modelos import Clienta, Conversacion
+    _, n, c = cliente_api
+    with n.sesiones() as s:
+        ana = Clienta(nombre="Ana", apellido1="Ruiz", movil_normalizado="34622000111", koibox_id=501)
+        eva = Clienta(nombre="Eva", apellido1="Ruiz", movil_normalizado="34622000111", koibox_id=502)
+        sola = Clienta(nombre="Sola", movil_normalizado="34633000111", koibox_id=503)
+        s.add_all([ana, eva, sola])
+        s.flush()
+        for tel in ("622000111", "633000111"):
+            registrar_mensaje(s, canal="whatsapp", contacto=tel, sentido="entrante", autor="clienta", texto="Hola")
+        s.commit()
+        ids = {"ana": ana.id, "eva": eva.id, "sola": sola.id}
+    bandeja = {x["contacto"]: x for x in c.get("/api/v1/bandeja", headers=ADMIN).json()["conversaciones"]}
+    assert bandeja["34633000111"]["clienta_id"] == ids["sola"]
+    compartida = bandeja["34622000111"]
+    assert compartida["clienta_id"] is None
+    crear(c)
+    f = c.get(f"/api/v1/conversaciones/{compartida['id']}/fichas", headers=entrar(c)).json()
+    assert sorted(p["nombre"] for p in f["posibles"]) == ["Ana Ruiz", "Eva Ruiz"]
+    # OlivIA: fichas del número y elección de la clienta
+    assert n.fichas_de_telefono("34622000111") == {"elegida": None, "fichas": [
+        {"koibox_id": 501, "nombre": "Ana Ruiz"}, {"koibox_id": 502, "nombre": "Eva Ruiz"}]}
+    assert n.elegir_ficha("34622000111", 999) is False
+    assert n.elegir_ficha("34622000111", 502) is True
+    assert n.fichas_de_telefono("34622000111")["elegida"] == 502
+    # Un mensaje nuevo no deshace la elección
+    n.registrar_whatsapp(telefono="34622000111", sentido="entrante", autor="clienta", texto="Soy Eva")
+    with n.sesiones() as s:
+        assert s.get(Conversacion, compartida["id"]).clienta_id == ids["eva"]
+    # El equipo la cambia, o vuelve al enlace automático
+    r = c.put(f"/api/v1/conversaciones/{compartida['id']}/clienta", headers=entrar(c), json={"clienta_id": ids["ana"]})
+    assert r.json()["clienta_id"] == ids["ana"] and r.json()["confirmada"] is True
+    r = c.put(f"/api/v1/conversaciones/{compartida['id']}/clienta", headers=ADMIN, json={"clienta_id": None})
+    assert r.json()["clienta_id"] is None and r.json()["confirmada"] is False
+    assert c.put(f"/api/v1/conversaciones/{compartida['id']}/clienta", headers=ADMIN,
+                 json={"clienta_id": 99999}).status_code == 404
+
+
+def test_chat_pasado_al_equipo_parpadea_hasta_abrirlo(cliente_api):
+    _, n, c = cliente_api
+    n.registrar_whatsapp(telefono="34644000111", sentido="entrante", autor="clienta", texto="Quiero una queja")
+    n.marcar_pasada("34644000111")
+    v = next(x for x in c.get("/api/v1/bandeja", headers=ADMIN).json()["conversaciones"] if x["contacto"] == "34644000111")
+    assert v["pasada_al_equipo"] is True and v["clienta_id"] is None
+    crear(c)
+    c.post(f"/api/v1/conversaciones/{v['id']}/leida", headers=entrar(c))
+    with n.sesiones() as s:
+        from app.nucleo.modelos import Conversacion
+        assert s.get(Conversacion, v["id"]).pasada_vista_en is not None
+    v = next(x for x in c.get("/api/v1/bandeja", headers=ADMIN).json()["conversaciones"] if x["id"] == v["id"])
+    assert v["pasada_al_equipo"] is False
+    # Contestar desde el móvil también cuenta como visto
+    n.marcar_pasada("34644000111")
+    n.registrar_whatsapp(telefono="34644000111", sentido="saliente", autor="equipo", texto="Te llamo ahora")
+    v = next(x for x in c.get("/api/v1/bandeja", headers=ADMIN).json()["conversaciones"] if x["id"] == v["id"])
+    assert v["pasada_al_equipo"] is False
+
+
+def test_vuelve_a_parpadear_si_nadie_contesta_en_30_min():
+    from app.nucleo.comunicacion import pide_atencion
+    from app.nucleo.modelos import Conversacion
+    t0 = ahora()
+    v = Conversacion(canal="whatsapp", contacto="34600", pasada_al_equipo_en=t0)
+    assert pide_atencion(v, t0)
+    v.pasada_vista_en = t0
+    assert not pide_atencion(v, t0 + timedelta(minutes=29))
+    assert pide_atencion(v, t0 + timedelta(minutes=30))
+    v.pasada_vista_en = t0.replace(tzinfo=None)  # como lo devuelve SQLite
+    assert pide_atencion(v, t0 + timedelta(minutes=31))

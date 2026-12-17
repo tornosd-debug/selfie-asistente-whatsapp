@@ -19,12 +19,23 @@ from . import estilo
 log = logging.getLogger(__name__)
 
 MAX_VUELTAS = 8
+FRANJAS = {"mañana": ("00:00", "13:00"), "mediodía": ("13:00", "16:00"), "tarde": ("16:00", "23:59")}
+
+
+class Respuesta(str):
+    """Texto a enviar; si trae `opciones`, se manda con botones o lista de WhatsApp."""
+    opciones: list[str] = []
+
+    def __new__(cls, texto: str, opciones: list[str] | None = None):
+        r = super().__new__(cls, texto)
+        r.opciones = list(opciones or [])
+        return r
 
 PROMPT_NEGOCIO = """\
 Eres OlivIA, la asistente virtual con inteligencia artificial de {negocio}, un centro de estética y peluquería en Sevilla \
 (barrio de Nervión, Calle Luis Montoto 24, 41018). Abierto desde 2001. Horario: lunes a viernes \
 de 10:00 a 20:30 y sábados de 9:00 a 14:30; domingos cerrado. Teléfono fijo: 954 42 48 13. \
-Web: selfie-beauty.com. Las clientas nuevas tienen un 10 % de descuento en su primera visita.
+Web: selfie-beauty.com.
 
 Atiendes por WhatsApp. Tu trabajo: resolver dudas sobre servicios y precios, y reservar citas en la agenda.
 Te presentas como OlivIA, de Selfie Beauty, en tu primer mensaje de cada conversación. Si te preguntan \
@@ -36,6 +47,8 @@ Cómo escribes (si más abajo hay una guía de estilo del equipo, su tono manda 
 sin listas largas ni formato Markdown (nada de asteriscos ni almohadillas). Emojis solo donde \
 la guía de estilo los pone (menú de bienvenida, avisos y confirmación).
 - Nunca inventes precios, duraciones, servicios ni huecos: consúltalos siempre con las herramientas.
+- No ofrezcas descuentos, promociones ni regalos. Si preguntan por alguno, di que se lo confirma una compañera \
+y pásala (pasar_a_persona).
 - Si hay varios servicios parecidos, pregunta cuál quiere antes de buscar huecos.
 - Color de pelo: "tinte" significa color. Si no dice "completo", es siempre raíz. El color se \
 reserva siempre con un servicio de la categoría de servicios combinados, nunca con el color suelto.
@@ -43,14 +56,24 @@ reserva siempre con un servicio de la categoría de servicios combinados, nunca 
 servicios combinados. Si la cita lleva varios servicios, el combinado va el primero y después los demás.
 
 Para reservar:
-1. Averigua el servicio (buscar_servicios), el día y, si tiene preferencia, la profesional.
-2. Consulta los huecos (ver_huecos) y ofrece como mucho tres horas. No todas las profesionales hacen \
+1. Averigua todos los servicios que se va a hacer (buscar_servicios; pregunta si quiere algo más), el día \
+y, si tiene preferencia, la profesional. Nunca des horas sin tener todos los servicios: la duración total \
+decide qué horas hay.
+2. Si no ha dicho a qué hora le viene bien, pregúntale primero con ofrecer_opciones si prefiere \
+mañana, mediodía o tarde. Después consulta ver_huecos con esa franja y dale con ofrecer_opciones, \
+cada una como "10:30 Marga", solo las horas con sin_dejar_hueco: true (pegadas a otra cita o al turno, \
+para no dejar huecos en la agenda). Las demás horas libres, solo si no hay ninguna de esas o si la clienta \
+insiste en una hora concreta que está libre. No todas las profesionales hacen \
 todos los servicios: ofrece solo las que ver_huecos devuelve para ese servicio y nunca prometas una \
 profesional antes de consultarlo. Si la clienta pide una que no aparece, dile que con ella no es posible \
 y ofrécele otra compañera u otro día.
 3. Antes de reservar, resume servicio, día, hora, profesional y precio, y pide que te lo confirme. \
 Solo llama a reservar_cita después de un "sí" claro de la clienta en su último mensaje.
 4. Si no sabes su nombre, pídele nombre y dos apellidos antes de reservar.
+
+Si el número de quien escribe está en varias fichas (lo verás entre corchetes o te lo dirá una herramienta), \
+pregúntale quién de ellas es, diciendo solo esos nombres, y llama a elegir_ficha con su respuesta antes de \
+mirar o reservar citas. Si no es ninguna, elegir_ficha con cliente_id 0 y pídele nombre y dos apellidos.
 
 Pasa la conversación a una persona del centro (pasar_a_persona) cuando:
 - quiera cancelar, cambiar o retrasar una cita (tú no puedes hacerlo);
@@ -96,8 +119,10 @@ HERRAMIENTAS = [
                 "fecha": {"type": "string", "description": "AAAA-MM-DD"},
                 "empleada_id": {"type": ["integer", "null"],
                                 "description": "Solo si la clienta quiere una profesional concreta"},
+                "franja": {"type": "string", "enum": ["mañana", "mediodía", "tarde", "todo el día"],
+                           "description": "mañana: antes de las 13:00; mediodía: 13:00-16:00; tarde: desde las 16:00"},
             },
-            "required": ["servicio_ids", "fecha", "empleada_id"],
+            "required": ["servicio_ids", "fecha", "empleada_id", "franja"],
             "additionalProperties": False,
         },
     },
@@ -127,6 +152,36 @@ HERRAMIENTAS = [
         "strict": True,
         "input_schema": {"type": "object", "properties": {}, "required": [],
                          "additionalProperties": False},
+    },
+    {
+        "name": "ofrecer_opciones",
+        "description": "Envía tu mensaje con opciones que la clienta toca en vez de escribir (botones o lista "
+                       "de WhatsApp). Úsalo para preguntar mañana/mediodía/tarde, para dar las horas libres y "
+                       "para elecciones cortas. Es tu mensaje de este turno: no escribas nada más después. "
+                       "Lo que toque te llegará como su respuesta.",
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "texto": {"type": "string", "description": "El mensaje, corto (una frase)"},
+                "opciones": {"type": "array", "items": {"type": "string"},
+                             "description": "De 2 a 10 opciones, cada una de 24 letras como mucho"},
+            },
+            "required": ["texto", "opciones"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "elegir_ficha",
+        "description": "Cuando el número está en varias fichas: guarda cuál es la persona que escribe. "
+                       "cliente_id de la lista que te dieron, o 0 si no es ninguna (clienta nueva).",
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {"cliente_id": {"type": "integer"}},
+            "required": ["cliente_id"],
+            "additionalProperties": False,
+        },
     },
     {
         "name": "pasar_a_persona",
@@ -178,7 +233,8 @@ INSTRUCCIONES_CAMBIOS = """Cambiar o anular una cita:
 1. Busca la cita con mis_citas. Si tiene varias, pregunta cuál.
 2. Si en mis_citas pone se_puede_cambiar: false, o faltan menos de {horas} horas, pásala a una persona \
 (pasar_a_persona).
-3. Para cambiarla: ver_huecos con los servicio_ids de esa cita, ofrece como mucho tres horas, resume \
+3. Para cambiarla: pregunta la franja y ofrece las horas con ofrecer_opciones, igual que al reservar \
+(ver_huecos con los servicio_ids de esa cita); resume \
 el cambio en una línea ("Te paso la cita al jueves 19 a las 17:00 con Marga, ¿vale?") y, tras su sí, cambiar_cita.
 4. Para anularla: antes ofrece buscar otro día. Si aun así quiere anularla, confirma en una línea \
 ("¿Te anulo la cita del viernes 20 a las 11:30?") y, tras su sí, anular_cita."""
@@ -209,7 +265,7 @@ def _es_combinado(servicio) -> bool:
 
 class Asistente:
     def __init__(self, settings: Settings, agenda: Agenda, store: Store,
-                 claude: anthropic.Anthropic | None = None, avisar_equipo=None):
+                 claude: anthropic.Anthropic | None = None, avisar_equipo=None, fichas=None):
         self.s = settings
         self.agenda = agenda
         self.store = store
@@ -217,6 +273,10 @@ class Asistente:
         self.tz = ZoneInfo(settings.timezone)
         # Función opcional (telefono_clienta, motivo) -> None para avisar a recepción
         self.avisar_equipo = avisar_equipo
+        # Opcional: el núcleo (BD propia), que sabe las fichas de cada número sin preguntar a Koibox.
+        # Objeto con fichas_de_telefono(tel) -> {"elegida", "fichas": [{"koibox_id", "nombre"}]}
+        # y elegir_ficha(tel, koibox_id) -> bool (une el chat de la bandeja a esa ficha).
+        self.fichas = fichas
         self.estilo = estilo.cargar(settings.estilo_path)
         if self.estilo:
             log.info("Guía de estilo cargada de %s", settings.estilo_path)
@@ -241,6 +301,9 @@ class Asistente:
                     f"Nombre de perfil de WhatsApp: {nombre_perfil or 'desconocido'}.]")
         if pausa == "asistente":
             contexto += " " + NOTA_YA_PASADA
+        varias = self._aviso_varias_fichas(telefono)
+        if varias:
+            contexto += " " + varias
         mensajes.append({"role": "user", "content": [{"type": "text", "text": contexto},
                                                      {"type": "text", "text": texto}]})
         respuesta = self._bucle(telefono, nombre_perfil, mensajes)
@@ -303,6 +366,9 @@ class Asistente:
                 return "Le paso tu mensaje a una compañera, que te contestará por aquí en horario del centro."
 
             usos = [b for b in resp.content if b.type == "tool_use"]
+            opciones = next((u for u in usos if u.name == "ofrecer_opciones"), None)
+            if opciones is not None and resp.stop_reason == "tool_use":
+                return self._con_opciones(mensajes, usos, opciones.input)
             if resp.stop_reason != "tool_use" or not usos:
                 return "".join(b.text for b in resp.content if b.type == "text").strip() or "¿Me lo repites, por favor?"
 
@@ -321,13 +387,25 @@ class Asistente:
         self._pasar(telefono, "La conversación se alargó sin resolverse")
         return "Le paso tu consulta a una compañera, que te escribirá por aquí en horario del centro."
 
+    def _con_opciones(self, mensajes: list[dict], usos: list, entrada: dict) -> Respuesta:
+        """Cierra el turno con un mensaje de opciones. En el historial queda como texto normal."""
+        opciones = [o.strip()[:24] for o in entrada.get("opciones") or [] if o and o.strip()][:10]
+        texto = (entrada.get("texto") or "").strip() or "¿Qué prefieres?"
+        mensajes.append({"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": u.id,
+             "content": "Enviado" if u.name == "ofrecer_opciones" else "No ejecutada: antes se mandaron opciones",
+             **({} if u.name == "ofrecer_opciones" else {"is_error": True})} for u in usos]})
+        mensajes.append({"role": "assistant", "content": [
+            {"type": "text", "text": texto + ("\n[Opciones: " + " | ".join(opciones) + "]" if opciones else "")}]})
+        return Respuesta(texto, opciones if len(opciones) >= 2 else None)
+
     # --- Herramientas ---------------------------------------------------
     def _ejecutar(self, telefono: str, nombre: str, entrada: dict) -> object:
         if nombre == "buscar_servicios":
             return self._buscar_servicios(entrada["texto"])
         if nombre == "ver_huecos":
             return self._ver_huecos(telefono, entrada["servicio_ids"], entrada["fecha"],
-                                    entrada.get("empleada_id"))
+                                    entrada.get("empleada_id"), entrada.get("franja"))
         if nombre == "reservar_cita":
             return self._reservar(telefono, entrada)
         if nombre == "cambiar_cita" and self.s.cambios_citas:
@@ -336,6 +414,8 @@ class Asistente:
             return self._anular(telefono, entrada)
         if nombre == "mis_citas":
             return self._mis_citas(telefono)
+        if nombre == "elegir_ficha":
+            return self._elegir_ficha(telefono, int(entrada["cliente_id"]))
         if nombre == "pasar_a_persona":
             self._pasar(telefono, entrada["motivo"])
             return {"ok": True}
@@ -378,21 +458,29 @@ class Asistente:
         return dia
 
     def _ver_huecos(self, telefono: str, servicio_ids: list[int], fecha: str,
-                    empleada_id: int | None) -> dict:
+                    empleada_id: int | None, franja: str | None = None) -> dict:
         self._validar_fecha(fecha)
         if not all(self.agenda.servicio(i) for i in servicio_ids):
             raise ValueError("algún servicio no existe o no se reserva online; búscalo con buscar_servicios")
         huecos = self.agenda.horas_disponibles(fecha, servicio_ids, empleada_id)
+        pegadas = _horas_pegadas(huecos)
         ahora = datetime.now(self.tz)
         if date.fromisoformat(fecha) == ahora.date():
             huecos = [h for h in huecos if h["hora"] > ahora.strftime("%H:%M")]
+        if franja in FRANJAS:
+            desde, hasta = FRANJAS[franja]
+            huecos = [h for h in huecos if desde <= h["hora"] < hasta]
         vistos = self._huecos_vistos.setdefault(telefono, set())
         for h in huecos:
             vistos.add((fecha, h["hora"], h["user"]))
+        # Primero las horas que no dejan hueco en la agenda de la profesional
+        huecos = sorted(huecos, key=lambda h: ((h["user"], h["hora"]) not in pegadas, h["hora"]))
         return {
             "fecha": fecha,
+            "duracion_total_min": sum(self.agenda.servicio(i).duracion_min for i in servicio_ids),
             "huecos": [{"hora": h["hora"], "empleada_id": h["user"],
-                        "empleada": self.s.empleadas.get(str(h["user"]), "")} for h in huecos[:40]],
+                        "empleada": self.s.empleadas.get(str(h["user"]), ""),
+                        "sin_dejar_hueco": (h["user"], h["hora"]) in pegadas} for h in huecos[:40]],
         }
 
     def _reservar(self, telefono: str, e: dict) -> dict:
@@ -411,7 +499,7 @@ class Asistente:
         if not any(h["hora"] == e["hora"] and h["user"] == e["empleada_id"] for h in libres):
             raise ValueError("ese hueco acaba de ocuparse; ofrece otras horas")
 
-        cliente = self.agenda.buscar_cliente_por_movil(telefono)
+        cliente = self._cliente(telefono)
         if cliente is None:
             partes = e["nombre_clienta"].strip().split(maxsplit=1)
             cliente = self.agenda.crear_cliente(partes[0], telefono, partes[1] if len(partes) > 1 else "")
@@ -426,7 +514,7 @@ class Asistente:
                 "servicio": titulo, "precio_eur": sum(s.precio for s in servicios if s)}
 
     def _mis_citas(self, telefono: str) -> dict:
-        cliente = self.agenda.buscar_cliente_por_movil(telefono)
+        cliente = self._cliente(telefono)
         if cliente is None:
             return {"citas": [], "nota": "No hay ninguna clienta con este número en la agenda"}
         citas = self._citas_vigentes(int(cliente["id"]))
@@ -463,7 +551,7 @@ class Asistente:
 
     def _cita_de_la_clienta(self, telefono: str, cita_id: int) -> dict:
         """Devuelve la cita solo si es de quien escribe y se puede cambiar; si no, error."""
-        cliente = self.agenda.buscar_cliente_por_movil(telefono)
+        cliente = self._cliente(telefono)
         if cliente is None:
             raise ValueError("no hay ninguna clienta con este número; pásala a una persona")
         citas = self._citas_vigentes(int(cliente["id"]))
@@ -509,6 +597,71 @@ class Asistente:
         log.info("Cita %s anulada por WhatsApp", cita["id"])
         return {"ok": True, "anulada": {"fecha": cita.get("fecha"), "hora": str(cita.get("hora_inicio", ""))[:5]}}
 
+    # --- ¿Quién escribe? -------------------------------------------------
+    def _fichas_y_elegida(self, telefono: str) -> tuple[list[dict], int | None]:
+        """Fichas de Koibox con este número y la que dijo ser (0 = ninguna). Primero el núcleo, que
+        no gasta peticiones a Koibox; si no la tiene (clienta recién creada), Koibox."""
+        elegida = self.store.ficha_elegida(telefono)
+        if self.fichas is not None:
+            try:
+                d = self.fichas.fichas_de_telefono(telefono)
+                if d["fichas"]:
+                    # Lo que eligió el equipo en la bandeja manda sobre lo guardado aquí
+                    return d["fichas"], d["elegida"] or elegida
+            except Exception:  # noqa: BLE001 - sin núcleo se pregunta a Koibox
+                log.exception("No se pudieron leer las fichas del núcleo")
+        fichas = [{"koibox_id": int(c["id"]), "nombre": " ".join(
+                    str(c.get(k) or "").strip() for k in ("nombre", "apellido1") if c.get(k))}
+                  for c in self.agenda.clientes_por_movil(telefono)]
+        return fichas, elegida
+
+    def _cliente(self, telefono: str) -> dict | None:
+        """La ficha de quien escribe ({"id": ...}) o None si no tiene. Si el número está en varias
+        y aún no ha dicho quién es, error para que se lo pregunte."""
+        fichas, elegida = self._fichas_y_elegida(telefono)
+        ids = {f["koibox_id"] for f in fichas}
+        if elegida == 0:
+            return None
+        if elegida in ids:
+            return {"id": elegida}
+        if len(fichas) == 1:
+            return {"id": fichas[0]["koibox_id"]}
+        if not fichas:
+            return None
+        raise ValueError("este número está en varias fichas: " + _lista_fichas(fichas)
+                         + ". Pregúntale quién de ellas es y llama a elegir_ficha")
+
+    def _aviso_varias_fichas(self, telefono: str) -> str:
+        """Nota para el contexto si el número está en varias fichas y no ha dicho quién es.
+        Solo con el núcleo: así no se pregunta a Koibox en cada mensaje."""
+        if self.fichas is None or self.store.ficha_elegida(telefono) is not None:
+            return ""
+        try:
+            d = self.fichas.fichas_de_telefono(telefono)
+        except Exception:  # noqa: BLE001
+            log.exception("No se pudieron leer las fichas del núcleo")
+            return ""
+        if d["elegida"] or len(d["fichas"]) < 2:
+            return ""
+        return (f"[Este número está en varias fichas: {_lista_fichas(d['fichas'])}. Antes de mirar o reservar "
+                "citas, pregúntale quién de ellas es y llama a elegir_ficha.]")
+
+    def _elegir_ficha(self, telefono: str, cliente_id: int) -> dict:
+        if cliente_id == 0:
+            self.store.elegir_ficha(telefono, 0)
+            return {"ok": True, "nota": "Clienta nueva: pídele nombre y dos apellidos para reservar"}
+        fichas, _ = self._fichas_y_elegida(telefono)
+        ficha = next((f for f in fichas if f["koibox_id"] == cliente_id), None)
+        if ficha is None:
+            raise ValueError("ese cliente_id no es de las fichas de este número")
+        self.store.elegir_ficha(telefono, cliente_id)
+        if self.fichas is not None:
+            try:
+                self.fichas.elegir_ficha(telefono, cliente_id)
+            except Exception:  # noqa: BLE001 - la bandeja no debe romper la respuesta
+                log.exception("No se pudo unir el chat a la ficha en la bandeja")
+        return {"ok": True, "nombre": ficha["nombre"]}
+
     def _pasar(self, telefono: str, motivo: str) -> None:
         self.store.pasar_a_humano(telefono, por="asistente")
         log.info("Conversación %s pasada a persona: %s", telefono, motivo)
@@ -517,6 +670,39 @@ class Asistente:
                 self.avisar_equipo(telefono, motivo)
             except Exception:  # un fallo del aviso no debe romper la respuesta
                 log.exception("No se pudo avisar al equipo")
+
+
+def _minutos_hhmm(hhmm: str) -> int:
+    h, m = hhmm[:5].split(":")
+    return int(h) * 60 + int(m)
+
+
+def _horas_pegadas(huecos: list[dict]) -> set[tuple[int, str]]:
+    """(profesional, hora) de las horas que dejan la cita pegada a otra cita, a un descanso o al
+    principio o final de su turno: la primera y la última de cada tramo seguido de horas libres.
+    Si hay más tarde otra hora libre seguida, empezar más tarde dejaría un hueco antes; si la hay
+    antes, empezar antes dejaría un hueco después."""
+    por_profesional: dict[int, list[int]] = {}
+    for h in huecos:
+        try:
+            por_profesional.setdefault(h["user"], []).append(_minutos_hhmm(h["hora"]))
+        except (KeyError, ValueError):
+            continue
+    difs = [b - a for horas in por_profesional.values() for a, b in zip(sorted(horas), sorted(horas)[1:]) if b > a]
+    paso = min(difs) if difs else 15
+    pegadas = set()
+    for user, horas in por_profesional.items():
+        horas = sorted(set(horas))
+        for i, m in enumerate(horas):
+            primera = i == 0 or m - horas[i - 1] > paso
+            ultima = i == len(horas) - 1 or horas[i + 1] - m > paso
+            if primera or ultima:
+                pegadas.add((user, f"{m // 60:02d}:{m % 60:02d}"))
+    return pegadas
+
+
+def _lista_fichas(fichas: list[dict]) -> str:
+    return ", ".join(f"{f['nombre'] or 'sin nombre'} (cliente_id {f['koibox_id']})" for f in fichas)
 
 
 def _texto(valor, clave: str = "text") -> str:

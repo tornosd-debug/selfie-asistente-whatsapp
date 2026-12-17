@@ -451,12 +451,16 @@ def test_reserva_pone_primero_el_combinado():
         def buscar_cliente_por_movil(self, tel):
             return {"id": 7}
 
+        def clientes_por_movil(self, tel, maximo=10):
+            return [{"id": 7, "nombre": "Lucía"}]
+
         def crear_cita(self, **kw):
             AgendaFalsa.creada = kw
             return {"id": 99}
 
     a = Asistente.__new__(Asistente)
     a.agenda = AgendaFalsa()
+    a.store, a.fichas = Store(":memory:"), None
     fecha = (date.today() + timedelta(days=3)).isoformat()
     a._validar_fecha = lambda f: None
     a._huecos_vistos = {"34600": {(fecha, "10:00", 5)}}
@@ -494,6 +498,9 @@ class AgendaCambios:
 
     def buscar_cliente_por_movil(self, tel):
         return {"id": 7} if tel == "34600111222" else {"id": 8}
+
+    def clientes_por_movil(self, tel, maximo=10):
+        return [{"id": self.buscar_cliente_por_movil(tel)["id"], "nombre": "Clienta"}]
 
     def citas_de_cliente(self, cliente_id, desde):
         return [c for c in self.citas if c["cliente"] == cliente_id]
@@ -618,3 +625,118 @@ def test_tras_pasarla_lee_antes_de_callar(entorno):
     assert store.pausa("34600111222") == "equipo"
     assert a.responder("34600111222", "Lucía", "otra cosa") is None
     assert len(claude.llamadas) == 2
+
+
+def test_no_ofrece_descuentos(entorno):
+    _, koibox, settings, store = entorno
+    a = Asistente(settings, koibox, store, claude=FakeClaude([]))
+    prompt = a._prompt_negocio()
+    assert "10 %" not in prompt and "No ofrezcas descuentos" in prompt
+
+
+def test_numero_compartido_pregunta_quien_es(entorno):
+    fk, koibox, settings, store = entorno
+    fk.clientes.append({"id": 8, "nombre": "Carmen", "apellido1": "Ruiz", "movil": "600111222"})
+
+    class Nucleo:
+        elegida = None
+
+        def fichas_de_telefono(self, tel):
+            return {"elegida": None, "fichas": [{"koibox_id": 7, "nombre": "Lucía"},
+                                                {"koibox_id": 8, "nombre": "Carmen Ruiz"}]}
+
+        def elegir_ficha(self, tel, kid):
+            Nucleo.elegida = kid
+            return True
+
+    claude = FakeClaude([
+        resp(herramienta("mis_citas", {}), stop="tool_use"),
+        resp(texto("¿Eres Lucía o Carmen?")),
+        resp(herramienta("elegir_ficha", {"cliente_id": 8}), stop="tool_use"),
+        resp(herramienta("mis_citas", {}, id_="tu_2"), stop="tool_use"),
+        resp(texto("Tienes cita mañana a las 10:00.")),
+        resp(texto("¡De nada!")),
+    ])
+    a = Asistente(settings, koibox, store, claude=claude, fichas=Nucleo())
+    a.responder("34600111222", "Lucía", "¿Cuándo tengo cita?")
+    primero = claude.llamadas[0][-1]["content"][0]["text"]
+    assert "varias fichas" in primero and "Carmen Ruiz (cliente_id 8)" in primero
+    error = claude.llamadas[1][-1]["content"][0]
+    assert error["is_error"] and "elegir_ficha" in error["content"]
+    a.responder("34600111222", "Lucía", "Soy Carmen")
+    assert Nucleo.elegida == 8 and store.ficha_elegida("34600111222") == 8
+    # Ya elegida: ni error ni aviso en el contexto
+    assert not claude.llamadas[4][-1]["content"][0].get("is_error")
+    a.responder("34600111222", "Lucía", "Gracias")
+    assert "varias fichas" not in claude.llamadas[5][-1]["content"][0]["text"]
+    # Un id que no es de este número no vale
+    with pytest.raises(ValueError):
+        a._elegir_ficha("34600111222", 12345)
+
+
+def test_franja_y_horas_con_botones(entorno):
+    fk, koibox, settings, store = entorno
+    claude = FakeClaude([
+        resp(herramienta("ofrecer_opciones", {"texto": "¿Mañana, mediodía o tarde?",
+                                              "opciones": ["Mañana", "Mediodía", "Tarde"]}), stop="tool_use"),
+        resp(herramienta("ver_huecos", {"servicio_ids": [1], "fecha": FECHA, "empleada_id": None,
+                                        "franja": "mañana"}), stop="tool_use"),
+        resp(herramienta("ofrecer_opciones", {"texto": "Tengo estas horas:",
+                                              "opciones": ["10:00 Marga", "11:30 Marga"]}), stop="tool_use"),
+    ])
+    a = Asistente(settings, koibox, store, claude=claude)
+    r = a.responder("34600111222", "Lucía", "Quiero láser piernas mañana")
+    assert r == "¿Mañana, mediodía o tarde?" and r.opciones == ["Mañana", "Mediodía", "Tarde"]
+    r = a.responder("34600111222", "Lucía", "Mañana")
+    assert r.opciones == ["10:00 Marga", "11:30 Marga"]
+    huecos = json.loads(claude.llamadas[2][-1]["content"][0]["content"])
+    assert [h["hora"] for h in huecos["huecos"]] == ["10:00", "11:30"]
+    # El historial alterna bien y recuerda lo que se ofreció
+    historial = store.historial("34600111222")
+    assert "[Opciones: 10:00 Marga | 11:30 Marga]" in historial[-1]["content"][0]["text"]
+    roles = [m["role"] for m in historial]
+    assert all(x != y for x, y in zip(roles, roles[1:]))
+
+
+def test_franja_filtra_huecos(entorno):
+    _, koibox, settings, store = entorno
+    a = Asistente(settings, koibox, store, claude=FakeClaude([]))
+    assert a._ver_huecos("346", [1], FECHA, None, "tarde")["huecos"] == []
+    assert len(a._ver_huecos("346", [1], FECHA, None, None)["huecos"]) == 2
+
+
+def test_enviar_opciones_botones_o_lista():
+    from app.whatsapp import WhatsAppClient
+    enviados = []
+
+    def handler(req):
+        enviados.append(json.loads(req.content))
+        return httpx.Response(200, json={"messages": [{"id": "wamid.1"}]})
+
+    wa = WhatsAppClient("t", "123", http=httpx.Client(transport=httpx.MockTransport(handler)))
+    wa.enviar_opciones("346", "¿Cuándo?", ["Mañana", "Mediodía", "Tarde"])
+    wa.enviar_opciones("346", "Horas:", [f"{h}:00 Marga" for h in range(10, 15)])
+    botones, lista = enviados[0]["interactive"], enviados[1]["interactive"]
+    assert botones["type"] == "button" and [b["reply"]["title"] for b in botones["action"]["buttons"]] == \
+        ["Mañana", "Mediodía", "Tarde"]
+    assert lista["type"] == "list" and len(lista["action"]["sections"][0]["rows"]) == 5
+
+
+def test_horas_pegadas_no_dejan_huecos():
+    from app.assistant import _horas_pegadas
+    # Marga: libre 10:00-11:00 (tramo seguido cada 15 min) y 12:30; Laura: solo 17:00
+    huecos = [{"user": 5, "hora": h} for h in ("10:00", "10:15", "10:30", "10:45", "11:00", "12:30")] + \
+             [{"user": 6, "hora": "17:00"}]
+    assert _horas_pegadas(huecos) == {(5, "10:00"), (5, "11:00"), (5, "12:30"), (6, "17:00")}
+
+
+def test_ver_huecos_pone_primero_las_pegadas(entorno):
+    _, koibox, settings, store = entorno
+    a = Asistente(settings, koibox, store, claude=FakeClaude([]))
+    a.agenda = SimpleNamespace(
+        servicio=koibox.servicio,
+        horas_disponibles=lambda f, s, e: [{"user": 5, "hora": h} for h in ("10:00", "10:30", "11:00", "11:30")])
+    r = a._ver_huecos("346", [1], FECHA, None, "mañana")
+    assert [(h["hora"], h["sin_dejar_hueco"]) for h in r["huecos"]] == \
+        [("10:00", True), ("11:30", True), ("10:30", False), ("11:00", False)]
+    assert r["duracion_total_min"] == 45

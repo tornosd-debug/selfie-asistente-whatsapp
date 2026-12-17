@@ -24,6 +24,7 @@ from .koibox import KoiboxClient
 from .nucleo.api import router as router_nucleo
 from .nucleo.centralita import router as router_centralita
 from .nucleo.equipo import router as router_equipo
+from .nucleo.recursos import router as router_recursos
 from .nucleo.salud import router as router_salud
 from .nucleo.nucleo import nucleo_global
 from .nucleo.planificador import bucle as bucle_nucleo
@@ -38,6 +39,7 @@ app.include_router(router_nucleo)
 app.include_router(router_equipo)
 app.include_router(router_centralita)
 app.include_router(router_salud)
+app.include_router(router_recursos)
 
 
 @app.get("/firmar/{token}", include_in_schema=False)
@@ -69,11 +71,14 @@ def componentes() -> tuple[Settings, Store, WhatsAppClient, Asistente]:
     koibox = KoiboxClient(s.koibox_api_key, s.koibox_base_url)
 
     def avisar_equipo(telefono: str, motivo: str) -> None:
+        n = nucleo_global()
+        if n is not None:
+            n.marcar_pasada(telefono)  # en la bandeja parpadea hasta que una compañera lo abra
         # Solo llega si la persona avisada escribió al número en las últimas 24 h (regla de Meta).
         for destino in s.avisos_a:
             wa.enviar_texto(destino, f"Atender por WhatsApp a +{telefono}: {motivo}")
 
-    return s, store, wa, Asistente(s, koibox, store, avisar_equipo=avisar_equipo)
+    return s, store, wa, Asistente(s, koibox, store, avisar_equipo=avisar_equipo, fichas=nucleo_global())
 
 
 @app.on_event("startup")
@@ -224,7 +229,9 @@ def diagnostico_nucleo() -> dict:
     Solo cifras: ni nombres, ni teléfonos, ni mensajes."""
     from sqlalchemy import func, select
 
-    from .nucleo.modelos import Cita, Clienta, Conversacion, Mensaje, Profesional, Servicio, Sincronizacion
+    from .nucleo.importar import ORIGEN_EXPORTACION
+    from .nucleo.modelos import (Cita, Clienta, Conversacion, LineaVenta, Mensaje, Profesional, Recurso, Servicio,
+                                 Sincronizacion, Venta)
 
     n = nucleo_global()
     if n is None:
@@ -232,7 +239,14 @@ def diagnostico_nucleo() -> dict:
     with n.sesiones() as s:
         cuentas = {nombre: s.scalar(select(func.count()).select_from(modelo)) for nombre, modelo in (
             ("profesionales", Profesional), ("servicios", Servicio), ("clientas", Clienta), ("citas", Cita),
-            ("conversaciones", Conversacion), ("mensajes", Mensaje))}
+            ("conversaciones", Conversacion), ("mensajes", Mensaje), ("recursos", Recurso), ("ventas", Venta),
+            ("lineas_venta", LineaVenta))}
+        # Lo que llegó por las importaciones (exportaciones de Koibox subidas desde Equipo)
+        cuentas["citas_importadas"] = s.scalar(select(func.count()).select_from(Cita)
+                                               .where(Cita.origen == ORIGEN_EXPORTACION))
+        cuentas["clientas_sin_id_koibox"] = s.scalar(select(func.count()).select_from(Clienta)
+                                                     .where(Clienta.koibox_id.is_(None)))
+        cuentas["ventas_total_eur"] = float(s.scalar(select(func.coalesce(func.sum(Venta.total), 0))))
         copias = [{"tipo": r.tipo, "inicio": r.inicio.isoformat(), "ok": r.ok, "elementos": r.elementos,
                    "peticiones": r.peticiones, "error": (r.error or "")[:200] or None}
                   for r in s.scalars(select(Sincronizacion).order_by(Sincronizacion.id.desc()).limit(10))]
@@ -332,9 +346,15 @@ def procesar(m: dict) -> None:
         store.anotar_mensaje_clienta(m["telefono"], m["texto"])
         respuesta = asistente.responder(m["telefono"], m["nombre"], m["texto"])
         if respuesta:
-            enviado = wa.enviar_texto(m["telefono"], respuesta)
+            opciones = getattr(respuesta, "opciones", None)
+            if opciones:
+                enviado = wa.enviar_opciones(m["telefono"], str(respuesta), opciones)
+                texto = f"{respuesta}\n[Opciones: {' | '.join(opciones)}]"
+            else:
+                enviado = wa.enviar_texto(m["telefono"], str(respuesta))
+                texto = str(respuesta)
             wamid = ((enviado or {}).get("messages") or [{}])[0].get("id")
             guardar_en_bandeja(telefono=m["telefono"], sentido="saliente", autor="asistente",
-                               texto=respuesta, id_externo=wamid)
+                               texto=texto, id_externo=wamid)
     except Exception:
         log.exception("Error procesando el mensaje %s", m.get("id"))

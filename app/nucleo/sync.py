@@ -22,7 +22,7 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from .cifrado import Cifrador
@@ -218,6 +218,37 @@ def _obtener(sesion: Session, modelo, koibox_id: int, **valores):
     return fila
 
 
+def _recurso(sesion: Session, ref) -> Recurso | None:
+    """Recurso de Koibox ({"value", "text"}, {"id", "nombre"} o id). Si hay uno propio con el mismo
+    nombre y sin koibox_id (creado al importar), se adopta en vez de duplicarlo."""
+    kid = _id(ref)
+    if kid is None:
+        return None
+    nombre = _txt(ref.get("nombre") or ref.get("text")) if isinstance(ref, dict) else ""
+    fila = _por_koibox(sesion, Recurso, kid)
+    if fila is None and nombre:
+        fila = sesion.scalar(select(Recurso).where(Recurso.koibox_id.is_(None),
+                                                   func.lower(Recurso.nombre) == nombre.lower()).limit(1))
+        if fila is not None:
+            fila.koibox_id = kid
+    if fila is None:
+        fila = Recurso(koibox_id=kid, nombre=nombre or f"Recurso {kid}")
+        sesion.add(fila)
+        sesion.flush()
+    elif nombre:
+        fila.nombre = nombre
+    return fila
+
+
+def _recursos(sesion: Session, lista) -> list[Recurso]:
+    vistos = {}
+    for ref in lista or []:
+        r = _recurso(sesion, ref)
+        if r is not None:
+            vistos[r.id] = r
+    return list(vistos.values())
+
+
 class Sincronizador:
     def __init__(self, lector: LectorKoibox, sesiones: sessionmaker[Session],
                  profesionales_conocidas: dict[str, str] | None = None, cifrador: Cifrador | None = None):
@@ -296,6 +327,9 @@ class Sincronizador:
         usuarios = s.get("users")
         if isinstance(usuarios, list):
             fila.profesionales = [p for p in (self._profesional(sesion, u) for u in usuarios) if p]
+        if isinstance(s.get("recursos"), list):
+            # Los recursos propios (sin koibox_id) que se le pusieron en OlivIA se mantienen
+            fila.recursos = _recursos(sesion, s["recursos"]) + [r for r in fila.recursos if r.koibox_id is None]
         return fila
 
     def catalogo(self) -> int:
@@ -317,8 +351,14 @@ class Sincronizador:
         def recursos(sesion: Session) -> int:
             n = 0
             for r in self.lector.lista("recursos"):
-                _obtener(sesion, Recurso, int(r["id"]), nombre=_txt(r.get("nombre")),
-                         capacidad=int(r.get("capacidad") or 1), activo=bool(r.get("is_active", True)))
+                fila = _recurso(sesion, {"id": r["id"], "nombre": r.get("nombre")})
+                fila.capacidad = int(r.get("capacidad") or 1)
+                fila.color = _txt(r.get("color"))[:20]
+                fila.activo = bool(r.get("is_active", True))
+                if isinstance(r.get("servicios"), list):
+                    de_koibox = [x for x in (_por_koibox(sesion, Servicio, _id(v)) for v in r["servicios"]) if x]
+                    fila.servicios = list({x.id: x for x in de_koibox + [x for x in fila.servicios
+                                                                         if x.koibox_id is None]}.values())
                 n += 1
             return n
 
@@ -521,6 +561,8 @@ class Sincronizador:
             actualizada_koibox=_txt(c.get("updated")), borrada_en_koibox=False,
         )
         fila.servicios = list({s.id: s for s in servicios if s}.values())
+        if isinstance(c.get("recursos"), list):
+            fila.recursos = _recursos(sesion, c["recursos"]) + [r for r in fila.recursos if r.koibox_id is None]
         return fila
 
     def citas(self, desde: date, hasta: date, completar_clientas: bool = True) -> int:

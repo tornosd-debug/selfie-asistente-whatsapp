@@ -179,6 +179,14 @@ class KoiboxClient:
                 return data["results"][0]
         return None
 
+    def clientes_por_movil(self, movil: str, maximo: int = 10) -> list[dict]:
+        """Todas las fichas con ese móvil (una familia puede compartir número)."""
+        for variante in _variantes_movil(movil):
+            data = self._request("GET", "clientes/", params={"movil": variante, "limit": maximo})
+            if data.get("results"):
+                return data["results"][:maximo]
+        return []
+
     def crear_cliente(self, nombre: str, movil: str, apellido: str = "") -> dict:
         cuerpo = {"nombre": nombre, "movil": _variantes_movil(movil)[0], "origen": "WhatsApp"}
         if apellido:

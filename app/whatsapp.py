@@ -66,6 +66,20 @@ class WhatsAppClient:
             "text": {"body": texto[:4096], "preview_url": False},
         })
 
+    def enviar_opciones(self, telefono: str, texto: str, opciones: list[str]) -> dict:
+        """Mensaje con opciones que la clienta toca en vez de escribir. Hasta 3 cortas (≤ 20 letras):
+        botones; si no, lista desplegable (hasta 10, ≤ 24 letras). Lo que toca llega como texto normal."""
+        opciones = [o.strip() for o in opciones if o and o.strip()][:10]
+        cuerpo = {"text": texto[:1024] or "Elige una opción"}
+        if len(opciones) <= 3 and all(len(o) <= 20 for o in opciones):
+            interactivo = {"type": "button", "body": cuerpo, "action": {"buttons": [
+                {"type": "reply", "reply": {"id": f"op{i}", "title": o}} for i, o in enumerate(opciones)]}}
+        else:
+            interactivo = {"type": "list", "body": cuerpo, "action": {"button": "Ver opciones", "sections": [
+                {"title": "Opciones", "rows": [{"id": f"op{i}", "title": o[:24]} for i, o in enumerate(opciones)]}]}}
+        return self._post({"messaging_product": "whatsapp", "to": telefono, "type": "interactive",
+                           "interactive": interactivo})
+
     def enviar_plantilla(self, telefono: str, plantilla: str, parametros: list[str],
                          idioma: str = "es") -> dict:
         """Mensajes que inicia el negocio (p. ej. recordatorios): necesitan plantilla aprobada por Meta."""

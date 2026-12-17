@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
@@ -13,14 +13,51 @@ from .sync import normalizar_movil
 
 # El texto de privacidad de la web promete borrar los mensajes a los 90 días
 DIAS_CONSERVAR_MENSAJES = 90
+# Chat que OlivIA pasó al equipo: si una compañera lo abre y no contesta, vuelve a parpadear pasado este tiempo
+MINUTOS_REAVISO = 30
+
+
+def pide_atencion(conv: Conversacion, momento: datetime | None = None) -> bool:
+    """True si el chat debe parpadear: OlivIA lo pasó al equipo y nadie lo ha abierto, o se abrió
+    hace más de MINUTOS_REAVISO sin que nadie contestara."""
+    if conv.pasada_al_equipo_en is None:
+        return False
+    if conv.pasada_vista_en is None:
+        return True
+    visto = conv.pasada_vista_en
+    if visto.tzinfo is None:  # SQLite no guarda la zona
+        visto = visto.replace(tzinfo=timezone.utc)
+    return (momento or ahora()) - visto >= timedelta(minutes=MINUTOS_REAVISO)
+
+
+def clientas_por_telefono(sesion: Session, telefono: str, maximo: int = 10) -> list[Clienta]:
+    """Fichas activas con ese móvil (una familia puede compartir número)."""
+    numero = normalizar_movil(telefono)
+    if not numero:
+        return []
+    return list(sesion.scalars(select(Clienta).where(Clienta.movil_normalizado == numero,
+                                                     Clienta.activa.is_(True))
+                               .order_by(Clienta.ficha_leida_en.desc().nulls_last(), Clienta.id).limit(maximo)))
 
 
 def clienta_por_telefono(sesion: Session, telefono: str) -> Clienta | None:
-    numero = normalizar_movil(telefono)
-    if not numero:
-        return None
-    return sesion.scalar(select(Clienta).where(Clienta.movil_normalizado == numero)
-                         .order_by(Clienta.ficha_leida_en.desc().nulls_last(), Clienta.id).limit(1))
+    """La ficha de ese móvil solo si es una; con varias no se adivina."""
+    fichas = clientas_por_telefono(sesion, telefono, maximo=2)
+    return fichas[0] if len(fichas) == 1 else None
+
+
+def enlazar_clienta(sesion: Session, conv: Conversacion) -> None:
+    """Une la conversación a la ficha de su teléfono. Si el número está en varias fichas, la deja
+    sin ficha hasta que el equipo o la clienta (preguntada por OlivIA) diga quién es."""
+    if conv.clienta_confirmada or conv.canal not in ("whatsapp", "telefono"):
+        return
+    clienta = clienta_por_telefono(sesion, conv.contacto)
+    conv.clienta_id = clienta.id if clienta else None
+
+
+def confirmar_clienta(sesion: Session, conv: Conversacion, clienta: Clienta | None) -> None:
+    conv.clienta_id = clienta.id if clienta else None
+    conv.clienta_confirmada = clienta is not None
 
 
 def conversacion(sesion: Session, canal: str, contacto: str, nombre: str = "") -> Conversacion:
@@ -35,9 +72,7 @@ def conversacion(sesion: Session, canal: str, contacto: str, nombre: str = "") -
         sesion.flush()
     if nombre and not conv.nombre_contacto:
         conv.nombre_contacto = nombre
-    if conv.clienta_id is None and canal in ("whatsapp", "telefono"):
-        clienta = clienta_por_telefono(sesion, contacto)
-        conv.clienta_id = clienta.id if clienta else None
+    enlazar_clienta(sesion, conv)
     return conv
 
 
@@ -59,12 +94,22 @@ def registrar_mensaje(sesion: Session, *, canal: str, contacto: str, sentido: st
         conv.estado = "abierta"
     elif autor == "equipo":
         conv.no_leidos = 0
+        conv.pasada_al_equipo_en = conv.pasada_vista_en = None
     try:
         sesion.flush()
     except IntegrityError:  # el mismo mensaje llegó dos veces a la vez
         sesion.rollback()
         return None
     return mensaje
+
+
+def marcar_pasada(sesion: Session, telefono: str, cuando: datetime | None = None) -> Conversacion:
+    """OlivIA pasó el chat al equipo: queda abierta y parpadeando hasta que una compañera la abra."""
+    conv = conversacion(sesion, "whatsapp", telefono)
+    conv.pasada_al_equipo_en = cuando or ahora()
+    conv.pasada_vista_en = None
+    conv.estado = "abierta"
+    return conv
 
 
 def registrar_llamada(sesion: Session, *, telefono: str, sentido: str, estado: str, duracion_seg: int = 0,
