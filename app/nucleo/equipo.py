@@ -7,7 +7,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -244,3 +244,28 @@ def cambiar_asistente(conversacion_id: int, datos: CambioAsistente, q: Quien = D
     (n.reanudar_asistente if datos.activo else n.pausar_asistente)(v.contacto)
     log.info("%s %s a OlivIA en la conversación %s", q.nombre, "devuelve el chat" if datos.activo else "pausa", v.id)
     return _estado_asistente(n, v)
+
+
+# --- Importar la exportación de clientas de Koibox (solo administración) ---------
+
+MAX_ARCHIVO = 15 * 1024 * 1024
+
+
+@router.post("/importar/clientas")
+async def importar_clientas_archivo(archivo: UploadFile = File(...), q: Quien = Depends(solo_admin),
+                                    n: Nucleo = Depends(nucleo_actual), s: Session = Depends(sesion)) -> dict:
+    """Sube el Excel o CSV que exporta Koibox. Devuelve solo cifras, nunca datos de clientas."""
+    from .importar import importar_clientas, leer_tabla
+    datos = await archivo.read(MAX_ARCHIVO + 1)
+    if len(datos) > MAX_ARCHIVO:
+        raise HTTPException(413, "El archivo pasa de 15 MB")
+    try:
+        filas = leer_tabla(archivo.filename or "", datos)
+        resultado = importar_clientas(s, n.cifrador, filas)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    except Exception as e:  # noqa: BLE001
+        log.exception("No se pudo leer el archivo de clientas")
+        raise HTTPException(400, "No se pudo leer el archivo. Prueba a guardarlo como .xlsx o CSV.") from e
+    log.info("%s importó clientas", q.nombre)
+    return resultado

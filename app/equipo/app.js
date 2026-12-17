@@ -730,6 +730,28 @@ function elegirServicioContra(id, todas) {
   });
 }
 
+$("#form-importar").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const salida = $("#resultado-importar");
+  const boton = $("button", e.target);
+  boton.disabled = true;
+  salida.textContent = "Importando… (puede tardar un minuto)";
+  try {
+    const r = await fetch(`${API}/importar/clientas`, { method: "POST", body: new FormData(e.target),
+      headers: { Authorization: `Bearer ${localStorage.getItem("pase")}` } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : `Error ${r.status}`);
+    salida.innerHTML = `<b>Hecho.</b> ${d.filas} filas: ${d.creadas} nuevas, ${d.actualizadas} completadas, ${d.sin_cambios} sin cambios, ${d.omitidas} sin nombre o sin contacto.
+      ${d.dni_descartados ? `<br>${d.dni_descartados} DNI no guardados: falta la clave de cifrado.` : ""}
+      ${d.columnas_ignoradas.length ? `<br>Columnas no usadas: ${esc(d.columnas_ignoradas.join(", "))}.` : ""}`;
+    e.target.reset();
+  } catch (err) {
+    salida.innerHTML = `<span class="error">${esc(err.message)}</span>`;
+  } finally {
+    boton.disabled = false;
+  }
+});
+
 $("#form-usuaria").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = new FormData(e.target);

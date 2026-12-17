@@ -226,3 +226,6 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 .olivia-estado.activa { background: #eef0fa; color: #39407a; }
 .olivia-estado.en-pausa { background: #fff8ec; color: var(--aviso); }
 .olivia-estado button { padding: .25rem .7rem; font-size: .8rem; flex-shrink: 0; }
+
+.importar { max-width: 820px; display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.importar #resultado-importar { flex-basis: 100%; }

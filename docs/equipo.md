@@ -66,3 +66,17 @@ para que los enlaces salgan siempre con esa dirección.
 - Debajo del nombre de cada chat de WhatsApp se ve si OlivIA está contestando o en pausa, y hasta cuándo.
 - **Pausar OlivIA**: os quedáis el chat 12 horas sin tener que escribir antes.
 - **Devolver a OlivIA**: vuelve a contestar en ese chat desde el siguiente mensaje de la clienta.
+
+## Importar todas las clientas de Koibox
+
+La copia automática solo trae las clientas con citas entre hace 30 días y dentro de 4 meses
+(la API de Koibox prohíbe descargar todas las fichas de golpe). Para tenerlas todas:
+
+1. En Koibox, exporta el listado de clientes (Excel .xlsx o CSV).
+2. En OlivIA, pestaña **Equipo** → "Importar clientas de Koibox" → elige el archivo → Importar.
+
+- Las columnas se reconocen por su nombre (Nombre, Apellidos, Móvil, Email, DNI, Fecha de nacimiento…).
+- Cruza por código de Koibox, si no por móvil y si no por email: repetirlo no duplica.
+- Una ficha ya leída de la API de Koibox no se pisa: solo se rellenan sus huecos.
+- El DNI se guarda cifrado. La respuesta da solo cifras; el archivo no se guarda en el servidor.
+- Un .xls antiguo hay que guardarlo antes como .xlsx o CSV.
