@@ -80,3 +80,14 @@ La copia automática solo trae las clientas con citas entre hace 30 días y dent
 - Una ficha ya leída de la API de Koibox no se pisa: solo se rellenan sus huecos.
 - El DNI se guarda cifrado. La respuesta da solo cifras; el archivo no se guarda en el servidor.
 - Un .xls antiguo hay que guardarlo antes como .xlsx o CSV.
+
+## Importar el historial de citas
+
+En Koibox: **Agenda → Exportar** (con el rango de fechas). En OlivIA: Equipo → "Importar historial de citas".
+
+- Columnas de Koibox: Código, Cliente, Teléfono, Empleado, Fecha, Hora, Título, Estado, Observaciones, Servicios (uno por línea).
+- Solo entran las citas de hace más de 31 días: las recientes y futuras ya las copia la API.
+- Clienta por teléfono, si no por nombre completo, y si no se crea. Antiguas empleadas se crean como inactivas.
+- Servicios que ya no están en el catálogo quedan en el título de la cita.
+- No trae precios: los importes vendrán de Caja → Buscar venta → Exportar ventas.
+- No duplica (clienta + fecha + hora + profesional). Con muchos años, mejor de año en año.

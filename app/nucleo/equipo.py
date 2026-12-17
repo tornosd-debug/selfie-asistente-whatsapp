@@ -249,6 +249,7 @@ def cambiar_asistente(conversacion_id: int, datos: CambioAsistente, q: Quien = D
 # --- Importar la exportación de clientas de Koibox (solo administración) ---------
 
 MAX_ARCHIVO = 15 * 1024 * 1024
+MAX_ARCHIVO_CITAS = 60 * 1024 * 1024
 
 
 @router.post("/importar/clientas")
@@ -268,4 +269,24 @@ async def importar_clientas_archivo(archivo: UploadFile = File(...), q: Quien = 
         log.exception("No se pudo leer el archivo de clientas")
         raise HTTPException(400, "No se pudo leer el archivo. Prueba a guardarlo como .xlsx o CSV.") from e
     log.info("%s importó clientas", q.nombre)
+    return resultado
+
+
+@router.post("/importar/citas")
+async def importar_citas_archivo(archivo: UploadFile = File(...), q: Quien = Depends(solo_admin),
+                                 s: Session = Depends(sesion)) -> dict:
+    """Sube la exportación de la Agenda de Koibox (historial de citas). Devuelve solo cifras."""
+    from .importar import importar_citas, leer_tabla
+    datos = await archivo.read(MAX_ARCHIVO_CITAS + 1)
+    if len(datos) > MAX_ARCHIVO_CITAS:
+        raise HTTPException(413, "El archivo pasa de 60 MB: expórtalo por años")
+    try:
+        filas = leer_tabla(archivo.filename or "", datos, maximo=400_000)
+        resultado = importar_citas(s, filas)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    except Exception as e:  # noqa: BLE001
+        log.exception("No se pudo leer el archivo de citas")
+        raise HTTPException(400, "No se pudo leer el archivo. Prueba a guardarlo como .xlsx o CSV.") from e
+    log.info("%s importó el historial de citas", q.nombre)
     return resultado

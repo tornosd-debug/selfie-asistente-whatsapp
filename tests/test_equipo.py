@@ -247,3 +247,38 @@ def test_importar_exportacion_de_clientas(cliente_api):
     assert d["creadas"] == 0 and d["filas"] == 1
     malo = c.post("/api/v1/importar/clientas", headers=ADMIN, files={"archivo": ("x.csv", b"a;b\n1;2\n")})
     assert malo.status_code == 400
+
+
+def test_importar_historial_de_citas(cliente_api):
+    from datetime import date
+    from app.nucleo.modelos import Cita, Clienta, Profesional
+    _, n, c = cliente_api
+    n.sync.catalogo()
+    n.sync.citas(HOY, HOY + timedelta(days=1))  # Lucía (600111222) y una cita reciente
+    viejo = (HOY - timedelta(days=400)).isoformat()
+    tsv = ("Código\tCliente\tTeléfono\tEmpleado\tFecha\tHora\tTítulo\tEstado\tObservaciones\t"
+           "Fecha último movimiento\tServicios\tRecursos\n"
+           f'1\tLucía García\t600111222\tMARGA\t{viejo}\t10:00:00\t\tRealizada\t(1) - Láser\t\t" -Láser piernas\n -Servicio de 2019"\t\n'
+           f"2\tNueva Clienta Ruiz\t611 999 888\tAntigua Empleada\t{viejo}\t12:30:00\tTinte\tRealizada\t\t\t -Tinte viejo\t\n"
+           f"3\tLucía García\t600111222\tMarga\t{HOY.isoformat()}\t10:00:00\t\tPendiente\t\t\t -Láser piernas\t\n"
+           f"4\t\t\t\t{viejo}\t\t\t\t\t\t\t\n")
+    archivo = {"archivo": ("agenda.txt", tsv.encode("utf-8"), "text/plain")}
+    crear(c)
+    assert c.post("/api/v1/importar/citas", headers=entrar(c), files=archivo).status_code == 403
+    d = c.post("/api/v1/importar/citas", headers=ADMIN, files=archivo).json()
+    assert (d["importadas"], d["recientes_omitidas"], d["omitidas"], d["clientas_nuevas"]) == (2, 1, 1, 1)
+    assert d["profesionales_nuevas"] == 1 and d["servicios_sin_catalogo_distintos"] == 2
+    again = c.post("/api/v1/importar/citas", headers=ADMIN, files=archivo).json()
+    assert again["importadas"] == 0 and again["ya_estaban"] == 2
+    with n.sesiones() as s:
+        vieja = s.query(Cita).filter(Cita.fecha == date.fromisoformat(viejo), Cita.observaciones != "").one()
+        assert vieja.koibox_id is None and [x.nombre for x in vieja.servicios] == ["Láser piernas"]
+        assert vieja.profesional.nombre == "Marga" and vieja.clienta.movil_normalizado == "34600111222"
+        assert s.query(Profesional).filter_by(nombre="Antigua Empleada").one().activa is False
+        assert s.query(Clienta).filter_by(movil_normalizado="34611999888").one().apellido1 == "Clienta"
+    # La copia automática no marca como borradas las importadas
+    n.sync.citas(HOY - timedelta(days=500), HOY)
+    with n.sesiones() as s:
+        assert not any(x.borrada_en_koibox for x in s.query(Cita).filter(Cita.koibox_id.is_(None)))
+    ficha = c.get(f"/api/v1/clientas/{vieja.clienta_id}", headers=ADMIN).json()
+    assert any(x["fecha"] == viejo for x in ficha["ultimas_citas"])

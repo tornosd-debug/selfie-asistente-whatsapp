@@ -122,6 +122,14 @@
         <div id="resultado-importar" class="nota" role="status"></div>
       </form>
 
+      <h2>Importar historial de citas de Koibox</h2>
+      <p class="nota">En Koibox: Agenda → Exportar (elige las fechas). Solo se importan las citas de hace más de un mes; las recientes y futuras ya llegan solas. No se duplican si lo repites. Si son muchos años, mejor de año en año.</p>
+      <form id="form-importar-citas" class="tarjeta importar">
+        <input type="file" name="archivo" accept=".xlsx,.xlsm,.csv,.txt,.tsv" required>
+        <button type="submit">Importar citas</button>
+        <div class="nota resultado" role="status"></div>
+      </form>
+
       <h2>Consentimientos</h2>
       <p class="nota">Cada consentimiento se asigna a los servicios que lo piden. Si cambias el texto, se crea una versión nueva y hay que volver a firmarlo.</p>
       <div id="plantillas" class="plantillas"></div>

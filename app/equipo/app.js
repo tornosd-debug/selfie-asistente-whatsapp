@@ -752,6 +752,29 @@ $("#form-importar").addEventListener("submit", async (e) => {
   }
 });
 
+$("#form-importar-citas").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const salida = $(".resultado", e.target);
+  const boton = $("button", e.target);
+  boton.disabled = true;
+  salida.textContent = "Importando… (con muchos años puede tardar unos minutos; no cierres la página)";
+  try {
+    const r = await fetch(`${API}/importar/citas`, { method: "POST", body: new FormData(e.target),
+      headers: { Authorization: `Bearer ${localStorage.getItem("pase")}` } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : `Error ${r.status}`);
+    salida.innerHTML = `<b>Hecho.</b> ${d.filas} filas: ${d.importadas} citas importadas, ${d.ya_estaban} ya estaban,
+      ${d.recientes_omitidas} recientes o futuras (llegan solas), ${d.omitidas} sin fecha o sin clienta.
+      ${d.clientas_nuevas ? `<br>${d.clientas_nuevas} clientas que no estaban se han creado.` : ""}
+      ${d.servicios_sin_catalogo_distintos ? `<br>${d.servicios_sin_catalogo_distintos} servicios antiguos no están en el catálogo actual (se guardan en el título).` : ""}`;
+    e.target.reset();
+  } catch (err) {
+    salida.innerHTML = `<span class="error">${esc(err.message)}</span>`;
+  } finally {
+    boton.disabled = false;
+  }
+});
+
 $("#form-usuaria").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = new FormData(e.target);
