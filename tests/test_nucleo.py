@@ -362,3 +362,30 @@ def test_datos_privados_cifrados(cliente_api):
         Cifrador("otra-clave-distinta-de-pruebas-0000000").descifrar(lucia.dni_cifrado)
     ficha = c.get(f"/api/v1/clientas/{lucia.id}", headers={"Authorization": "Bearer t0k3n"}).json()
     assert "Alergia" not in str(ficha) and "12345678Z" not in str(ficha)
+
+
+def test_ultimos_servicios_de_la_ultima_visita(entorno):
+    from datetime import time
+
+    from app.nucleo.modelos import Servicio
+    _, n = entorno
+    with n.sesiones() as s:
+        c = Clienta(koibox_id=4242, nombre="Prueba")
+        laser, unas, corte = (Servicio(koibox_id=901, nombre="Láser"), Servicio(koibox_id=902, nombre="Uñas"),
+                              Servicio(koibox_id=903, nombre="Corte"))
+        anulada = EstadoCita(koibox_id=5, nombre="Anulada por el usuario")
+        s.add_all([c, laser, unas, corte, anulada])
+        s.flush()
+        hace = lambda d: HOY - timedelta(days=d)  # noqa: E731
+        s.add_all([
+            Cita(fecha=hace(40), hora_inicio=time(10), clienta_id=c.id, servicios=[corte]),
+            Cita(fecha=hace(10), hora_inicio=time(10), clienta_id=c.id, servicios=[laser]),
+            Cita(fecha=hace(10), hora_inicio=time(11), clienta_id=c.id, servicios=[unas, laser]),
+            Cita(fecha=hace(3), hora_inicio=time(10), clienta_id=c.id, servicios=[corte], estado=anulada),
+            Cita(fecha=HOY + timedelta(days=5), hora_inicio=time(10), clienta_id=c.id, servicios=[corte]),
+        ])
+        s.commit()
+    assert n.ultimos_servicios(4242) == {"fecha": (HOY - timedelta(days=10)).isoformat(),
+                                         "servicios": [{"id": 901, "nombre": "Láser"},
+                                                       {"id": 902, "nombre": "Uñas"}]}
+    assert n.ultimos_servicios(1) is None

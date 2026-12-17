@@ -43,7 +43,8 @@ si eres una persona, di con claridad que eres una asistente con inteligencia art
 le atiende una compañera. Nunca digas ni des a entender que eres una persona.
 
 Cómo escribes (si más abajo hay una guía de estilo del equipo, su tono manda sobre este punto):
-- En español, con trato cercano y profesional, de tú. Mensajes cortos, como en WhatsApp: una o dos frases, \
+- En español, con trato cercano y profesional, de tú. Lo más escueto posible: una frase, dos como máximo. \
+Sin rodeos, sin repetir lo que ya ha dicho la clienta y sin explicar lo que no pregunta; \
 sin listas largas ni formato Markdown (nada de asteriscos ni almohadillas). Emojis solo donde \
 la guía de estilo los pone (menú de bienvenida, avisos y confirmación).
 - Nunca inventes precios, duraciones, servicios ni huecos: consúltalos siempre con las herramientas.
@@ -56,7 +57,10 @@ reserva siempre con un servicio de la categoría de servicios combinados, nunca 
 servicios combinados. Si la cita lleva varios servicios, el combinado va el primero y después los demás.
 
 Para reservar:
-1. Averigua todos los servicios que se va a hacer (buscar_servicios; pregunta si quiere algo más), el día \
+1. Si quiere reservar y no ha dicho qué servicios, llama a servicios_ultima_vez. Si tiene una visita anterior, \
+pregúntale con ofrecer_opciones si quiere lo mismo que la última vez, nombrando esos servicios en el texto \
+(opciones "Sí, lo mismo" y "Otros servicios"). Si dice que sí, usa esos ids.
+Averigua todos los servicios que se va a hacer (buscar_servicios; pregunta si quiere algo más), el día \
 y, si tiene preferencia, la profesional. Nunca des horas sin tener todos los servicios: la duración total \
 decide qué horas hay.
 2. Si no ha dicho a qué hora le viene bien, pregúntale primero con ofrecer_opciones si prefiere \
@@ -170,6 +174,13 @@ HERRAMIENTAS = [
             "required": ["texto", "opciones"],
             "additionalProperties": False,
         },
+    },
+    {
+        "name": "servicios_ultima_vez",
+        "description": "Servicios de la última visita de quien escribe (por su número). Para ofrecerle "
+                       "repetir lo mismo al reservar. Devuelve fecha y servicios con id y nombre.",
+        "strict": True,
+        "input_schema": {"type": "object", "properties": {}, "required": [], "additionalProperties": False},
     },
     {
         "name": "elegir_ficha",
@@ -287,6 +298,8 @@ class Asistente:
                 self.herramientas.append(HERRAMIENTA_ANULAR)
         # Huecos ofrecidos en esta conversación: solo se reserva sobre ellos
         self._huecos_vistos: dict[str, set[tuple[str, str, int]]] = {}
+        # Huecos consultados en el turno actual (hora, profesional), para poner botones si no los pone Claude
+        self._huecos_turno: dict[str, list[tuple[str, str]]] = {}
 
     # --- API pública ----------------------------------------------------
     def responder(self, telefono: str, nombre_perfil: str, texto: str) -> str | None:
@@ -342,6 +355,7 @@ class Asistente:
 
     def _bucle(self, telefono: str, nombre_perfil: str, mensajes: list[dict]) -> str:
         system = self._system(nombre_perfil)
+        self._huecos_turno[telefono] = []
         for _ in range(MAX_VUELTAS):
             try:
                 resp = self.claude.messages.create(
@@ -370,7 +384,9 @@ class Asistente:
             if opciones is not None and resp.stop_reason == "tool_use":
                 return self._con_opciones(mensajes, usos, opciones.input)
             if resp.stop_reason != "tool_use" or not usos:
-                return "".join(b.text for b in resp.content if b.type == "text").strip() or "¿Me lo repites, por favor?"
+                texto = "".join(b.text for b in resp.content if b.type == "text").strip() or "¿Me lo repites, por favor?"
+                # Si da horas o pregunta la franja con texto en vez de con ofrecer_opciones, se ponen igual los botones
+                return Respuesta(texto, _opciones_del_texto(texto, self._huecos_turno.get(telefono, [])))
 
             resultados = []
             for uso in usos:
@@ -414,6 +430,8 @@ class Asistente:
             return self._anular(telefono, entrada)
         if nombre == "mis_citas":
             return self._mis_citas(telefono)
+        if nombre == "servicios_ultima_vez":
+            return self._servicios_ultima_vez(telefono)
         if nombre == "elegir_ficha":
             return self._elegir_ficha(telefono, int(entrada["cliente_id"]))
         if nombre == "pasar_a_persona":
@@ -478,9 +496,13 @@ class Asistente:
             vistos.add((fecha, h["hora"], h["user"]))
         # Primero las horas que no dejan hueco en la agenda de la profesional
         huecos = sorted(huecos, key=lambda h: ((h["user"], h["hora"]) not in pegadas, h["hora"]))
+        if hasattr(self, "_huecos_turno"):
+            self._huecos_turno.setdefault(telefono, []).extend(
+                (h["hora"], self.s.empleadas.get(str(h["user"]), "")) for h in huecos)
         return {
             "fecha": fecha,
             "duracion_total_min": duracion,
+            "siguiente_paso": "Dale las horas con ofrecer_opciones (botones), no en texto.",
             "huecos": [{"hora": h["hora"], "empleada_id": h["user"],
                         "empleada": self.s.empleadas.get(str(h["user"]), ""),
                         "sin_dejar_hueco": (h["user"], h["hora"]) in pegadas} for h in huecos[:40]],
@@ -661,6 +683,24 @@ class Asistente:
         return (f"[Este número está en varias fichas: {_lista_fichas(d['fichas'])}. Antes de mirar o reservar "
                 "citas, pregúntale quién de ellas es y llama a elegir_ficha.]")
 
+    def _servicios_ultima_vez(self, telefono: str) -> dict:
+        """Lo que se hizo en su última visita. Solo de su propia ficha: con número compartido, primero
+        tiene que decir quién es (si no, _cliente da error y se le pregunta)."""
+        cliente = self._cliente(telefono)
+        if cliente is None:
+            return {"servicios": [], "nota": "No tiene visitas anteriores: pregúntale qué quiere"}
+        leer = getattr(self.fichas, "ultimos_servicios", None)
+        try:
+            ultima = leer(int(cliente["id"])) if leer else None
+        except Exception:  # noqa: BLE001
+            log.exception("No se pudieron leer los servicios de la última visita")
+            ultima = None
+        if not ultima:
+            return {"servicios": [], "nota": "No consta su última visita: pregúntale qué quiere"}
+        # Solo los que se pueden reservar por aquí (no los internos ni los retirados)
+        reservables = [s for s in ultima["servicios"] if self.agenda.servicio(int(s["id"]))]
+        return {"fecha": ultima["fecha"], "servicios": reservables}
+
     def _elegir_ficha(self, telefono: str, cliente_id: int) -> dict:
         if cliente_id == 0:
             self.store.elegir_ficha(telefono, 0)
@@ -685,6 +725,29 @@ class Asistente:
                 self.avisar_equipo(telefono, motivo)
             except Exception:  # un fallo del aviso no debe romper la respuesta
                 log.exception("No se pudo avisar al equipo")
+
+
+FRANJAS_BOTONES = ["Mañana", "Mediodía", "Tarde"]
+
+
+def _opciones_del_texto(texto: str, huecos: list[tuple[str, str]]) -> list[str] | None:
+    """Botones para una respuesta en texto: las horas consultadas que nombra (si son 2 o más) o, si
+    pregunta la franja, mañana/mediodía/tarde. Si no, ninguno."""
+    import re
+    if "?" not in texto:
+        return None
+    nombradas = {f"{int(h):02d}:{m}" for h, m in re.findall(r"\b(\d{1,2})[:.](\d{2})\b", texto)}
+    opciones = []
+    for hora, empleada in huecos:
+        etiqueta = f"{hora} {empleada}".strip()
+        if hora in nombradas and etiqueta not in opciones:
+            opciones.append(etiqueta)
+    if len(opciones) >= 2:
+        return opciones[:10]
+    bajo = _normalizar(texto)
+    if not nombradas and "tarde" in bajo and ("por la manana" in bajo or "mediodia" in bajo):
+        return FRANJAS_BOTONES
+    return None
 
 
 def _minutos_hhmm(hhmm: str) -> int:

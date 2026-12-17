@@ -95,6 +95,8 @@ def registrar_mensaje(sesion: Session, *, canal: str, contacto: str, sentido: st
     elif autor == "equipo":
         conv.no_leidos = 0
         conv.pasada_al_equipo_en = conv.pasada_vista_en = None
+    elif autor == "asistente":
+        conv.no_leidos = 0  # OlivIA ya lo ha contestado
     try:
         sesion.flush()
     except IntegrityError:  # el mismo mensaje llegó dos veces a la vez

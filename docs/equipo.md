@@ -137,6 +137,9 @@ está en varias fichas (madre e hija, pareja…), no se adivina:
 
 ## Botones de OlivIA en WhatsApp
 
+Si la clienta pide cita sin decir qué, OlivIA le ofrece repetir los servicios de su última visita
+(botones «Sí, lo mismo / Otros servicios»). Con un número compartido, antes pregunta quién es.
+
 Para dar horas, OlivIA primero pregunta con botones «Mañana / Mediodía / Tarde» (mañana: antes de las
 13:00; mediodía: 13:00-16:00; tarde: desde las 16:00) y después manda las horas libres de esa franja
 (hasta 8, «10:30 Marga») en una lista que la clienta toca. Antes pregunta todos los servicios, porque la

@@ -242,6 +242,9 @@ def cambiar_asistente(conversacion_id: int, datos: CambioAsistente, q: Quien = D
     if v.canal != "whatsapp" or n.pausar_asistente is None or n.reanudar_asistente is None:
         raise HTTPException(503, "OlivIA no está conectada a este chat")
     (n.reanudar_asistente if datos.activo else n.pausar_asistente)(v.contacto)
+    if datos.activo:
+        v.pasada_al_equipo_en = v.pasada_vista_en = None
+        s.commit()
     log.info("%s %s a OlivIA en la conversación %s", q.nombre, "devuelve el chat" if datos.activo else "pausa", v.id)
     return _estado_asistente(n, v)
 
