@@ -51,6 +51,8 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
   background: var(--tinta); color: #fff; flex-wrap: wrap;
 }
 .marca { font-size: 1.1rem; letter-spacing: .02em; }
+.marca span, .acceso h1 span { color: #e7a9bf; font-weight: 700; }
+.acceso h1 span { color: var(--acento); }
 .barra nav { display: flex; gap: .25rem; flex: 1; overflow-x: auto; }
 .barra nav button { background: transparent; color: #d9d2dc; padding: .45rem .8rem; white-space: nowrap; }
 .barra nav button.activa { background: rgba(255, 255, 255, .14); color: #fff; }

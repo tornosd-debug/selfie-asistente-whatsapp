@@ -1,4 +1,4 @@
-// App del equipo de Selfie: bandeja unificada, agenda del día, fichas y cuentas.
+// BeautIA, la app del equipo de Selfie Beauty: bandeja unificada, agenda del día, fichas y cuentas.
 // Sin dependencias: habla con /api/v1 con el pase guardado en este dispositivo.
 "use strict";
 
@@ -173,7 +173,7 @@ function pintarContador(conversaciones) {
   const n = conversaciones.reduce((t, c) => t + (c.no_leidos > 0 ? 1 : 0), 0);
   $("#contador").hidden = n === 0;
   $("#contador").textContent = n;
-  document.title = n ? `(${n}) Selfie · Equipo` : "Selfie · Equipo";
+  document.title = n ? `(${n}) BeautIA` : "BeautIA · Selfie Beauty";
 }
 
 function pintarTareas(tareas) {
