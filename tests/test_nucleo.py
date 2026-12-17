@@ -270,3 +270,13 @@ def test_planificador(entorno):
     assert not copia_larga_reciente(n)
     n.sync.catalogo()
     assert copia_larga_reciente(n)
+
+
+def test_diagnostico_nucleo_solo_cifras(entorno, monkeypatch):
+    import app.main as main
+    _, n = entorno
+    n.sync.citas(HOY, HOY + timedelta(days=1))
+    monkeypatch.setattr(main, "nucleo_global", lambda: n)
+    r = TestClient(app).get("/diagnostico/nucleo").json()
+    assert r["cuentas"]["citas"] == 60 and r["cuentas"]["clientas"] == 1
+    assert "Lucía" not in str(r) and "600111222" not in str(r)

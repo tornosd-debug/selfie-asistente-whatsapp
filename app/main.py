@@ -178,6 +178,29 @@ def estados_de_citas() -> dict:
                         for (i, n), c in sorted(cuenta.items(), key=lambda x: -x[1])]}
 
 
+@app.get("/diagnostico/nucleo")
+def diagnostico_nucleo() -> dict:
+    """Cuántos datos tiene el núcleo y cómo fueron las últimas copias de Koibox.
+    Solo cifras: ni nombres, ni teléfonos, ni mensajes."""
+    from sqlalchemy import func, select
+
+    from .nucleo.modelos import Cita, Clienta, Conversacion, Mensaje, Profesional, Servicio, Sincronizacion
+
+    n = nucleo_global()
+    if n is None:
+        return {"activo": False}
+    with n.sesiones() as s:
+        cuentas = {nombre: s.scalar(select(func.count()).select_from(modelo)) for nombre, modelo in (
+            ("profesionales", Profesional), ("servicios", Servicio), ("clientas", Clienta), ("citas", Cita),
+            ("conversaciones", Conversacion), ("mensajes", Mensaje))}
+        copias = [{"tipo": r.tipo, "inicio": r.inicio.isoformat(), "ok": r.ok, "elementos": r.elementos,
+                   "peticiones": r.peticiones, "error": (r.error or "")[:200] or None}
+                  for r in s.scalars(select(Sincronizacion).order_by(Sincronizacion.id.desc()).limit(10))]
+    return {"activo": True, "base_de_datos": n.engine.dialect.name, "copia_koibox_activa": n.sync_activo,
+            "token_api_puesto": bool(n.api_token), "secreto_avisos_puesto": bool(n.webhook_secreto),
+            "cuentas": cuentas, "ultimas_copias": copias}
+
+
 @app.get("/webhook")
 def verificar(request: Request) -> Response:
     """Meta llama aquí una vez al configurar el webhook."""
