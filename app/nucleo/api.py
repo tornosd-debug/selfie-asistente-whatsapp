@@ -1,7 +1,8 @@
 """API del núcleo (/api/v1). La usarán la app del equipo y, más adelante, la web.
 
-Todo pide la cabecera `Authorization: Bearer <NUCLEO_API_TOKEN>`, salvo los avisos
-de Koibox, que llevan su propia clave secreta en la dirección. Es solo lectura,
+Todo pide la cabecera `Authorization: Bearer <...>`: el pase de una usuaria del equipo
+(ver equipo.py) o NUCLEO_API_TOKEN, que cuenta como administración. Los avisos de Koibox
+llevan su propia clave secreta en la dirección. Es solo lectura,
 salvo marcar conversaciones y tareas, que viven solo en el núcleo.
 """
 
@@ -9,14 +10,16 @@ from __future__ import annotations
 
 import hmac
 import logging
+from dataclasses import dataclass
 from datetime import date, timedelta
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from .acceso import leer_pase
 from .modelos import (Cita, Clienta, Conversacion, Llamada, Mensaje, Profesional, Servicio, ServicioCombinado,
-                      Sincronizacion, Tarea, ahora)
+                      Sincronizacion, Tarea, Usuaria, ahora)
 from .nucleo import Nucleo, nucleo_global
 from .sync import normalizar_movil
 
@@ -31,12 +34,37 @@ def nucleo_actual() -> Nucleo:
     return n
 
 
-def autorizado(authorization: str | None = Header(default=None), n: Nucleo = Depends(nucleo_actual)) -> Nucleo:
+@dataclass
+class Quien:
+    usuaria_id: int | None  # None = NUCLEO_API_TOKEN (administración)
+    nombre: str
+    rol: str
+
+
+def quien(authorization: str | None = Header(default=None), n: Nucleo = Depends(nucleo_actual)) -> Quien:
     if not n.api_token:
         raise HTTPException(503, "Falta NUCLEO_API_TOKEN en el servidor")
     dado = (authorization or "").removeprefix("Bearer ").strip()
-    if not hmac.compare_digest(dado.encode(), n.api_token.encode()):
-        raise HTTPException(401, "Token no válido")
+    if hmac.compare_digest(dado.encode(), n.api_token.encode()):
+        return Quien(None, "Administración", "admin")
+    pase = leer_pase(n.api_token, dado) if dado else None
+    if pase:
+        with n.sesiones() as s:
+            u = s.get(Usuaria, pase.usuaria_id)
+            if u and u.activa:
+                cambio = u.clave_cambiada_en
+                if pase.emitido_ms > int(cambio.replace(tzinfo=cambio.tzinfo or ahora().tzinfo).timestamp() * 1000):
+                    return Quien(u.id, u.nombre, u.rol)
+    raise HTTPException(401, "Token no válido")
+
+
+def solo_admin(q: Quien = Depends(quien)) -> Quien:
+    if q.rol != "admin":
+        raise HTTPException(403, "Solo administración")
+    return q
+
+
+def autorizado(_: Quien = Depends(quien), n: Nucleo = Depends(nucleo_actual)) -> Nucleo:
     return n
 
 
@@ -74,7 +102,8 @@ def _clienta(c: Clienta) -> dict:
 
 
 def _mensaje(m: Mensaje) -> dict:
-    return {"id": m.id, "sentido": m.sentido, "autor": m.autor, "texto": m.texto, "creado": m.creado.isoformat()}
+    return {"id": m.id, "sentido": m.sentido, "autor": m.autor, "usuaria": m.usuaria, "texto": m.texto,
+            "creado": m.creado.isoformat()}
 
 
 def _tarea(t: Tarea) -> dict:
@@ -230,7 +259,8 @@ def tarea_hecha(tarea_id: int, s: Session = Depends(sesion)) -> dict:
 # --- Copia desde Koibox --------------------------------------------------
 
 @router.post("/sync/{que}")
-def sincronizar_ya(que: str, tareas: BackgroundTasks, n: Nucleo = Depends(autorizado)) -> dict:
+def sincronizar_ya(que: str, tareas: BackgroundTasks, n: Nucleo = Depends(autorizado),
+                   _: Quien = Depends(solo_admin)) -> dict:
     """Lanza una copia a mano (solo lecturas en Koibox): catalogo, citas o todo."""
     if n.sync is None:
         raise HTTPException(503, "Falta KOIBOX_API_KEY")

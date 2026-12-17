@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from collections.abc import Callable
 from functools import lru_cache
 
 import httpx
@@ -41,6 +42,9 @@ class Nucleo:
             lector = LectorKoibox(koibox_api_key, koibox_base_url, http=http, pausa=pausa)
             self.sync = Sincronizador(lector, self.sesiones, profesionales, cifrador)
         self.cifrador = cifrador
+        # Los pone el servidor del asistente (main.py) cuando WhatsApp está configurado
+        self.enviar_whatsapp: Callable[[str, str], str | None] | None = None
+        self.pausar_asistente: Callable[[str], None] | None = None
 
     @classmethod
     def desde_entorno(cls) -> "Nucleo":

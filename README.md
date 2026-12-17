@@ -91,3 +91,7 @@ pip install -r requirements-dev.txt
 pytest
 ```
 Las pruebas simulan Koibox, WhatsApp y Claude: no hacen llamadas reales.
+
+## App del equipo
+
+Bandeja unificada, agenda, fichas y cuentas del equipo en `/equipo/`. Ver [docs/equipo.md](docs/equipo.md).

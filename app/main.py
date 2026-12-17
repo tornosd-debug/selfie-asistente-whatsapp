@@ -15,12 +15,14 @@ import anthropic
 import httpx
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, Response
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from .assistant import Asistente
 from .config import Settings
 from .koibox import KoiboxClient
 from .nucleo.api import router as router_nucleo
+from .nucleo.equipo import router as router_equipo
 from .nucleo.nucleo import nucleo_global
 from .nucleo.planificador import bucle as bucle_nucleo
 from .store import Store
@@ -31,6 +33,15 @@ log = logging.getLogger("selfie")
 
 app = FastAPI(title="Selfie Beauty · asistente de WhatsApp y núcleo de gestión")
 app.include_router(router_nucleo)
+app.include_router(router_equipo)
+@app.get("/equipo", include_in_schema=False)
+def equipo_sin_barra() -> RedirectResponse:
+    return RedirectResponse("/equipo/")
+
+
+# App del equipo (PWA): bandeja, agenda y fichas. Habla con /api/v1.
+app.mount("/equipo", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "equipo"), html=True),
+          name="equipo")
 
 # Mismo mensaje que la respuesta rápida "audiosyllamadas" del equipo
 SOLO_TEXTO = ("Buenas, no podemos escuchar audios ni llamadas de WhatsApp (llamadas normales sí). "
@@ -81,9 +92,23 @@ async def arrancar_nucleo() -> None:
     n = nucleo_global()
     if n is None:
         return
+    conectar_whatsapp_a_bandeja(n)
     log.info("Núcleo listo (%s); copia de Koibox %s", n.engine.dialect.name,
              "activa" if n.sync_activo else "apagada (SYNC_KOIBOX=no)")
     app.state.tarea_nucleo = asyncio.create_task(bucle_nucleo(n, os.environ.get("TZ_NEGOCIO", "Europe/Madrid")))
+
+
+def conectar_whatsapp_a_bandeja(n) -> None:
+    """Deja que la app del equipo conteste por WhatsApp (si hay claves de Meta) y pause al asistente."""
+    if not (os.environ.get("WA_TOKEN", "").strip() and os.environ.get("WA_PHONE_NUMBER_ID", "").strip()):
+        return
+
+    def enviar(telefono: str, texto: str) -> str | None:
+        respuesta = componentes()[2].enviar_texto(telefono, texto)
+        return (respuesta.get("messages") or [{}])[0].get("id")
+
+    n.enviar_whatsapp = enviar
+    n.pausar_asistente = lambda telefono: componentes()[1].pasar_a_humano(telefono, por="equipo")
 
 
 def guardar_en_bandeja(**datos) -> None:

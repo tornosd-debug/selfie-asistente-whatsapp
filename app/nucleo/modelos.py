@@ -228,6 +228,8 @@ class Mensaje(Base):
     texto: Mapped[str] = mapped_column(Text, default="")
     # Id del mensaje en el canal (wamid de WhatsApp), para no guardarlo dos veces
     id_externo: Mapped[str | None] = mapped_column(String(200), unique=True)
+    # Quién del equipo lo escribió desde la app (vacío si fue desde el móvil o el asistente)
+    usuaria: Mapped[str] = mapped_column(String(80), default="")
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, index=True)
 
 
@@ -274,3 +276,24 @@ class Sincronizacion(Base):
     error: Mapped[str] = mapped_column(Text, default="")
     # Solo cifras (p. ej. la revisión de notas): nunca texto de las fichas
     resumen: Mapped[dict | None] = mapped_column(JSON)
+
+
+# --- Equipo: quién entra en la app ----------------------------------------
+
+ROLES = ("admin", "empleada")
+
+
+class Usuaria(Base):
+    """Una persona del equipo con acceso a la app. La clave se guarda con scrypt, nunca en claro."""
+    __tablename__ = "usuarias"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario: Mapped[str] = mapped_column(String(60), unique=True)
+    nombre: Mapped[str] = mapped_column(String(80))
+    rol: Mapped[str] = mapped_column(String(20), default="empleada")
+    profesional_id: Mapped[int | None] = mapped_column(ForeignKey("profesionales.id"))
+    clave_hash: Mapped[str] = mapped_column(String(300))
+    # Los accesos anteriores a esta fecha dejan de valer (cambio de clave o baja)
+    clave_cambiada_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+    activa: Mapped[bool] = mapped_column(Boolean, default=True)
+    ultimo_acceso: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    creada: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)

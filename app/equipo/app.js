@@ -1,0 +1,466 @@
+// App del equipo de Selfie: bandeja unificada, agenda del día, fichas y cuentas.
+// Sin dependencias: habla con /api/v1 con el pase guardado en este dispositivo.
+"use strict";
+
+const API = "/api/v1";
+const $ = (sel, raiz = document) => raiz.querySelector(sel);
+const $$ = (sel, raiz = document) => [...raiz.querySelectorAll(sel)];
+const estado = {
+  yo: null, vista: "bandeja", conversacion: null, conversaciones: [], profesionales: [],
+  dia: hoyISO(), temporizador: null,
+};
+
+// --- Utilidades ------------------------------------------------------------
+
+function hoyISO() {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+function esc(texto) {
+  return String(texto ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function hora(iso) {
+  const d = new Date(iso);
+  const hoy = new Date();
+  if (d.toDateString() === hoy.toDateString()) return d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+}
+function fechaLarga(iso) {
+  return new Date(iso + "T12:00:00").toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" });
+}
+function euros(n) {
+  return n == null ? "" : n.toLocaleString("es-ES", { style: "currency", currency: "EUR" });
+}
+const NOMBRE_CANAL = { whatsapp: "WhatsApp", instagram: "Instagram", web: "Web", telefono: "Teléfono" };
+
+class ErrorApi extends Error {
+  constructor(status, mensaje) { super(mensaje); this.status = status; }
+}
+
+async function api(ruta, opciones = {}) {
+  const pase = localStorage.getItem("pase");
+  const r = await fetch(API + ruta, {
+    ...opciones,
+    headers: { "Content-Type": "application/json", ...(pase ? { Authorization: `Bearer ${pase}` } : {}), ...(opciones.headers || {}) },
+  });
+  if (r.status === 401 && ruta !== "/acceso") { salir(); throw new ErrorApi(401, "Sesión caducada"); }
+  const datos = r.headers.get("content-type")?.includes("json") ? await r.json() : null;
+  if (!r.ok) throw new ErrorApi(r.status, datos?.detail ? (typeof datos.detail === "string" ? datos.detail : "Datos no válidos") : `Error ${r.status}`);
+  return datos;
+}
+
+// --- Entrar y salir ---------------------------------------------------------
+
+async function arrancar() {
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  if (!localStorage.getItem("pase")) return mostrarAcceso();
+  try {
+    estado.yo = await api("/yo");
+  } catch {
+    return mostrarAcceso();
+  }
+  mostrarApp();
+}
+
+function mostrarAcceso(mensaje = "") {
+  $("#app").hidden = true;
+  $("#pantalla-acceso").hidden = false;
+  $("#error-acceso").textContent = mensaje;
+}
+
+function salir() {
+  localStorage.removeItem("pase");
+  clearInterval(estado.temporizador);
+  Object.assign(estado, { yo: null, vista: "bandeja", conversacion: null, conversaciones: [] });
+  mostrarAcceso();
+}
+
+$("#form-acceso").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  try {
+    const r = await api("/acceso", { method: "POST", body: JSON.stringify({ usuario: f.get("usuario"), clave: f.get("clave") }) });
+    localStorage.setItem("pase", r.pase);
+    e.target.reset();
+    arrancar();
+  } catch (err) {
+    $("#error-acceso").textContent = err.message;
+  }
+});
+
+$("#entrar-admin").addEventListener("click", async () => {
+  const token = $("#token-admin").value.trim();
+  if (!token) return;
+  localStorage.setItem("pase", token);
+  $("#token-admin").value = "";
+  try {
+    estado.yo = await api("/yo");
+    estado.vista = "equipo";
+    await mostrarApp();
+  } catch {
+    localStorage.removeItem("pase");
+    mostrarAcceso("Esa clave de administración no es correcta.");
+  }
+});
+
+$("#salir").addEventListener("click", salir);
+
+async function mostrarApp() {
+  $("#pantalla-acceso").hidden = true;
+  $("#app").hidden = false;
+  $("#quien").textContent = estado.yo.nombre;
+  $("#nav-equipo").hidden = estado.yo.rol !== "admin";
+  await cargarProfesionales();
+  if (estado.vista === "equipo" && estado.yo.rol !== "admin") estado.vista = "bandeja";
+  cambiarVista(estado.vista);
+  clearInterval(estado.temporizador);
+  estado.temporizador = setInterval(refrescar, 15000);
+}
+
+function refrescar() {
+  if (document.hidden) return;
+  if (estado.vista === "bandeja") cargarBandeja(true);
+  else actualizarContador();
+}
+
+// --- Navegación -------------------------------------------------------------
+
+$$(".barra nav button").forEach((b) => b.addEventListener("click", () => cambiarVista(b.dataset.vista)));
+
+function cambiarVista(vista) {
+  estado.vista = vista;
+  $$(".barra nav button").forEach((b) => b.classList.toggle("activa", b.dataset.vista === vista));
+  $$(".vista").forEach((v) => { v.hidden = v.id !== `vista-${vista}`; });
+  if (vista === "bandeja") cargarBandeja();
+  if (vista === "agenda") cargarAgenda();
+  if (vista === "equipo") cargarEquipo();
+  if (vista === "clientas") $("#buscar").focus();
+}
+
+async function cargarProfesionales() {
+  try {
+    estado.profesionales = await api("/profesionales");
+  } catch { estado.profesionales = []; }
+}
+
+// --- Bandeja ----------------------------------------------------------------
+
+$("#filtro-estado").addEventListener("change", () => cargarBandeja());
+$("#filtro-canal").addEventListener("change", () => cargarBandeja());
+
+async function cargarBandeja(silencioso = false) {
+  const params = new URLSearchParams({ estado: $("#filtro-estado").value });
+  if ($("#filtro-canal").value) params.set("canal", $("#filtro-canal").value);
+  let datos;
+  try {
+    datos = await api(`/bandeja?${params}`);
+  } catch (err) {
+    if (!silencioso) $("#conversaciones").innerHTML = `<li class="vacio">${esc(err.message)}</li>`;
+    return;
+  }
+  estado.conversaciones = datos.conversaciones;
+  pintarTareas(datos.tareas);
+  pintarConversaciones();
+  pintarContador(datos.conversaciones);
+  if (estado.conversacion && silencioso) cargarMensajes(estado.conversacion, true);
+}
+
+async function actualizarContador() {
+  try { pintarContador((await api("/bandeja")).conversaciones); } catch { /* sin conexión */ }
+}
+
+function pintarContador(conversaciones) {
+  const n = conversaciones.reduce((t, c) => t + (c.no_leidos > 0 ? 1 : 0), 0);
+  $("#contador").hidden = n === 0;
+  $("#contador").textContent = n;
+  document.title = n ? `(${n}) Selfie · Equipo` : "Selfie · Equipo";
+}
+
+function pintarTareas(tareas) {
+  $("#tareas").innerHTML = tareas.map((t) => `
+    <div class="tarea"><span>${esc(t.titulo)}</span>
+      <button class="secundario" data-tarea="${t.id}">Hecha</button></div>`).join("");
+  $$("#tareas [data-tarea]").forEach((b) => b.addEventListener("click", async () => {
+    await api(`/tareas/${b.dataset.tarea}/hecha`, { method: "POST" });
+    cargarBandeja();
+  }));
+}
+
+function pintarConversaciones() {
+  const ul = $("#conversaciones");
+  if (!estado.conversaciones.length) {
+    ul.innerHTML = `<li class="vacio">No hay conversaciones.</li>`;
+    return;
+  }
+  ul.innerHTML = estado.conversaciones.map((c) => `
+    <li data-id="${c.id}" class="${c.id === estado.conversacion ? "elegida" : ""}">
+      <div class="fila"><span class="nombre ${c.no_leidos ? "no-leidos" : ""}">${esc(c.nombre || "+" + c.contacto)}</span>
+        <span class="hora">${hora(c.ultimo_mensaje_en)}</span></div>
+      <div class="fila"><span class="extracto">${c.ultimo_mensaje ? esc((c.ultimo_mensaje.sentido === "saliente" ? "Tú: " : "") + c.ultimo_mensaje.texto) : ""}</span>
+        <span><span class="canal ${c.canal}">${NOMBRE_CANAL[c.canal] || c.canal}</span>${c.no_leidos ? ` <span class="contador">${c.no_leidos}</span>` : ""}</span></div>
+    </li>`).join("");
+  $$("#conversaciones li[data-id]").forEach((li) => li.addEventListener("click", () => abrirConversacion(Number(li.dataset.id))));
+}
+
+async function abrirConversacion(id) {
+  estado.conversacion = id;
+  $("#vista-bandeja").classList.add("con-chat");
+  pintarConversaciones();
+  await cargarMensajes(id);
+  const c = estado.conversaciones.find((x) => x.id === id);
+  if (c?.no_leidos) {
+    await api(`/conversaciones/${id}/leida`, { method: "POST" });
+    c.no_leidos = 0;
+    pintarConversaciones();
+    pintarContador(estado.conversaciones);
+  }
+  if (c?.clienta_id) cargarFicha(c.clienta_id, $("#ficha-bandeja"));
+  else $("#ficha-bandeja").innerHTML = `<h3>${esc(c?.nombre || "+" + (c?.contacto || ""))}</h3>
+      <p class="nota">Este número no coincide con ninguna clienta de Koibox.</p>`;
+}
+
+async function cargarMensajes(id, silencioso = false) {
+  const c = estado.conversaciones.find((x) => x.id === id);
+  if (!c) return;
+  const mensajes = await api(`/conversaciones/${id}/mensajes`);
+  const chat = $("#chat");
+  const abajo = silencioso ? $(".mensajes", chat) : null;
+  const estabaAbajo = !abajo || abajo.scrollHeight - abajo.scrollTop - abajo.clientHeight < 40;
+  const borrador = $("#texto-respuesta")?.value || "";
+  let dia = "";
+  const burbujas = mensajes.map((m) => {
+    const d = m.creado.slice(0, 10);
+    const separador = d !== dia ? `<div class="dia-separador">${fechaLarga(d)}</div>` : "";
+    dia = d;
+    const autor = m.sentido === "entrante" ? "" : m.autor === "asistente" ? "Asistente" : (m.usuaria || "Equipo");
+    return `${separador}<div class="mensaje ${m.sentido} ${m.autor}"><span class="texto">${esc(m.texto)}</span><span class="pie">${autor ? esc(autor) + " · " : ""}${new Date(m.creado).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</span></div>`;
+  }).join("");
+  const ultimaEntrante = [...mensajes].reverse().find((m) => m.sentido === "entrante");
+  const dentro24h = ultimaEntrante && Date.now() - new Date(ultimaEntrante.creado).getTime() < 24 * 3600 * 1000;
+  let pie;
+  if (c.canal !== "whatsapp") pie = `<div class="responder-aviso">Desde la app todavía solo se contesta por WhatsApp.</div>`;
+  else if (!estado.yo.whatsapp_listo) pie = `<div class="responder-aviso">Contestar desde aquí se activa cuando WhatsApp esté conectado. Mientras, contesta desde el móvil del salón: se verá aquí.</div>`;
+  else if (!dentro24h) pie = `<div class="responder-aviso">Han pasado más de 24 h desde su último mensaje. WhatsApp solo deja escribirle con una plantilla aprobada.</div>`;
+  else pie = `<form class="responder" id="form-respuesta">
+      <textarea id="texto-respuesta" rows="1" placeholder="Escribe la respuesta…" required></textarea>
+      <button type="submit">Enviar</button></form>
+      <p class="error" id="error-respuesta" role="alert" style="padding:0 1rem"></p>`;
+  chat.innerHTML = `
+    <div class="chat-cabecera">
+      <button class="enlace volver" id="volver" aria-label="Volver">‹</button>
+      <h2>${esc(c.nombre || "+" + c.contacto)} <span class="canal ${c.canal}">${NOMBRE_CANAL[c.canal] || c.canal}</span></h2>
+      <button class="enlace" id="ver-ficha">Ficha</button>
+      <button class="secundario" id="cerrar-conv">${c.estado === "cerrada" ? "Cerrada" : "Cerrar"}</button>
+    </div>
+    <div class="mensajes">${burbujas || `<p class="vacio">${c.canal === "telefono" ? "Las llamadas de este número están en su ficha." : "Sin mensajes."}</p>`}</div>${pie}`;
+  const lista = $(".mensajes", chat);
+  if (estabaAbajo) lista.scrollTop = lista.scrollHeight;
+  else lista.scrollTop = abajo.scrollTop;
+  const texto = $("#texto-respuesta");
+  if (texto) {
+    texto.value = borrador;
+    texto.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#form-respuesta").requestSubmit(); }
+    });
+    $("#form-respuesta").addEventListener("submit", (e) => { e.preventDefault(); enviarRespuesta(id); });
+  }
+  $("#volver").addEventListener("click", () => {
+    $("#vista-bandeja").classList.remove("con-chat", "con-ficha");
+    estado.conversacion = null;
+    pintarConversaciones();
+  });
+  $("#ver-ficha").addEventListener("click", () => $("#vista-bandeja").classList.toggle("con-ficha"));
+  $("#cerrar-conv").addEventListener("click", async () => {
+    await api(`/conversaciones/${id}/leida?cerrar=true`, { method: "POST" });
+    cargarBandeja();
+  });
+}
+
+async function enviarRespuesta(id) {
+  const texto = $("#texto-respuesta");
+  const boton = $("#form-respuesta button");
+  if (!texto.value.trim()) return;
+  boton.disabled = true;
+  try {
+    await api(`/conversaciones/${id}/responder`, { method: "POST", body: JSON.stringify({ texto: texto.value }) });
+    texto.value = "";
+    await cargarMensajes(id);
+  } catch (err) {
+    $("#error-respuesta").textContent = err.message;
+  } finally {
+    boton.disabled = false;
+  }
+}
+
+// --- Ficha ------------------------------------------------------------------
+
+async function cargarFicha(clientaId, destino) {
+  destino.innerHTML = `<p class="nota">Cargando…</p>`;
+  let f;
+  try {
+    f = await api(`/clientas/${clientaId}`);
+  } catch (err) {
+    destino.innerHTML = `<p class="error">${esc(err.message)}</p>`;
+    return;
+  }
+  const c = f.clienta;
+  const linea = (x) => `<div class="cita-linea"><b>${fechaLarga(x.fecha)} ${x.hora_inicio || ""}</b> · ${esc(x.servicios.join(", ") || x.titulo)}
+      <div class="estado">${esc(x.profesional || "")}${x.estado ? " · " + esc(x.estado) : ""}${x.precio != null ? " · " + euros(x.precio) : ""}</div></div>`;
+  destino.innerHTML = `
+    <h3>${esc(c.nombre)}</h3>
+    ${c.ficha_completa ? "" : '<p class="nota">Ficha incompleta: aún no se ha leído entera de Koibox.</p>'}
+    <dl>
+      <dt>Móvil</dt><dd>${c.movil ? `<a href="tel:${esc(c.movil)}">${esc(c.movil)}</a>` : "—"}</dd>
+      <dt>Email</dt><dd>${esc(c.email || "—")}</dd>
+      <dt>Citas hechas</dt><dd>${c.total_citas_realizadas}</dd>
+      <dt>Gastado</dt><dd>${euros(c.importe_ventas)}</dd>
+      <dt>Última cita</dt><dd>${esc(c.fecha_ultima_cita || "—")}</dd>
+      <dt>Avisos SMS</dt><dd>${c.acepta_sms ? "Sí" : "No"}</dd>
+    </dl>
+    ${c.notas ? `<h4>Notas</h4><div class="notas">${esc(c.notas)}</div>` : ""}
+    ${f.tareas_pendientes.length ? `<h4>Pendiente</h4>${f.tareas_pendientes.map((t) => `<div class="cita-linea">${esc(t.titulo)}</div>`).join("")}` : ""}
+    <h4>Próximas citas</h4>${f.proximas_citas.map(linea).join("") || '<p class="nota">Ninguna.</p>'}
+    <h4>Últimas citas</h4>${f.ultimas_citas.map(linea).join("") || '<p class="nota">Ninguna.</p>'}
+    ${f.llamadas.length ? `<h4>Llamadas</h4>${f.llamadas.map((l) => `<div class="cita-linea">${hora(l.inicio)} · ${l.sentido} · ${l.estado}</div>`).join("")}` : ""}`;
+}
+
+// --- Agenda -----------------------------------------------------------------
+
+const HORA_INICIO = 9, HORA_FIN = 21, PX_HORA = 64;
+
+$("#dia").addEventListener("change", (e) => { estado.dia = e.target.value || hoyISO(); cargarAgenda(); });
+$("#dia-anterior").addEventListener("click", () => moverDia(-1));
+$("#dia-siguiente").addEventListener("click", () => moverDia(1));
+$("#hoy").addEventListener("click", () => { estado.dia = hoyISO(); cargarAgenda(); });
+
+function moverDia(n) {
+  const d = new Date(estado.dia + "T12:00:00");
+  d.setDate(d.getDate() + n);
+  estado.dia = d.toISOString().slice(0, 10);
+  cargarAgenda();
+}
+
+function minutos(hhmm) {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+}
+
+async function cargarAgenda() {
+  $("#dia").value = estado.dia;
+  const rejilla = $("#agenda");
+  let citas;
+  try {
+    citas = await api(`/citas?desde=${estado.dia}`);
+  } catch (err) {
+    rejilla.innerHTML = `<p class="error">${esc(err.message)}</p>`;
+    return;
+  }
+  const columnas = new Map();
+  for (const p of estado.profesionales.filter((x) => x.activa)) columnas.set(p.nombre, []);
+  for (const c of citas) {
+    const clave = c.profesional || "Sin asignar";
+    if (!columnas.has(clave)) columnas.set(clave, []);
+    columnas.get(clave).push(c);
+  }
+  // Solo las columnas con citas o profesionales con agenda
+  const alto = (HORA_FIN - HORA_INICIO) * PX_HORA;
+  const horas = Array.from({ length: HORA_FIN - HORA_INICIO }, (_, i) =>
+    `<div class="hora-linea" style="top:${i * PX_HORA}px">${String(HORA_INICIO + i).padStart(2, "0")}:00</div>`).join("");
+  const conCitas = [...columnas.entries()].filter(([, lista]) => lista.length);
+  if (!conCitas.length) {
+    rejilla.innerHTML = `<p class="vacio">No hay citas este día.</p>`;
+    return;
+  }
+  rejilla.innerHTML = conCitas.map(([nombre, lista]) => `
+    <div class="columna"><h3>${esc(nombre)} <small class="nota">${lista.length}</small></h3>
+      <div class="columna-cuerpo" style="height:${alto}px">${horas}
+        ${lista.filter((c) => c.hora_inicio).map((c) => {
+          const ini = Math.max(minutos(c.hora_inicio), HORA_INICIO * 60);
+          const fin = c.hora_fin ? minutos(c.hora_fin) : ini + 30;
+          const top = ((ini - HORA_INICIO * 60) / 60) * PX_HORA;
+          const h = Math.max(((fin - ini) / 60) * PX_HORA - 2, 20);
+          const anulada = /anulad|perdid/i.test(c.estado || "");
+          return `<div class="cita-bloque ${anulada ? "anulada" : ""}" style="top:${top}px;height:${h}px"
+              data-clienta="${c.clienta_id ?? ""}" title="${esc(`${c.hora_inicio}–${c.hora_fin || ""} ${c.clienta || ""} · ${c.servicios.join(", ")} · ${c.estado || ""}`)}">
+              <b>${c.hora_inicio} ${esc(c.clienta || c.titulo || "")}</b>${esc(c.servicios.join(", "))}</div>`;
+        }).join("")}
+      </div></div>`).join("");
+  $$(".cita-bloque[data-clienta]").forEach((b) => b.addEventListener("click", () => {
+    if (!b.dataset.clienta) return;
+    cambiarVista("clientas");
+    cargarFicha(Number(b.dataset.clienta), $("#ficha-clientas"));
+  }));
+}
+
+// --- Clientas ---------------------------------------------------------------
+
+let esperaBusqueda;
+$("#buscar").addEventListener("input", (e) => {
+  clearTimeout(esperaBusqueda);
+  const q = e.target.value.trim();
+  if (q.length < 2) { $("#resultados").innerHTML = ""; return; }
+  esperaBusqueda = setTimeout(async () => {
+    try {
+      const lista = await api(`/clientas?q=${encodeURIComponent(q)}`);
+      $("#resultados").innerHTML = lista.map((c) => `<li data-id="${c.id}">${esc(c.nombre)}
+          <br><small>${esc(c.movil || "")} ${c.fecha_ultima_cita ? "· última cita " + esc(c.fecha_ultima_cita) : ""}</small></li>`).join("")
+        || `<li class="vacio">Sin resultados.</li>`;
+      $$("#resultados li[data-id]").forEach((li) => li.addEventListener("click", () => {
+        $$("#resultados li").forEach((x) => x.classList.toggle("elegida", x === li));
+        cargarFicha(Number(li.dataset.id), $("#ficha-clientas"));
+      }));
+    } catch (err) {
+      $("#resultados").innerHTML = `<li class="error">${esc(err.message)}</li>`;
+    }
+  }, 250);
+});
+
+// --- Equipo (administración) -----------------------------------------------
+
+async function cargarEquipo() {
+  const select = $("#sel-profesional");
+  select.innerHTML = `<option value="">Ninguna</option>` +
+    estado.profesionales.map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join("");
+  let lista;
+  try {
+    lista = await api("/usuarias");
+  } catch (err) {
+    $("#usuarias").innerHTML = `<tr><td colspan="6" class="error">${esc(err.message)}</td></tr>`;
+    return;
+  }
+  const nombreProf = (id) => estado.profesionales.find((p) => p.id === id)?.nombre || "—";
+  $("#usuarias").innerHTML = lista.map((u) => `
+    <tr class="${u.activa ? "" : "inactiva"}">
+      <td>${esc(u.nombre)}</td><td>${esc(u.usuario)}</td><td>${u.rol === "admin" ? "Administración" : "Empleada"}</td>
+      <td>${esc(nombreProf(u.profesional_id))}</td><td>${u.ultimo_acceso ? hora(u.ultimo_acceso) : "Nunca"}</td>
+      <td><button class="secundario" data-clave="${u.id}">Nueva clave</button>
+          <button class="secundario" data-activa="${u.id}" data-valor="${!u.activa}">${u.activa ? "Dar de baja" : "Reactivar"}</button></td>
+    </tr>`).join("") || `<tr><td colspan="6" class="nota">Aún no hay cuentas. Crea la tuya primero, como administración.</td></tr>`;
+  $$("[data-clave]").forEach((b) => b.addEventListener("click", async () => {
+    const clave = prompt("Nueva clave (mínimo 8 caracteres). Díctasela a la persona en persona, no por WhatsApp.");
+    if (!clave) return;
+    try { await api(`/usuarias/${b.dataset.clave}`, { method: "PATCH", body: JSON.stringify({ clave }) }); cargarEquipo(); }
+    catch (err) { alert(err.message); }
+  }));
+  $$("[data-activa]").forEach((b) => b.addEventListener("click", async () => {
+    try { await api(`/usuarias/${b.dataset.activa}`, { method: "PATCH", body: JSON.stringify({ activa: b.dataset.valor === "true" }) }); cargarEquipo(); }
+    catch (err) { alert(err.message); }
+  }));
+}
+
+$("#form-usuaria").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const datos = Object.fromEntries(f);
+  datos.profesional_id = datos.profesional_id ? Number(datos.profesional_id) : null;
+  try {
+    await api("/usuarias", { method: "POST", body: JSON.stringify(datos) });
+    e.target.reset();
+    $("#error-usuaria").textContent = "";
+    cargarEquipo();
+  } catch (err) {
+    $("#error-usuaria").textContent = err.message;
+  }
+});
+
+arrancar();
