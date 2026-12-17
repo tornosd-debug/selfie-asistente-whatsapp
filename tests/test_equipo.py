@@ -435,3 +435,9 @@ def test_vuelve_a_parpadear_si_nadie_contesta_en_30_min():
     assert pide_atencion(v, t0 + timedelta(minutes=30))
     v.pasada_vista_en = t0.replace(tzinfo=None)  # como lo devuelve SQLite
     assert pide_atencion(v, t0 + timedelta(minutes=31))
+
+
+def test_app_del_equipo_se_revalida_siempre():
+    c = TestClient(app)
+    r = c.get("/equipo/app.js")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"

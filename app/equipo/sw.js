@@ -1,5 +1,5 @@
 // Guarda la "carcasa" de la app para que abra rápido; los datos siempre se piden a la red.
-const CACHE = "olivia-v13";
+const CACHE = "olivia-v14";
 const CARCASA = ["./", "index.html", "estilo.css", "app.js", "manifest.webmanifest", "icono.svg"];
 
 self.addEventListener("install", (e) => {
@@ -13,7 +13,8 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || !url.pathname.startsWith("/equipo/")) return; // la API va siempre a la red
   // Primero la red (para tener siempre la última versión); sin conexión, lo guardado
-  e.respondWith(fetch(e.request).then((r) => {
+  // cache: "no-cache" = pregunta siempre al servidor si hay versión nueva (sin esperar a la caché del navegador)
+  e.respondWith(fetch(e.request, { cache: "no-cache" }).then((r) => {
     const copia = r.clone();
     caches.open(CACHE).then((c) => c.put(e.request, copia));
     return r;

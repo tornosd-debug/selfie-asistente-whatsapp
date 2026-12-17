@@ -58,6 +58,16 @@ def equipo_sin_barra() -> RedirectResponse:
 app.mount("/equipo", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "equipo"), html=True),
           name="equipo")
 
+
+@app.middleware("http")
+async def equipo_sin_cache_vieja(request: Request, call_next):
+    """La app del equipo se revalida en cada carga: tras un despliegue se ve la versión nueva sin
+    tener que forzar la recarga (el navegador solo baja lo que ha cambiado)."""
+    respuesta = await call_next(request)
+    if request.url.path.startswith("/equipo/"):
+        respuesta.headers["Cache-Control"] = "no-cache"
+    return respuesta
+
 # Mismo mensaje que la respuesta rápida "audiosyllamadas" del equipo
 SOLO_TEXTO = ("Buenas, no podemos escuchar audios ni llamadas de WhatsApp (llamadas normales sí). "
               "¿Nos lo escribes, por favor? Si prefieres, llámanos al 954 42 48 13.")
