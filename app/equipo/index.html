@@ -145,6 +145,19 @@
         <div class="nota resultado" role="status"></div>
       </form>
 
+      <h2>Importar la copia completa de Koibox (JSON)</h2>
+      <p class="nota">Los archivos JSON de Koibox (clientes, citas y ventas). Súbelos en este orden: clientas, citas, ventas. Se importan en segundo plano y puedes ir viendo el avance; no duplica nada y no pisa lo que ya llegó de Koibox más reciente. Cuando acabe, borra los archivos de tu ordenador: llevan datos personales.</p>
+      <form id="form-importar-json" class="tarjeta importar">
+        <label>Qué es <select name="tipo">
+          <option value="clientas">1. Clientes (koibox_maestro_clientes)</option>
+          <option value="citas">2. Citas (koibox_maestro_citas)</option>
+          <option value="ventas">3. Ventas (koibox_maestro_ventas)</option>
+        </select></label>
+        <input type="file" name="archivo" accept=".json,.gz" required>
+        <button type="submit">Subir e importar</button>
+        <div class="nota resultado" role="status"></div>
+      </form>
+
       <h2>Cabinas y equipos</h2>
       <p class="nota">Como en Koibox: cada servicio lleva la cabina o el equipo que necesita, y cada cita ocupa los suyos. «Capacidad» es cuántas citas admite a la vez; si se pasa, la cita sale con ⛔ en la agenda. Los que vienen de Koibox se cambian allí mientras lo sigamos usando.</p>
       <div id="recursos" class="plantillas"></div>

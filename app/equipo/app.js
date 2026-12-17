@@ -901,6 +901,50 @@ $("#form-importar-ventas").addEventListener("submit", async (e) => {
   }
 });
 
+// Copia completa de Koibox en JSON: se sube y se importa en segundo plano
+const NOMBRES_JSON = { clientas: "clientas", citas: "citas", ventas: "ventas" };
+function textoImportacionJson(x) {
+  const r = x.resumen || {};
+  if (x.error) return `<span class="error">${esc(NOMBRES_JSON[x.tipo] || x.tipo)}: falló (${esc(x.error)})</span>`;
+  if (!x.fin) return `${esc(NOMBRES_JSON[x.tipo] || x.tipo)}: importando… ${Number(r.leidos || 0).toLocaleString("es-ES")} leídos`;
+  const partes = Object.entries(r).filter(([k, v]) => v !== null && v !== 0).map(([k, v]) =>
+    `${esc(k.replaceAll("_", " "))}: ${typeof v === "number" ? v.toLocaleString("es-ES") : esc(v)}`);
+  return `<b>${esc(NOMBRES_JSON[x.tipo] || x.tipo)} hecho.</b> ${partes.join(" · ")}`;
+}
+async function seguirImportacionJson(salida) {
+  for (;;) {
+    let lista = [];
+    try { lista = await api("/importar/koibox-json"); } catch { /* sin conexión: se reintenta */ }
+    const ultima = lista[0];
+    if (ultima) salida.innerHTML = textoImportacionJson(ultima);
+    if (ultima && ultima.fin) return;
+    await new Promise((ok) => setTimeout(ok, 4000));
+  }
+}
+$("#form-importar-json").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const salida = $(".resultado", e.target);
+  const boton = $("button", e.target);
+  const datos = new FormData(e.target);
+  const tipo = datos.get("tipo");
+  datos.delete("tipo");
+  boton.disabled = true;
+  salida.textContent = "Subiendo el archivo… (puede tardar unos minutos; no cierres la página)";
+  try {
+    const r = await fetch(`${API}/importar/koibox-json/${tipo}`, { method: "POST", body: datos,
+      headers: { Authorization: `Bearer ${localStorage.getItem("pase")}` } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : `Error ${r.status}`);
+    salida.textContent = `Subido (${d.mb} MB). Importando…`;
+    await seguirImportacionJson(salida);
+    e.target.reset();
+  } catch (err) {
+    salida.innerHTML = `<span class="error">${esc(err.message)}</span>`;
+  } finally {
+    boton.disabled = false;
+  }
+});
+
 $("#form-usuaria").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = new FormData(e.target);
