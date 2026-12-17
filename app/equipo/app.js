@@ -194,7 +194,7 @@ function pintarConversaciones() {
     return;
   }
   ul.innerHTML = estado.conversaciones.map((c) => `
-    <li data-id="${c.id}" class="${c.id === estado.conversacion ? "elegida" : ""} ${c.pasada_al_equipo ? "pasada" : ""} ${c.olivia_atiende ? "olivia" : ""}"
+    <li data-id="${c.id}" class="${c.id === estado.conversacion ? "elegida" : ""} ${c.pasada_al_equipo ? "pasada" : ""} ${c.parpadea ? "parpadea" : ""} ${c.olivia_atiende ? "olivia" : ""}"
         title="${c.pasada_al_equipo ? "OlivIA ha pasado este chat al equipo" : c.olivia_atiende ? "OlivIA está atendiendo este chat" : ""}">
       <div class="fila"><span class="nombre ${c.no_leidos ? "no-leidos" : ""}"><span class="asterisco ${c.clienta_id ? "es-clienta" : "no-clienta"}"
           title="${c.clienta_id ? "Clienta del centro" : "No es clienta (o no se sabe cuál de la ficha)"}">*</span> ${esc(c.nombre || "+" + c.contacto)}</span>
@@ -211,10 +211,10 @@ async function abrirConversacion(id) {
   pintarConversaciones();
   await cargarMensajes(id);
   const c = estado.conversaciones.find((x) => x.id === id);
-  if (c?.no_leidos || c?.pasada_al_equipo) {
+  if (c?.no_leidos || c?.parpadea) {
     await api(`/conversaciones/${id}/leida`, { method: "POST" });
     c.no_leidos = 0;
-    c.pasada_al_equipo = false;
+    c.parpadea = false;
     pintarConversaciones();
     pintarContador(estado.conversaciones);
   }
@@ -401,14 +401,13 @@ async function cargarFicha(clientaId, destino) {
     <dl>
       <dt>Móvil</dt><dd>${c.movil ? `<a href="tel:${esc(c.movil)}">${esc(c.movil)}</a>` : "—"}</dd>
       <dt>Email</dt><dd>${esc(c.email || "—")}</dd>
+      <dt>DNI</dt><dd class="dni">…</dd>
       <dt>Citas hechas</dt><dd>${c.total_citas_realizadas}</dd>
       <dt>Gastado</dt><dd>${euros(c.importe_ventas)}</dd>
       <dt>Última cita</dt><dd>${esc(c.fecha_ultima_cita || "—")}</dd>
       <dt>Avisos SMS</dt><dd>${c.acepta_sms ? "Sí" : "No"}</dd>
     </dl>
     ${c.notas ? `<h4>Notas</h4><div class="notas">${esc(c.notas)}</div>` : ""}
-    ${estado.yo.ve_salud ? `<h4>Datos de salud</h4><div class="privado"><button class="secundario ver-privado">Ver información clínica y DNI</button>
-      <p class="nota">Queda registrado quién lo consulta.</p></div>` : ""}
     <h4>Consentimientos</h4><div class="consentimientos"><p class="nota">Cargando…</p></div>
     <div class="bloque-salud" hidden><h4>Casillas de salud</h4><div class="condiciones"></div></div>
     ${f.tareas_pendientes.length ? `<h4>Pendiente</h4>${f.tareas_pendientes.map((t) => `<div class="cita-linea">${esc(t.titulo)}</div>`).join("")}` : ""}
@@ -418,19 +417,10 @@ async function cargarFicha(clientaId, destino) {
       <div class="estado">${esc(v.conceptos.join(", "))}</div></div>`).join("")}` : ""}
     ${f.llamadas.length ? `<h4>Llamadas</h4>${f.llamadas.map((l) => `<div class="cita-linea">${hora(l.inicio)} · ${l.sentido} · ${l.estado}</div>`).join("")}` : ""}`;
   cargarSalud(clientaId, c, destino);
-  const boton = destino.querySelector(".ver-privado");
-  if (boton) boton.addEventListener("click", async () => {
-    const caja = boton.parentElement;
-    try {
-      const p = await api(`/clientas/${clientaId}/privado`);
-      const clinica = p.informacion_clinica == null ? "" : typeof p.informacion_clinica === "string"
-        ? p.informacion_clinica : JSON.stringify(p.informacion_clinica, null, 1);
-      caja.innerHTML = `<dl><dt>DNI</dt><dd>${esc(p.dni || "—")}</dd></dl>
-        <div class="notas">${esc(clinica || (p.leido_de_koibox ? "Sin información clínica." : "Aún no se ha copiado de Koibox."))}</div>`;
-    } catch (err) {
-      caja.innerHTML = `<p class="error">${esc(err.message)}</p>`;
-    }
-  });
+  const celdaDni = destino.querySelector(".dni");
+  api(`/clientas/${clientaId}/dni`)
+    .then((p) => { celdaDni.textContent = p.dni || "—"; })
+    .catch(() => { celdaDni.textContent = "—"; });
 }
 
 // --- Consentimientos y salud en la ficha -------------------------------------

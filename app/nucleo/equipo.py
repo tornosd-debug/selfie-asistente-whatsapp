@@ -165,6 +165,27 @@ def datos_privados(clienta_id: int, q: Quien = Depends(quien), n: Nucleo = Depen
     return {"informacion_clinica": clinica, "dni": dni, "leido_de_koibox": c.privados_leidos_en is not None}
 
 
+@router.get("/clientas/{clienta_id}/dni")
+def dni_de_clienta(clienta_id: int, q: Quien = Depends(quien), n: Nucleo = Depends(nucleo_actual),
+                   s: Session = Depends(sesion)) -> dict:
+    """El DNI, descifrado, para la ficha de la app del equipo. Cada consulta queda registrada.
+    La información clínica no sale aquí: irá con los consentimientos de cada servicio."""
+    c = s.get(Clienta, clienta_id)
+    if c is None:
+        raise HTTPException(404, "No existe")
+    if not c.dni_cifrado:
+        return {"dni": None}
+    if n.cifrador is None:
+        raise HTTPException(503, "Falta NUCLEO_CLAVE_CIFRADO en el servidor")
+    try:
+        dni = n.cifrador.descifrar(c.dni_cifrado)
+    except ValueError as e:
+        raise HTTPException(500, str(e)) from e
+    s.add(AccesoDatos(usuaria=q.nombre, clienta_id=c.id, que="dni"))
+    s.commit()
+    return {"dni": dni}
+
+
 # --- Contestar desde la bandeja --------------------------------------------
 
 @router.post("/conversaciones/{conversacion_id}/responder")

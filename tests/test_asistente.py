@@ -189,6 +189,20 @@ def test_pasar_a_persona_silencia_al_asistente(entorno):
     assert a.responder("34600111222", "Lucía", "¿Hola?") is None
 
 
+def test_si_promete_una_companera_sin_herramienta_se_pasa_igual(entorno):
+    _, koibox, settings, store = entorno
+    avisos = []
+    claude = FakeClaude([resp(texto("Ahora el centro está cerrado y una compañera retomará tu caso mañana."))])
+    a = Asistente(settings, koibox, store, claude=claude, avisar_equipo=lambda t, m: avisos.append((t, m)))
+    a.responder("34600111333", "Lucía", "quiero cambiar mi cita")
+    assert store.pausa("34600111333") == "asistente" and len(avisos) == 1
+    # Una respuesta normal no pasa nada
+    claude2 = FakeClaude([resp(texto("¿Qué servicio quieres?"))])
+    b = Asistente(settings, koibox, store, claude=claude2, avisar_equipo=lambda t, m: avisos.append((t, m)))
+    b.responder("34600111444", "Ana", "quiero cita")
+    assert store.pausa("34600111444") is None and len(avisos) == 1
+
+
 def test_rechaza_fecha_pasada_y_domingo(entorno):
     _, koibox, settings, store = entorno
     a = Asistente(settings, koibox, store, claude=FakeClaude([]))

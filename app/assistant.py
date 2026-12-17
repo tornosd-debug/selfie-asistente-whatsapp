@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import unicodedata
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -334,6 +335,10 @@ class Asistente:
         respuesta = self._bucle(telefono, nombre_perfil, mensajes)
         if respuesta and respuesta.strip().strip(".").upper() == SILENCIO:
             respuesta = None
+        if respuesta and pausa is None and self.store.pausa(telefono) is None and PROMETE_COMPANERA.search(respuesta):
+            # Le ha dicho que la atenderá una compañera sin usar pasar_a_persona: se pasa igualmente,
+            # para que en la bandeja salga en rojo y recepción no se entere tarde.
+            self._pasar(telefono, "OlivIA le ha dicho que la atenderá una compañera")
         # El razonamiento interno solo vale dentro de este turno: no se guarda para el siguiente.
         self.store.guardar(telefono, _sin_razonamiento(mensajes))
         return respuesta
@@ -783,6 +788,12 @@ class Asistente:
                 self.avisar_equipo(telefono, motivo)
             except Exception:  # un fallo del aviso no debe romper la respuesta
                 log.exception("No se pudo avisar al equipo")
+
+
+# "una compañera te escribirá / retomará tu caso / te llamará…", "tu caso está en manos de una compañera"
+PROMETE_COMPANERA = re.compile(
+    r"compa[ñn]era[^.?!]{0,40}\b(escrib|retom|contact|llam|atender|responder|contestar|ayudar|lleva)"
+    r"|en manos de una compa[ñn]era|paso (tu|el) (caso|chat|mensaje)", re.IGNORECASE)
 
 
 def saludo_de_hora(hora: int) -> str:
