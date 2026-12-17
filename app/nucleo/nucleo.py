@@ -9,10 +9,12 @@ from __future__ import annotations
 import json
 import logging
 import os
+from collections.abc import Callable
 from functools import lru_cache
 
 import httpx
 
+from .cifrado import Cifrador, cifrador_desde_entorno
 from .comunicacion import registrar_mensaje
 from .db import crear_engine, fabrica_sesiones, migrar, url_desde_entorno
 from .sync import LectorKoibox, Sincronizador
@@ -27,7 +29,8 @@ def _si(nombre: str, defecto: str = "no") -> bool:
 class Nucleo:
     def __init__(self, url: str, *, koibox_api_key: str = "", koibox_base_url: str = "https://api.koibox.cloud/api",
                  profesionales: dict[str, str] | None = None, http: httpx.Client | None = None,
-                 pausa: float = 0.3, api_token: str = "", webhook_secreto: str = "", sync_activo: bool = False):
+                 pausa: float = 0.3, api_token: str = "", webhook_secreto: str = "", sync_activo: bool = False,
+                 cifrador: Cifrador | None = None):
         self.engine = crear_engine(url)
         migrar(self.engine)
         self.sesiones = fabrica_sesiones(self.engine)
@@ -37,7 +40,11 @@ class Nucleo:
         self.sync: Sincronizador | None = None
         if koibox_api_key:
             lector = LectorKoibox(koibox_api_key, koibox_base_url, http=http, pausa=pausa)
-            self.sync = Sincronizador(lector, self.sesiones, profesionales)
+            self.sync = Sincronizador(lector, self.sesiones, profesionales, cifrador)
+        self.cifrador = cifrador
+        # Los pone el servidor del asistente (main.py) cuando WhatsApp está configurado
+        self.enviar_whatsapp: Callable[[str, str], str | None] | None = None
+        self.pausar_asistente: Callable[[str], None] | None = None
 
     @classmethod
     def desde_entorno(cls) -> "Nucleo":
@@ -49,6 +56,7 @@ class Nucleo:
             api_token=os.environ.get("NUCLEO_API_TOKEN", "").strip(),
             webhook_secreto=os.environ.get("KOIBOX_WEBHOOK_SECRETO", "").strip(),
             sync_activo=_si("SYNC_KOIBOX"),
+            cifrador=cifrador_desde_entorno(),
         )
 
     def registrar_whatsapp(self, *, telefono: str, sentido: str, autor: str, texto: str,

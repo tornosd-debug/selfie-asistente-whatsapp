@@ -1,0 +1,133 @@
+"""App del equipo: cuentas, acceso, permisos y contestar desde la bandeja."""
+
+from datetime import timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.nucleo import equipo
+from app.nucleo.acceso import emitir_pase, leer_pase
+from app.nucleo.modelos import Mensaje, ahora
+from tests.test_nucleo import cliente_api, entorno  # noqa: F401 - fixtures
+
+ADMIN = {"Authorization": "Bearer t0k3n"}
+
+
+@pytest.fixture(autouse=True)
+def sin_fallos():
+    equipo._fallos.clear()
+
+
+def crear(c, usuario="marga", rol="empleada", clave="clave-larga-1"):
+    r = c.post("/api/v1/usuarias", headers=ADMIN, json={"usuario": usuario, "nombre": usuario.title(),
+                                                         "clave": clave, "rol": rol})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def entrar(c, usuario="marga", clave="clave-larga-1"):
+    r = c.post("/api/v1/acceso", json={"usuario": usuario, "clave": clave})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['pase']}"}
+
+
+def test_pase_firmado_y_caducidad():
+    p = emitir_pase("s", 7, ahora=1000)
+    assert leer_pase("s", p, ahora=1001).usuaria_id == 7
+    assert leer_pase("otro", p, ahora=1001) is None
+    assert leer_pase("s", p, ahora=1000 + 31 * 86400) is None
+    assert leer_pase("s", p[:-2] + "xx", ahora=1001) is None
+
+
+def test_crear_cuenta_y_entrar(cliente_api):
+    _, _, c = cliente_api
+    u = crear(c)
+    assert "clave" not in str(u)
+    h = entrar(c)
+    yo = c.get("/api/v1/yo", headers=h).json()
+    assert yo["nombre"] == "Marga" and yo["rol"] == "empleada" and yo["whatsapp_listo"] is False
+    assert c.get("/api/v1/bandeja", headers=h).status_code == 200
+    # Una empleada no gestiona cuentas ni lanza copias
+    assert c.get("/api/v1/usuarias", headers=h).status_code == 403
+    assert c.post("/api/v1/sync/todo", headers=h).status_code == 403
+    assert c.post("/api/v1/acceso", json={"usuario": "marga", "clave": "mal"}).status_code == 401
+    assert c.post("/api/v1/usuarias", headers=ADMIN, json={"usuario": "marga", "nombre": "M",
+                                                            "clave": "otra-clave-1"}).status_code == 409
+
+
+def test_bloqueo_tras_varios_fallos(cliente_api):
+    _, _, c = cliente_api
+    crear(c)
+    for _ in range(5):
+        assert c.post("/api/v1/acceso", json={"usuario": "marga", "clave": "mal"}).status_code == 401
+    assert c.post("/api/v1/acceso", json={"usuario": "marga", "clave": "clave-larga-1"}).status_code == 429
+
+
+def test_cambio_de_clave_y_baja_anulan_pases(cliente_api):
+    _, _, c = cliente_api
+    u = crear(c)
+    h = entrar(c)
+    c.patch(f"/api/v1/usuarias/{u['id']}", headers=ADMIN, json={"clave": "nueva-clave-2"})
+    assert c.get("/api/v1/yo", headers=h).status_code == 401
+    h2 = entrar(c, clave="nueva-clave-2")
+    c.patch(f"/api/v1/usuarias/{u['id']}", headers=ADMIN, json={"activa": False})
+    assert c.get("/api/v1/yo", headers=h2).status_code == 401
+    assert c.post("/api/v1/acceso", json={"usuario": "marga", "clave": "nueva-clave-2"}).status_code == 401
+
+
+def test_admin_no_se_quita_su_acceso(cliente_api):
+    _, _, c = cliente_api
+    u = crear(c, "david", rol="admin")
+    h = entrar(c, "david")
+    assert c.patch(f"/api/v1/usuarias/{u['id']}", headers=h, json={"activa": False}).status_code == 400
+    assert c.patch(f"/api/v1/usuarias/{u['id']}", headers=h, json={"rol": "empleada"}).status_code == 400
+
+
+def test_responder_por_whatsapp(cliente_api):
+    _, n, c = cliente_api
+    crear(c)
+    h = entrar(c)
+    n.registrar_whatsapp(telefono="34600111222", sentido="entrante", autor="clienta", texto="¿Hay hueco?",
+                         id_externo="wamid.1")
+    conv = c.get("/api/v1/bandeja", headers=h).json()["conversaciones"][0]
+    url = f"/api/v1/conversaciones/{conv['id']}/responder"
+    assert c.post(url, headers=h, json={"texto": "Sí"}).status_code == 503  # WhatsApp sin conectar
+
+    enviados, pausados = [], []
+    n.enviar_whatsapp = lambda tel, txt: enviados.append((tel, txt)) or "wamid.respuesta"
+    n.pausar_asistente = pausados.append
+    assert c.post(url, headers=h, json={"texto": "Sí, a las 17:00"}).status_code == 200
+    assert enviados == [("34600111222", "Sí, a las 17:00")] and pausados == ["34600111222"]
+    ultimo = c.get(f"/api/v1/conversaciones/{conv['id']}/mensajes", headers=h).json()[-1]
+    assert ultimo["autor"] == "equipo" and ultimo["usuaria"] == "Marga"
+
+    # Pasadas 24 h desde su último mensaje, WhatsApp no deja texto libre
+    with n.sesiones() as s:
+        for m in s.query(Mensaje).filter(Mensaje.sentido == "entrante"):
+            m.creado = ahora() - timedelta(hours=25)
+        s.commit()
+    assert c.post(url, headers=h, json={"texto": "¿Sigues ahí?"}).status_code == 409
+    assert len(enviados) == 1
+
+
+def test_fallo_de_whatsapp_no_guarda_el_mensaje(cliente_api):
+    _, n, c = cliente_api
+    n.registrar_whatsapp(telefono="34600111222", sentido="entrante", autor="clienta", texto="Hola",
+                         id_externo="wamid.2")
+
+    def falla(tel, txt):
+        raise RuntimeError("token caducado")
+    n.enviar_whatsapp = falla
+    conv = c.get("/api/v1/bandeja", headers=ADMIN).json()["conversaciones"][0]
+    r = c.post(f"/api/v1/conversaciones/{conv['id']}/responder", headers=ADMIN, json={"texto": "Hola"})
+    assert r.status_code == 502
+    assert len(c.get(f"/api/v1/conversaciones/{conv['id']}/mensajes", headers=ADMIN).json()) == 1
+
+
+def test_la_app_se_sirve():
+    c = TestClient(app)
+    r = c.get("/equipo/")
+    assert r.status_code == 200 and "Selfie" in r.text
+    assert c.get("/equipo", follow_redirects=False).status_code in (301, 302, 307)
+    assert c.get("/equipo/manifest.webmanifest").status_code == 200

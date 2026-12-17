@@ -1,0 +1,178 @@
+"""Endpoints de la app del equipo: entrar, gestionar usuarias y contestar desde la bandeja."""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from datetime import timedelta
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .acceso import cifrar_clave, clave_correcta, emitir_pase
+from .api import Quien, nucleo_actual, quien, sesion, solo_admin
+from .comunicacion import registrar_mensaje
+from .modelos import ROLES, Conversacion, Mensaje, Profesional, Usuaria, ahora
+from .nucleo import Nucleo
+
+log = logging.getLogger("selfie.nucleo.equipo")
+router = APIRouter(prefix="/api/v1", tags=["equipo"])
+
+# Freno a quien prueba claves: 5 fallos seguidos bloquean ese usuario 15 minutos
+INTENTOS_MAX, BLOQUEO_SEG = 5, 15 * 60
+_fallos: dict[str, tuple[int, float]] = {}
+_cerrojo = threading.Lock()
+
+
+class Entrada(BaseModel):
+    usuario: str
+    clave: str
+
+
+class NuevaUsuaria(BaseModel):
+    usuario: str = Field(min_length=2, max_length=60, pattern=r"^[a-z0-9._-]+$")
+    nombre: str = Field(min_length=1, max_length=80)
+    clave: str = Field(min_length=8, max_length=200)
+    rol: str = "empleada"
+    profesional_id: int | None = None
+
+
+class CambioUsuaria(BaseModel):
+    nombre: str | None = Field(default=None, min_length=1, max_length=80)
+    clave: str | None = Field(default=None, min_length=8, max_length=200)
+    rol: str | None = None
+    activa: bool | None = None
+    profesional_id: int | None = None
+
+
+class Respuesta(BaseModel):
+    texto: str = Field(min_length=1, max_length=4000)
+
+
+def _usuaria(u: Usuaria) -> dict:
+    return {"id": u.id, "usuario": u.usuario, "nombre": u.nombre, "rol": u.rol, "activa": u.activa,
+            "profesional_id": u.profesional_id,
+            "ultimo_acceso": u.ultimo_acceso.isoformat() if u.ultimo_acceso else None}
+
+
+# --- Entrar --------------------------------------------------------------
+
+@router.post("/acceso")
+def entrar(datos: Entrada, n: Nucleo = Depends(nucleo_actual)) -> dict:
+    if not n.api_token:
+        raise HTTPException(503, "Falta NUCLEO_API_TOKEN en el servidor")
+    usuario = datos.usuario.strip().lower()
+    with _cerrojo:
+        fallos, desde = _fallos.get(usuario, (0, 0.0))
+        if fallos >= INTENTOS_MAX and time.time() - desde < BLOQUEO_SEG:
+            raise HTTPException(429, "Demasiados intentos. Espera 15 minutos.")
+    with n.sesiones() as s:
+        u = s.scalar(select(Usuaria).where(Usuaria.usuario == usuario))
+        if u is None or not u.activa or not clave_correcta(datos.clave, u.clave_hash):
+            with _cerrojo:
+                fallos, desde = _fallos.get(usuario, (0, 0.0))
+                if time.time() - desde >= BLOQUEO_SEG:
+                    fallos = 0
+                _fallos[usuario] = (fallos + 1, time.time() if fallos == 0 else desde)
+            raise HTTPException(401, "Usuario o clave incorrectos")
+        with _cerrojo:
+            _fallos.pop(usuario, None)
+        u.ultimo_acceso = ahora()
+        s.commit()
+        return {"pase": emitir_pase(n.api_token, u.id), "usuaria": _usuaria(u)}
+
+
+@router.get("/yo")
+def yo(q: Quien = Depends(quien), n: Nucleo = Depends(nucleo_actual)) -> dict:
+    return {"id": q.usuaria_id, "nombre": q.nombre, "rol": q.rol, "whatsapp_listo": n.enviar_whatsapp is not None}
+
+
+# --- Usuarias (solo administración) ---------------------------------------
+
+def _comprobar(s: Session, rol: str | None, profesional_id: int | None) -> None:
+    if rol is not None and rol not in ROLES:
+        raise HTTPException(400, f"Rol no válido: usa {', '.join(ROLES)}")
+    if profesional_id is not None and s.get(Profesional, profesional_id) is None:
+        raise HTTPException(400, "Esa profesional no existe")
+
+
+@router.get("/usuarias")
+def usuarias(_: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> list[dict]:
+    return [_usuaria(u) for u in s.scalars(select(Usuaria).order_by(Usuaria.nombre))]
+
+
+@router.post("/usuarias", status_code=201)
+def crear_usuaria(datos: NuevaUsuaria, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+    _comprobar(s, datos.rol, datos.profesional_id)
+    if s.scalar(select(Usuaria.id).where(Usuaria.usuario == datos.usuario)):
+        raise HTTPException(409, "Ese usuario ya existe")
+    u = Usuaria(usuario=datos.usuario, nombre=datos.nombre.strip(), rol=datos.rol,
+                profesional_id=datos.profesional_id, clave_hash=cifrar_clave(datos.clave),
+                clave_cambiada_en=ahora() - timedelta(seconds=1))
+    s.add(u)
+    s.commit()
+    return _usuaria(u)
+
+
+@router.patch("/usuarias/{usuaria_id}")
+def cambiar_usuaria(usuaria_id: int, datos: CambioUsuaria, q: Quien = Depends(solo_admin),
+                    s: Session = Depends(sesion)) -> dict:
+    u = s.get(Usuaria, usuaria_id)
+    if u is None:
+        raise HTTPException(404, "No existe")
+    _comprobar(s, datos.rol, datos.profesional_id)
+    if q.usuaria_id == u.id and (datos.activa is False or (datos.rol and datos.rol != "admin")):
+        raise HTTPException(400, "No puedes quitarte a ti misma el acceso de administración")
+    for campo in ("nombre", "rol", "activa", "profesional_id"):
+        valor = getattr(datos, campo)
+        if valor is not None:
+            setattr(u, campo, valor)
+    if datos.clave:
+        u.clave_hash = cifrar_clave(datos.clave)
+    if datos.clave or datos.activa is False:
+        u.clave_cambiada_en = ahora()  # los pases anteriores dejan de valer
+    s.commit()
+    return _usuaria(u)
+
+
+# --- Contestar desde la bandeja --------------------------------------------
+
+@router.post("/conversaciones/{conversacion_id}/responder")
+def responder(conversacion_id: int, datos: Respuesta, q: Quien = Depends(quien),
+              n: Nucleo = Depends(nucleo_actual), s: Session = Depends(sesion)) -> dict:
+    """Manda un WhatsApp a la clienta en nombre del equipo y pausa el asistente en ese chat.
+    Solo dentro de las 24 h desde su último mensaje (regla de Meta para texto libre)."""
+    v = s.get(Conversacion, conversacion_id)
+    if v is None:
+        raise HTTPException(404, "No existe")
+    if v.canal != "whatsapp":
+        raise HTTPException(400, f"Desde la app aún no se puede contestar por {v.canal}")
+    if n.enviar_whatsapp is None:
+        raise HTTPException(503, "WhatsApp no está conectado todavía (faltan las claves de Meta)")
+    ultimo = s.scalar(select(Mensaje.creado).where(Mensaje.conversacion_id == v.id, Mensaje.sentido == "entrante")
+                      .order_by(Mensaje.id.desc()).limit(1))
+    if ultimo is not None and ultimo.tzinfo is None:
+        ultimo = ultimo.replace(tzinfo=ahora().tzinfo)
+    if ultimo is None or ahora() - ultimo > timedelta(hours=24):
+        raise HTTPException(409, "Han pasado más de 24 h desde su último mensaje: WhatsApp solo deja "
+                                 "escribir con una plantilla aprobada.")
+    texto = datos.texto.strip()
+    try:
+        wamid = n.enviar_whatsapp(v.contacto, texto)
+    except Exception as e:  # noqa: BLE001
+        log.exception("No se pudo mandar el WhatsApp desde la bandeja")
+        raise HTTPException(502, "WhatsApp no aceptó el mensaje. Prueba otra vez o contesta desde el móvil.") from e
+    m = registrar_mensaje(s, canal="whatsapp", contacto=v.contacto, sentido="saliente", autor="equipo",
+                          texto=texto, id_externo=wamid or None)
+    if m is not None:
+        m.usuaria = q.nombre
+    if n.pausar_asistente:
+        try:
+            n.pausar_asistente(v.contacto)
+        except Exception:  # noqa: BLE001
+            log.exception("No se pudo pausar el asistente")
+    s.commit()
+    return {"ok": True, "mensaje_id": m.id if m else None}

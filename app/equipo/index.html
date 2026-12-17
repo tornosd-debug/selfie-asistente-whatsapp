@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2f2a33">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Selfie · Equipo</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icono.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icono-192.png">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+  <!-- Entrar -->
+  <main id="pantalla-acceso" class="acceso" hidden>
+    <form id="form-acceso" class="tarjeta" autocomplete="on">
+      <h1>Selfie <span>Equipo</span></h1>
+      <label>Usuario <input name="usuario" autocomplete="username" autocapitalize="none" required></label>
+      <label>Clave <input name="clave" type="password" autocomplete="current-password" required></label>
+      <button type="submit">Entrar</button>
+      <p class="error" id="error-acceso" role="alert"></p>
+      <details class="admin-primera-vez">
+        <summary>Primera vez: entrar con la clave de administración</summary>
+        <p>Es la variable <code>NUCLEO_API_TOKEN</code> de Railway. Sirve para crear las cuentas del equipo.</p>
+        <label>Clave de administración <input id="token-admin" type="password" autocomplete="off"></label>
+        <button type="button" id="entrar-admin" class="secundario">Entrar como administración</button>
+      </details>
+    </form>
+  </main>
+
+  <!-- App -->
+  <div id="app" class="app" hidden>
+    <header class="barra">
+      <strong class="marca">Selfie</strong>
+      <nav>
+        <button data-vista="bandeja" class="activa">Bandeja <span id="contador" class="contador" hidden></span></button>
+        <button data-vista="agenda">Agenda</button>
+        <button data-vista="clientas">Clientas</button>
+        <button data-vista="equipo" id="nav-equipo" hidden>Equipo</button>
+      </nav>
+      <span class="quien" id="quien"></span>
+      <button id="salir" class="enlace">Salir</button>
+    </header>
+
+    <!-- Bandeja -->
+    <section id="vista-bandeja" class="vista bandeja">
+      <aside class="lista">
+        <div class="filtros">
+          <select id="filtro-estado" aria-label="Estado">
+            <option value="abierta">Abiertas</option>
+            <option value="cerrada">Cerradas</option>
+            <option value="todas">Todas</option>
+          </select>
+          <select id="filtro-canal" aria-label="Canal">
+            <option value="">Todos los canales</option>
+            <option value="whatsapp">WhatsApp</option>
+            <option value="instagram">Instagram</option>
+            <option value="web">Web</option>
+            <option value="telefono">Teléfono</option>
+          </select>
+        </div>
+        <div id="tareas" class="tareas"></div>
+        <ul id="conversaciones" class="conversaciones"></ul>
+      </aside>
+      <section class="chat" id="chat">
+        <p class="vacio">Elige una conversación.</p>
+      </section>
+      <aside class="ficha" id="ficha-bandeja"></aside>
+    </section>
+
+    <!-- Agenda -->
+    <section id="vista-agenda" class="vista agenda" hidden>
+      <div class="agenda-cabecera">
+        <button id="dia-anterior" aria-label="Día anterior">‹</button>
+        <input type="date" id="dia">
+        <button id="dia-siguiente" aria-label="Día siguiente">›</button>
+        <button id="hoy" class="secundario">Hoy</button>
+        <span class="nota">Lectura desde Koibox. Las citas se siguen creando y cambiando en Koibox.</span>
+      </div>
+      <div id="agenda" class="agenda-rejilla"></div>
+    </section>
+
+    <!-- Clientas -->
+    <section id="vista-clientas" class="vista clientas" hidden>
+      <div class="buscador">
+        <input type="search" id="buscar" placeholder="Nombre, apellido, móvil o email" autocomplete="off">
+      </div>
+      <div class="clientas-cuerpo">
+        <ul id="resultados" class="resultados"></ul>
+        <aside class="ficha" id="ficha-clientas"></aside>
+      </div>
+    </section>
+
+    <!-- Equipo -->
+    <section id="vista-equipo" class="vista equipo" hidden>
+      <h2>Cuentas del equipo</h2>
+      <table class="tabla">
+        <thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Agenda</th><th>Último acceso</th><th></th></tr></thead>
+        <tbody id="usuarias"></tbody>
+      </table>
+      <form id="form-usuaria" class="tarjeta nueva-usuaria">
+        <h3>Nueva cuenta</h3>
+        <label>Nombre <input name="nombre" required maxlength="80"></label>
+        <label>Usuario <input name="usuario" required pattern="[a-z0-9._\-]+" title="Minúsculas, números, punto o guion" autocapitalize="none"></label>
+        <label>Clave (mínimo 8) <input name="clave" type="password" minlength="8" required autocomplete="new-password"></label>
+        <label>Rol
+          <select name="rol"><option value="empleada">Empleada</option><option value="admin">Administración</option></select>
+        </label>
+        <label>Su agenda <select name="profesional_id" id="sel-profesional"><option value="">Ninguna</option></select></label>
+        <button type="submit">Crear</button>
+        <p class="error" id="error-usuaria" role="alert"></p>
+      </form>
+    </section>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

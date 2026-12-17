@@ -64,3 +64,11 @@ alembic revision --autogenerate -m "qué cambia"
 El servidor aplica las migraciones al arrancar. Las pruebas usan SQLite; para
 probar en Postgres: `NUCLEO_TEST_URL=postgresql+psycopg://... pytest tests/test_nucleo.py`
 (borra esa base de datos).
+
+## Revisión de notas de las fichas
+
+Una sola vez, al arrancar con `SYNC_KOIBOX=si`, el núcleo vuelve a leer las fichas de las clientas ya copiadas y **cuenta** cuántas tienen texto en `informacion_clinica` o `notas` y cuántas contienen palabras de salud (alergia, embarazo, medicación, contraindicación, enfermedades, cirugía...). No guarda ningún texto: el resultado sale en cifras en `/diagnostico/nucleo` → `revision_notas`. Sirve para decidir si `informacion_clinica` se puede copiar o no.
+
+## Información clínica y DNI (cifrados)
+
+Con `NUCLEO_CLAVE_CIFRADO` puesta (en Railway, valor `${{secret(48)}}`), cada ficha se guarda con la información clínica y el DNI **cifrados**. La clave no está en la base de datos. Al arrancar, las fichas copiadas antes se vuelven a leer una vez para completar esos datos. No salen por la API general ni se mandan a la IA; la app del equipo los mostrará solo a quien tenga permiso (fase 2). Si se cambia o se pierde la clave, lo cifrado deja de poder leerse.
