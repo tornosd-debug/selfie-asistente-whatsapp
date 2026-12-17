@@ -831,3 +831,35 @@ def test_saludo_segun_la_hora():
     from app.assistant import saludo_de_hora
     assert [saludo_de_hora(h) for h in (9, 13, 14, 20, 21, 2)] == \
         ["Buenos días", "Buenos días", "Buenas tardes", "Buenas tardes", "Buenas noches", "Buenas noches"]
+
+
+def test_historial_sin_notas_viejas_ni_silencios():
+    from app.assistant import _sin_razonamiento
+    h = [{"role": "user", "content": [{"type": "text", "text": "[Contexto: lunes. Ya pasaste… contesta SILENCIO]"},
+                                      {"type": "text", "text": "¿Hola?"}]},
+         {"role": "assistant", "content": [{"type": "text", "text": "SILENCIO"}]}]
+    limpio = _sin_razonamiento(h)
+    assert limpio[0]["content"] == [{"type": "text", "text": "¿Hola?"}]
+    assert "SILENCIO" not in json.dumps(limpio)
+
+
+def test_ultima_visita_sale_de_koibox_si_el_nucleo_no_la_tiene(entorno):
+    fk, koibox, settings, store = entorno
+
+    class Fichas:
+        def fichas_de_telefono(self, tel):
+            return {"elegida": None, "fichas": [{"koibox_id": 7, "nombre": "Lucía", "nombre_pila": "Lucía"}]}
+
+        def ultimos_servicios(self, kid):
+            return None  # el núcleo solo guarda los últimos 30 días
+
+    a = Asistente(settings, koibox, store, claude=FakeClaude([]), fichas=Fichas())
+    pedidas = []
+
+    def citas_de_cliente(cid, desde):
+        pedidas.append(cid)
+        return [{"fecha": "2026-03-02", "servicios": [{"id": 1}], "estado": {"nombre": "Realizada"}},
+                {"fecha": "2026-06-10", "servicios": [{"id": 2}], "estado": {"nombre": "Anulada por el usuario"}}]
+    a.agenda.citas_de_cliente = citas_de_cliente
+    r = a._servicios_ultima_vez("34600111222")
+    assert pedidas == [7] and r["fecha"] == "2026-03-02" and [s["id"] for s in r["servicios"]] == [1]
