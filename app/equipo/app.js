@@ -318,10 +318,25 @@ async function cargarFicha(clientaId, destino) {
       <dt>Avisos SMS</dt><dd>${c.acepta_sms ? "Sí" : "No"}</dd>
     </dl>
     ${c.notas ? `<h4>Notas</h4><div class="notas">${esc(c.notas)}</div>` : ""}
+    ${estado.yo.ve_salud ? `<h4>Datos de salud</h4><div class="privado"><button class="secundario ver-privado">Ver información clínica y DNI</button>
+      <p class="nota">Queda registrado quién lo consulta.</p></div>` : ""}
     ${f.tareas_pendientes.length ? `<h4>Pendiente</h4>${f.tareas_pendientes.map((t) => `<div class="cita-linea">${esc(t.titulo)}</div>`).join("")}` : ""}
     <h4>Próximas citas</h4>${f.proximas_citas.map(linea).join("") || '<p class="nota">Ninguna.</p>'}
     <h4>Últimas citas</h4>${f.ultimas_citas.map(linea).join("") || '<p class="nota">Ninguna.</p>'}
     ${f.llamadas.length ? `<h4>Llamadas</h4>${f.llamadas.map((l) => `<div class="cita-linea">${hora(l.inicio)} · ${l.sentido} · ${l.estado}</div>`).join("")}` : ""}`;
+  const boton = destino.querySelector(".ver-privado");
+  if (boton) boton.addEventListener("click", async () => {
+    const caja = boton.parentElement;
+    try {
+      const p = await api(`/clientas/${clientaId}/privado`);
+      const clinica = p.informacion_clinica == null ? "" : typeof p.informacion_clinica === "string"
+        ? p.informacion_clinica : JSON.stringify(p.informacion_clinica, null, 1);
+      caja.innerHTML = `<dl><dt>DNI</dt><dd>${esc(p.dni || "—")}</dd></dl>
+        <div class="notas">${esc(clinica || (p.leido_de_koibox ? "Sin información clínica." : "Aún no se ha copiado de Koibox."))}</div>`;
+    } catch (err) {
+      caja.innerHTML = `<p class="error">${esc(err.message)}</p>`;
+    }
+  });
 }
 
 // --- Agenda -----------------------------------------------------------------
@@ -425,21 +440,27 @@ async function cargarEquipo() {
   try {
     lista = await api("/usuarias");
   } catch (err) {
-    $("#usuarias").innerHTML = `<tr><td colspan="6" class="error">${esc(err.message)}</td></tr>`;
+    $("#usuarias").innerHTML = `<tr><td colspan="7" class="error">${esc(err.message)}</td></tr>`;
     return;
   }
   const nombreProf = (id) => estado.profesionales.find((p) => p.id === id)?.nombre || "—";
   $("#usuarias").innerHTML = lista.map((u) => `
     <tr class="${u.activa ? "" : "inactiva"}">
       <td>${esc(u.nombre)}</td><td>${esc(u.usuario)}</td><td>${u.rol === "admin" ? "Administración" : "Empleada"}</td>
-      <td>${esc(nombreProf(u.profesional_id))}</td><td>${u.ultimo_acceso ? hora(u.ultimo_acceso) : "Nunca"}</td>
+      <td>${esc(nombreProf(u.profesional_id))}</td>
+      <td><button class="secundario" data-salud="${u.id}" data-valor="${!u.ve_datos_salud}">${u.ve_datos_salud ? "Sí, quitar" : "No, dar"}</button></td>
+      <td>${u.ultimo_acceso ? hora(u.ultimo_acceso) : "Nunca"}</td>
       <td><button class="secundario" data-clave="${u.id}">Nueva clave</button>
           <button class="secundario" data-activa="${u.id}" data-valor="${!u.activa}">${u.activa ? "Dar de baja" : "Reactivar"}</button></td>
-    </tr>`).join("") || `<tr><td colspan="6" class="nota">Aún no hay cuentas. Crea la tuya primero, como administración.</td></tr>`;
+    </tr>`).join("") || `<tr><td colspan="7" class="nota">Aún no hay cuentas. Crea la tuya primero, como administración.</td></tr>`;
   $$("[data-clave]").forEach((b) => b.addEventListener("click", async () => {
     const clave = prompt("Nueva clave (mínimo 8 caracteres). Díctasela a la persona en persona, no por WhatsApp.");
     if (!clave) return;
     try { await api(`/usuarias/${b.dataset.clave}`, { method: "PATCH", body: JSON.stringify({ clave }) }); cargarEquipo(); }
+    catch (err) { alert(err.message); }
+  }));
+  $$("[data-salud]").forEach((b) => b.addEventListener("click", async () => {
+    try { await api(`/usuarias/${b.dataset.salud}`, { method: "PATCH", body: JSON.stringify({ ve_datos_salud: b.dataset.valor === "true" }) }); cargarEquipo(); }
     catch (err) { alert(err.message); }
   }));
   $$("[data-activa]").forEach((b) => b.addEventListener("click", async () => {
@@ -453,6 +474,7 @@ $("#form-usuaria").addEventListener("submit", async (e) => {
   const f = new FormData(e.target);
   const datos = Object.fromEntries(f);
   datos.profesional_id = datos.profesional_id ? Number(datos.profesional_id) : null;
+  datos.ve_datos_salud = f.get("ve_datos_salud") === "on";
   try {
     await api("/usuarias", { method: "POST", body: JSON.stringify(datos) });
     e.target.reset();

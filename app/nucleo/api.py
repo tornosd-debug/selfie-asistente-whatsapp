@@ -39,6 +39,7 @@ class Quien:
     usuaria_id: int | None  # None = NUCLEO_API_TOKEN (administración)
     nombre: str
     rol: str
+    ve_salud: bool = False
 
 
 def quien(authorization: str | None = Header(default=None), n: Nucleo = Depends(nucleo_actual)) -> Quien:
@@ -46,7 +47,7 @@ def quien(authorization: str | None = Header(default=None), n: Nucleo = Depends(
         raise HTTPException(503, "Falta NUCLEO_API_TOKEN en el servidor")
     dado = (authorization or "").removeprefix("Bearer ").strip()
     if hmac.compare_digest(dado.encode(), n.api_token.encode()):
-        return Quien(None, "Administración", "admin")
+        return Quien(None, "Administración", "admin", True)
     pase = leer_pase(n.api_token, dado) if dado else None
     if pase:
         with n.sesiones() as s:
@@ -54,7 +55,7 @@ def quien(authorization: str | None = Header(default=None), n: Nucleo = Depends(
             if u and u.activa:
                 cambio = u.clave_cambiada_en
                 if pase.emitido_ms > int(cambio.replace(tzinfo=cambio.tzinfo or ahora().tzinfo).timestamp() * 1000):
-                    return Quien(u.id, u.nombre, u.rol)
+                    return Quien(u.id, u.nombre, u.rol, u.ve_datos_salud)
     raise HTTPException(401, "Token no válido")
 
 

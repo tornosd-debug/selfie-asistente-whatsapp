@@ -9,7 +9,7 @@ from app.main import app
 from app.nucleo import equipo
 from app.nucleo.acceso import emitir_pase, leer_pase
 from app.nucleo.modelos import Mensaje, ahora
-from tests.test_nucleo import cliente_api, entorno  # noqa: F401 - fixtures
+from tests.test_nucleo import HOY, cliente_api, entorno  # noqa: F401 - fixtures
 
 ADMIN = {"Authorization": "Bearer t0k3n"}
 
@@ -131,3 +131,57 @@ def test_la_app_se_sirve():
     assert r.status_code == 200 and "OlivIA" in r.text
     assert c.get("/equipo", follow_redirects=False).status_code in (301, 302, 307)
     assert c.get("/equipo/manifest.webmanifest").status_code == 200
+
+
+def test_datos_privados_con_permiso_y_registro(cliente_api):
+    from app.nucleo.cifrado import Cifrador
+    from app.nucleo.modelos import AccesoDatos
+    fk, n, c = cliente_api
+    n.cifrador = n.sync.cifrador = Cifrador("una-clave-de-pruebas-larga-y-aleatoria-123")
+    n.sync.citas(HOY, HOY)
+    clienta_id = c.get("/api/v1/clientas", params={"q": "Lucía"}, headers=ADMIN).json()[0]["id"]
+    crear(c)
+    h = entrar(c)
+    assert c.get(f"/api/v1/clientas/{clienta_id}/privado", headers=h).status_code == 403
+    u = c.get("/api/v1/usuarias", headers=ADMIN).json()[0]
+    c.patch(f"/api/v1/usuarias/{u['id']}", headers=ADMIN, json={"ve_datos_salud": True})
+    assert c.get("/api/v1/yo", headers=h).json()["ve_salud"] is True  # el permiso vale al momento
+    r = c.get(f"/api/v1/clientas/{clienta_id}/privado", headers=h)
+    assert r.status_code == 200 and r.json() == {"informacion_clinica": "Alergia X", "dni": "12345678Z",
+                                                 "leido_de_koibox": True}
+    with n.sesiones() as s:
+        accesos = s.query(AccesoDatos).all()
+        assert [(a.usuaria, a.clienta_id) for a in accesos] == [("Marga", clienta_id)]
+
+
+def _aviso_zadarma(c, datos, secreto="zd-secreto", firma=None):
+    from urllib.parse import urlencode
+    from app.nucleo.centralita import firma_zadarma
+    if datos["event"] == "NOTIFY_END":
+        texto = datos["caller_id"] + datos["called_did"] + datos["call_start"]
+    else:
+        texto = datos.get("internal", "") + datos["destination"] + datos["call_start"]
+    return c.post("/api/v1/zadarma/aviso", content=urlencode(datos),
+                  headers={"Content-Type": "application/x-www-form-urlencoded",
+                           "Signature": firma or firma_zadarma(secreto, texto)})
+
+
+def test_llamadas_de_zadarma(cliente_api, monkeypatch):
+    _, n, c = cliente_api
+    monkeypatch.setenv("ZADARMA_API_SECRET", "zd-secreto")
+    assert c.get("/api/v1/zadarma/aviso", params={"zd_echo": "abc123"}).text == "abc123"
+    perdida = {"event": "NOTIFY_END", "call_start": "2026-12-17 19:00:05", "pbx_call_id": "in_1",
+               "caller_id": "+34600111222", "called_did": "34954709934", "duration": "0",
+               "disposition": "no answer"}
+    assert _aviso_zadarma(c, perdida, firma="mala").status_code == 401
+    assert _aviso_zadarma(c, perdida).status_code == 200
+    assert _aviso_zadarma(c, perdida).status_code == 200  # repetido: no se duplica
+    bandeja = c.get("/api/v1/bandeja", headers=ADMIN).json()
+    assert [t["tipo"] for t in bandeja["tareas"]] == ["devolver_llamada"]
+    assert bandeja["conversaciones"][0]["canal"] == "telefono"
+    # Se le devuelve la llamada y contesta: la tarea queda hecha
+    devuelta = {"event": "NOTIFY_OUT_END", "call_start": "2026-12-17 19:10:00", "pbx_call_id": "out_1",
+                "internal": "100", "destination": "600111222", "duration": "75", "disposition": "answered"}
+    assert _aviso_zadarma(c, devuelta).status_code == 200
+    assert c.get("/api/v1/bandeja", headers=ADMIN).json()["tareas"] == []
+    assert c.post("/api/v1/zadarma/aviso", content="event=NOTIFY_START").json()["ignorado"] == "NOTIFY_START"

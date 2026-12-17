@@ -22,6 +22,7 @@ from .assistant import Asistente
 from .config import Settings
 from .koibox import KoiboxClient
 from .nucleo.api import router as router_nucleo
+from .nucleo.centralita import router as router_centralita
 from .nucleo.equipo import router as router_equipo
 from .nucleo.nucleo import nucleo_global
 from .nucleo.planificador import bucle as bucle_nucleo
@@ -34,6 +35,7 @@ log = logging.getLogger("selfie")
 app = FastAPI(title="Selfie Beauty · asistente de WhatsApp y núcleo de gestión")
 app.include_router(router_nucleo)
 app.include_router(router_equipo)
+app.include_router(router_centralita)
 @app.get("/equipo", include_in_schema=False)
 def equipo_sin_barra() -> RedirectResponse:
     return RedirectResponse("/equipo/")

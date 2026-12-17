@@ -295,5 +295,17 @@ class Usuaria(Base):
     # Los accesos anteriores a esta fecha dejan de valer (cambio de clave o baja)
     clave_cambiada_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
     activa: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Puede ver la información clínica y el DNI de las fichas (cada consulta queda registrada)
+    ve_datos_salud: Mapped[bool] = mapped_column(Boolean, default=False)
     ultimo_acceso: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     creada: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
+class AccesoDatos(Base):
+    """Registro de quién consultó datos privados de una ficha (información clínica, DNI)."""
+    __tablename__ = "accesos_datos"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuaria: Mapped[str] = mapped_column(String(80))
+    clienta_id: Mapped[int] = mapped_column(ForeignKey("clientas.id", ondelete="CASCADE"), index=True)
+    que: Mapped[str] = mapped_column(String(80))
+    cuando: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, index=True)

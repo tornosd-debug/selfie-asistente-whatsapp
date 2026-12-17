@@ -97,7 +97,7 @@
     <section id="vista-equipo" class="vista equipo" hidden>
       <h2>Cuentas del equipo</h2>
       <table class="tabla">
-        <thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Agenda</th><th>Último acceso</th><th></th></tr></thead>
+        <thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Agenda</th><th>Datos de salud</th><th>Último acceso</th><th></th></tr></thead>
         <tbody id="usuarias"></tbody>
       </table>
       <form id="form-usuaria" class="tarjeta nueva-usuaria">
@@ -109,6 +109,7 @@
           <select name="rol"><option value="empleada">Empleada</option><option value="admin">Administración</option></select>
         </label>
         <label>Su agenda <select name="profesional_id" id="sel-profesional"><option value="">Ninguna</option></select></label>
+        <label class="casilla"><input type="checkbox" name="ve_datos_salud"> Puede ver información clínica y DNI</label>
         <button type="submit">Crear</button>
         <p class="error" id="error-usuaria" role="alert"></p>
       </form>

@@ -22,3 +22,13 @@ Dirección: `https://<servidor>/equipo/`. Se puede instalar en el móvil o la ta
 - Claves guardadas con scrypt. Cinco intentos fallidos bloquean ese usuario 15 minutos.
 - El acceso dura 30 días por dispositivo. Cambiar la clave o dar de baja a alguien cierra sus accesos al momento.
 - Si se cambia `NUCLEO_API_TOKEN`, todo el equipo tiene que volver a entrar.
+
+## Llamadas (centralita Zadarma)
+
+1. En Zadarma: Ajustes > Integraciones y API > Claves de la API. Copia la clave secreta (Secret) a Railway como `ZADARMA_API_SECRET`.
+2. En Zadarma: Ajustes > Integraciones y API > Notificaciones, en «Sobre llamadas de la centralita» pon `https://<servidor>/api/v1/zadarma/aviso` y marca los avisos de fin de llamada entrante (NOTIFY_END) y saliente (NOTIFY_OUT_END).
+3. Cada llamada terminada aparece en la bandeja (canal Teléfono) y en la ficha. Una entrante no contestada crea «Devolver llamada a …»; cuando se habla con ese número (entrante o saliente contestada), la tarea queda hecha.
+
+## Información clínica y DNI
+
+Solo las cuentas con «Datos de salud: Sí» (lo marca administración en «Equipo») ven el botón en la ficha. Cada consulta queda registrada (tabla `accesos_datos`: quién, qué ficha y cuándo).
