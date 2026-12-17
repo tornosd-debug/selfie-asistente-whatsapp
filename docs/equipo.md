@@ -132,3 +132,11 @@ está en varias fichas (madre e hija, pareja…), no se adivina:
 - Chat **parpadeando**: OlivIA lo ha pasado al equipo y ninguna compañera lo ha abierto. Al abrirlo deja de
   parpadear; si en 30 minutos nadie contesta, vuelve a parpadear. Contestar (desde la bandeja o el móvil)
   o cerrar el chat lo apaga del todo.
+
+## Botones de OlivIA en WhatsApp
+
+Para dar horas, OlivIA primero pregunta con botones «Mañana / Mediodía / Tarde» (mañana: antes de las
+13:00; mediodía: 13:00-16:00; tarde: desde las 16:00) y después manda las horas libres de esa franja
+(hasta 8, «10:30 Marga») en una lista que la clienta toca. WhatsApp admite 3 botones como mucho: con más
+opciones sale el botón «Ver opciones» que despliega la lista. En la bandeja se ven como
+«[Opciones: …]» debajo del mensaje.

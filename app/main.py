@@ -346,9 +346,15 @@ def procesar(m: dict) -> None:
         store.anotar_mensaje_clienta(m["telefono"], m["texto"])
         respuesta = asistente.responder(m["telefono"], m["nombre"], m["texto"])
         if respuesta:
-            enviado = wa.enviar_texto(m["telefono"], respuesta)
+            opciones = getattr(respuesta, "opciones", None)
+            if opciones:
+                enviado = wa.enviar_opciones(m["telefono"], str(respuesta), opciones)
+                texto = f"{respuesta}\n[Opciones: {' | '.join(opciones)}]"
+            else:
+                enviado = wa.enviar_texto(m["telefono"], str(respuesta))
+                texto = str(respuesta)
             wamid = ((enviado or {}).get("messages") or [{}])[0].get("id")
             guardar_en_bandeja(telefono=m["telefono"], sentido="saliente", autor="asistente",
-                               texto=respuesta, id_externo=wamid)
+                               texto=texto, id_externo=wamid)
     except Exception:
         log.exception("Error procesando el mensaje %s", m.get("id"))

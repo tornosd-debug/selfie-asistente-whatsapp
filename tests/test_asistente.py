@@ -672,3 +672,51 @@ def test_numero_compartido_pregunta_quien_es(entorno):
     # Un id que no es de este número no vale
     with pytest.raises(ValueError):
         a._elegir_ficha("34600111222", 12345)
+
+
+def test_franja_y_horas_con_botones(entorno):
+    fk, koibox, settings, store = entorno
+    claude = FakeClaude([
+        resp(herramienta("ofrecer_opciones", {"texto": "¿Mañana, mediodía o tarde?",
+                                              "opciones": ["Mañana", "Mediodía", "Tarde"]}), stop="tool_use"),
+        resp(herramienta("ver_huecos", {"servicio_ids": [1], "fecha": FECHA, "empleada_id": None,
+                                        "franja": "mañana"}), stop="tool_use"),
+        resp(herramienta("ofrecer_opciones", {"texto": "Tengo estas horas:",
+                                              "opciones": ["10:00 Marga", "11:30 Marga"]}), stop="tool_use"),
+    ])
+    a = Asistente(settings, koibox, store, claude=claude)
+    r = a.responder("34600111222", "Lucía", "Quiero láser piernas mañana")
+    assert r == "¿Mañana, mediodía o tarde?" and r.opciones == ["Mañana", "Mediodía", "Tarde"]
+    r = a.responder("34600111222", "Lucía", "Mañana")
+    assert r.opciones == ["10:00 Marga", "11:30 Marga"]
+    huecos = json.loads(claude.llamadas[2][-1]["content"][0]["content"])
+    assert [h["hora"] for h in huecos["huecos"]] == ["10:00", "11:30"]
+    # El historial alterna bien y recuerda lo que se ofreció
+    historial = store.historial("34600111222")
+    assert "[Opciones: 10:00 Marga | 11:30 Marga]" in historial[-1]["content"][0]["text"]
+    roles = [m["role"] for m in historial]
+    assert all(x != y for x, y in zip(roles, roles[1:]))
+
+
+def test_franja_filtra_huecos(entorno):
+    _, koibox, settings, store = entorno
+    a = Asistente(settings, koibox, store, claude=FakeClaude([]))
+    assert a._ver_huecos("346", [1], FECHA, None, "tarde")["huecos"] == []
+    assert len(a._ver_huecos("346", [1], FECHA, None, None)["huecos"]) == 2
+
+
+def test_enviar_opciones_botones_o_lista():
+    from app.whatsapp import WhatsAppClient
+    enviados = []
+
+    def handler(req):
+        enviados.append(json.loads(req.content))
+        return httpx.Response(200, json={"messages": [{"id": "wamid.1"}]})
+
+    wa = WhatsAppClient("t", "123", http=httpx.Client(transport=httpx.MockTransport(handler)))
+    wa.enviar_opciones("346", "¿Cuándo?", ["Mañana", "Mediodía", "Tarde"])
+    wa.enviar_opciones("346", "Horas:", [f"{h}:00 Marga" for h in range(10, 15)])
+    botones, lista = enviados[0]["interactive"], enviados[1]["interactive"]
+    assert botones["type"] == "button" and [b["reply"]["title"] for b in botones["action"]["buttons"]] == \
+        ["Mañana", "Mediodía", "Tarde"]
+    assert lista["type"] == "list" and len(lista["action"]["sections"][0]["rows"]) == 5

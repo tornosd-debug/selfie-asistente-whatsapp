@@ -19,6 +19,17 @@ from . import estilo
 log = logging.getLogger(__name__)
 
 MAX_VUELTAS = 8
+FRANJAS = {"mañana": ("00:00", "13:00"), "mediodía": ("13:00", "16:00"), "tarde": ("16:00", "23:59")}
+
+
+class Respuesta(str):
+    """Texto a enviar; si trae `opciones`, se manda con botones o lista de WhatsApp."""
+    opciones: list[str] = []
+
+    def __new__(cls, texto: str, opciones: list[str] | None = None):
+        r = super().__new__(cls, texto)
+        r.opciones = list(opciones or [])
+        return r
 
 PROMPT_NEGOCIO = """\
 Eres OlivIA, la asistente virtual con inteligencia artificial de {negocio}, un centro de estética y peluquería en Sevilla \
@@ -46,7 +57,9 @@ servicios combinados. Si la cita lleva varios servicios, el combinado va el prim
 
 Para reservar:
 1. Averigua el servicio (buscar_servicios), el día y, si tiene preferencia, la profesional.
-2. Consulta los huecos (ver_huecos) y ofrece como mucho tres horas. No todas las profesionales hacen \
+2. Si no ha dicho a qué hora le viene bien, pregúntale primero con ofrecer_opciones si prefiere \
+mañana, mediodía o tarde. Después consulta ver_huecos con esa franja y dale las horas libres (hasta 8) \
+también con ofrecer_opciones, cada una como "10:30 Marga". No todas las profesionales hacen \
 todos los servicios: ofrece solo las que ver_huecos devuelve para ese servicio y nunca prometas una \
 profesional antes de consultarlo. Si la clienta pide una que no aparece, dile que con ella no es posible \
 y ofrécele otra compañera u otro día.
@@ -102,8 +115,10 @@ HERRAMIENTAS = [
                 "fecha": {"type": "string", "description": "AAAA-MM-DD"},
                 "empleada_id": {"type": ["integer", "null"],
                                 "description": "Solo si la clienta quiere una profesional concreta"},
+                "franja": {"type": "string", "enum": ["mañana", "mediodía", "tarde", "todo el día"],
+                           "description": "mañana: antes de las 13:00; mediodía: 13:00-16:00; tarde: desde las 16:00"},
             },
-            "required": ["servicio_ids", "fecha", "empleada_id"],
+            "required": ["servicio_ids", "fecha", "empleada_id", "franja"],
             "additionalProperties": False,
         },
     },
@@ -133,6 +148,24 @@ HERRAMIENTAS = [
         "strict": True,
         "input_schema": {"type": "object", "properties": {}, "required": [],
                          "additionalProperties": False},
+    },
+    {
+        "name": "ofrecer_opciones",
+        "description": "Envía tu mensaje con opciones que la clienta toca en vez de escribir (botones o lista "
+                       "de WhatsApp). Úsalo para preguntar mañana/mediodía/tarde, para dar las horas libres y "
+                       "para elecciones cortas. Es tu mensaje de este turno: no escribas nada más después. "
+                       "Lo que toque te llegará como su respuesta.",
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "texto": {"type": "string", "description": "El mensaje, corto (una frase)"},
+                "opciones": {"type": "array", "items": {"type": "string"},
+                             "description": "De 2 a 10 opciones, cada una de 24 letras como mucho"},
+            },
+            "required": ["texto", "opciones"],
+            "additionalProperties": False,
+        },
     },
     {
         "name": "elegir_ficha",
@@ -196,7 +229,8 @@ INSTRUCCIONES_CAMBIOS = """Cambiar o anular una cita:
 1. Busca la cita con mis_citas. Si tiene varias, pregunta cuál.
 2. Si en mis_citas pone se_puede_cambiar: false, o faltan menos de {horas} horas, pásala a una persona \
 (pasar_a_persona).
-3. Para cambiarla: ver_huecos con los servicio_ids de esa cita, ofrece como mucho tres horas, resume \
+3. Para cambiarla: pregunta la franja y ofrece las horas con ofrecer_opciones, igual que al reservar \
+(ver_huecos con los servicio_ids de esa cita); resume \
 el cambio en una línea ("Te paso la cita al jueves 19 a las 17:00 con Marga, ¿vale?") y, tras su sí, cambiar_cita.
 4. Para anularla: antes ofrece buscar otro día. Si aun así quiere anularla, confirma en una línea \
 ("¿Te anulo la cita del viernes 20 a las 11:30?") y, tras su sí, anular_cita."""
@@ -328,6 +362,9 @@ class Asistente:
                 return "Le paso tu mensaje a una compañera, que te contestará por aquí en horario del centro."
 
             usos = [b for b in resp.content if b.type == "tool_use"]
+            opciones = next((u for u in usos if u.name == "ofrecer_opciones"), None)
+            if opciones is not None and resp.stop_reason == "tool_use":
+                return self._con_opciones(mensajes, usos, opciones.input)
             if resp.stop_reason != "tool_use" or not usos:
                 return "".join(b.text for b in resp.content if b.type == "text").strip() or "¿Me lo repites, por favor?"
 
@@ -346,13 +383,25 @@ class Asistente:
         self._pasar(telefono, "La conversación se alargó sin resolverse")
         return "Le paso tu consulta a una compañera, que te escribirá por aquí en horario del centro."
 
+    def _con_opciones(self, mensajes: list[dict], usos: list, entrada: dict) -> Respuesta:
+        """Cierra el turno con un mensaje de opciones. En el historial queda como texto normal."""
+        opciones = [o.strip()[:24] for o in entrada.get("opciones") or [] if o and o.strip()][:10]
+        texto = (entrada.get("texto") or "").strip() or "¿Qué prefieres?"
+        mensajes.append({"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": u.id,
+             "content": "Enviado" if u.name == "ofrecer_opciones" else "No ejecutada: antes se mandaron opciones",
+             **({} if u.name == "ofrecer_opciones" else {"is_error": True})} for u in usos]})
+        mensajes.append({"role": "assistant", "content": [
+            {"type": "text", "text": texto + ("\n[Opciones: " + " | ".join(opciones) + "]" if opciones else "")}]})
+        return Respuesta(texto, opciones if len(opciones) >= 2 else None)
+
     # --- Herramientas ---------------------------------------------------
     def _ejecutar(self, telefono: str, nombre: str, entrada: dict) -> object:
         if nombre == "buscar_servicios":
             return self._buscar_servicios(entrada["texto"])
         if nombre == "ver_huecos":
             return self._ver_huecos(telefono, entrada["servicio_ids"], entrada["fecha"],
-                                    entrada.get("empleada_id"))
+                                    entrada.get("empleada_id"), entrada.get("franja"))
         if nombre == "reservar_cita":
             return self._reservar(telefono, entrada)
         if nombre == "cambiar_cita" and self.s.cambios_citas:
@@ -405,7 +454,7 @@ class Asistente:
         return dia
 
     def _ver_huecos(self, telefono: str, servicio_ids: list[int], fecha: str,
-                    empleada_id: int | None) -> dict:
+                    empleada_id: int | None, franja: str | None = None) -> dict:
         self._validar_fecha(fecha)
         if not all(self.agenda.servicio(i) for i in servicio_ids):
             raise ValueError("algún servicio no existe o no se reserva online; búscalo con buscar_servicios")
@@ -413,6 +462,9 @@ class Asistente:
         ahora = datetime.now(self.tz)
         if date.fromisoformat(fecha) == ahora.date():
             huecos = [h for h in huecos if h["hora"] > ahora.strftime("%H:%M")]
+        if franja in FRANJAS:
+            desde, hasta = FRANJAS[franja]
+            huecos = [h for h in huecos if desde <= h["hora"] < hasta]
         vistos = self._huecos_vistos.setdefault(telefono, set())
         for h in huecos:
             vistos.add((fecha, h["hora"], h["user"]))
