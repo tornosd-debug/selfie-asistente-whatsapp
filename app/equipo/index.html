@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#2f2a33">
   <meta name="robots" content="noindex, nofollow">
-  <title>Selfie · Equipo</title>
+  <title>OlivIA · Selfie Beauty</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icono.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icono-192.png">
@@ -15,7 +15,8 @@
   <!-- Entrar -->
   <main id="pantalla-acceso" class="acceso" hidden>
     <form id="form-acceso" class="tarjeta" autocomplete="on">
-      <h1>Selfie <span>Equipo</span></h1>
+      <h1>Oliv<span>IA</span></h1>
+      <p class="nota">Selfie Beauty · equipo</p>
       <label>Usuario <input name="usuario" autocomplete="username" autocapitalize="none" required></label>
       <label>Clave <input name="clave" type="password" autocomplete="current-password" required></label>
       <button type="submit">Entrar</button>
@@ -32,7 +33,7 @@
   <!-- App -->
   <div id="app" class="app" hidden>
     <header class="barra">
-      <strong class="marca">Selfie</strong>
+      <strong class="marca">Oliv<span>IA</span></strong>
       <nav>
         <button data-vista="bandeja" class="activa">Bandeja <span id="contador" class="contador" hidden></span></button>
         <button data-vista="agenda">Agenda</button>
@@ -96,7 +97,7 @@
     <section id="vista-equipo" class="vista equipo" hidden>
       <h2>Cuentas del equipo</h2>
       <table class="tabla">
-        <thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Agenda</th><th>Último acceso</th><th></th></tr></thead>
+        <thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Agenda</th><th>Datos de salud</th><th>Último acceso</th><th></th></tr></thead>
         <tbody id="usuarias"></tbody>
       </table>
       <form id="form-usuaria" class="tarjeta nueva-usuaria">
@@ -108,9 +109,33 @@
           <select name="rol"><option value="empleada">Empleada</option><option value="admin">Administración</option></select>
         </label>
         <label>Su agenda <select name="profesional_id" id="sel-profesional"><option value="">Ninguna</option></select></label>
+        <label class="casilla"><input type="checkbox" name="ve_datos_salud"> Puede ver información clínica y DNI</label>
         <button type="submit">Crear</button>
         <p class="error" id="error-usuaria" role="alert"></p>
       </form>
+
+      <h2>Consentimientos</h2>
+      <p class="nota">Cada consentimiento se asigna a los servicios que lo piden. Si cambias el texto, se crea una versión nueva y hay que volver a firmarlo.</p>
+      <div id="plantillas" class="plantillas"></div>
+      <button id="nueva-plantilla" class="secundario">Nuevo consentimiento</button>
+      <form id="form-plantilla" class="tarjeta form-plantilla" hidden>
+        <h3>Nuevo consentimiento</h3>
+        <label>Nombre <input name="nombre" required maxlength="120" placeholder="Láser diodo"></label>
+        <label>Texto que lee y firma la clienta <textarea name="texto" rows="12" required minlength="20"></textarea></label>
+        <label class="casilla"><input type="checkbox" name="pide_cuestionario" checked> Pedirle que marque sus casillas de salud al firmar</label>
+        <label class="casilla fila-activa"><input type="checkbox" name="activa" checked> Activo</label>
+        <label>Servicios que lo piden <input class="buscar-servicio" placeholder="Buscar servicio…" autocomplete="off"></label>
+        <div class="lista-servicios casillas"></div>
+        <div><button type="submit">Guardar</button> <button type="button" class="secundario" id="cancelar-plantilla">Cancelar</button></div>
+        <p class="error" id="error-plantilla" role="alert"></p>
+      </form>
+
+      <h2>Contraindicaciones por servicio</h2>
+      <p class="nota">Si una clienta tiene marcada una casilla que choca con el servicio de su cita, la cita sale con ⚠ en la agenda y en su ficha. Es una comparación fija, sin IA. Las listas las valida el centro.</p>
+      <ul id="contraindicadas" class="contraindicadas"></ul>
+      <label class="buscar-contra">Añadir o cambiar un servicio <input id="buscar-contra" placeholder="Buscar servicio…" autocomplete="off"></label>
+      <ul id="opciones-contra" class="resultados opciones-contra"></ul>
+      <div id="editar-contra" class="tarjeta editar-contra"></div>
     </section>
   </div>
 

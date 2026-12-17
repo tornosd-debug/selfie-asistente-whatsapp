@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from .acceso import cifrar_clave, clave_correcta, emitir_pase
 from .api import Quien, nucleo_actual, quien, sesion, solo_admin
 from .comunicacion import registrar_mensaje
-from .modelos import ROLES, Conversacion, Mensaje, Profesional, Usuaria, ahora
+from .modelos import ROLES, AccesoDatos, Clienta, Conversacion, Mensaje, Profesional, Usuaria, ahora
 from .nucleo import Nucleo
 
 log = logging.getLogger("selfie.nucleo.equipo")
@@ -38,6 +38,7 @@ class NuevaUsuaria(BaseModel):
     clave: str = Field(min_length=8, max_length=200)
     rol: str = "empleada"
     profesional_id: int | None = None
+    ve_datos_salud: bool = False
 
 
 class CambioUsuaria(BaseModel):
@@ -46,6 +47,7 @@ class CambioUsuaria(BaseModel):
     rol: str | None = None
     activa: bool | None = None
     profesional_id: int | None = None
+    ve_datos_salud: bool | None = None
 
 
 class Respuesta(BaseModel):
@@ -54,7 +56,7 @@ class Respuesta(BaseModel):
 
 def _usuaria(u: Usuaria) -> dict:
     return {"id": u.id, "usuario": u.usuario, "nombre": u.nombre, "rol": u.rol, "activa": u.activa,
-            "profesional_id": u.profesional_id,
+            "profesional_id": u.profesional_id, "ve_datos_salud": u.ve_datos_salud,
             "ultimo_acceso": u.ultimo_acceso.isoformat() if u.ultimo_acceso else None}
 
 
@@ -87,7 +89,8 @@ def entrar(datos: Entrada, n: Nucleo = Depends(nucleo_actual)) -> dict:
 
 @router.get("/yo")
 def yo(q: Quien = Depends(quien), n: Nucleo = Depends(nucleo_actual)) -> dict:
-    return {"id": q.usuaria_id, "nombre": q.nombre, "rol": q.rol, "whatsapp_listo": n.enviar_whatsapp is not None}
+    return {"id": q.usuaria_id, "nombre": q.nombre, "rol": q.rol, "ve_salud": q.ve_salud,
+            "whatsapp_listo": n.enviar_whatsapp is not None}
 
 
 # --- Usuarias (solo administración) ---------------------------------------
@@ -111,6 +114,7 @@ def crear_usuaria(datos: NuevaUsuaria, _: Quien = Depends(solo_admin), s: Sessio
         raise HTTPException(409, "Ese usuario ya existe")
     u = Usuaria(usuario=datos.usuario, nombre=datos.nombre.strip(), rol=datos.rol,
                 profesional_id=datos.profesional_id, clave_hash=cifrar_clave(datos.clave),
+                ve_datos_salud=datos.ve_datos_salud,
                 clave_cambiada_en=ahora() - timedelta(seconds=1))
     s.add(u)
     s.commit()
@@ -126,7 +130,7 @@ def cambiar_usuaria(usuaria_id: int, datos: CambioUsuaria, q: Quien = Depends(so
     _comprobar(s, datos.rol, datos.profesional_id)
     if q.usuaria_id == u.id and (datos.activa is False or (datos.rol and datos.rol != "admin")):
         raise HTTPException(400, "No puedes quitarte a ti misma el acceso de administración")
-    for campo in ("nombre", "rol", "activa", "profesional_id"):
+    for campo in ("nombre", "rol", "activa", "profesional_id", "ve_datos_salud"):
         valor = getattr(datos, campo)
         if valor is not None:
             setattr(u, campo, valor)
@@ -136,6 +140,29 @@ def cambiar_usuaria(usuaria_id: int, datos: CambioUsuaria, q: Quien = Depends(so
         u.clave_cambiada_en = ahora()  # los pases anteriores dejan de valer
     s.commit()
     return _usuaria(u)
+
+
+# --- Datos privados de la ficha ------------------------------------------------
+
+@router.get("/clientas/{clienta_id}/privado")
+def datos_privados(clienta_id: int, q: Quien = Depends(quien), n: Nucleo = Depends(nucleo_actual),
+                   s: Session = Depends(sesion)) -> dict:
+    """Información clínica y DNI, descifrados. Solo con permiso, y cada consulta queda registrada."""
+    if not q.ve_salud:
+        raise HTTPException(403, "No tienes permiso para ver los datos de salud")
+    c = s.get(Clienta, clienta_id)
+    if c is None:
+        raise HTTPException(404, "No existe")
+    if n.cifrador is None:
+        raise HTTPException(503, "Falta NUCLEO_CLAVE_CIFRADO en el servidor")
+    try:
+        clinica = n.cifrador.descifrar(c.informacion_clinica_cifrada) if c.informacion_clinica_cifrada else None
+        dni = n.cifrador.descifrar(c.dni_cifrado) if c.dni_cifrado else None
+    except ValueError as e:
+        raise HTTPException(500, str(e)) from e
+    s.add(AccesoDatos(usuaria=q.nombre, clienta_id=c.id, que="informacion_clinica y dni"))
+    s.commit()
+    return {"informacion_clinica": clinica, "dni": dni, "leido_de_koibox": c.privados_leidos_en is not None}
 
 
 # --- Contestar desde la bandeja --------------------------------------------

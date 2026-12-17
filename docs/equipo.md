@@ -1,4 +1,4 @@
-# App del equipo (fase 2)
+# OlivIA: app del equipo (fase 2)
 
 Dirección: `https://<servidor>/equipo/`. Se puede instalar en el móvil o la tablet («Añadir a pantalla de inicio»).
 
@@ -22,3 +22,39 @@ Dirección: `https://<servidor>/equipo/`. Se puede instalar en el móvil o la ta
 - Claves guardadas con scrypt. Cinco intentos fallidos bloquean ese usuario 15 minutos.
 - El acceso dura 30 días por dispositivo. Cambiar la clave o dar de baja a alguien cierra sus accesos al momento.
 - Si se cambia `NUCLEO_API_TOKEN`, todo el equipo tiene que volver a entrar.
+
+## Llamadas (centralita Zadarma)
+
+1. En Zadarma: Ajustes > Integraciones y API > Claves de la API. Copia la clave secreta (Secret) a Railway como `ZADARMA_API_SECRET`.
+2. En Zadarma: Ajustes > Integraciones y API > Notificaciones, en «Sobre llamadas de la centralita» pon `https://<servidor>/api/v1/zadarma/aviso` y marca los avisos de fin de llamada entrante (NOTIFY_END) y saliente (NOTIFY_OUT_END).
+3. Cada llamada terminada aparece en la bandeja (canal Teléfono) y en la ficha. Una entrante no contestada crea «Devolver llamada a …»; cuando se habla con ese número (entrante o saliente contestada), la tarea queda hecha.
+
+## Información clínica y DNI
+
+Solo las cuentas con «Datos de salud: Sí» (lo marca administración en «Equipo») ven el botón en la ficha. Cada consulta queda registrada (tabla `accesos_datos`: quién, qué ficha y cuándo).
+
+## Consentimientos y contraindicaciones
+
+**Montarlo (administración, pestaña Equipo):**
+1. "Nuevo consentimiento": nombre, el texto que usáis en papel y los servicios que lo piden.
+   Si se cambia el texto, se crea una versión nueva y las clientas tienen que volver a firmar.
+2. "Contraindicaciones por servicio": para cada servicio, las casillas de salud con las que
+   no se puede hacer (embarazo, isotretinoína, marcapasos…). Las listas las valida el centro.
+
+**Día a día:**
+- En la agenda, ✍ = cita con un consentimiento sin firmar; ⚠ en rojo = la clienta tiene marcada
+  una casilla que choca con el servicio. El detalle sale en la ficha y al pasar el ratón.
+- En la ficha, cada consentimiento pendiente tiene tres botones: **Mandar por WhatsApp** (solo si la
+  clienta escribió en las últimas 24 h, como cualquier mensaje libre), **Copiar enlace** y
+  **Firmar aquí (tablet)**. El enlace es de un solo uso y caduca a los 14 días.
+- La clienta lee el texto, marca sus casillas de salud, escribe su nombre y firma con el dedo.
+  Se guarda la firma, la fecha, la IP, el navegador y una huella SHA-256; el PDF sale en la ficha.
+- Las casillas de salud van cifradas con `NUCLEO_CLAVE_CIFRADO`. Solo las ven y cambian las cuentas
+  con permiso de datos de salud, y queda registrado. Las demás solo ven el aviso de la cita.
+- Todo es una comparación fija: los datos de salud **nunca** van a la IA.
+
+**Limitación:** mientras se cobre en Koibox, el bloqueo es solo un aviso: Koibox no sabe si
+el consentimiento está firmado. El bloqueo real llega con la caja propia (fase 4).
+
+Variable opcional: `URL_PUBLICA` (p. ej. `https://selfie-asistente-whatsapp-production.up.railway.app`)
+para que los enlaces salgan siempre con esa dirección.

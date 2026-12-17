@@ -1,4 +1,4 @@
-// App del equipo de Selfie: bandeja unificada, agenda del día, fichas y cuentas.
+// OlivIA, la app del equipo de Selfie Beauty: bandeja unificada, agenda del día, fichas y cuentas.
 // Sin dependencias: habla con /api/v1 con el pase guardado en este dispositivo.
 "use strict";
 
@@ -133,7 +133,7 @@ function cambiarVista(vista) {
   $$(".vista").forEach((v) => { v.hidden = v.id !== `vista-${vista}`; });
   if (vista === "bandeja") cargarBandeja();
   if (vista === "agenda") cargarAgenda();
-  if (vista === "equipo") cargarEquipo();
+  if (vista === "equipo") { cargarEquipo(); cargarConsentimientosAdmin(); }
   if (vista === "clientas") $("#buscar").focus();
 }
 
@@ -173,7 +173,7 @@ function pintarContador(conversaciones) {
   const n = conversaciones.reduce((t, c) => t + (c.no_leidos > 0 ? 1 : 0), 0);
   $("#contador").hidden = n === 0;
   $("#contador").textContent = n;
-  document.title = n ? `(${n}) Selfie · Equipo` : "Selfie · Equipo";
+  document.title = n ? `(${n}) OlivIA` : "OlivIA · Selfie Beauty";
 }
 
 function pintarTareas(tareas) {
@@ -305,7 +305,7 @@ async function cargarFicha(clientaId, destino) {
   }
   const c = f.clienta;
   const linea = (x) => `<div class="cita-linea"><b>${fechaLarga(x.fecha)} ${x.hora_inicio || ""}</b> · ${esc(x.servicios.join(", ") || x.titulo)}
-      <div class="estado">${esc(x.profesional || "")}${x.estado ? " · " + esc(x.estado) : ""}${x.precio != null ? " · " + euros(x.precio) : ""}</div></div>`;
+      <div class="estado">${esc(x.profesional || "")}${x.estado ? " · " + esc(x.estado) : ""}${x.precio != null ? " · " + euros(x.precio) : ""}</div>${textoAvisos(x.avisos)}</div>`;
   destino.innerHTML = `
     <h3>${esc(c.nombre)}</h3>
     ${c.ficha_completa ? "" : '<p class="nota">Ficha incompleta: aún no se ha leído entera de Koibox.</p>'}
@@ -318,10 +318,135 @@ async function cargarFicha(clientaId, destino) {
       <dt>Avisos SMS</dt><dd>${c.acepta_sms ? "Sí" : "No"}</dd>
     </dl>
     ${c.notas ? `<h4>Notas</h4><div class="notas">${esc(c.notas)}</div>` : ""}
+    ${estado.yo.ve_salud ? `<h4>Datos de salud</h4><div class="privado"><button class="secundario ver-privado">Ver información clínica y DNI</button>
+      <p class="nota">Queda registrado quién lo consulta.</p></div>` : ""}
+    <h4>Consentimientos</h4><div class="consentimientos"><p class="nota">Cargando…</p></div>
+    ${estado.yo.ve_salud ? `<h4>Casillas de salud</h4><div class="condiciones"><p class="nota">Cargando…</p></div>` : ""}
     ${f.tareas_pendientes.length ? `<h4>Pendiente</h4>${f.tareas_pendientes.map((t) => `<div class="cita-linea">${esc(t.titulo)}</div>`).join("")}` : ""}
     <h4>Próximas citas</h4>${f.proximas_citas.map(linea).join("") || '<p class="nota">Ninguna.</p>'}
     <h4>Últimas citas</h4>${f.ultimas_citas.map(linea).join("") || '<p class="nota">Ninguna.</p>'}
     ${f.llamadas.length ? `<h4>Llamadas</h4>${f.llamadas.map((l) => `<div class="cita-linea">${hora(l.inicio)} · ${l.sentido} · ${l.estado}</div>`).join("")}` : ""}`;
+  cargarSalud(clientaId, c, destino);
+  const boton = destino.querySelector(".ver-privado");
+  if (boton) boton.addEventListener("click", async () => {
+    const caja = boton.parentElement;
+    try {
+      const p = await api(`/clientas/${clientaId}/privado`);
+      const clinica = p.informacion_clinica == null ? "" : typeof p.informacion_clinica === "string"
+        ? p.informacion_clinica : JSON.stringify(p.informacion_clinica, null, 1);
+      caja.innerHTML = `<dl><dt>DNI</dt><dd>${esc(p.dni || "—")}</dd></dl>
+        <div class="notas">${esc(clinica || (p.leido_de_koibox ? "Sin información clínica." : "Aún no se ha copiado de Koibox."))}</div>`;
+    } catch (err) {
+      caja.innerHTML = `<p class="error">${esc(err.message)}</p>`;
+    }
+  });
+}
+
+// --- Consentimientos y salud en la ficha -------------------------------------
+
+function textoAvisos(a) {
+  if (!a) return "";
+  const partes = [];
+  if (a.contraindicaciones?.length) partes.push(`<span class="aviso-contra">⚠ Contraindicación: ${esc(a.contraindicaciones.join(", "))}</span>`);
+  if (a.consentimientos_pendientes?.length) partes.push(`<span class="aviso-firma">✍ Sin firmar: ${esc(a.consentimientos_pendientes.join(", "))}</span>`);
+  return `<div class="avisos">${partes.join("")}</div>`;
+}
+
+async function cargarSalud(clientaId, clienta, destino) {
+  const cajaC = $(".consentimientos", destino);
+  const cajaS = $(".condiciones", destino);
+  let datos, plantillas;
+  try {
+    [datos, plantillas] = await Promise.all([api(`/clientas/${clientaId}/salud`), api("/consentimientos")]);
+  } catch (err) {
+    cajaC.innerHTML = `<p class="error">${esc(err.message)}</p>`;
+    if (cajaS) cajaS.innerHTML = "";
+    return;
+  }
+  const listadas = new Set(datos.consentimientos.map((x) => x.plantilla_id));
+  const otras = plantillas.filter((p) => p.activa && !listadas.has(p.id));
+  cajaC.innerHTML = datos.consentimientos.map((x) => `
+    <div class="consentimiento ${x.firmado ? "firmado" : "pendiente"}" data-plantilla="${x.plantilla_id}">
+      <div><b>${esc(x.nombre)}</b> <small class="nota">v${x.version}</small><br>
+        ${x.firmado ? `<span class="ok">Firmado el ${new Date(x.firma.firmada).toLocaleDateString("es-ES")}</span>
+          <button class="enlace pdf" data-firma="${x.firma.id}">Ver PDF</button>`
+          : `<span class="falta">Falta firmarlo${x.necesario ? " antes de su próxima cita" : ""}</span>`}</div>
+      ${x.firmado ? "" : botonesFirma()}
+    </div>`).join("") || `<p class="nota">Sus próximas citas no piden ninguno.</p>`;
+  if (otras.length) cajaC.insertAdjacentHTML("beforeend", `
+    <details class="otro-consentimiento"><summary>Pedir otro consentimiento</summary>
+      <select>${otras.map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join("")}</select>
+      <div class="consentimiento" data-plantilla="">${botonesFirma()}</div></details>`);
+  const sel = $(".otro-consentimiento select", cajaC);
+  if (sel) { const fila = $(".otro-consentimiento .consentimiento", cajaC); fila.dataset.plantilla = sel.value; sel.addEventListener("change", () => { fila.dataset.plantilla = sel.value; }); }
+  $$("button[data-accion]", cajaC).forEach((b) => b.addEventListener("click", () => pedirFirma(clientaId, b)));
+  $$("button.pdf", cajaC).forEach((b) => b.addEventListener("click", () => abrirPdf(b.dataset.firma)));
+
+  if (!cajaS) return;
+  const marcadas = new Set(datos.condiciones || []);
+  const todas = await api("/salud/condiciones").catch(() => ({}));
+  cajaS.innerHTML = `<div class="casillas">${Object.entries(todas).map(([k, v]) =>
+      `<label class="casilla"><input type="checkbox" value="${esc(k)}" ${marcadas.has(k) ? "checked" : ""}> ${esc(v)}</label>`).join("")}</div>
+    <p class="nota">${datos.condiciones_actualizadas ? "Actualizado el " + new Date(datos.condiciones_actualizadas).toLocaleDateString("es-ES") + ". " : "Sin rellenar. "}La clienta las marca al firmar un consentimiento. Queda registrado quién las ve o cambia.</p>
+    <button class="secundario guardar-condiciones">Guardar casillas</button> <span class="nota resultado"></span>`;
+  $(".guardar-condiciones", cajaS).addEventListener("click", async () => {
+    const claves = $$("input:checked", cajaS).map((x) => x.value);
+    try {
+      await api(`/clientas/${clientaId}/condiciones`, { method: "PUT", body: JSON.stringify({ claves }) });
+      $(".resultado", cajaS).textContent = "Guardado.";
+    } catch (err) {
+      $(".resultado", cajaS).textContent = err.message;
+    }
+  });
+}
+
+function botonesFirma() {
+  return `<div class="botones-firma">
+    <button class="secundario" data-accion="whatsapp">Mandar por WhatsApp</button>
+    <button class="secundario" data-accion="copiar">Copiar enlace</button>
+    <button class="secundario" data-accion="tablet">Firmar aquí (tablet)</button></div>
+    <p class="nota resultado-firma"></p>`;
+}
+
+async function pedirFirma(clientaId, boton) {
+  const fila = boton.closest(".consentimiento");
+  const salida = $(".resultado-firma", fila);
+  const accion = boton.dataset.accion;
+  // La pestaña se abre antes de esperar a la red: si no, el navegador la bloquea
+  const ventana = accion === "tablet" ? window.open("about:blank", "_blank") : null;
+  boton.disabled = true;
+  try {
+    const r = await api(`/clientas/${clientaId}/firmas/solicitud`, { method: "POST", body: JSON.stringify({
+      plantilla_id: Number(fila.dataset.plantilla), metodo: accion === "tablet" ? "tablet" : "enlace", enviar_whatsapp: accion === "whatsapp" }) });
+    if (accion === "tablet") {
+      if (ventana) ventana.location = r.url; else location.href = r.url;
+      salida.textContent = "Abierto para firmar. Al terminar, vuelve a abrir la ficha.";
+    } else if (accion === "copiar") {
+      await navigator.clipboard?.writeText(r.url).catch(() => {});
+      salida.innerHTML = `Enlace (vale 14 días, un solo uso): <input readonly value="${esc(r.url)}" onclick="this.select()">`;
+    } else {
+      salida.textContent = "Enviado por WhatsApp.";
+    }
+  } catch (err) {
+    if (ventana) ventana.close();
+    salida.textContent = err.message;
+  } finally {
+    boton.disabled = false;
+  }
+}
+
+async function abrirPdf(firmaId) {
+  const ventana = window.open("about:blank", "_blank");
+  try {
+    const r = await fetch(`${API}/firmas/${firmaId}/pdf`, { headers: { Authorization: `Bearer ${localStorage.getItem("pase")}` } });
+    if (!r.ok) throw new Error(`Error ${r.status}`);
+    const url = URL.createObjectURL(await r.blob());
+    if (ventana) ventana.location = url; else location.href = url;
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (err) {
+    if (ventana) ventana.close();
+    alert(err.message);
+  }
 }
 
 // --- Agenda -----------------------------------------------------------------
@@ -380,9 +505,14 @@ async function cargarAgenda() {
           const top = ((ini - HORA_INICIO * 60) / 60) * PX_HORA;
           const h = Math.max(((fin - ini) / 60) * PX_HORA - 2, 20);
           const anulada = /anulad|perdid/i.test(c.estado || "");
-          return `<div class="cita-bloque ${anulada ? "anulada" : ""}" style="top:${top}px;height:${h}px"
-              data-clienta="${c.clienta_id ?? ""}" title="${esc(`${c.hora_inicio}–${c.hora_fin || ""} ${c.clienta || ""} · ${c.servicios.join(", ")} · ${c.estado || ""}`)}">
-              <b>${c.hora_inicio} ${esc(c.clienta || c.titulo || "")}</b>${esc(c.servicios.join(", "))}</div>`;
+          const a = c.avisos;
+          const clase = a?.contraindicaciones?.length ? "con-contra" : a?.consentimientos_pendientes?.length ? "sin-firma" : "";
+          const marca = a?.contraindicaciones?.length ? "⚠ " : a?.consentimientos_pendientes?.length ? "✍ " : "";
+          const avisoTexto = a ? [a.contraindicaciones?.length ? "Contraindicación: " + a.contraindicaciones.join(", ") : "",
+            a.consentimientos_pendientes?.length ? "Sin firmar: " + a.consentimientos_pendientes.join(", ") : ""].filter(Boolean).join(" · ") : "";
+          return `<div class="cita-bloque ${anulada ? "anulada" : ""} ${clase}" style="top:${top}px;height:${h}px"
+              data-clienta="${c.clienta_id ?? ""}" title="${esc(`${c.hora_inicio}–${c.hora_fin || ""} ${c.clienta || ""} · ${c.servicios.join(", ")} · ${c.estado || ""}${avisoTexto ? " · " + avisoTexto : ""}`)}">
+              <b>${marca}${c.hora_inicio} ${esc(c.clienta || c.titulo || "")}</b>${esc(c.servicios.join(", "))}</div>`;
         }).join("")}
       </div></div>`).join("");
   $$(".cita-bloque[data-clienta]").forEach((b) => b.addEventListener("click", () => {
@@ -425,21 +555,27 @@ async function cargarEquipo() {
   try {
     lista = await api("/usuarias");
   } catch (err) {
-    $("#usuarias").innerHTML = `<tr><td colspan="6" class="error">${esc(err.message)}</td></tr>`;
+    $("#usuarias").innerHTML = `<tr><td colspan="7" class="error">${esc(err.message)}</td></tr>`;
     return;
   }
   const nombreProf = (id) => estado.profesionales.find((p) => p.id === id)?.nombre || "—";
   $("#usuarias").innerHTML = lista.map((u) => `
     <tr class="${u.activa ? "" : "inactiva"}">
       <td>${esc(u.nombre)}</td><td>${esc(u.usuario)}</td><td>${u.rol === "admin" ? "Administración" : "Empleada"}</td>
-      <td>${esc(nombreProf(u.profesional_id))}</td><td>${u.ultimo_acceso ? hora(u.ultimo_acceso) : "Nunca"}</td>
+      <td>${esc(nombreProf(u.profesional_id))}</td>
+      <td><button class="secundario" data-salud="${u.id}" data-valor="${!u.ve_datos_salud}">${u.ve_datos_salud ? "Sí, quitar" : "No, dar"}</button></td>
+      <td>${u.ultimo_acceso ? hora(u.ultimo_acceso) : "Nunca"}</td>
       <td><button class="secundario" data-clave="${u.id}">Nueva clave</button>
           <button class="secundario" data-activa="${u.id}" data-valor="${!u.activa}">${u.activa ? "Dar de baja" : "Reactivar"}</button></td>
-    </tr>`).join("") || `<tr><td colspan="6" class="nota">Aún no hay cuentas. Crea la tuya primero, como administración.</td></tr>`;
+    </tr>`).join("") || `<tr><td colspan="7" class="nota">Aún no hay cuentas. Crea la tuya primero, como administración.</td></tr>`;
   $$("[data-clave]").forEach((b) => b.addEventListener("click", async () => {
     const clave = prompt("Nueva clave (mínimo 8 caracteres). Díctasela a la persona en persona, no por WhatsApp.");
     if (!clave) return;
     try { await api(`/usuarias/${b.dataset.clave}`, { method: "PATCH", body: JSON.stringify({ clave }) }); cargarEquipo(); }
+    catch (err) { alert(err.message); }
+  }));
+  $$("[data-salud]").forEach((b) => b.addEventListener("click", async () => {
+    try { await api(`/usuarias/${b.dataset.salud}`, { method: "PATCH", body: JSON.stringify({ ve_datos_salud: b.dataset.valor === "true" }) }); cargarEquipo(); }
     catch (err) { alert(err.message); }
   }));
   $$("[data-activa]").forEach((b) => b.addEventListener("click", async () => {
@@ -448,11 +584,126 @@ async function cargarEquipo() {
   }));
 }
 
+// --- Consentimientos y contraindicaciones (administración) ------------------
+
+let servicios = null;
+async function cargarServicios() {
+  if (!servicios) servicios = await api("/servicios");
+  return servicios;
+}
+
+async function cargarConsentimientosAdmin() {
+  const caja = $("#plantillas");
+  let lista;
+  try {
+    [lista] = await Promise.all([api("/consentimientos"), cargarServicios()]);
+  } catch (err) {
+    caja.innerHTML = `<p class="error">${esc(err.message)}</p>`;
+    return;
+  }
+  caja.innerHTML = lista.map((p) => `
+    <div class="plantilla ${p.activa ? "" : "inactiva"}">
+      <div><b>${esc(p.nombre)}</b> <small class="nota">v${p.version}${p.activa ? "" : " · desactivado"}</small><br>
+        <small class="nota">${p.servicios.length ? esc(p.servicios.map((s) => s.nombre).join(", ")) : "Sin servicios asignados"}</small></div>
+      <button class="secundario" data-editar="${p.id}">Editar</button>
+    </div>`).join("") || `<p class="nota">Aún no hay consentimientos. Crea el primero con el texto que usáis en papel.</p>`;
+  $$("[data-editar]", caja).forEach((b) => b.addEventListener("click", () => editarPlantilla(lista.find((p) => p.id === Number(b.dataset.editar)))));
+  pintarContraindicadas();
+}
+
+function selectorServicios(raiz, elegidos) {
+  const marcados = new Set(elegidos);
+  const lista = $(".lista-servicios", raiz);
+  const pintar = (filtro = "") => {
+    const f = filtro.toLowerCase();
+    lista.innerHTML = servicios.filter((s) => marcados.has(s.id) || (f.length >= 2 && s.nombre.toLowerCase().includes(f))).slice(0, 60)
+      .map((s) => `<label class="casilla"><input type="checkbox" value="${s.id}" ${marcados.has(s.id) ? "checked" : ""}> ${esc(s.nombre)}</label>`).join("")
+      || `<p class="nota">Escribe al menos dos letras para buscar servicios.</p>`;
+    $$("input", lista).forEach((x) => x.addEventListener("change", () => { x.checked ? marcados.add(Number(x.value)) : marcados.delete(Number(x.value)); }));
+  };
+  $(".buscar-servicio", raiz).oninput = (e) => pintar(e.target.value);
+  pintar();
+  return () => [...marcados];
+}
+
+let elegidosPlantilla = () => [];
+function editarPlantilla(p) {
+  const f = $("#form-plantilla");
+  f.hidden = false;
+  f.dataset.id = p ? p.id : "";
+  $("h3", f).textContent = p ? `Editar: ${p.nombre}` : "Nuevo consentimiento";
+  f.nombre.value = p?.nombre || "";
+  f.texto.value = p?.texto || "";
+  f.pide_cuestionario.checked = p ? p.pide_cuestionario : true;
+  f.activa.checked = p ? p.activa : true;
+  $(".fila-activa", f).hidden = !p;
+  $(".buscar-servicio", f).value = "";
+  $("#error-plantilla").textContent = "";
+  elegidosPlantilla = selectorServicios(f, p ? p.servicios.map((s) => s.id) : []);
+  f.scrollIntoView({ behavior: "smooth" });
+}
+
+$("#nueva-plantilla").addEventListener("click", () => editarPlantilla(null));
+$("#cancelar-plantilla").addEventListener("click", () => { $("#form-plantilla").hidden = true; });
+$("#form-plantilla").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const datos = { nombre: f.nombre.value.trim(), texto: f.texto.value, pide_cuestionario: f.pide_cuestionario.checked, servicio_ids: elegidosPlantilla() };
+  try {
+    if (f.dataset.id) {
+      datos.activa = f.activa.checked;
+      await api(`/consentimientos/${f.dataset.id}`, { method: "PUT", body: JSON.stringify(datos) });
+    } else {
+      await api("/consentimientos", { method: "POST", body: JSON.stringify(datos) });
+    }
+    f.hidden = true;
+    cargarConsentimientosAdmin();
+  } catch (err) {
+    $("#error-plantilla").textContent = err.message;
+  }
+});
+
+async function pintarContraindicadas() {
+  const todas = await api("/salud/condiciones");
+  const con = servicios.filter((s) => s.contraindicaciones.length);
+  $("#contraindicadas").innerHTML = con.map((s) => `<li><b>${esc(s.nombre)}</b>: ${esc(s.contraindicaciones.map((k) => todas[k] || k).join(", "))}
+      <button class="enlace" data-contra="${s.id}">Cambiar</button></li>`).join("") || `<li class="nota">Ningún servicio tiene contraindicaciones todavía.</li>`;
+  $$("[data-contra]").forEach((b) => b.addEventListener("click", () => elegirServicioContra(Number(b.dataset.contra), todas)));
+  const buscador = $("#buscar-contra");
+  buscador.oninput = () => {
+    const q = buscador.value.toLowerCase();
+    $("#opciones-contra").innerHTML = q.length < 2 ? "" : servicios.filter((s) => s.nombre.toLowerCase().includes(q)).slice(0, 20)
+      .map((s) => `<li data-id="${s.id}">${esc(s.nombre)}</li>`).join("");
+    $$("#opciones-contra li").forEach((li) => li.addEventListener("click", () => elegirServicioContra(Number(li.dataset.id), todas)));
+  };
+}
+
+function elegirServicioContra(id, todas) {
+  const s = servicios.find((x) => x.id === id);
+  const caja = $("#editar-contra");
+  $("#opciones-contra").innerHTML = "";
+  caja.innerHTML = `<p><b>${esc(s.nombre)}</b>: marca con qué no se puede hacer.</p>
+    <div class="casillas">${Object.entries(todas).map(([k, v]) =>
+      `<label class="casilla"><input type="checkbox" value="${esc(k)}" ${s.contraindicaciones.includes(k) ? "checked" : ""}> ${esc(v)}</label>`).join("")}</div>
+    <button class="guardar">Guardar</button> <span class="error"></span>`;
+  $(".guardar", caja).addEventListener("click", async () => {
+    try {
+      const r = await api(`/servicios/${id}/contraindicaciones`, { method: "PUT", body: JSON.stringify({ claves: $$("input:checked", caja).map((x) => x.value) }) });
+      s.contraindicaciones = r.contraindicaciones;
+      caja.innerHTML = "";
+      pintarContraindicadas();
+    } catch (err) {
+      $(".error", caja).textContent = err.message;
+    }
+  });
+}
+
 $("#form-usuaria").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = new FormData(e.target);
   const datos = Object.fromEntries(f);
   datos.profesional_id = datos.profesional_id ? Number(datos.profesional_id) : null;
+  datos.ve_datos_salud = f.get("ve_datos_salud") === "on";
   try {
     await api("/usuarias", { method: "POST", body: JSON.stringify(datos) });
     e.target.reset();

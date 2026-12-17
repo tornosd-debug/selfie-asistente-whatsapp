@@ -1,0 +1,158 @@
+"""Consentimientos firmados y avisos de contraindicación (sin IA)."""
+
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import select
+
+from app.nucleo import equipo
+from app.nucleo.cifrado import Cifrador
+from app.nucleo.modelos import AccesoDatos, Clienta, FirmaConsentimiento, Mensaje, Servicio, ahora
+from tests.test_equipo import ADMIN, crear, entrar
+from tests.test_nucleo import HOY, MANANA, cliente_api, entorno  # noqa: F401 - fixtures
+
+TEXTO = "Entiendo que el láser puede causar enrojecimiento temporal y acepto el tratamiento."
+# PNG mínimo válido (1x1) repetido hasta pasar el tamaño mínimo que pide el servidor
+PNG_1x1 = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+FIRMA = "data:image/png;base64," + PNG_1x1
+
+
+@pytest.fixture(autouse=True)
+def sin_fallos():
+    equipo._fallos.clear()
+
+
+@pytest.fixture
+def preparado(cliente_api):
+    fk, n, c = cliente_api
+    n.cifrador = n.sync.cifrador = Cifrador("una-clave-de-pruebas-larga-y-aleatoria-123")
+    n.sync.catalogo()
+    n.sync.citas(HOY, HOY + timedelta(days=2))
+    with n.sesiones() as s:
+        laser = s.scalar(select(Servicio).where(Servicio.nombre == "Láser piernas")).id
+        lucia = s.scalar(select(Clienta)).id
+    return n, c, laser, lucia
+
+
+def _firmar(c, url, **extra):
+    token = url.rsplit("/", 1)[1]
+    datos = {"nombre": "Lucía García", "firma_png": FIRMA + "A" * 300, "acepta": True, **extra}
+    return c.post(f"/api/v1/firma/{token}", json=datos)
+
+
+def test_plantilla_solo_admin_y_versiones(preparado):
+    n, c, laser, _ = preparado
+    crear(c)
+    h = entrar(c)
+    nueva = {"nombre": "Láser diodo", "texto": TEXTO, "servicio_ids": [laser]}
+    assert c.post("/api/v1/consentimientos", headers=h, json=nueva).status_code == 403
+    p = c.post("/api/v1/consentimientos", headers=ADMIN, json=nueva).json()
+    assert p["version"] == 1 and p["servicios"][0]["id"] == laser
+    assert c.post("/api/v1/consentimientos", headers=ADMIN, json=nueva).status_code == 409
+    assert c.post("/api/v1/consentimientos", headers=ADMIN,
+                  json={**nueva, "nombre": "Otro", "servicio_ids": [99999]}).status_code == 400
+    # Mismo texto: no cambia la versión. Texto nuevo: versión 2
+    assert c.put(f"/api/v1/consentimientos/{p['id']}", headers=ADMIN, json={"texto": TEXTO}).json()["version"] == 1
+    assert c.put(f"/api/v1/consentimientos/{p['id']}", headers=ADMIN,
+                 json={"texto": TEXTO + " Versión revisada."}).json()["version"] == 2
+    assert c.get("/api/v1/consentimientos", headers=h).json()[0]["version"] == 2
+
+
+def test_firma_por_enlace_quita_el_aviso_y_da_pdf(preparado):
+    n, c, laser, lucia = preparado
+    p = c.post("/api/v1/consentimientos", headers=ADMIN,
+               json={"nombre": "Láser diodo", "texto": TEXTO, "servicio_ids": [laser]}).json()
+    agenda = c.get("/api/v1/citas", params={"desde": MANANA}, headers=ADMIN).json()
+    assert agenda[0]["avisos"] == {"consentimientos_pendientes": ["Láser diodo"], "contraindicaciones": []}
+    salud = c.get(f"/api/v1/clientas/{lucia}/salud", headers=ADMIN).json()
+    assert salud["consentimientos"][0]["necesario"] is True and salud["consentimientos"][0]["firmado"] is False
+
+    sol = c.post(f"/api/v1/clientas/{lucia}/firmas/solicitud", headers=ADMIN,
+                 json={"plantilla_id": p["id"], "metodo": "enlace"}).json()
+    assert "/firmar/" in sol["url"] and sol["enviado"] is False
+    token = sol["url"].rsplit("/", 1)[1]
+    pagina = c.get(f"/api/v1/firma/{token}").json()  # pública: sin cuenta
+    assert pagina["texto"] == TEXTO and pagina["clienta"] == "Lucía" and "embarazo" in pagina["condiciones"]
+    assert "García" not in str(pagina) and "600" not in str(pagina)  # solo lo justo
+    assert _firmar(c, sol["url"], acepta=False).status_code == 400
+    assert _firmar(c, sol["url"], firma_png="no-es-una-imagen").status_code == 400
+    assert _firmar(c, sol["url"], condiciones=["embarazo", "inventada"]).status_code == 200
+    assert _firmar(c, sol["url"]).status_code == 410  # un solo uso
+    assert c.get(f"/api/v1/firma/{token}").status_code == 410
+    assert c.get(f"/firmar/{token}").status_code == 200  # la página se sirve igualmente
+
+    agenda = c.get("/api/v1/citas", params={"desde": MANANA}, headers=ADMIN).json()
+    assert agenda[0]["avisos"] is None
+    salud = c.get(f"/api/v1/clientas/{lucia}/salud", headers=ADMIN).json()
+    firma = salud["consentimientos"][0]["firma"]
+    assert salud["consentimientos"][0]["firmado"] is True and salud["condiciones"] == ["embarazo"]
+    r = c.get(f"/api/v1/firmas/{firma['id']}/pdf", headers=ADMIN)
+    assert r.status_code == 200 and r.content.startswith(b"%PDF")
+    assert c.get(f"/api/v1/firmas/{firma['id']}/pdf").status_code == 401
+    with n.sesiones() as s:
+        f = s.scalar(select(FirmaConsentimiento))
+        assert len(f.huella) == 64 and f.metodo == "enlace"
+        assert "embarazo" not in (s.get(Clienta, lucia).condiciones_cifradas or "")  # cifradas
+
+    # Texto nuevo: hay que volver a firmar
+    c.put(f"/api/v1/consentimientos/{p['id']}", headers=ADMIN, json={"texto": TEXTO + " Cambio."})
+    agenda = c.get("/api/v1/citas", params={"desde": MANANA}, headers=ADMIN).json()
+    assert agenda[0]["avisos"]["consentimientos_pendientes"] == ["Láser diodo"]
+
+
+def test_enlace_caducado(preparado):
+    n, c, laser, lucia = preparado
+    p = c.post("/api/v1/consentimientos", headers=ADMIN,
+               json={"nombre": "Láser diodo", "texto": TEXTO, "servicio_ids": [laser]}).json()
+    sol = c.post(f"/api/v1/clientas/{lucia}/firmas/solicitud", headers=ADMIN,
+                 json={"plantilla_id": p["id"], "metodo": "tablet"}).json()
+    from app.nucleo.modelos import SolicitudFirma
+    with n.sesiones() as s:
+        s.scalar(select(SolicitudFirma)).caduca = ahora() - timedelta(minutes=1)
+        s.commit()
+    assert _firmar(c, sol["url"]).status_code == 410
+
+
+def test_contraindicacion_y_permisos_de_salud(preparado):
+    n, c, laser, lucia = preparado
+    crear(c)
+    h = entrar(c)
+    assert c.put(f"/api/v1/servicios/{laser}/contraindicaciones", headers=h,
+                 json={"claves": ["embarazo"]}).status_code == 403
+    assert c.put(f"/api/v1/servicios/{laser}/contraindicaciones", headers=ADMIN,
+                 json={"claves": ["inventada"]}).status_code == 400
+    r = c.put(f"/api/v1/servicios/{laser}/contraindicaciones", headers=ADMIN,
+              json={"claves": ["fotosensibilizantes", "embarazo"]})
+    assert r.json()["contraindicaciones"] == ["embarazo", "fotosensibilizantes"]
+    # Sin permiso de salud no ve ni cambia las casillas
+    assert c.put(f"/api/v1/clientas/{lucia}/condiciones", headers=h, json={"claves": ["embarazo"]}).status_code == 403
+    salud = c.get(f"/api/v1/clientas/{lucia}/salud", headers=h).json()
+    assert "condiciones" not in salud and salud["puede_ver_salud"] is False
+    assert c.put(f"/api/v1/clientas/{lucia}/condiciones", headers=ADMIN,
+                 json={"claves": ["embarazo", "diabetes"]}).json()["condiciones"] == ["diabetes", "embarazo"]
+    # La empleada ve el aviso en la agenda (solo la casilla que choca con el servicio)
+    agenda = c.get("/api/v1/citas", params={"desde": MANANA}, headers=h).json()
+    assert agenda[0]["avisos"]["contraindicaciones"] == ["Embarazo o lactancia"] or \
+        agenda[0]["avisos"]["contraindicaciones"][0].lower().startswith("embarazo")
+    assert "iabetes" not in str(agenda[0]["avisos"])
+    ficha = c.get(f"/api/v1/clientas/{lucia}", headers=h).json()
+    assert ficha["proximas_citas"][0]["avisos"]["contraindicaciones"]
+    with n.sesiones() as s:
+        assert {a.que for a in s.scalars(select(AccesoDatos))} == {"cambio de casillas de salud"}
+
+
+def test_mandar_enlace_por_whatsapp_solo_en_24h(preparado):
+    n, c, laser, lucia = preparado
+    enviados = []
+    n.enviar_whatsapp = lambda tel, texto: enviados.append((tel, texto)) or "wamid.firma"
+    p = c.post("/api/v1/consentimientos", headers=ADMIN,
+               json={"nombre": "Láser diodo", "texto": TEXTO, "servicio_ids": [laser]}).json()
+    pedir = {"plantilla_id": p["id"], "metodo": "enlace", "enviar_whatsapp": True}
+    assert c.post(f"/api/v1/clientas/{lucia}/firmas/solicitud", headers=ADMIN, json=pedir).status_code == 409
+    n.registrar_whatsapp(telefono="34600111222", sentido="entrante", autor="clienta", texto="Hola", id_externo="w1")
+    r = c.post(f"/api/v1/clientas/{lucia}/firmas/solicitud", headers=ADMIN, json=pedir)
+    assert r.status_code == 200 and r.json()["enviado"] is True
+    assert enviados[0][0] == "34600111222" and r.json()["url"] in enviados[0][1]
+    with n.sesiones() as s:
+        m = s.scalar(select(Mensaje).where(Mensaje.sentido == "saliente"))
+        assert m.autor == "equipo" and m.id_externo == "wamid.firma"

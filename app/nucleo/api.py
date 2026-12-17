@@ -39,6 +39,7 @@ class Quien:
     usuaria_id: int | None  # None = NUCLEO_API_TOKEN (administración)
     nombre: str
     rol: str
+    ve_salud: bool = False
 
 
 def quien(authorization: str | None = Header(default=None), n: Nucleo = Depends(nucleo_actual)) -> Quien:
@@ -46,7 +47,7 @@ def quien(authorization: str | None = Header(default=None), n: Nucleo = Depends(
         raise HTTPException(503, "Falta NUCLEO_API_TOKEN en el servidor")
     dado = (authorization or "").removeprefix("Bearer ").strip()
     if hmac.compare_digest(dado.encode(), n.api_token.encode()):
-        return Quien(None, "Administración", "admin")
+        return Quien(None, "Administración", "admin", True)
     pase = leer_pase(n.api_token, dado) if dado else None
     if pase:
         with n.sesiones() as s:
@@ -54,7 +55,7 @@ def quien(authorization: str | None = Header(default=None), n: Nucleo = Depends(
             if u and u.activa:
                 cambio = u.clave_cambiada_en
                 if pase.emitido_ms > int(cambio.replace(tzinfo=cambio.tzinfo or ahora().tzinfo).timestamp() * 1000):
-                    return Quien(u.id, u.nombre, u.rol)
+                    return Quien(u.id, u.nombre, u.rol, u.ve_datos_salud)
     raise HTTPException(401, "Token no válido")
 
 
@@ -141,7 +142,8 @@ def servicios(online: bool | None = None, s: Session = Depends(sesion)) -> list[
         q = q.where(Servicio.online.is_(online))
     return [{"id": x.id, "koibox_id": x.koibox_id, "nombre": x.nombre, "precio": float(x.precio),
              "duracion_min": x.duracion_min, "categoria": x.categoria.nombre if x.categoria else None,
-             "online": x.online, "profesionales": [p.nombre for p in x.profesionales]} for x in s.scalars(q)]
+             "online": x.online, "profesionales": [p.nombre for p in x.profesionales],
+             "contraindicaciones": x.contraindicaciones or []} for x in s.scalars(q)]
 
 
 # --- Agenda y fichas -----------------------------------------------------
@@ -153,7 +155,7 @@ def _consulta_citas():
 
 @router.get("/citas")
 def citas(desde: date, hasta: date | None = None, profesional_id: int | None = None,
-          s: Session = Depends(sesion)) -> list[dict]:
+          s: Session = Depends(sesion), n: Nucleo = Depends(nucleo_actual)) -> list[dict]:
     hasta = hasta or desde
     if (hasta - desde).days > 62:
         raise HTTPException(400, "Como mucho dos meses por consulta")
@@ -161,7 +163,15 @@ def citas(desde: date, hasta: date | None = None, profesional_id: int | None = N
         .order_by(Cita.fecha, Cita.hora_inicio)
     if profesional_id:
         q = q.where(Cita.profesional_id == profesional_id)
-    return [_cita(c) for c in s.scalars(q)]
+    filas = list(s.scalars(q))
+    return _con_avisos(s, n, filas)
+
+
+def _con_avisos(s: Session, n: Nucleo, filas: list[Cita]) -> list[dict]:
+    """Cada cita con sus avisos: consentimientos sin firmar y contraindicaciones."""
+    from .consentimientos import avisos_para_citas
+    avisos = avisos_para_citas(s, n.cifrador, filas)
+    return [{**_cita(c), "avisos": avisos.get(c.id)} for c in filas]
 
 
 @router.get("/clientas")
@@ -177,7 +187,7 @@ def buscar_clientas(q: str = Query(min_length=2), s: Session = Depends(sesion)) 
 
 
 @router.get("/clientas/{clienta_id}")
-def ficha(clienta_id: int, s: Session = Depends(sesion)) -> dict:
+def ficha(clienta_id: int, s: Session = Depends(sesion), n: Nucleo = Depends(nucleo_actual)) -> dict:
     """La ficha que se ve al lado de la conversación: datos, citas, mensajes, llamadas y tareas."""
     c = s.get(Clienta, clienta_id)
     if c is None:
@@ -191,7 +201,7 @@ def ficha(clienta_id: int, s: Session = Depends(sesion)) -> dict:
     llamadas = s.scalars(select(Llamada).where(Llamada.clienta_id == c.id).order_by(Llamada.inicio.desc()).limit(10))
     tareas = s.scalars(select(Tarea).where(Tarea.clienta_id == c.id, Tarea.hecha_en.is_(None)))
     return {
-        "clienta": _clienta(c), "proximas_citas": [_cita(x) for x in proximas],
+        "clienta": _clienta(c), "proximas_citas": _con_avisos(s, n, list(proximas)),
         "ultimas_citas": [_cita(x) for x in pasadas],
         "conversaciones": [{"id": v.id, "canal": v.canal, "ultimo_mensaje_en": v.ultimo_mensaje_en.isoformat(),
                             "no_leidos": v.no_leidos} for v in convs],

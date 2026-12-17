@@ -59,6 +59,8 @@ class Servicio(Base):
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
     online: Mapped[bool] = mapped_column(Boolean, default=False)
     descuento_online: Mapped[int] = mapped_column(Integer, default=0)
+    # Propio del programa (no viene de Koibox): claves de CONDICIONES_SALUD que lo contraindican
+    contraindicaciones: Mapped[list | None] = mapped_column(JSON)
 
     categoria: Mapped[Categoria | None] = relationship()
     profesionales: Mapped[list[Profesional]] = relationship(secondary=servicio_profesionales)
@@ -147,6 +149,9 @@ class Clienta(Base):
     informacion_clinica_cifrada: Mapped[str | None] = mapped_column(Text)
     dni_cifrado: Mapped[str | None] = mapped_column(Text)
     privados_leidos_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Casillas de salud (claves de CONDICIONES_SALUD), cifradas como lista JSON
+    condiciones_cifradas: Mapped[str | None] = mapped_column(Text)
+    condiciones_actualizadas: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
     actualizado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, onupdate=ahora)
 
@@ -295,5 +300,111 @@ class Usuaria(Base):
     # Los accesos anteriores a esta fecha dejan de valer (cambio de clave o baja)
     clave_cambiada_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
     activa: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Puede ver la información clínica y el DNI de las fichas (cada consulta queda registrada)
+    ve_datos_salud: Mapped[bool] = mapped_column(Boolean, default=False)
     ultimo_acceso: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     creada: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
+class AccesoDatos(Base):
+    """Registro de quién consultó datos privados de una ficha (información clínica, DNI)."""
+    __tablename__ = "accesos_datos"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuaria: Mapped[str] = mapped_column(String(80))
+    clienta_id: Mapped[int] = mapped_column(ForeignKey("clientas.id", ondelete="CASCADE"), index=True)
+    que: Mapped[str] = mapped_column(String(80))
+    cuando: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, index=True)
+
+
+# --- Salud y consentimientos --------------------------------------------------
+
+# Casillas de salud de la ficha. Las listas de contraindicaciones de cada servicio
+# las decide el centro; estas son solo las opciones.
+CONDICIONES_SALUD = {
+    "embarazo": "Embarazo o lactancia",
+    "marcapasos": "Marcapasos o implantes metálicos",
+    "fotosensibilizantes": "Isotretinoína (Roacutan) u otros medicamentos fotosensibilizantes",
+    "anticoagulantes": "Anticoagulantes",
+    "epilepsia": "Epilepsia",
+    "diabetes": "Diabetes",
+    "cancer": "Cáncer en tratamiento",
+    "herpes": "Herpes activo",
+    "alergias": "Alergias a cosméticos, látex o anestésicos",
+    "bronceado": "Sol o bronceado en las últimas 2 semanas",
+    "lesiones": "Heridas, infecciones o lesiones en la zona",
+}
+
+servicio_consentimientos = Table(
+    "servicio_consentimientos", Base.metadata,
+    Column("servicio_id", ForeignKey("servicios.id", ondelete="CASCADE"), primary_key=True),
+    Column("plantilla_id", ForeignKey("plantillas_consentimiento.id", ondelete="CASCADE"), primary_key=True),
+)
+
+
+class PlantillaConsentimiento(Base):
+    """Un consentimiento (p. ej. «Láser diodo»). Su texto va por versiones: cambiarlo pide firmar otra vez."""
+    __tablename__ = "plantillas_consentimiento"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nombre: Mapped[str] = mapped_column(String(120), unique=True)
+    activa: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Si al firmar se le pregunta a la clienta por las casillas de salud
+    pide_cuestionario: Mapped[bool] = mapped_column(Boolean, default=True)
+    creada: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+    servicios: Mapped[list[Servicio]] = relationship(secondary=servicio_consentimientos)
+    versiones: Mapped[list["VersionConsentimiento"]] = relationship(
+        back_populates="plantilla", order_by="VersionConsentimiento.numero")
+
+    @property
+    def vigente(self) -> "VersionConsentimiento | None":
+        return self.versiones[-1] if self.versiones else None
+
+
+class VersionConsentimiento(Base):
+    __tablename__ = "versiones_consentimiento"
+    __table_args__ = (UniqueConstraint("plantilla_id", "numero"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    plantilla_id: Mapped[int] = mapped_column(ForeignKey("plantillas_consentimiento.id", ondelete="CASCADE"))
+    numero: Mapped[int] = mapped_column(Integer)
+    texto: Mapped[str] = mapped_column(Text)
+    creada_por: Mapped[str] = mapped_column(String(80), default="")
+    creada: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+    plantilla: Mapped[PlantillaConsentimiento] = relationship(back_populates="versiones")
+
+
+class SolicitudFirma(Base):
+    """Enlace de un solo uso para que una clienta firme una versión concreta."""
+    __tablename__ = "solicitudes_firma"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token: Mapped[str] = mapped_column(String(64), unique=True)
+    clienta_id: Mapped[int] = mapped_column(ForeignKey("clientas.id", ondelete="CASCADE"), index=True)
+    version_id: Mapped[int] = mapped_column(ForeignKey("versiones_consentimiento.id", ondelete="CASCADE"))
+    metodo: Mapped[str] = mapped_column(String(20), default="enlace")  # enlace | tablet
+    creada_por: Mapped[str] = mapped_column(String(80), default="")
+    creada: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+    caduca: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    usada_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    clienta: Mapped[Clienta] = relationship()
+    version: Mapped[VersionConsentimiento] = relationship()
+
+
+class FirmaConsentimiento(Base):
+    """Una firma. No se edita ni se borra: si cambia el texto, se firma una versión nueva."""
+    __tablename__ = "firmas_consentimiento"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    clienta_id: Mapped[int] = mapped_column(ForeignKey("clientas.id", ondelete="CASCADE"), index=True)
+    version_id: Mapped[int] = mapped_column(ForeignKey("versiones_consentimiento.id"))
+    nombre_firmante: Mapped[str] = mapped_column(String(200))
+    firma_png: Mapped[str] = mapped_column(Text)  # data:image/png;base64,...
+    metodo: Mapped[str] = mapped_column(String(20))
+    recogida_por: Mapped[str] = mapped_column(String(80), default="")
+    ip: Mapped[str] = mapped_column(String(64), default="")
+    navegador: Mapped[str] = mapped_column(String(300), default="")
+    # Huella SHA-256 de texto + firma + fecha + firmante: prueba de que nada cambió después
+    huella: Mapped[str] = mapped_column(String(64))
+    firmada: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+    clienta: Mapped[Clienta] = relationship()
+    version: Mapped[VersionConsentimiento] = relationship()
