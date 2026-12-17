@@ -91,3 +91,14 @@ En Koibox: **Agenda → Exportar** (con el rango de fechas). En OlivIA: Equipo �
 - Servicios que ya no están en el catálogo quedan en el título de la cita.
 - No trae precios: los importes vendrán de Caja → Buscar venta → Exportar ventas.
 - No duplica (clienta + fecha + hora + profesional). Con muchos años, mejor de año en año.
+
+## Importar ventas
+
+En Koibox: **Caja → Buscar venta → Exportar ventas** (con fechas). En OlivIA: Equipo → "Importar ventas de Koibox".
+
+- Se lee la hoja «General»: por ticket, una fila por concepto (Empleado = quien lo hizo) y una fila
+  «Total Ticket» (Empleado = quien cobró, forma de pago). Así se separan venta y producción.
+- Los tickets «R-…» son devoluciones (importes negativos). Las filas sueltas de pagos mixtos y la
+  fila final «Totales» se ignoran (el importe importado cuadra con ese total).
+- Clienta por email; si no, por nombre completo. Si no se reconoce, se guarda el nombre del ticket.
+- No duplica tickets. Las últimas ventas salen en la ficha.

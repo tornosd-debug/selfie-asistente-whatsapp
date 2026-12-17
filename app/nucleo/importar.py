@@ -413,3 +413,150 @@ def importar_citas(s: Session, filas: list[list], hoy: date | None = None) -> di
     r["servicios_sin_catalogo_distintos"] = len(sin_catalogo)
     log.info("Importación de citas: %s", r)
     return r
+
+
+# --- Ventas (Caja → Buscar venta → Exportar ventas, hoja «General») ---------------
+#
+# Estructura vista en la exportación de Koibox (2026-12-17): por cada ticket, una fila por
+# concepto (servicio o producto, con Empleado = quien lo hizo), luego una fila «Total Ticket»
+# (Empleado = quien cobró, Forma de pago, Deuda) y una fila vacía. Los tickets «R-…» son
+# rectificativas (devoluciones), con importes negativos.
+# - Un ticket que ya está no se vuelve a importar.
+# - Clienta por email; si no, por nombre completo; si no, se guarda solo el nombre.
+
+from zoneinfo import ZoneInfo  # noqa: E402
+
+from .modelos import LineaVenta, Venta  # noqa: E402
+
+TZ_CENTRO = ZoneInfo("Europe/Madrid")
+TOTAL_TICKET = "total ticket"
+
+COLUMNAS_VENTAS = {
+    "fecha venta": "fecha", "fecha": "fecha", "ticket": "ticket", "codigo de cliente": "codigo_cliente",
+    "email": "email", "cliente": "cliente", "empleado": "empleado", "concepto": "concepto",
+    "categoria": "categoria", "cantidad": "cantidad", "subtotal": "subtotal", "impuesto": "impuesto",
+    "cuota": "cuota", "descuento": "descuento", "total": "total", "forma de pago": "forma_pago",
+    "deuda": "deuda",
+}
+
+
+def _num(v) -> Decimal:
+    if isinstance(v, (int, float, Decimal)):
+        return Decimal(str(v)).quantize(Decimal("0.01"))
+    return (_dinero(v) or Decimal("0")).quantize(Decimal("0.01"))
+
+
+def _momento(v) -> datetime | None:
+    if isinstance(v, datetime):
+        d = v
+    else:
+        t = _txt(v)
+        d = None
+        for formato in ("%Y-%m-%d %H:%M:%S", "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M", "%Y-%m-%d %H:%M", "%d/%m/%Y", "%Y-%m-%d"):
+            try:
+                d = datetime.strptime(t.split(".")[0], formato)
+                break
+            except ValueError:
+                continue
+        if d is None:
+            return None
+    return d.replace(tzinfo=TZ_CENTRO) if d.tzinfo is None else d
+
+
+def importar_ventas(s: Session, filas: list[list]) -> dict:
+    inicio, mapa = -1, {}
+    for i, fila in enumerate(filas[:10]):
+        m = {}
+        for j, celda in enumerate(fila):
+            campo = COLUMNAS_VENTAS.get(_clave(celda))
+            if campo and campo not in m.values():
+                m[j] = campo
+        if len(m) > len(mapa):
+            inicio, mapa = i, m
+    if not {"ticket", "concepto", "total"} <= set(mapa.values()):
+        raise ValueError("No reconozco las columnas: esto no parece la exportación de ventas de Koibox "
+                         "(Caja → Buscar venta → Exportar ventas).")
+    datos = filas[inicio + 1:]
+    if len(datos) > MAX_FILAS_CITAS:
+        raise ValueError("Demasiadas filas: expórtalo por años.")
+
+    clientas = list(s.scalars(select(Clienta)))
+    por_email = {c.email.lower(): c for c in clientas if c.email}
+    por_nombre: dict[str, Clienta] = {}
+    for c in clientas:
+        por_nombre.setdefault(_clave(c.nombre_completo), c)
+    profesionales = {_clave(p.nombre): p for p in s.scalars(select(Profesional))}
+    servicios = {_clave(x.nombre): x for x in s.scalars(select(Servicio))}
+    ya = set(s.scalars(select(Venta.ticket)))
+
+    def profesional(nombre: str) -> Profesional | None:
+        if not nombre:
+            return None
+        p = profesionales.get(_clave(nombre))
+        if p is None:
+            p = Profesional(nombre=nombre[:120], activa=False)
+            s.add(p)
+            s.flush()
+            profesionales[_clave(nombre)] = p
+            r["profesionales_nuevas"] += 1
+        return p
+
+    r = {"tickets": 0, "importados": 0, "ya_estaban": 0, "lineas": 0, "devoluciones": 0,
+         "sin_clienta": 0, "profesionales_nuevas": 0, "importe": 0.0, "desde": None, "hasta": None}
+    lineas: list[dict] = []
+    for fila in datos + [[]]:
+        v = {campo: fila[j] if j < len(fila) else None for j, campo in mapa.items()}
+        if not any(_txt(x) for x in v.values()):
+            continue
+        ticket = _txt(v.get("ticket"))
+        if _clave(v.get("concepto")) != TOTAL_TICKET:
+            if ticket:
+                lineas.append(v)
+            continue
+        # Fila «Total Ticket»: cierra el ticket con sus líneas
+        propias = [x for x in lineas if _txt(x.get("ticket")) == ticket]
+        lineas = [x for x in lineas if _txt(x.get("ticket")) != ticket]
+        r["tickets"] += 1
+        if not ticket or ticket in ya:
+            r["ya_estaban"] += 1
+            continue
+        fecha = _momento(v.get("fecha")) or (_momento(propias[0].get("fecha")) if propias else None)
+        if fecha is None:
+            continue
+        email = _txt(v.get("email")).lower()
+        nombre = _txt(v.get("cliente"))
+        c = (por_email.get(email) if email else None) or (por_nombre.get(_clave(nombre)) if nombre else None)
+        if c is None:
+            r["sin_clienta"] += 1
+        venta = Venta(ticket=ticket[:40], fecha=fecha, clienta_id=c.id if c else None, nombre_clienta=nombre[:200],
+                      cobrada_por_id=(p.id if (p := profesional(_txt(v.get("empleado")))) else None),
+                      forma_pago=_txt(v.get("forma_pago"))[:40], subtotal=_num(v.get("subtotal")),
+                      impuestos=_num(v.get("cuota")), descuento=_num(v.get("descuento")),
+                      total=_num(v.get("total")), deuda=_num(v.get("deuda")), origen="exportación Koibox")
+        for x in propias:
+            concepto = _txt(x.get("concepto"))
+            pct = _txt(x.get("impuesto")).replace("%", "").replace(",", ".")
+            hecha = profesional(_txt(x.get("empleado")))
+            sv = servicios.get(_clave(concepto))
+            venta.lineas.append(LineaVenta(
+                concepto=concepto[:300], categoria=_txt(x.get("categoria"))[:120], servicio_id=sv.id if sv else None,
+                realizada_por_id=hecha.id if hecha else None,
+                cantidad=_num(x.get("cantidad")) if _txt(x.get("cantidad")) else Decimal("1"),
+                subtotal=_num(x.get("subtotal")), impuesto_pct=Decimal(pct) if pct.replace(".", "").isdigit() else None,
+                cuota=_num(x.get("cuota")), descuento=_num(x.get("descuento")), total=_num(x.get("total"))))
+        s.add(venta)
+        ya.add(ticket)
+        r["importados"] += 1
+        r["lineas"] += len(propias)
+        r["importe"] += float(venta.total)
+        if ticket.upper().startswith("R-"):
+            r["devoluciones"] += 1
+        dia = fecha.date().isoformat()
+        r["desde"] = min(r["desde"] or dia, dia)
+        r["hasta"] = max(r["hasta"] or dia, dia)
+        if r["importados"] % 1000 == 0:
+            s.flush()
+    s.commit()
+    r["importe"] = round(r["importe"], 2)
+    log.info("Importación de ventas: %s", r)
+    return r

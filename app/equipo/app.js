@@ -357,6 +357,8 @@ async function cargarFicha(clientaId, destino) {
     ${f.tareas_pendientes.length ? `<h4>Pendiente</h4>${f.tareas_pendientes.map((t) => `<div class="cita-linea">${esc(t.titulo)}</div>`).join("")}` : ""}
     <h4>Próximas citas</h4>${f.proximas_citas.map(linea).join("") || '<p class="nota">Ninguna.</p>'}
     <h4>Últimas citas</h4>${f.ultimas_citas.map(linea).join("") || '<p class="nota">Ninguna.</p>'}
+    ${f.ventas?.length ? `<h4>Últimas ventas</h4>${f.ventas.map((v) => `<div class="cita-linea"><b>${new Date(v.fecha).toLocaleDateString("es-ES")}</b> · ${euros(v.total)}
+      <div class="estado">${esc(v.conceptos.join(", "))}</div></div>`).join("")}` : ""}
     ${f.llamadas.length ? `<h4>Llamadas</h4>${f.llamadas.map((l) => `<div class="cita-linea">${hora(l.inicio)} · ${l.sentido} · ${l.estado}</div>`).join("")}` : ""}`;
   cargarSalud(clientaId, c, destino);
   const boton = destino.querySelector(".ver-privado");
@@ -767,6 +769,27 @@ $("#form-importar-citas").addEventListener("submit", async (e) => {
       ${d.recientes_omitidas} recientes o futuras (llegan solas), ${d.omitidas} sin fecha o sin clienta.
       ${d.clientas_nuevas ? `<br>${d.clientas_nuevas} clientas que no estaban se han creado.` : ""}
       ${d.servicios_sin_catalogo_distintos ? `<br>${d.servicios_sin_catalogo_distintos} servicios antiguos no están en el catálogo actual (se guardan en el título).` : ""}`;
+    e.target.reset();
+  } catch (err) {
+    salida.innerHTML = `<span class="error">${esc(err.message)}</span>`;
+  } finally {
+    boton.disabled = false;
+  }
+});
+
+$("#form-importar-ventas").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const salida = $(".resultado", e.target);
+  const boton = $("button", e.target);
+  boton.disabled = true;
+  salida.textContent = "Importando… (con muchos meses puede tardar; no cierres la página)";
+  try {
+    const r = await fetch(`${API}/importar/ventas`, { method: "POST", body: new FormData(e.target),
+      headers: { Authorization: `Bearer ${localStorage.getItem("pase")}` } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : `Error ${r.status}`);
+    salida.innerHTML = `<b>Hecho.</b> ${d.importados} tickets nuevos (${d.lineas} líneas, ${euros(d.importe)})${d.desde ? ` del ${d.desde} al ${d.hasta}` : ""}.
+      ${d.ya_estaban} ya estaban. ${d.devoluciones} devoluciones. ${d.sin_clienta ? `${d.sin_clienta} tickets sin clienta reconocida (se guarda el nombre).` : ""}`;
     e.target.reset();
   } catch (err) {
     salida.innerHTML = `<span class="error">${esc(err.message)}</span>`;

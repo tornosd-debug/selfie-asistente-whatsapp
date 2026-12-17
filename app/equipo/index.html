@@ -130,6 +130,14 @@
         <div class="nota resultado" role="status"></div>
       </form>
 
+      <h2>Importar ventas de Koibox</h2>
+      <p class="nota">En Koibox: Caja → Buscar venta → Exportar ventas (elige las fechas). Sube el Excel tal cual. Guarda cada ticket con sus servicios, quién los hizo y quién cobró. No duplica tickets.</p>
+      <form id="form-importar-ventas" class="tarjeta importar">
+        <input type="file" name="archivo" accept=".xlsx,.xlsm,.csv" required>
+        <button type="submit">Importar ventas</button>
+        <div class="nota resultado" role="status"></div>
+      </form>
+
       <h2>Consentimientos</h2>
       <p class="nota">Cada consentimiento se asigna a los servicios que lo piden. Si cambias el texto, se crea una versión nueva y hay que volver a firmarlo.</p>
       <div id="plantillas" class="plantillas"></div>

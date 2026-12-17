@@ -290,3 +290,23 @@ async def importar_citas_archivo(archivo: UploadFile = File(...), q: Quien = Dep
         raise HTTPException(400, "No se pudo leer el archivo. Prueba a guardarlo como .xlsx o CSV.") from e
     log.info("%s importó el historial de citas", q.nombre)
     return resultado
+
+
+@router.post("/importar/ventas")
+async def importar_ventas_archivo(archivo: UploadFile = File(...), q: Quien = Depends(solo_admin),
+                                  s: Session = Depends(sesion)) -> dict:
+    """Sube la exportación de ventas de Koibox (hoja «General»). Devuelve solo cifras."""
+    from .importar import importar_ventas, leer_tabla
+    datos = await archivo.read(MAX_ARCHIVO_CITAS + 1)
+    if len(datos) > MAX_ARCHIVO_CITAS:
+        raise HTTPException(413, "El archivo pasa de 60 MB: expórtalo por años")
+    try:
+        filas = leer_tabla(archivo.filename or "", datos, maximo=400_000)
+        resultado = importar_ventas(s, filas)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    except Exception as e:  # noqa: BLE001
+        log.exception("No se pudo leer el archivo de ventas")
+        raise HTTPException(400, "No se pudo leer el archivo. Sube el Excel tal cual lo da Koibox.") from e
+    log.info("%s importó ventas", q.nombre)
+    return resultado
