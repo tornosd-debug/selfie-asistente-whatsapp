@@ -58,3 +58,11 @@ el consentimiento está firmado. El bloqueo real llega con la caja propia (fase 
 
 Variable opcional: `URL_PUBLICA` (p. ej. `https://selfie-asistente-whatsapp-production.up.railway.app`)
 para que los enlaces salgan siempre con esa dirección.
+
+## OlivIA en cada chat
+
+- Al contestar desde la bandeja (o desde el WhatsApp Business del móvil), OlivIA deja de contestar
+  en ese chat durante 12 horas. Las demás conversaciones siguen igual.
+- Debajo del nombre de cada chat de WhatsApp se ve si OlivIA está contestando o en pausa, y hasta cuándo.
+- **Pausar OlivIA**: os quedáis el chat 12 horas sin tener que escribir antes.
+- **Devolver a OlivIA**: vuelve a contestar en ese chat desde el siguiente mensaje de la clienta.

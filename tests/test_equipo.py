@@ -185,3 +185,26 @@ def test_llamadas_de_zadarma(cliente_api, monkeypatch):
     assert _aviso_zadarma(c, devuelta).status_code == 200
     assert c.get("/api/v1/bandeja", headers=ADMIN).json()["tareas"] == []
     assert c.post("/api/v1/zadarma/aviso", content="event=NOTIFY_START").json()["ignorado"] == "NOTIFY_START"
+
+
+def test_pausar_y_devolver_a_olivia(cliente_api, tmp_path):
+    from app.store import Store
+    _, n, c = cliente_api
+    store = Store(str(tmp_path / "asistente.sqlite3"))
+    n.registrar_whatsapp(telefono="34600111222", sentido="entrante", autor="clienta", texto="Hola", id_externo="w1")
+    conv = c.get("/api/v1/bandeja", headers=ADMIN).json()["conversaciones"][0]["id"]
+    # Sin WhatsApp conectado no hay nada que pausar
+    assert c.get(f"/api/v1/conversaciones/{conv}/asistente", headers=ADMIN).json()["disponible"] is False
+    assert c.post(f"/api/v1/conversaciones/{conv}/asistente", headers=ADMIN, json={"activo": False}).status_code == 503
+    n.pausar_asistente = lambda tel: store.pasar_a_humano(tel, por="equipo")
+    n.estado_asistente = store.pausa_hasta
+    n.reanudar_asistente = store.devolver_al_asistente
+    crear(c)
+    h = entrar(c)
+    assert c.get(f"/api/v1/conversaciones/{conv}/asistente", headers=h).json() == \
+        {"disponible": True, "pausa": None, "hasta": None}
+    r = c.post(f"/api/v1/conversaciones/{conv}/asistente", headers=h, json={"activo": False}).json()
+    assert r["pausa"] == "equipo" and r["hasta"] and store.en_manos_humanas("34600111222")
+    r = c.post(f"/api/v1/conversaciones/{conv}/asistente", headers=h, json={"activo": True}).json()
+    assert r["pausa"] is None and not store.en_manos_humanas("34600111222")
+    assert c.get(f"/api/v1/conversaciones/{conv}/asistente").status_code == 401

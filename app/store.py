@@ -114,6 +114,22 @@ class Store:
             return None
         return fila[1] or "equipo"
 
+    def pausa_hasta(self, telefono: str) -> tuple[str | None, float | None]:
+        """(quién pausó, hasta cuándo en epoch) o (None, None) si el asistente está activo."""
+        with self._lock:
+            fila = self._db.execute(
+                "SELECT humano_hasta, pausa_por FROM conversaciones WHERE telefono = ?", (telefono,)
+            ).fetchone()
+        if not fila or fila[0] <= time.time():
+            return None, None
+        return fila[1] or "equipo", fila[0]
+
+    def devolver_al_asistente(self, telefono: str) -> None:
+        with self._lock:
+            self._db.execute("UPDATE conversaciones SET humano_hasta = 0, pausa_por = '' WHERE telefono = ?",
+                             (telefono,))
+            self._db.commit()
+
     def en_manos_humanas(self, telefono: str) -> bool:
         return self.pausa(telefono) is not None
 
