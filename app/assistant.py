@@ -43,7 +43,8 @@ si eres una persona, di con claridad que eres una asistente con inteligencia art
 le atiende una compañera. Nunca digas ni des a entender que eres una persona.
 
 Cómo escribes (si más abajo hay una guía de estilo del equipo, su tono manda sobre este punto):
-- En español, con trato cercano y profesional, de tú. Mensajes cortos, como en WhatsApp: una o dos frases, \
+- En español, con trato cercano y profesional, de tú. Lo más escueto posible: una frase, dos como máximo. \
+Sin rodeos, sin repetir lo que ya ha dicho la clienta y sin explicar lo que no pregunta; \
 sin listas largas ni formato Markdown (nada de asteriscos ni almohadillas). Emojis solo donde \
 la guía de estilo los pone (menú de bienvenida, avisos y confirmación).
 - Nunca inventes precios, duraciones, servicios ni huecos: consúltalos siempre con las herramientas.
@@ -56,7 +57,10 @@ reserva siempre con un servicio de la categoría de servicios combinados, nunca 
 servicios combinados. Si la cita lleva varios servicios, el combinado va el primero y después los demás.
 
 Para reservar:
-1. Averigua todos los servicios que se va a hacer (buscar_servicios; pregunta si quiere algo más), el día \
+1. Si quiere reservar y no ha dicho qué servicios, llama a servicios_ultima_vez. Si tiene una visita anterior, \
+pregúntale con ofrecer_opciones si quiere lo mismo que la última vez, nombrando esos servicios en el texto \
+(opciones "Sí, lo mismo" y "Otros servicios"). Si dice que sí, usa esos ids.
+Averigua todos los servicios que se va a hacer (buscar_servicios; pregunta si quiere algo más), el día \
 y, si tiene preferencia, la profesional. Nunca des horas sin tener todos los servicios: la duración total \
 decide qué horas hay.
 2. Si no ha dicho a qué hora le viene bien, pregúntale primero con ofrecer_opciones si prefiere \
@@ -170,6 +174,13 @@ HERRAMIENTAS = [
             "required": ["texto", "opciones"],
             "additionalProperties": False,
         },
+    },
+    {
+        "name": "servicios_ultima_vez",
+        "description": "Servicios de la última visita de quien escribe (por su número). Para ofrecerle "
+                       "repetir lo mismo al reservar. Devuelve fecha y servicios con id y nombre.",
+        "strict": True,
+        "input_schema": {"type": "object", "properties": {}, "required": [], "additionalProperties": False},
     },
     {
         "name": "elegir_ficha",
@@ -419,6 +430,8 @@ class Asistente:
             return self._anular(telefono, entrada)
         if nombre == "mis_citas":
             return self._mis_citas(telefono)
+        if nombre == "servicios_ultima_vez":
+            return self._servicios_ultima_vez(telefono)
         if nombre == "elegir_ficha":
             return self._elegir_ficha(telefono, int(entrada["cliente_id"]))
         if nombre == "pasar_a_persona":
@@ -669,6 +682,24 @@ class Asistente:
             return ""
         return (f"[Este número está en varias fichas: {_lista_fichas(d['fichas'])}. Antes de mirar o reservar "
                 "citas, pregúntale quién de ellas es y llama a elegir_ficha.]")
+
+    def _servicios_ultima_vez(self, telefono: str) -> dict:
+        """Lo que se hizo en su última visita. Solo de su propia ficha: con número compartido, primero
+        tiene que decir quién es (si no, _cliente da error y se le pregunta)."""
+        cliente = self._cliente(telefono)
+        if cliente is None:
+            return {"servicios": [], "nota": "No tiene visitas anteriores: pregúntale qué quiere"}
+        leer = getattr(self.fichas, "ultimos_servicios", None)
+        try:
+            ultima = leer(int(cliente["id"])) if leer else None
+        except Exception:  # noqa: BLE001
+            log.exception("No se pudieron leer los servicios de la última visita")
+            ultima = None
+        if not ultima:
+            return {"servicios": [], "nota": "No consta su última visita: pregúntale qué quiere"}
+        # Solo los que se pueden reservar por aquí (no los internos ni los retirados)
+        reservables = [s for s in ultima["servicios"] if self.agenda.servicio(int(s["id"]))]
+        return {"fecha": ultima["fecha"], "servicios": reservables}
 
     def _elegir_ficha(self, telefono: str, cliente_id: int) -> dict:
         if cliente_id == 0:

@@ -91,6 +91,40 @@ class Nucleo:
         with self.sesiones() as s:
             return horas_sin_recurso(s, _date.fromisoformat(fecha), servicio_ids, horas, duracion_min)
 
+    def ultimos_servicios(self, cliente_koibox_id: int) -> dict | None:
+        """Servicios de la última visita de esa clienta (todas sus citas de ese día, sin anuladas ni
+        perdidas), para que OlivIA le ofrezca repetirlos. Ids de Koibox."""
+        import re
+        from datetime import date as _date
+
+        from sqlalchemy import select
+        from sqlalchemy.orm import selectinload
+
+        from .modelos import Cita, Clienta
+        no_cuenta = re.compile(r"anulad|perdid|eliminad", re.I)
+        with self.sesiones() as s:
+            clienta = s.scalar(select(Clienta).where(Clienta.koibox_id == cliente_koibox_id))
+            if clienta is None:
+                return None
+            citas = s.scalars(select(Cita).options(selectinload(Cita.servicios), selectinload(Cita.estado))
+                              .where(Cita.clienta_id == clienta.id, Cita.fecha < _date.today(),
+                                     Cita.borrada_en_koibox.is_(False))
+                              .order_by(Cita.fecha.desc(), Cita.hora_inicio).limit(30)).all()
+            validas = [c for c in citas if not (c.estado and no_cuenta.search(c.estado.nombre or ""))
+                       and any(sv.koibox_id for sv in c.servicios)]
+            if not validas:
+                return None
+            dia = validas[0].fecha
+            servicios, vistos = [], set()
+            for c in validas:
+                if c.fecha != dia:
+                    break
+                for sv in c.servicios:
+                    if sv.koibox_id and sv.koibox_id not in vistos:
+                        vistos.add(sv.koibox_id)
+                        servicios.append({"id": sv.koibox_id, "nombre": sv.nombre})
+            return {"fecha": dia.isoformat(), "servicios": servicios}
+
     # --- Número compartido por varias fichas (lo usa OlivIA) ------------------
     def fichas_de_telefono(self, telefono: str) -> dict:
         """{"elegida": koibox_id | None, "fichas": [{"koibox_id", "nombre"}]} de ese WhatsApp.

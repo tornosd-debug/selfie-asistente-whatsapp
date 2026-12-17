@@ -755,3 +755,43 @@ def test_pone_botones_aunque_conteste_con_texto(entorno):
     assert a.responder("34600111222", "Lucía", "Quiero láser").opciones == ["Mañana", "Mediodía", "Tarde"]
     assert a.responder("34600111222", "Lucía", "Mañana").opciones == ["10:00 Marga", "11:30 Marga"]
     assert a.responder("34600111222", "Lucía", "Vale").opciones == []
+
+
+def test_ofrece_lo_mismo_que_la_ultima_vez(entorno):
+    fk, koibox, settings, store = entorno
+
+    class Fichas:
+        def fichas_de_telefono(self, tel):
+            return {"elegida": None, "fichas": [{"koibox_id": 7, "nombre": "Lucía"}]}
+
+        def ultimos_servicios(self, kid):
+            assert kid == 7
+            return {"fecha": "2026-11-20", "servicios": [{"id": 1, "nombre": "Láser piernas completas"},
+                                                         {"id": 999, "nombre": "Servicio retirado"}]}
+
+    claude = FakeClaude([
+        resp(herramienta("servicios_ultima_vez", {}), stop="tool_use"),
+        resp(herramienta("ofrecer_opciones", {"texto": "¿Láser piernas como la última vez?",
+                                              "opciones": ["Sí, lo mismo", "Otros servicios"]}), stop="tool_use"),
+    ])
+    a = Asistente(settings, koibox, store, claude=claude, fichas=Fichas())
+    r = a.responder("34600111222", "Lucía", "Quiero cita")
+    assert r.opciones == ["Sí, lo mismo", "Otros servicios"]
+    ultima = json.loads(claude.llamadas[1][-1]["content"][0]["content"])
+    assert ultima == {"fecha": "2026-11-20", "servicios": [{"id": 1, "nombre": "Láser piernas completas"}]}
+
+
+def test_ultima_vez_con_numero_compartido_pregunta_quien_es(entorno):
+    fk, koibox, settings, store = entorno
+
+    class Fichas:
+        def fichas_de_telefono(self, tel):
+            return {"elegida": None, "fichas": [{"koibox_id": 7, "nombre": "Lucía"},
+                                                {"koibox_id": 8, "nombre": "Carmen"}]}
+
+        def ultimos_servicios(self, kid):
+            raise AssertionError("no debe leer la visita de nadie sin saber quién es")
+
+    a = Asistente(settings, koibox, store, claude=FakeClaude([]), fichas=Fichas())
+    with pytest.raises(ValueError):
+        a._servicios_ultima_vez("34600111222")
