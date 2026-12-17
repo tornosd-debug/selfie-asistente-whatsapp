@@ -1,0 +1,105 @@
+"""Conversaciones, llamadas y tareas: la bandeja unificada del equipo."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from .modelos import CANALES, Clienta, Conversacion, Llamada, Mensaje, Tarea, ahora
+from .sync import normalizar_movil
+
+# El texto de privacidad de la web promete borrar los mensajes a los 90 días
+DIAS_CONSERVAR_MENSAJES = 90
+
+
+def clienta_por_telefono(sesion: Session, telefono: str) -> Clienta | None:
+    numero = normalizar_movil(telefono)
+    if not numero:
+        return None
+    return sesion.scalar(select(Clienta).where(Clienta.movil_normalizado == numero)
+                         .order_by(Clienta.ficha_leida_en.desc().nulls_last(), Clienta.id).limit(1))
+
+
+def conversacion(sesion: Session, canal: str, contacto: str, nombre: str = "") -> Conversacion:
+    if canal not in CANALES:
+        raise ValueError(f"Canal desconocido: {canal}")
+    if canal in ("whatsapp", "telefono"):
+        contacto = normalizar_movil(contacto) or contacto
+    conv = sesion.scalar(select(Conversacion).where(Conversacion.canal == canal, Conversacion.contacto == contacto))
+    if conv is None:
+        conv = Conversacion(canal=canal, contacto=contacto, nombre_contacto=nombre)
+        sesion.add(conv)
+        sesion.flush()
+    if nombre and not conv.nombre_contacto:
+        conv.nombre_contacto = nombre
+    if conv.clienta_id is None and canal in ("whatsapp", "telefono"):
+        clienta = clienta_por_telefono(sesion, contacto)
+        conv.clienta_id = clienta.id if clienta else None
+    return conv
+
+
+def registrar_mensaje(sesion: Session, *, canal: str, contacto: str, sentido: str, autor: str, texto: str,
+                      id_externo: str | None = None, nombre: str = "", cuando: datetime | None = None) -> Mensaje | None:
+    """Guarda un mensaje. Devuelve None si ya estaba (mismo id_externo)."""
+    if sentido not in ("entrante", "saliente") or autor not in ("clienta", "asistente", "equipo", "sistema"):
+        raise ValueError("sentido o autor no válidos")
+    if id_externo and sesion.scalar(select(Mensaje.id).where(Mensaje.id_externo == id_externo)):
+        return None
+    conv = conversacion(sesion, canal, contacto, nombre)
+    cuando = cuando or ahora()
+    mensaje = Mensaje(conversacion_id=conv.id, sentido=sentido, autor=autor, texto=texto,
+                      id_externo=id_externo, creado=cuando)
+    sesion.add(mensaje)
+    conv.ultimo_mensaje_en = cuando
+    if sentido == "entrante":
+        conv.no_leidos += 1
+        conv.estado = "abierta"
+    elif autor == "equipo":
+        conv.no_leidos = 0
+    try:
+        sesion.flush()
+    except IntegrityError:  # el mismo mensaje llegó dos veces a la vez
+        sesion.rollback()
+        return None
+    return mensaje
+
+
+def registrar_llamada(sesion: Session, *, telefono: str, sentido: str, estado: str, duracion_seg: int = 0,
+                      atendida_por: str = "", inicio: datetime | None = None,
+                      id_externo: str | None = None) -> Llamada | None:
+    """Guarda una llamada que avisa la centralita. Si es una perdida entrante, crea la tarea
+    de devolverla (una sola por número mientras esté pendiente)."""
+    if sentido not in ("entrante", "saliente") or estado not in ("atendida", "perdida"):
+        raise ValueError("sentido o estado no válidos")
+    if id_externo and sesion.scalar(select(Llamada.id).where(Llamada.id_externo == id_externo)):
+        return None
+    conv = conversacion(sesion, "telefono", telefono)
+    inicio = inicio or ahora()
+    llamada = Llamada(conversacion_id=conv.id, clienta_id=conv.clienta_id, telefono=conv.contacto,
+                      sentido=sentido, estado=estado, duracion_seg=duracion_seg, atendida_por=atendida_por,
+                      inicio=inicio, id_externo=id_externo)
+    sesion.add(llamada)
+    conv.ultimo_mensaje_en = inicio
+    sesion.flush()
+    pendiente = sesion.scalar(select(Tarea).where(Tarea.tipo == "devolver_llamada", Tarea.conversacion_id == conv.id,
+                                                  Tarea.hecha_en.is_(None)))
+    if sentido == "entrante" and estado == "perdida":
+        conv.no_leidos += 1
+        conv.estado = "abierta"
+        if pendiente is None:
+            nombre = conv.clienta.nombre_completo if conv.clienta else f"+{conv.contacto}"
+            sesion.add(Tarea(tipo="devolver_llamada", titulo=f"Devolver llamada a {nombre}",
+                             clienta_id=conv.clienta_id, conversacion_id=conv.id, llamada_id=llamada.id))
+    elif pendiente is not None and estado == "atendida":
+        # Ya se habló con ella: la tarea de devolver la llamada queda hecha
+        pendiente.hecha_en = inicio
+    return llamada
+
+
+def purgar_mensajes(sesion: Session, dias: int = DIAS_CONSERVAR_MENSAJES) -> int:
+    limite = ahora() - timedelta(days=dias)
+    resultado = sesion.execute(delete(Mensaje).where(Mensaje.creado < limite))
+    return resultado.rowcount or 0

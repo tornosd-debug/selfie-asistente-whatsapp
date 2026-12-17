@@ -1,0 +1,69 @@
+"""Tareas periódicas del núcleo, dentro del propio servidor (sin cron aparte).
+
+- Cada 15 minutos: repaso corto de citas (hoy a 14 días), si SYNC_KOIBOX=si.
+- Cada noche a las 03:30: repaso largo (catálogo, horarios, bloqueos y citas de
+  -30 a +120 días), si SYNC_KOIBOX=si; y borrado de mensajes de más de 90 días.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import select
+
+from .comunicacion import purgar_mensajes
+from .modelos import Sincronizacion, ahora
+from .nucleo import Nucleo
+
+log = logging.getLogger("selfie.nucleo.planificador")
+MINUTOS_REPASO_CORTO = 15
+HORA_REPASO_LARGO = (3, 30)
+
+
+def proxima_noche(ahora: datetime) -> datetime:
+    h, m = HORA_REPASO_LARGO
+    objetivo = ahora.replace(hour=h, minute=m, second=0, microsecond=0)
+    return objetivo if objetivo > ahora else objetivo + timedelta(days=1)
+
+
+def tareas_nocturnas(nucleo: Nucleo) -> None:
+    with nucleo.sesiones() as sesion:
+        borrados = purgar_mensajes(sesion)
+        sesion.commit()
+    log.info("Mensajes de más de 90 días borrados: %s", borrados)
+    if nucleo.sync_activo and nucleo.sync:
+        nucleo.sync.repaso_largo()
+
+
+def copia_larga_reciente(nucleo: Nucleo, horas: int = 20) -> bool:
+    """True si ya hubo una copia larga buena hace poco (así un despliegue no la repite)."""
+    with nucleo.sesiones() as sesion:
+        ultima = sesion.scalar(select(Sincronizacion.inicio).where(Sincronizacion.tipo == "catalogo",
+                                                                    Sincronizacion.ok.is_(True))
+                               .order_by(Sincronizacion.id.desc()).limit(1))
+    if ultima is None:
+        return False
+    if ultima.tzinfo is None:  # SQLite devuelve las fechas sin zona
+        ultima = ultima.replace(tzinfo=ahora().tzinfo)
+    return ahora() - ultima < timedelta(hours=horas)
+
+
+async def bucle(nucleo: Nucleo, zona: str = "Europe/Madrid") -> None:
+    tz = ZoneInfo(zona)
+    noche = proxima_noche(datetime.now(tz))
+    if nucleo.sync_activo and nucleo.sync and not await asyncio.to_thread(copia_larga_reciente, nucleo):
+        # Primera vez (o tras mucho sin copiar): copia larga al arrancar, sin esperar a la noche
+        noche = datetime.now(tz)
+    while True:
+        try:
+            if datetime.now(tz) >= noche:
+                await asyncio.to_thread(tareas_nocturnas, nucleo)
+                noche = proxima_noche(datetime.now(tz))
+            elif nucleo.sync_activo and nucleo.sync:
+                await asyncio.to_thread(nucleo.sync.repaso_corto)
+        except Exception:  # noqa: BLE001 - se registra y se reintenta en la siguiente vuelta
+            log.exception("Falló una tarea periódica del núcleo")
+        await asyncio.sleep(MINUTOS_REPASO_CORTO * 60)

@@ -1,0 +1,75 @@
+"""Punto de entrada del núcleo: base de datos, copia de Koibox y registro de mensajes.
+
+Si algo del núcleo falla, el asistente de WhatsApp sigue funcionando: todos los
+registros desde el asistente pasan por `registrar_whatsapp`, que nunca lanza errores.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+from functools import lru_cache
+
+import httpx
+
+from .comunicacion import registrar_mensaje
+from .db import crear_engine, fabrica_sesiones, migrar, url_desde_entorno
+from .sync import LectorKoibox, Sincronizador
+
+log = logging.getLogger("selfie.nucleo")
+
+
+def _si(nombre: str, defecto: str = "no") -> bool:
+    return os.environ.get(nombre, defecto).strip().lower() in ("si", "sí", "1", "true")
+
+
+class Nucleo:
+    def __init__(self, url: str, *, koibox_api_key: str = "", koibox_base_url: str = "https://api.koibox.cloud/api",
+                 profesionales: dict[str, str] | None = None, http: httpx.Client | None = None,
+                 pausa: float = 0.3, api_token: str = "", webhook_secreto: str = "", sync_activo: bool = False):
+        self.engine = crear_engine(url)
+        migrar(self.engine)
+        self.sesiones = fabrica_sesiones(self.engine)
+        self.api_token = api_token
+        self.webhook_secreto = webhook_secreto
+        self.sync_activo = sync_activo and bool(koibox_api_key)
+        self.sync: Sincronizador | None = None
+        if koibox_api_key:
+            lector = LectorKoibox(koibox_api_key, koibox_base_url, http=http, pausa=pausa)
+            self.sync = Sincronizador(lector, self.sesiones, profesionales)
+
+    @classmethod
+    def desde_entorno(cls) -> "Nucleo":
+        return cls(
+            url_desde_entorno(),
+            koibox_api_key=os.environ.get("KOIBOX_API_KEY", "").strip(),
+            koibox_base_url=os.environ.get("KOIBOX_BASE_URL", "https://api.koibox.cloud/api"),
+            profesionales=json.loads(os.environ.get("EMPLEADAS_JSON", "{}") or "{}"),
+            api_token=os.environ.get("NUCLEO_API_TOKEN", "").strip(),
+            webhook_secreto=os.environ.get("KOIBOX_WEBHOOK_SECRETO", "").strip(),
+            sync_activo=_si("SYNC_KOIBOX"),
+        )
+
+    def registrar_whatsapp(self, *, telefono: str, sentido: str, autor: str, texto: str,
+                           id_externo: str | None = None, nombre: str = "") -> None:
+        """Guarda un mensaje de WhatsApp en la bandeja. Nunca rompe el flujo del asistente."""
+        try:
+            with self.sesiones() as sesion:
+                registrar_mensaje(sesion, canal="whatsapp", contacto=telefono, sentido=sentido, autor=autor,
+                                  texto=texto, id_externo=id_externo, nombre=nombre)
+                sesion.commit()
+        except Exception:  # noqa: BLE001
+            log.exception("No se pudo guardar el mensaje de WhatsApp en el núcleo")
+
+
+@lru_cache
+def nucleo_global() -> Nucleo | None:
+    """El núcleo del servidor, o None si está apagado (NUCLEO=no) o no pudo arrancar."""
+    if not _si("NUCLEO", "si"):
+        return None
+    try:
+        return Nucleo.desde_entorno()
+    except Exception:  # noqa: BLE001
+        log.exception("El núcleo no pudo arrancar; el asistente sigue sin él")
+        return None

@@ -1,0 +1,274 @@
+"""API del núcleo (/api/v1). La usarán la app del equipo y, más adelante, la web.
+
+Todo pide la cabecera `Authorization: Bearer <NUCLEO_API_TOKEN>`, salvo los avisos
+de Koibox, que llevan su propia clave secreta en la dirección. Es solo lectura,
+salvo marcar conversaciones y tareas, que viven solo en el núcleo.
+"""
+
+from __future__ import annotations
+
+import hmac
+import logging
+from datetime import date, timedelta
+
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session, selectinload
+
+from .modelos import (Cita, Clienta, Conversacion, Llamada, Mensaje, Profesional, Servicio, ServicioCombinado,
+                      Sincronizacion, Tarea, ahora)
+from .nucleo import Nucleo, nucleo_global
+from .sync import normalizar_movil
+
+log = logging.getLogger("selfie.nucleo.api")
+router = APIRouter(prefix="/api/v1", tags=["núcleo"])
+
+
+def nucleo_actual() -> Nucleo:
+    n = nucleo_global()
+    if n is None:
+        raise HTTPException(503, "El núcleo está apagado o no arrancó")
+    return n
+
+
+def autorizado(authorization: str | None = Header(default=None), n: Nucleo = Depends(nucleo_actual)) -> Nucleo:
+    if not n.api_token:
+        raise HTTPException(503, "Falta NUCLEO_API_TOKEN en el servidor")
+    dado = (authorization or "").removeprefix("Bearer ").strip()
+    if not hmac.compare_digest(dado.encode(), n.api_token.encode()):
+        raise HTTPException(401, "Token no válido")
+    return n
+
+
+def sesion(n: Nucleo = Depends(autorizado)):
+    with n.sesiones() as s:
+        yield s
+
+
+# --- Representación ------------------------------------------------------
+
+def _hhmm(t) -> str | None:
+    return t.strftime("%H:%M") if t else None
+
+
+def _cita(c: Cita) -> dict:
+    return {
+        "id": c.id, "koibox_id": c.koibox_id, "fecha": c.fecha.isoformat(), "hora_inicio": _hhmm(c.hora_inicio),
+        "hora_fin": _hhmm(c.hora_fin), "profesional": c.profesional.nombre if c.profesional else None,
+        "profesional_id": c.profesional_id, "clienta_id": c.clienta_id,
+        "clienta": c.clienta.nombre_completo if c.clienta else None,
+        "estado": c.estado.nombre if c.estado else None, "titulo": c.titulo,
+        "servicios": [s.nombre for s in c.servicios], "precio": float(c.precio) if c.precio is not None else None,
+        "borrada_en_koibox": c.borrada_en_koibox,
+    }
+
+
+def _clienta(c: Clienta) -> dict:
+    return {
+        "id": c.id, "koibox_id": c.koibox_id, "nombre": c.nombre_completo, "movil": c.movil, "email": c.email,
+        "fecha_nacimiento": c.fecha_nacimiento.isoformat() if c.fecha_nacimiento else None, "notas": c.notas,
+        "acepta_sms": c.acepta_sms, "acepta_email": c.acepta_email, "activa": c.activa,
+        "total_citas_realizadas": c.total_citas_realizadas, "importe_ventas": float(c.importe_ventas or 0),
+        "fecha_ultima_cita": c.fecha_ultima_cita or None, "ficha_completa": c.ficha_leida_en is not None,
+    }
+
+
+def _mensaje(m: Mensaje) -> dict:
+    return {"id": m.id, "sentido": m.sentido, "autor": m.autor, "texto": m.texto, "creado": m.creado.isoformat()}
+
+
+def _tarea(t: Tarea) -> dict:
+    return {"id": t.id, "tipo": t.tipo, "titulo": t.titulo, "clienta_id": t.clienta_id,
+            "conversacion_id": t.conversacion_id, "responsable": t.responsable, "creada": t.creada.isoformat(),
+            "hecha": t.hecha_en is not None}
+
+
+# --- Estado y catálogo ---------------------------------------------------
+
+@router.get("/estado")
+def estado(s: Session = Depends(sesion), n: Nucleo = Depends(autorizado)) -> dict:
+    cuentas = {nombre: s.scalar(select(func.count()).select_from(modelo)) for nombre, modelo in (
+        ("profesionales", Profesional), ("servicios", Servicio), ("combinados", ServicioCombinado),
+        ("clientas", Clienta), ("citas", Cita), ("conversaciones", Conversacion), ("mensajes", Mensaje))}
+    ultimas = s.scalars(select(Sincronizacion).order_by(Sincronizacion.id.desc()).limit(10))
+    return {
+        "base_de_datos": n.engine.dialect.name, "copia_koibox_activa": n.sync_activo, "cuentas": cuentas,
+        "ultimas_copias": [{"tipo": r.tipo, "inicio": r.inicio.isoformat(), "ok": r.ok, "elementos": r.elementos,
+                            "peticiones": r.peticiones, "error": r.error or None} for r in ultimas],
+    }
+
+
+@router.get("/profesionales")
+def profesionales(s: Session = Depends(sesion)) -> list[dict]:
+    return [{"id": p.id, "koibox_id": p.koibox_id, "nombre": p.nombre, "color": p.color, "activa": p.activa}
+            for p in s.scalars(select(Profesional).order_by(Profesional.nombre))]
+
+
+@router.get("/servicios")
+def servicios(online: bool | None = None, s: Session = Depends(sesion)) -> list[dict]:
+    q = select(Servicio).options(selectinload(Servicio.categoria), selectinload(Servicio.profesionales)) \
+        .where(Servicio.activo.is_(True)).order_by(Servicio.nombre)
+    if online is not None:
+        q = q.where(Servicio.online.is_(online))
+    return [{"id": x.id, "koibox_id": x.koibox_id, "nombre": x.nombre, "precio": float(x.precio),
+             "duracion_min": x.duracion_min, "categoria": x.categoria.nombre if x.categoria else None,
+             "online": x.online, "profesionales": [p.nombre for p in x.profesionales]} for x in s.scalars(q)]
+
+
+# --- Agenda y fichas -----------------------------------------------------
+
+def _consulta_citas():
+    return select(Cita).options(selectinload(Cita.profesional), selectinload(Cita.clienta),
+                                selectinload(Cita.estado), selectinload(Cita.servicios))
+
+
+@router.get("/citas")
+def citas(desde: date, hasta: date | None = None, profesional_id: int | None = None,
+          s: Session = Depends(sesion)) -> list[dict]:
+    hasta = hasta or desde
+    if (hasta - desde).days > 62:
+        raise HTTPException(400, "Como mucho dos meses por consulta")
+    q = _consulta_citas().where(Cita.fecha >= desde, Cita.fecha <= hasta, Cita.borrada_en_koibox.is_(False)) \
+        .order_by(Cita.fecha, Cita.hora_inicio)
+    if profesional_id:
+        q = q.where(Cita.profesional_id == profesional_id)
+    return [_cita(c) for c in s.scalars(q)]
+
+
+@router.get("/clientas")
+def buscar_clientas(q: str = Query(min_length=2), s: Session = Depends(sesion)) -> list[dict]:
+    patron = f"%{q.strip()}%"
+    condiciones = [Clienta.nombre.ilike(patron), Clienta.apellido1.ilike(patron), Clienta.apellido2.ilike(patron),
+                   Clienta.email.ilike(patron)]
+    numero = normalizar_movil(q)
+    if len(numero) >= 6:
+        condiciones.append(Clienta.movil_normalizado.contains(numero))
+    filas = s.scalars(select(Clienta).where(or_(*condiciones)).order_by(Clienta.nombre).limit(50))
+    return [_clienta(c) for c in filas]
+
+
+@router.get("/clientas/{clienta_id}")
+def ficha(clienta_id: int, s: Session = Depends(sesion)) -> dict:
+    """La ficha que se ve al lado de la conversación: datos, citas, mensajes, llamadas y tareas."""
+    c = s.get(Clienta, clienta_id)
+    if c is None:
+        raise HTTPException(404, "No existe")
+    hoy = date.today()
+    base = _consulta_citas().where(Cita.clienta_id == c.id, Cita.borrada_en_koibox.is_(False))
+    proximas = s.scalars(base.where(Cita.fecha >= hoy).order_by(Cita.fecha, Cita.hora_inicio).limit(10))
+    pasadas = s.scalars(base.where(Cita.fecha < hoy).order_by(Cita.fecha.desc(), Cita.hora_inicio.desc()).limit(10))
+    convs = s.scalars(select(Conversacion).where(Conversacion.clienta_id == c.id)
+                      .order_by(Conversacion.ultimo_mensaje_en.desc()))
+    llamadas = s.scalars(select(Llamada).where(Llamada.clienta_id == c.id).order_by(Llamada.inicio.desc()).limit(10))
+    tareas = s.scalars(select(Tarea).where(Tarea.clienta_id == c.id, Tarea.hecha_en.is_(None)))
+    return {
+        "clienta": _clienta(c), "proximas_citas": [_cita(x) for x in proximas],
+        "ultimas_citas": [_cita(x) for x in pasadas],
+        "conversaciones": [{"id": v.id, "canal": v.canal, "ultimo_mensaje_en": v.ultimo_mensaje_en.isoformat(),
+                            "no_leidos": v.no_leidos} for v in convs],
+        "llamadas": [{"inicio": l.inicio.isoformat(), "sentido": l.sentido, "estado": l.estado,
+                      "duracion_seg": l.duracion_seg} for l in llamadas],
+        "tareas_pendientes": [_tarea(t) for t in tareas],
+    }
+
+
+# --- Bandeja ------------------------------------------------------------
+
+@router.get("/bandeja")
+def bandeja(estado: str = "abierta", canal: str | None = None, s: Session = Depends(sesion)) -> dict:
+    """Conversaciones de todos los canales, la más reciente primero, y las tareas pendientes."""
+    q = select(Conversacion).options(selectinload(Conversacion.clienta)) \
+        .order_by(Conversacion.ultimo_mensaje_en.desc()).limit(100)
+    if estado != "todas":
+        q = q.where(Conversacion.estado == estado)
+    if canal:
+        q = q.where(Conversacion.canal == canal)
+    salida = []
+    for v in s.scalars(q):
+        ultimo = s.scalar(select(Mensaje).where(Mensaje.conversacion_id == v.id).order_by(Mensaje.id.desc()).limit(1))
+        salida.append({
+            "id": v.id, "canal": v.canal, "contacto": v.contacto,
+            "nombre": v.clienta.nombre_completo if v.clienta else v.nombre_contacto,
+            "clienta_id": v.clienta_id, "estado": v.estado, "asignada_a": v.asignada_a, "no_leidos": v.no_leidos,
+            "ultimo_mensaje_en": v.ultimo_mensaje_en.isoformat(),
+            "ultimo_mensaje": _mensaje(ultimo) if ultimo else None,
+        })
+    tareas = s.scalars(select(Tarea).where(Tarea.hecha_en.is_(None)).order_by(Tarea.creada))
+    return {"conversaciones": salida, "tareas": [_tarea(t) for t in tareas]}
+
+
+@router.get("/conversaciones/{conversacion_id}/mensajes")
+def mensajes(conversacion_id: int, s: Session = Depends(sesion)) -> list[dict]:
+    if s.get(Conversacion, conversacion_id) is None:
+        raise HTTPException(404, "No existe")
+    filas = s.scalars(select(Mensaje).where(Mensaje.conversacion_id == conversacion_id).order_by(Mensaje.id))
+    return [_mensaje(m) for m in filas]
+
+
+@router.post("/conversaciones/{conversacion_id}/leida")
+def marcar_leida(conversacion_id: int, cerrar: bool = False, s: Session = Depends(sesion)) -> dict:
+    v = s.get(Conversacion, conversacion_id)
+    if v is None:
+        raise HTTPException(404, "No existe")
+    v.no_leidos = 0
+    if cerrar:
+        v.estado = "cerrada"
+    s.commit()
+    return {"ok": True}
+
+
+@router.post("/tareas/{tarea_id}/hecha")
+def tarea_hecha(tarea_id: int, s: Session = Depends(sesion)) -> dict:
+    t = s.get(Tarea, tarea_id)
+    if t is None:
+        raise HTTPException(404, "No existe")
+    t.hecha_en = t.hecha_en or ahora()
+    s.commit()
+    return {"ok": True}
+
+
+# --- Copia desde Koibox --------------------------------------------------
+
+@router.post("/sync/{que}")
+def sincronizar_ya(que: str, tareas: BackgroundTasks, n: Nucleo = Depends(autorizado)) -> dict:
+    """Lanza una copia a mano (solo lecturas en Koibox): catalogo, citas o todo."""
+    if n.sync is None:
+        raise HTTPException(503, "Falta KOIBOX_API_KEY")
+    hoy = date.today()
+    trabajos = {
+        "catalogo": lambda: (n.sync.profesionales(), n.sync.catalogo()),
+        "citas": lambda: n.sync.citas(hoy, hoy + timedelta(days=14)),
+        "todo": n.sync.repaso_largo,
+    }
+    if que not in trabajos:
+        raise HTTPException(400, "Usa catalogo, citas o todo")
+    tareas.add_task(trabajos[que])
+    return {"ok": True, "lanzado": que}
+
+
+RECURSOS_AVISO = {"cita": "cita", "cliente": "clienta", "servicio": "servicio"}
+
+
+@router.post("/koibox/aviso/{secreto}/{recurso}")
+async def aviso_koibox(secreto: str, recurso: str, request: Request, tareas: BackgroundTasks,
+                       n: Nucleo = Depends(nucleo_actual)) -> dict:
+    """Webhook de Koibox. Una dirección por recurso (cita, cliente, servicio). Koibox no firma
+    los avisos: solo se usa el id del cuerpo y se vuelve a leer de Koibox."""
+    if not n.webhook_secreto or not hmac.compare_digest(secreto.encode(), n.webhook_secreto.encode()):
+        raise HTTPException(404)
+    if recurso not in RECURSOS_AVISO:
+        raise HTTPException(404)
+    try:
+        koibox_id = int((await request.json()).get("id"))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(400, "Sin id") from None
+    if n.sync is not None:
+        tareas.add_task(_releer, n, RECURSOS_AVISO[recurso], koibox_id)
+    return {"ok": True}
+
+
+def _releer(n: Nucleo, recurso: str, koibox_id: int) -> None:
+    try:
+        n.sync.una(recurso, koibox_id)
+    except Exception:  # noqa: BLE001 - el repaso periódico lo recogerá
+        log.exception("No se pudo releer %s %s de Koibox", recurso, koibox_id)

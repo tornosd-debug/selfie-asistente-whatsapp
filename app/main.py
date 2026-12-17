@@ -20,13 +20,17 @@ from fastapi.responses import PlainTextResponse
 from .assistant import Asistente
 from .config import Settings
 from .koibox import KoiboxClient
+from .nucleo.api import router as router_nucleo
+from .nucleo.nucleo import nucleo_global
+from .nucleo.planificador import bucle as bucle_nucleo
 from .store import Store
 from .whatsapp import WhatsAppClient, extraer_mensajes, firma_valida
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("selfie")
 
-app = FastAPI(title="Selfie Beauty · asistente de WhatsApp")
+app = FastAPI(title="Selfie Beauty · asistente de WhatsApp y núcleo de gestión")
+app.include_router(router_nucleo)
 
 # Mismo mensaje que la respuesta rápida "audiosyllamadas" del equipo
 SOLO_TEXTO = ("Buenas, no podemos escuchar audios ni llamadas de WhatsApp (llamadas normales sí). "
@@ -67,6 +71,25 @@ def suscribir_waba() -> None:
                  waba, r.status_code, r.text[:300])
     except httpx.HTTPError:
         log.exception("No se pudo suscribir la cuenta de WhatsApp %s", waba)
+
+
+@app.on_event("startup")
+async def arrancar_nucleo() -> None:
+    """Base de datos del núcleo y sus tareas periódicas. Si falla, el asistente sigue."""
+    import asyncio
+
+    n = nucleo_global()
+    if n is None:
+        return
+    log.info("Núcleo listo (%s); copia de Koibox %s", n.engine.dialect.name,
+             "activa" if n.sync_activo else "apagada (SYNC_KOIBOX=no)")
+    app.state.tarea_nucleo = asyncio.create_task(bucle_nucleo(n, os.environ.get("TZ_NEGOCIO", "Europe/Madrid")))
+
+
+def guardar_en_bandeja(**datos) -> None:
+    n = nucleo_global()
+    if n is not None:
+        n.registrar_whatsapp(**datos)
 
 
 @app.get("/salud")
@@ -200,6 +223,8 @@ async def recibir(request: Request, tareas: BackgroundTasks) -> dict:
                         # Se guarda como ejemplo de cómo habla el equipo (ver app/estilo.py)
                         if eco.get("type") == "text":
                             store.anotar_respuesta_equipo(eco["to"], eco.get("text", {}).get("body", ""))
+                        guardar_en_bandeja(telefono=eco["to"], sentido="saliente", autor="equipo",
+                                           texto=_texto_eco(eco), id_externo=eco.get("id"))
 
     # Estados de entrega (sent/delivered/read/failed): si Meta no pudo entregar, que conste el motivo.
     for entry in payload.get("entry", []):
@@ -218,16 +243,28 @@ async def recibir(request: Request, tareas: BackgroundTasks) -> dict:
     return {"ok": True}
 
 
+def _texto_eco(eco: dict) -> str:
+    if eco.get("type") == "text":
+        return eco.get("text", {}).get("body", "")
+    return f"[{eco.get('type') or 'mensaje'}]"
+
+
 def procesar(m: dict) -> None:
     _, store, wa, asistente = componentes()
     try:
+        guardar_en_bandeja(telefono=m["telefono"], sentido="entrante", autor="clienta",
+                           texto=m["texto"] or f"[{m['tipo']}]", id_externo=m["id"], nombre=m["nombre"])
         if m["tipo"] not in ("text", "button", "interactive") or not m["texto"].strip():
             if not store.en_manos_humanas(m["telefono"]):
                 wa.enviar_texto(m["telefono"], SOLO_TEXTO)
+                guardar_en_bandeja(telefono=m["telefono"], sentido="saliente", autor="asistente", texto=SOLO_TEXTO)
             return
         store.anotar_mensaje_clienta(m["telefono"], m["texto"])
         respuesta = asistente.responder(m["telefono"], m["nombre"], m["texto"])
         if respuesta:
-            wa.enviar_texto(m["telefono"], respuesta)
+            enviado = wa.enviar_texto(m["telefono"], respuesta)
+            wamid = ((enviado or {}).get("messages") or [{}])[0].get("id")
+            guardar_en_bandeja(telefono=m["telefono"], sentido="saliente", autor="asistente",
+                               texto=respuesta, id_externo=wamid)
     except Exception:
         log.exception("Error procesando el mensaje %s", m.get("id"))
