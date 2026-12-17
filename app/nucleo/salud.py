@@ -156,8 +156,11 @@ def salud_clienta(clienta_id: int, q: Quien = Depends(quien), n: Nucleo = Depend
         lista.append({"plantilla_id": p.id, "nombre": p.nombre, "version": p.vigente.numero,
                       "necesario": p in necesarias, "firmado": f is not None,
                       "firma": {"id": f.id, "firmada": f.firmada.isoformat(), "metodo": f.metodo} if f else None})
-    salida = {"consentimientos": lista, "puede_ver_salud": q.ve_salud}
-    if q.ve_salud:
+    # Las casillas de salud solo salen si una próxima cita lleva un servicio que las pide
+    # (consentimiento con cuestionario): si no, ni se descifran ni se registra acceso.
+    necesaria = any(p.pide_cuestionario for p in necesarias)
+    salida = {"consentimientos": lista, "puede_ver_salud": q.ve_salud, "salud_necesaria": necesaria}
+    if q.ve_salud and necesaria:
         salida["condiciones"] = condiciones(n.cifrador, c)
         salida["condiciones_actualizadas"] = c.condiciones_actualizadas.isoformat() if c.condiciones_actualizadas else None
         s.add(AccesoDatos(usuaria=q.nombre, clienta_id=c.id, que="casillas de salud"))

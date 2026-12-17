@@ -83,6 +83,14 @@ class Nucleo:
         except Exception:  # noqa: BLE001
             log.exception("No se pudo marcar el chat como pasado al equipo")
 
+    def horas_sin_recurso(self, fecha: str, servicio_ids: list[int], horas: list[str], duracion_min: int) -> set[str]:
+        """Horas que OlivIA no debe dar porque la cabina o el equipo del servicio ya está lleno."""
+        from datetime import date as _date
+
+        from .recursos import horas_sin_recurso
+        with self.sesiones() as s:
+            return horas_sin_recurso(s, _date.fromisoformat(fecha), servicio_ids, horas, duracion_min)
+
     # --- Número compartido por varias fichas (lo usa OlivIA) ------------------
     def fichas_de_telefono(self, telefono: str) -> dict:
         """{"elegida": koibox_id | None, "fichas": [{"koibox_id", "nombre"}]} de ese WhatsApp.

@@ -131,3 +131,60 @@ def recursos_pasados(s: Session, fechas: set[date]) -> dict[int, list[str]]:
             if pico > r.capacidad and r.nombre not in salida.setdefault(c.id, []):
                 salida[c.id].append(r.nombre)
     return {k: v for k, v in salida.items() if v}
+
+
+# --- Para OlivIA: horas en que la cabina o el equipo que pide el servicio ya está lleno ---------
+
+def _grupo(nombre: str) -> str:
+    """«Cabina 1» y «Cabina 2» son alternativas (vale cualquiera); «Láser diodo» es otro grupo."""
+    return re.sub(r"[\s\-_]*\d+$", "", nombre.strip()).lower() or nombre.lower()
+
+
+def horas_sin_recurso(s: Session, fecha: date, servicio_koibox_ids: list[int], horas: list[str],
+                      duracion_min: int) -> set[str]:
+    """De `horas` (HH:MM), las que no se pueden dar porque algún recurso que necesitan los servicios
+    estaría por encima de su capacidad. Ids de Koibox; negativos = servicios combinados (sus pasos).
+    Cada grupo de recursos del servicio necesita uno libre: entre «Cabina 1» y «Cabina 2» vale
+    cualquiera; un equipo distinto («Láser diodo») hace falta además."""
+    from .modelos import PasoCombinado, ServicioCombinado
+    normales = [i for i in servicio_koibox_ids if i > 0]
+    combinados = [-i for i in servicio_koibox_ids if i < 0]
+    servicios = list(s.scalars(select(Servicio).options(selectinload(Servicio.recursos))
+                               .where(Servicio.koibox_id.in_(normales)))) if normales else []
+    if combinados:
+        ids = s.scalars(select(PasoCombinado.servicio_id).join(ServicioCombinado)
+                        .where(ServicioCombinado.koibox_id.in_(combinados), PasoCombinado.servicio_id.is_not(None)))
+        servicios += list(s.scalars(select(Servicio).options(selectinload(Servicio.recursos))
+                                    .where(Servicio.id.in_(list(ids)))))
+    grupos: dict[str, dict[int, Recurso]] = {}
+    for sv in servicios:
+        for r in sv.recursos:
+            if r.activo:
+                grupos.setdefault(_grupo(r.nombre), {})[r.id] = r
+    if not grupos:
+        return set()
+    ocupacion: dict[int, list[tuple[int, int]]] = {}
+    citas = s.scalars(select(Cita).options(selectinload(Cita.recursos), selectinload(Cita.estado),
+                                           selectinload(Cita.servicios))
+                      .where(Cita.fecha == fecha, Cita.borrada_en_koibox.is_(False)))
+    for c in citas:
+        if c.estado and NO_OCUPA.search(c.estado.nombre or ""):
+            continue
+        tramo = _tramo(c)
+        if tramo:
+            for r in c.recursos:
+                ocupacion.setdefault(r.id, []).append(tramo)
+    salida = set()
+    for hora in horas:
+        try:
+            ini = int(hora[:2]) * 60 + int(hora[3:5])
+        except ValueError:
+            continue
+        fin = ini + max(duracion_min, 1)
+        for miembros in grupos.values():
+            libre = any(sum(1 for a, b in ocupacion.get(r.id, []) if a < fin and ini < b) < r.capacidad
+                        for r in miembros.values())
+            if not libre:
+                salida.add(hora)
+                break
+    return salida
