@@ -23,7 +23,7 @@ from zoneinfo import ZoneInfo
 import anthropic
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from ..config import Settings
@@ -116,7 +116,9 @@ class Pregunta(BaseModel):
 # --- Herramientas (solo lectura) -------------------------------------------------
 
 def _sin_tildes(t: str) -> str:
-    return unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode().lower()
+    """Minúsculas y sin tildes, pero conservando la ñ."""
+    t = t.lower().replace("ñ", "\0")
+    return unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode().replace("\0", "ñ")
 
 
 def _fecha(texto: str | None) -> date | None:
@@ -139,15 +141,28 @@ def _cita_corta(c: Cita) -> dict:
             "de_olivia": (c.origen or "") == "olivia"}
 
 
+TILDES = {"á": "a", "é": "e", "í": "i", "ó": "o", "ú": "u", "ü": "u",
+          "Á": "a", "É": "e", "Í": "i", "Ó": "o", "Ú": "u", "Ü": "u", "Ñ": "ñ"}
+
+
+def _plano(columna):
+    """La columna en minúsculas y sin tildes, en SQL (vale igual en SQLite y en Postgres)."""
+    expr = func.coalesce(columna, "")
+    for con, sin in TILDES.items():
+        expr = func.replace(expr, con, sin)
+    return func.lower(expr)
+
+
 def buscar_clientes(s: Session, texto: str) -> list[dict]:
+    """Sin importar tildes ni mayúsculas: «lucia garcia» encuentra a «Lucía García»."""
     texto = texto.strip()
     if len(texto) < 2:
         return []
     condiciones = []
-    for trozo in texto.split()[:3]:
+    for trozo in _sin_tildes(texto).split()[:3]:
         p = f"%{trozo}%"
-        condiciones.append(or_(Clienta.nombre.ilike(p), Clienta.apellido1.ilike(p), Clienta.apellido2.ilike(p),
-                               Clienta.email.ilike(p)))
+        condiciones.append(or_(*(_plano(col).like(p) for col in
+                                 (Clienta.nombre, Clienta.apellido1, Clienta.apellido2, Clienta.email))))
     numero = normalizar_movil(texto)
     q = select(Clienta)
     if len(numero) >= 6:
