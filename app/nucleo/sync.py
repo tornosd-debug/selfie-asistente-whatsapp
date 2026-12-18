@@ -461,12 +461,18 @@ class Sincronizador:
         def trabajo(sesion: Session) -> int:
             n = 0
             vistas = set()
+            filtros = []
             for i in range(semanas):
                 anio, semana, _ = (hoy + timedelta(weeks=i)).isocalendar()
                 if (anio, semana) in vistas:
                     continue
                 vistas.add((anio, semana))
-                for h in self.lector.lista("horarios/", {"year": str(anio), "week": str(semana)}):
+                filtros.append({"year": str(anio), "week": f"{semana:02d}"})
+            # El «Horario por defecto» de cada empleada (sin año ni semana): Koibox lo usa las semanas
+            # que no tienen uno propio. Sin esto, quien solo tiene el de por defecto (Lucía) salía sin turno.
+            filtros.append({"user__isnull": "false", "year__isnull": "true", "week__isnull": "true"})
+            for filtro in filtros:
+                for h in self.lector.lista("horarios/", filtro):
                     profesional = self._profesional(sesion, h.get("user"))
                     tramos = {d: [[_txt(t.get("hora_inicio"))[:5], _txt(t.get("hora_fin"))[:5]]
                                   for t in (h.get(d) or [])] for d in DIAS_SEMANA}
