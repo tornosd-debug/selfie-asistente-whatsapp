@@ -177,6 +177,12 @@ def diagnostico(waba: str | None = None) -> dict:
     """Comprueba que cada servicio responde con las claves puestas, sin mostrar ninguna clave."""
     env = {k: bool(os.environ.get(k, "").strip()) for k in VARIABLES}
     resultado: dict = {"variables_puestas": env}
+    # Cambiar y anular citas por WhatsApp: solo funcionan con CAMBIOS_CITAS=si; anular pide además ESTADO_ANULADA_ID
+    resultado["cambios_citas"] = {
+        "cambiar_activo": os.environ.get("CAMBIOS_CITAS", "no").strip().lower() in ("si", "sí", "1", "true"),
+        "anular_activo": bool(os.environ.get("ESTADO_ANULADA_ID", "").strip())
+                         and os.environ.get("CAMBIOS_CITAS", "no").strip().lower() in ("si", "sí", "1", "true"),
+    }
 
     if env["KOIBOX_API_KEY"]:
         try:
