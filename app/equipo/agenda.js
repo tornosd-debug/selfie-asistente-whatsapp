@@ -103,6 +103,7 @@ $("#ag-buscar").addEventListener("input", (e) => {
 $("#ag-imprimir").addEventListener("click", () => window.print());
 $("#ag-exportar").addEventListener("click", exportarCitas);
 $$("[data-ag-pestana]").forEach((b) => b.addEventListener("click", () => abrirPestanaAgenda(b.dataset.agPestana)));
+document.addEventListener("click", (e) => { const d = $("#ag-secciones"); if (d?.open && !d.contains(e.target)) d.open = false; });
 
 function moverRango(n) {
   if (ag.modo === "mes") {
@@ -790,6 +791,10 @@ function exportarCitas() {
 function abrirPestanaAgenda(p, relleno = null) {
   ag.pestana = p;
   $$("[data-ag-pestana]").forEach((b) => b.classList.toggle("activa", b.dataset.agPestana === p));
+  // Desplegable junto a Exportar: enseña la sección abierta y se cierra al elegir
+  const elegido = $(`[data-ag-pestana="${p}"]`);
+  if (elegido) $("#ag-seccion-actual").textContent = elegido.textContent.trim();
+  $("#ag-secciones").open = false;
   $$(".ag-panel").forEach((x) => { x.hidden = x.id !== `ag-panel-${p}`; });
   if (p === "agenda") return cargarAgenda();
   if (p === "centro") return cargarCentro();

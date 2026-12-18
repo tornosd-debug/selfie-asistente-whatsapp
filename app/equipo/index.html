@@ -88,14 +88,17 @@
         <button id="ag-nueva-venta">+ Nueva venta</button>
         <button id="ag-imprimir" class="secundario">Imprimir</button>
         <button id="ag-exportar" class="secundario">Exportar</button>
+        <details class="ag-secciones" id="ag-secciones">
+          <summary class="secundario"><span id="ag-seccion-actual">Agenda</span> <span id="ag-n-alarmas" class="contador" hidden></span> ▾</summary>
+          <div class="menu">
+            <button class="secundario activa" data-ag-pestana="agenda">Agenda</button>
+            <button class="secundario" data-ag-pestana="centro">Clientes en el centro</button>
+            <button class="secundario" data-ag-pestana="espera">Lista de espera</button>
+            <button class="secundario" data-ag-pestana="alarmas">Alarmas</button>
+            <button class="secundario" data-ag-pestana="notas">Notas</button>
+          </div>
+        </details>
         <span class="nota">Lo que crees aquí se queda en OlivIA (marca «OlivIA»): Koibox no lo ve. El cobro legal sigue en Koibox.</span>
-      </div>
-      <div class="pestanas agenda-pestanas">
-        <button class="secundario activa" data-ag-pestana="agenda">Agenda</button>
-        <button class="secundario" data-ag-pestana="centro">Clientes en el centro</button>
-        <button class="secundario" data-ag-pestana="espera">Lista de espera</button>
-        <button class="secundario" data-ag-pestana="alarmas">Alarmas <span id="ag-n-alarmas" class="contador" hidden></span></button>
-        <button class="secundario" data-ag-pestana="notas">Notas</button>
       </div>
       <div id="ag-panel-agenda" class="ag-panel">
         <div class="agenda-cabecera">
