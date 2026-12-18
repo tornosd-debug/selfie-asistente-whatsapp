@@ -27,7 +27,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .cifrado import Cifrador
 from .modelos import (Bloqueo, Categoria, color_de_familia, Cita, Clienta, EstadoCita, Horario, PasoCombinado, Producto,
-                      Profesional, Recurso, Servicio, ServicioCombinado, Sincronizacion, ahora)
+                      MovimientoCaja, Profesional, Recurso, Servicio, ServicioCombinado, Sincronizacion, Venta,
+                      ahora)
 
 log = logging.getLogger("selfie.nucleo.sync")
 
@@ -197,6 +198,27 @@ def normalizar_movil(movil: str | None, prefijo: str = "34") -> str:
     if len(digitos) == 9 and digitos[0] in "6789":
         digitos = prefijo + digitos
     return digitos
+
+
+def _momento(valor) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(valor).replace("Z", "+00:00")) if valor else None
+    except ValueError:
+        return None
+
+
+def tipo_movimiento(m: dict) -> str:
+    """Tipo de un movimiento de caja de Koibox, según a qué va unido."""
+    for campo, tipo in (("venta", "venta"), ("deuda", "deuda"), ("ingreso", "ingreso"),
+                        ("extraccion", "extraccion"), ("cuota", "cuota")):
+        if m.get(campo):
+            return tipo
+    if m.get("tarjeta_regalo_pago_deuda"):
+        return "deuda"
+    texto = _sin_tildes(_txt(m.get("descripcion"))).lower()
+    if "initial" in texto or "apertura" in texto or "caja inicial" in texto:
+        return "apertura"
+    return "otro"
 
 
 def _por_koibox(sesion: Session, modelo, koibox_id: int | None):
@@ -656,16 +678,88 @@ class Sincronizador:
             return 1
         self._registrar(f"aviso {recurso}", trabajo)
 
+    # --- Ventas y caja (solo lectura, pocos días: nunca descarga masiva) ---------------------
+    def ventas_y_caja(self, desde: date, hasta: date) -> int:
+        """Ventas y movimientos de caja de esos días, para la pantalla Caja. Una venta que ya estaba
+        (por id de Koibox o por número de ticket) se actualiza; las de OlivIA no se tocan."""
+        from .importar_json import ticket_de_koibox, venta_de_koibox  # importa este módulo
+
+        rango = {"fecha__gte": f"{desde.isoformat()}T00:00:00", "fecha__lte": f"{hasta.isoformat()}T23:59:59"}
+
+        def trabajo(sesion: Session) -> int:
+            clientas = dict(sesion.execute(select(Clienta.koibox_id, Clienta.id).where(Clienta.koibox_id.is_not(None))).all())
+            servicios = {x.koibox_id: x for x in sesion.scalars(select(Servicio).where(Servicio.koibox_id.is_not(None)))}
+            n = 0
+            for v in self.lector.lista("ventas/", rango):
+                kid, ticket = _id(v.get("id")), ticket_de_koibox(v)
+                if kid is None or not ticket:
+                    continue
+                nueva = venta_de_koibox(v, ticket, clientas, servicios,
+                                        lambda valor: self._profesional(sesion, valor), "koibox_api")
+                if nueva is None:
+                    continue
+                fila = sesion.scalar(select(Venta).where(Venta.koibox_id == kid)) or \
+                    sesion.scalar(select(Venta).where(Venta.ticket == ticket, Venta.origen != "olivia"))
+                if fila is not None and fila.koibox_id not in (None, kid):
+                    nueva.ticket = f"{ticket}#{kid}"[:40]  # Koibox repitió el número en otra venta
+                    fila = sesion.scalar(select(Venta).where(Venta.ticket == nueva.ticket))
+                if fila is None:
+                    sesion.add(nueva)
+                else:
+                    for campo in ("fecha", "clienta_id", "nombre_clienta", "cobrada_por_id", "forma_pago", "subtotal",
+                                  "impuestos", "descuento", "total", "deuda", "observaciones"):
+                        setattr(fila, campo, getattr(nueva, campo))
+                    fila.koibox_id = kid
+                    lineas = list(nueva.lineas)
+                    nueva.lineas = []
+                    if nueva in sesion:
+                        sesion.expunge(nueva)
+                    if fila.origen in ("", "koibox_api", "koibox_json"):
+                        fila.origen = "koibox_api"
+                        fila.lineas = lineas
+                sesion.flush()
+                n += 1
+            ventas = dict(sesion.execute(select(Venta.koibox_id, Venta.id).where(Venta.koibox_id.is_not(None))).all())
+            for m in self.lector.lista("movimientos-caja/", rango):
+                kid = _id(m.get("id"))
+                cuando = _momento(m.get("fecha")) or _momento(m.get("created"))
+                if kid is None or cuando is None:
+                    continue
+                fila = _por_koibox(sesion, MovimientoCaja, kid) or MovimientoCaja(koibox_id=kid, origen="koibox")
+                pago = m.get("forma_pago")
+                quien = m.get("created_by")
+                prof = self._profesional(sesion, quien) if isinstance(quien, dict) and quien.get("id") else None
+                fila.fecha = cuando
+                fila.tipo = tipo_movimiento(m)
+                fila.descripcion = _txt(m.get("descripcion"))
+                fila.importe = _dinero(m.get("importe")) or Decimal("0")
+                fila.forma_pago = _txt(pago.get("text") or pago.get("nombre") if isinstance(pago, dict) else "")[:40]
+                fila.venta_koibox_id = _id(m.get("venta"))
+                fila.venta_id = ventas.get(fila.venta_koibox_id)
+                fila.profesional_id = prof.id if prof else None
+                fila.nombre_empleado = (prof.nombre if prof else _txt((quien or {}).get("text") if isinstance(quien, dict) else ""))[:120]
+                sesion.add(fila)
+                n += 1
+            sesion.commit()
+            return n
+        return self._registrar("ventas y caja", trabajo)
+
     # --- Repasos --------------------------------------------------------
     def repaso_corto(self, hoy: date | None = None) -> int:
         hoy = hoy or date.today()
-        return self.citas(hoy, hoy + timedelta(days=14))
+        n = self.citas(hoy, hoy + timedelta(days=14))
+        try:
+            n += self.ventas_y_caja(hoy, hoy)
+        except Exception:  # noqa: BLE001 - ya registrado; las citas no dependen de la caja
+            pass
+        return n
 
     def repaso_largo(self, hoy: date | None = None) -> None:
         """Cada paso va aparte: un fallo queda en `sincronizaciones` y no impide los siguientes."""
         hoy = hoy or date.today()
         pasos = [self.profesionales, self.catalogo, lambda: self.horarios(hoy=hoy),
-                 lambda: self.bloqueos(hoy, hoy + timedelta(days=120))]
+                 lambda: self.bloqueos(hoy, hoy + timedelta(days=120)),
+                 lambda: self.ventas_y_caja(hoy - timedelta(days=7), hoy)]
         # Citas por tramos de 30 días, para que un fallo no obligue a repetirlo todo
         inicio = hoy - timedelta(days=30)
         while inicio <= hoy + timedelta(days=120):

@@ -509,11 +509,62 @@ class Venta(Base):
     deuda: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
     origen: Mapped[str] = mapped_column(String(40), default="")
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+    # Id de la venta en Koibox (copia de cada 15 min y JSON): para actualizarla sin duplicarla
+    koibox_id: Mapped[int | None] = mapped_column(Integer, unique=True)
+    observaciones: Mapped[str] = mapped_column(Text, default="")
 
     clienta: Mapped[Clienta | None] = relationship()
     cobrada_por: Mapped[Profesional | None] = relationship()
     lineas: Mapped[list["LineaVenta"]] = relationship(back_populates="venta", cascade="all, delete-orphan",
                                                       order_by="LineaVenta.id")
+
+
+# --- Caja ---------------------------------------------------------------------------
+# Como la pantalla Caja de Koibox: movimientos del día (ventas, abonos de deudas, ingresos, extracciones,
+# apertura) y el arqueo/cierre. Los de Koibox llegan con la copia de cada 15 min (solo lectura); los apuntados
+# en OlivIA (origen «olivia») son un registro interno que no cambia nada en Koibox ni suma en sus totales.
+
+TIPOS_MOVIMIENTO = ("apertura", "venta", "deuda", "ingreso", "extraccion", "cuota", "otro")
+
+
+class MovimientoCaja(Base):
+    __tablename__ = "movimientos_caja"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    koibox_id: Mapped[int | None] = mapped_column(Integer, unique=True)
+    fecha: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    tipo: Mapped[str] = mapped_column(String(20), default="otro")
+    descripcion: Mapped[str] = mapped_column(Text, default="")
+    importe: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    forma_pago: Mapped[str] = mapped_column(String(40), default="")
+    venta_koibox_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    venta_id: Mapped[int | None] = mapped_column(ForeignKey("ventas.id", ondelete="SET NULL"), index=True)
+    profesional_id: Mapped[int | None] = mapped_column(ForeignKey("profesionales.id"))
+    nombre_empleado: Mapped[str] = mapped_column(String(120), default="")
+    origen: Mapped[str] = mapped_column(String(20), default="koibox")
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+    venta: Mapped["Venta | None"] = relationship()
+    profesional: Mapped[Profesional | None] = relationship()
+
+
+class CierreCaja(Base):
+    """Arqueo/cierre hecho en OlivIA (registro interno; el cierre de Koibox sigue haciéndose allí)."""
+    __tablename__ = "cierres_caja"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fecha: Mapped[date] = mapped_column(Date, unique=True)
+    efectivo_teorico: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    efectivo_real: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    tarjeta_teorica: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    tarjeta_real: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    siguiente_jornada: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    recuento: Mapped[dict] = mapped_column(JSON, default=dict)  # {"0.01": 3, "50": 2, ...}
+    observaciones: Mapped[str] = mapped_column(Text, default="")
+    hecho_por: Mapped[str] = mapped_column(String(120), default="")
+    actualizado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, onupdate=ahora)
+
+    @property
+    def descuadre(self) -> Decimal:
+        return (self.efectivo_real or 0) - (self.efectivo_teorico or 0)
 
 
 class LineaVenta(Base):

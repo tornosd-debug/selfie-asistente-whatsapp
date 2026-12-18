@@ -187,7 +187,7 @@ function cambiarVista(vista) {
   if (!$("#partir").hidden) opcionesPartir();
   $("#app").classList.toggle("partida", Boolean(derecha));
   $$(".barra nav button").forEach((b) => {
-    b.classList.toggle("activa", b.dataset.vista === vista);
+    b.classList.toggle("activa", b.dataset.vista === vista || b.dataset.tambien === vista);
     b.classList.toggle("a-la-derecha", b.dataset.vista === derecha);
   });
   $$(".vista").forEach((v) => {

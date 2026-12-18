@@ -1,0 +1,128 @@
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import httpx
+
+from app.nucleo.modelos import MovimientoCaja, Venta
+from tests.test_equipo import ADMIN
+from tests.test_nucleo import FakeKoibox, cliente_api, entorno  # noqa: F401
+
+ZONA = ZoneInfo("Europe/Madrid")
+HOY = datetime.now(ZONA).date()
+D = HOY.isoformat()
+
+
+def _venta(i, total, pago, cliente=None, empleado=16792):
+    return {"id": i, "num_ticket": 2610000 + i, "serie_ticket": None, "fecha": f"{D}T10:{i:02d}:00+01:00",
+            "total": total, "base_imponible": round(total / 1.21, 2), "importe_impuestos": round(total - total / 1.21, 2),
+            "forma_pago": {"value": 1, "text": pago}, "is_pagada": True,
+            "assigned_to": {"id": empleado, "text": "MARGA"},
+            "cliente": {"id": cliente, "text": "Ana Ruiz"} if cliente else None,
+            "lineas_venta": [{"id": i * 10, "servicio": {"id": 1, "nombre": "Láser piernas", "precio": "60.00",
+                                                          "categoria": {"nombre": "Láser"}},
+                              "assigned_to": {"id": empleado, "text": "MARGA"}, "impuesto": {"text": "21"}}]}
+
+
+MOVIMIENTOS = [
+    {"id": 1, "fecha": f"{D}T09:51:00+01:00", "importe": 154.49, "descripcion": "Initial balance",
+     "forma_pago": None, "created_by": {"id": 99, "text": "MOSTRADOR"}},
+    {"id": 2, "fecha": f"{D}T10:01:00+01:00", "importe": 20.0, "descripcion": "[2610001] Venta", "venta": 1,
+     "forma_pago": {"value": 1, "text": "Efectivo"}, "created_by": {"id": 16792, "text": "MARGA"}},
+    {"id": 3, "fecha": f"{D}T10:02:00+01:00", "importe": 60.0, "descripcion": "[2610002] Venta", "venta": 2,
+     "forma_pago": {"value": 2, "text": "Tarjeta"}, "created_by": {"id": 16792, "text": "MARGA"}},
+    {"id": 4, "fecha": f"{D}T11:00:00+01:00", "importe": 110.0, "descripcion": "Abono de deuda", "deuda": 5,
+     "forma_pago": {"value": 1, "text": "Efectivo"}, "created_by": {"id": 16792, "text": "MARGA"}},
+    {"id": 5, "fecha": f"{D}T12:00:00+01:00", "importe": -10.0, "descripcion": "Revistas", "extraccion": 3,
+     "forma_pago": {"value": 1, "text": "Efectivo"}, "created_by": {"id": 16792, "text": "MARGA"}},
+]
+
+
+class FakeKoiboxCaja(FakeKoibox):
+    def __init__(self):
+        super().__init__()
+        self.ventas = [_venta(1, 20.0, "Efectivo"), _venta(2, 60.0, "Tarjeta")]
+
+    def handler(self, req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/api/ventas/":
+            assert "fecha__gte" in req.url.params, "nunca se piden todas las ventas"
+            return self.pagina(self.ventas)
+        if req.url.path == "/api/movimientos-caja/":
+            assert "fecha__gte" in req.url.params
+            return self.pagina(MOVIMIENTOS)
+        return super().handler(req)
+
+
+def _copiar(n, fk):
+    n.sync.lector._http = httpx.Client(transport=httpx.MockTransport(fk.handler))
+    return n.sync.ventas_y_caja(HOY, HOY)
+
+
+def test_copia_ventas_y_caja_y_resumen_del_dia(cliente_api):
+    _, n, c = cliente_api
+    fk = FakeKoiboxCaja()
+    assert _copiar(n, fk) == 7
+    # Repetir no duplica, y un cambio en Koibox se actualiza
+    fk.ventas[1]["total"] = 65.0
+    _copiar(n, fk)
+    with n.sesiones() as s:
+        ventas = s.query(Venta).order_by(Venta.ticket).all()
+        assert [v.ticket for v in ventas] == ["2610001", "2610002"] and float(ventas[1].total) == 65.0
+        assert ventas[0].origen == "koibox_api" and ventas[0].cobrada_por.nombre == "Marga"
+        assert s.query(MovimientoCaja).count() == 5
+        tipos = {m.koibox_id: m.tipo for m in s.query(MovimientoCaja)}
+        assert tipos == {1: "apertura", 2: "venta", 3: "venta", 4: "deuda", 5: "extraccion"}
+    dias = c.get("/api/v1/caja/dias", headers=ADMIN).json()["dias"]
+    assert dias[0]["fecha"] == D and dias[0]["caja"] == 80.0 and dias[0]["extracciones"] == 10.0
+    # Efectivo en caja = apertura + ventas en efectivo + abonos en efectivo + ingresos − extracciones
+    assert dias[0]["efectivo_en_caja"] == round(154.49 + 20 + 110 - 10, 2)
+    r = c.get(f"/api/v1/caja/dia/{D}", headers=ADMIN).json()
+    assert r["caja_del_dia"] == 80.0 and r["ventas_por_forma"]["Efectivo"] == 20.0 and r["ventas_por_forma"]["Tarjeta"] == 60.0
+    assert r["abonos_por_forma"]["Efectivo"] == 110.0 and len(r["movimientos"]) == 5
+    assert r["empleados"][0]["empleado"] == "Marga" and r["empleados"][0]["conceptos"] == 2 and r["empleados_estimado"]
+    assert r["arqueo"]["efectivo_teorico"] == dias[0]["efectivo_en_caja"] and r["arqueo"]["tarjeta_teorica"] == 60.0
+
+
+def test_ingresos_extracciones_y_cierre_de_olivia_no_tocan_koibox(cliente_api):
+    _, n, c = cliente_api
+    fk = FakeKoiboxCaja()
+    _copiar(n, fk)
+    antes = c.get(f"/api/v1/caja/dia/{D}", headers=ADMIN).json()
+    m = c.post("/api/v1/caja/movimientos", json={"tipo": "ingreso", "importe": 20, "descripcion": "Cambio"}, headers=ADMIN)
+    assert m.status_code == 201 and m.json()["de_olivia"]
+    despues = c.get(f"/api/v1/caja/dia/{D}", headers=ADMIN).json()
+    assert despues["efectivo_en_caja"] == antes["efectivo_en_caja"] and despues["olivia"]["ingresos"] == 20.0
+    with n.sesiones() as s:
+        de_koibox = s.query(MovimientoCaja).filter_by(koibox_id=2).one().id
+    assert c.delete(f"/api/v1/caja/movimientos/{de_koibox}", headers=ADMIN).status_code == 409
+    assert c.delete(f"/api/v1/caja/movimientos/{m.json()['id']}", headers=ADMIN).status_code == 204
+    teorico = antes["arqueo"]["efectivo_teorico"]
+    r = c.put(f"/api/v1/caja/cierre/{D}", json={"efectivo_real": teorico - 0.5, "tarjeta_real": 60,
+                                                 "siguiente_jornada": 150, "recuento": {"50": 2, "0.5": 1},
+                                                 "observaciones": "falta medio euro"}, headers=ADMIN)
+    assert r.status_code == 200 and r.json()["descuadre"] == -0.5
+    assert c.put(f"/api/v1/caja/cierre/{D}", json={"efectivo_real": 1, "tarjeta_real": 0, "siguiente_jornada": 0,
+                                                   "recuento": {"3": 1}}, headers=ADMIN).status_code == 422
+    assert c.get("/api/v1/caja/dias", headers=ADMIN).json()["dias"][0]["descuadre"] == -0.5
+    assert all(r.method == "GET" for r in fk.peticiones)
+
+
+def test_buscar_ventas_y_movimientos(cliente_api):
+    _, n, c = cliente_api
+    _copiar(n, FakeKoiboxCaja())
+    todas = c.get("/api/v1/caja/ventas", headers=ADMIN).json()
+    assert todas["total"] == 2 and todas["importe"] == 80.0 and todas["ventas"][0]["importes_estimados"]
+    assert c.get("/api/v1/caja/ventas", params={"importe_min": 50}, headers=ADMIN).json()["total"] == 1
+    assert c.get("/api/v1/caja/ventas", params={"forma_pago": "Efectivo"}, headers=ADMIN).json()["total"] == 1
+    assert c.get("/api/v1/caja/ventas", params={"ticket": "2610002"}, headers=ADMIN).json()["total"] == 1
+    assert c.get("/api/v1/caja/ventas", params={"categoria": "Láser"}, headers=ADMIN).json()["total"] == 2
+    assert c.get("/api/v1/caja/ventas", params={"nombre": "zzz"}, headers=ADMIN).json()["total"] == 0
+    vid = todas["ventas"][0]["id"]
+    v = c.get(f"/api/v1/caja/ventas/{vid}", headers=ADMIN).json()
+    assert v["lineas"][0]["concepto"] == "Láser piernas" and v["pagos"]
+    movs = c.get("/api/v1/caja/movimientos", params={"desde": D, "tipo": ["venta"]}, headers=ADMIN).json()
+    assert movs["total"] == 2
+    assert c.get("/api/v1/caja/movimientos", params={"desde": D, "forma_pago": ["Tarjeta"]}, headers=ADMIN).json()["total"] == 1
+    assert "Láser" in c.get("/api/v1/caja/opciones", headers=ADMIN).json()["categorias"]
+    exp = c.get("/api/v1/caja/ventas/exportar", headers=ADMIN)
+    assert exp.status_code == 200 and "2610001" in exp.text
+    assert c.get("/api/v1/caja/dias").status_code == 401

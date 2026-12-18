@@ -1,13 +1,14 @@
-// Módulos copiados de Koibox: Catálogo (servicios y productos con stock), Bonos, Horarios y Cifras.
+// Módulos copiados de Koibox: Categoría (servicios y productos con stock, dentro de Configuración), Bonos, Horarios y
+// Estadísticas.
 // Va aparte de app.js: añade sus botones al menú y sus pantallas, y usa las utilidades de app.js
 // (api, esc, euros, $, $$, estado, cambiarVista).
 "use strict";
 
 const MODULOS = [
-  { vista: "catalogo", texto: "Catálogo", cargar: () => cargarCatalogo() },
+  { vista: "catalogo", texto: "Categoría", enConfiguracion: true, cargar: () => cargarCatalogo() },
   { vista: "bonos", texto: "Bonos", cargar: () => cargarBonos() },
   { vista: "horarios", texto: "Horarios", cargar: () => cargarHorarios() },
-  { vista: "cifras", texto: "Cifras", soloAdmin: true, cargar: () => cargarCifras() },
+  { vista: "cifras", texto: "Estadísticas", soloAdmin: true, cargar: () => cargarCifras() },
 ];
 const mod = { conIva: localStorage.getItem("olivia-cifras-iva") !== "no", pestana: "servicios", productos: [], servicios: null, semana: hoyISO(), filtroBonos: "vigentes" };
 
@@ -32,6 +33,7 @@ function error(caja, err) {
   const nav = $(".barra nav");
   const antesDe = $("#nav-equipo");
   for (const m of MODULOS) {
+    if (m.enConfiguracion) { CARGAR_VISTA[m.vista] = m.cargar; continue; }  // sin botón: se entra desde Configuración
     const b = document.createElement("button");
     b.dataset.vista = m.vista;
     b.textContent = m.texto;
@@ -40,12 +42,13 @@ function error(caja, err) {
     b.addEventListener("click", () => irA(m.vista));
     nav.insertBefore(b, antesDe);
   }
-  // Los botones de administración se ven cuando se ve «Equipo» (app.js lo decide al entrar)
+  // Los botones de administración se ven cuando se ve «Configuración» (app.js lo decide al entrar)
   const sincronizar = () => $$("[data-solo-admin]", nav).forEach((b) => { b.hidden = antesDe.hidden; });
   new MutationObserver(sincronizar).observe(antesDe, { attributes: true, attributeFilter: ["hidden"] });
   sincronizar();
   $("#app").insertAdjacentHTML("beforeend", `
     <section id="vista-catalogo" class="vista modulo" hidden>
+      <div class="pestanas config-pestanas"><button class="secundario" data-config="equipo">Equipo e importación</button><button class="secundario activa" data-config="catalogo">Categoría</button></div>
       <div class="modulo-cabecera">
         <div class="pestanas">
           <button class="secundario activa" data-pestana="servicios">Servicios</button>
@@ -144,6 +147,8 @@ function error(caja, err) {
       <div id="cumpleanos"></div>
     </section>`);
   enlazar();
+  // Configuración: pestañas «Equipo e importación» y «Categoría»
+  $$("[data-config]").forEach((b) => b.addEventListener("click", () => irA(b.dataset.config)));
 })();
 
 function enlazar() {
@@ -516,7 +521,7 @@ async function cargarCifras() {
         `<tr><td>${esc(e.estado)}</td><td class="num">${numero(e.citas)}</td></tr>`).join("")}</tbody></table></div>` : ""}
     </div>
     ${d.importes_por_linea_estimados ? `<p class="nota">«Hecho por», «Por familia» y «Servicios más hechos» son aproximados: en las ventas que vienen de la copia JSON de Koibox solo el total del ticket es exacto, y el importe de cada línea se reparte por precio de catálogo.</p>` : ""}
-    ${d.tickets ? "" : `<p class="vacio">No hay ventas importadas en estas fechas. Se importan en Equipo → Importar.</p>`}`;
+    ${d.tickets ? "" : `<p class="vacio">No hay ventas importadas en estas fechas. Se importan en Configuración → Importar.</p>`}`;
   cargarPerdidas();
   cargarCumpleanos();
 }

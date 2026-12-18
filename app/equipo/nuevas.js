@@ -209,7 +209,7 @@ async function abrirNuevaVenta(o = {}) {
     <form class="tarjeta nv-venta" role="dialog" aria-label="Nueva venta" autocomplete="off">
       <section class="nv-ticket">
         <header><h3>Nueva venta <span class="marca-olivia">OlivIA · No es ticket</span></h3><button type="button" class="enlace nv-cerrar" aria-label="Cerrar">✕</button></header>
-        <p class="nota">Registro interno de OlivIA. El ticket legal y el cobro siguen en Koibox (hasta que OlivIA cobre con Verifactu). No suma en Cifras.</p>
+        <p class="nota">Registro interno de OlivIA. El ticket legal y el cobro siguen en Koibox (hasta que OlivIA cobre con Verifactu). No suma en Estadísticas.</p>
         <div class="nv-fila">
           <div class="nv-campo nv-con-lista"><label>Cliente</label><input class="nv-clienta" placeholder="Nombre, apellidos o móvil"><input type="hidden" name="clienta_id"><ul class="nv-clienta-lista resultados"></ul></div>
           <label>Fecha <input type="date" name="fecha" value="${cita?.fecha || hoyISO()}"></label>

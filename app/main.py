@@ -31,6 +31,7 @@ from .nucleo.horarios import router as router_horarios
 from .nucleo.agenda import router as router_agenda
 from .nucleo.clientas_lista import router as router_clientas_lista
 from .nucleo.nuevas import router as router_nuevas
+from .nucleo.caja import router as router_caja
 from .nucleo.recursos import router as router_recursos
 from .nucleo.salud import router as router_salud
 from .nucleo.nucleo import nucleo_global
@@ -49,7 +50,7 @@ app.include_router(router_salud)
 app.include_router(router_recursos)
 # Módulos copiados de Koibox (catálogo y stock, bonos, horarios, estadísticas)
 for _r in (router_catalogo, router_bonos, router_horarios, router_estadisticas, router_agenda, router_clientas_lista,
-           router_nuevas):
+           router_nuevas, router_caja):
     app.include_router(_r)
 
 

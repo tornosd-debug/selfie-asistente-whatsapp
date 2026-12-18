@@ -259,7 +259,7 @@ def ventas_de(clienta_id: int, pagina: int = Query(1, ge=1), s: Session = Depend
     return {"total": total, "pagina": pagina, "por_pagina": 20, "ventas": [
         {"id": v.id, "ticket": v.ticket, "fecha": v.fecha.isoformat(), "total": float(v.total), "deuda": float(v.deuda),
          "forma_pago": v.forma_pago, "cobrada_por": v.cobrada_por.nombre if v.cobrada_por else "",
-         "importes_estimados": v.origen == "koibox_json", "de_olivia": v.origen == "olivia",
+         "importes_estimados": v.origen in ("koibox_json", "koibox_api"), "de_olivia": v.origen == "olivia",
          "lineas": [{"concepto": l.concepto, "cantidad": float(l.cantidad or 1), "total": float(l.total),
                      "profesional": l.realizada_por.nombre if l.realizada_por else ""} for l in v.lineas]}
         for v in filas]}

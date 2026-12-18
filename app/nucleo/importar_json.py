@@ -219,6 +219,7 @@ class ImportadorJSON:
              "importe": 0.0, "desde": None, "hasta": None}
         with self.sesiones() as s:
             ya = set(s.scalars(select(Venta.ticket)))
+            ids_koibox = set(s.scalars(select(Venta.koibox_id).where(Venta.koibox_id.is_not(None))))
             de_este_archivo: dict[str, object] = {}
             clientas = {c.koibox_id: c.id for c in s.scalars(select(Clienta)) if c.koibox_id is not None}
             servicios = {x.koibox_id: x for x in s.scalars(select(Servicio)) if x.koibox_id is not None}
@@ -245,26 +246,17 @@ class ImportadorJSON:
                 if ticket in ya:
                     r["ya_estaban"] += 1
                     continue
-                cuando = _momento(v.get("fecha")) or _momento(v.get("created"))
-                if cuando is None:
+                venta = venta_de_koibox(v, ticket, clientas, servicios, profesional, "koibox_json")
+                if venta is None:
                     continue
-                total = Decimal(str(v.get("total") or 0)).quantize(Decimal("0.01"))
-                desc = Decimal(str((v.get("importe_descuento_porcentaje") or 0) + (v.get("importe_descuento_moneda") or 0)))
-                cobra = profesional(v.get("assigned_to"))
-                venta = Venta(
-                    ticket=ticket[:40], fecha=cuando, clienta_id=clientas.get(_id(v.get("cliente"))),
-                    nombre_clienta=_txt((v.get("cliente") or {}).get("text"))[:200],
-                    cobrada_por_id=cobra.id if cobra else None,
-                    forma_pago=_txt((v.get("forma_pago") or {}).get("text"))[:40],
-                    subtotal=Decimal(str(v.get("base_imponible") or 0)).quantize(Decimal("0.01")),
-                    impuestos=Decimal(str(v.get("importe_impuestos") or 0)).quantize(Decimal("0.01")),
-                    descuento=desc.quantize(Decimal("0.01")), total=total, deuda=Decimal("0"),
-                    origen="koibox_json")
+                if venta.koibox_id is not None and venta.koibox_id in ids_koibox:
+                    venta.koibox_id = None  # la copia de cada 15 min ya la trajo con otro número
+                if venta.koibox_id is not None:
+                    ids_koibox.add(venta.koibox_id)
+                cuando, total = venta.fecha, venta.total
                 if venta.clienta_id is None:
                     r["sin_clienta"] += 1
-                lineas = [self._linea(l, servicios, profesional) for l in v.get("lineas_venta") or []]
-                self._repartir(lineas, total)
-                venta.lineas = lineas
+                lineas = venta.lineas
                 s.add(venta)
                 ya.add(ticket)
                 r["importados"] += 1
@@ -327,3 +319,38 @@ class ImportadorJSON:
         if tipo not in TIPOS:
             raise ValueError("Tipo desconocido")
         return getattr(self, tipo)(archivo)
+
+
+def venta_de_koibox(v: dict, ticket: str, clientas: dict, servicios: dict, profesional,
+                    origen: str) -> Venta | None:
+    """Convierte una venta de Koibox (API o JSON, mismo formato) en Venta con sus líneas. Koibox no da el
+    importe de cada línea: se reparte el total del ticket según el precio de catálogo (estimado)."""
+    cuando = _momento(v.get("fecha")) or _momento(v.get("created"))
+    if cuando is None:
+        return None
+    total = Decimal(str(v.get("total") or 0)).quantize(Decimal("0.01"))
+    desc = Decimal(str((v.get("importe_descuento_porcentaje") or 0) + (v.get("importe_descuento_moneda") or 0)))
+    cobra = profesional(v.get("assigned_to"))
+    pago = v.get("forma_pago")
+    venta = Venta(
+        ticket=ticket[:40], fecha=cuando, clienta_id=clientas.get(_id(v.get("cliente"))),
+        nombre_clienta=_txt((v.get("cliente") or {}).get("text") if isinstance(v.get("cliente"), dict) else "")[:200],
+        cobrada_por_id=cobra.id if cobra else None,
+        forma_pago=_txt(pago.get("text") or pago.get("nombre") if isinstance(pago, dict) else "")[:40],
+        subtotal=Decimal(str(v.get("base_imponible") or 0)).quantize(Decimal("0.01")),
+        impuestos=Decimal(str(v.get("importe_impuestos") or 0)).quantize(Decimal("0.01")),
+        descuento=desc.quantize(Decimal("0.01")), total=total,
+        deuda=Decimal("0") if v.get("is_pagada", True) else total,
+        origen=origen, koibox_id=_id(v.get("id")) if v.get("id") is not None else None,
+        observaciones=_txt(v.get("observaciones")))
+    lineas = [ImportadorJSON._linea(l, servicios, profesional) for l in v.get("lineas_venta") or []]
+    ImportadorJSON._repartir(lineas, total)
+    venta.lineas = lineas
+    return venta
+
+
+def ticket_de_koibox(v: dict) -> str:
+    serie, num = _txt(v.get("serie_ticket")), _txt(v.get("num_ticket"))
+    if not num:
+        return ""
+    return f"{serie}-{num}" if serie else num
