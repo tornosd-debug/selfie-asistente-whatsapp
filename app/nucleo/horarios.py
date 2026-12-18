@@ -52,7 +52,7 @@ def semana(fecha: date | None = None, s: Session = Depends(sesion)) -> dict:
     lunes = fecha - timedelta(days=fecha.weekday())
     dias = [lunes + timedelta(days=i) for i in range(7)]
     anio, num_semana, _ = lunes.isocalendar()
-    profesionales = list(s.scalars(select(Profesional).where(Profesional.activa.is_(True)).order_by(Profesional.nombre)))
+    profesionales = list(s.scalars(select(Profesional).where(Profesional.activa.is_(True)).order_by(Profesional.orden.is_(None), Profesional.orden, Profesional.nombre)))
     horarios: dict[int, list[Horario]] = {}
     for h in s.scalars(select(Horario).order_by(Horario.id)):
         if h.profesional_id:

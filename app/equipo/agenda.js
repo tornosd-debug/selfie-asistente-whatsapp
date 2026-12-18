@@ -369,6 +369,7 @@ function pintarDia() {
         ${lineaAhora(estado.dia)}
       </div></div>`).join("");
   $$("[data-foto-de]", rejilla).forEach((b) => b.addEventListener("click", () => cambiarFotoPerfil(Number(b.dataset.fotoDe))));
+  if (estado.agrupar !== "recurso") enlazarOrdenColumnas(rejilla);
   // Pulsar un hueco libre abre «Nueva cita» con esa empleada (o cabina) y esa hora, redondeada a 5 minutos
   $$(".columna", rejilla).forEach((col) => $(".columna-cuerpo", col).addEventListener("click", (e) => {
     if (e.target.closest(".cita-bloque")) return;
@@ -409,6 +410,60 @@ function datosColumna(nombre) {
   }
   const p = (estado.profesionales || []).find((x) => x.nombre === nombre);
   return p ? `data-prof="${p.id}"` : "";
+}
+
+// Administración arrastra la cabecera de una empleada para cambiar el orden de las columnas.
+// El orden se guarda en el servidor: es el mismo en todos los ordenadores y tablets del centro.
+function enlazarOrdenColumnas(rejilla) {
+  if (estado.yo?.rol !== "admin") return;
+  let arrastrada = null;
+  const limpiar = () => $$(".columna", rejilla).forEach((x) => x.classList.toggle("moviendo", false) || x.classList.toggle("soltar-antes", false) || x.classList.toggle("soltar-despues", false));
+  $$(".columna[data-prof]", rejilla).forEach((col) => {
+    const cab = $("h3", col);
+    cab.draggable = true;
+    cab.classList.add("arrastrable");
+    cab.title = "Arrastra para cambiar el orden de las columnas";
+    cab.addEventListener("dragstart", (e) => {
+      arrastrada = Number(col.dataset.prof);
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", String(arrastrada));
+      col.classList.add("moviendo");
+    });
+    cab.addEventListener("dragend", () => { arrastrada = null; limpiar(); });
+    col.addEventListener("dragover", (e) => {
+      if (arrastrada === null || arrastrada === Number(col.dataset.prof)) return;
+      e.preventDefault();
+      const r = col.getBoundingClientRect();
+      const despues = e.clientX > r.left + r.width / 2;
+      col.classList.toggle("soltar-despues", despues);
+      col.classList.toggle("soltar-antes", !despues);
+    });
+    col.addEventListener("dragleave", () => { col.classList.toggle("soltar-antes", false); col.classList.toggle("soltar-despues", false); });
+    col.addEventListener("drop", (e) => {
+      if (arrastrada === null) return;
+      e.preventDefault();
+      moverColumna(arrastrada, Number(col.dataset.prof), col.classList.contains("soltar-despues"));
+    });
+  });
+}
+
+async function moverColumna(id, destino, despues) {
+  if (id === destino) return;
+  const antes = [...estado.profesionales];
+  const lista = estado.profesionales.filter((p) => p.id !== id);
+  const movida = estado.profesionales.find((p) => p.id === id);
+  const i = lista.findIndex((p) => p.id === destino);
+  if (!movida || i < 0) return;
+  lista.splice(despues ? i + 1 : i, 0, movida);
+  estado.profesionales = lista;
+  pintarDia();
+  try {
+    await api("/profesionales/orden", { method: "PUT", body: JSON.stringify({ ids: lista.filter((p) => p.activa).map((p) => p.id) }) });
+  } catch (err) {
+    estado.profesionales = antes;
+    pintarDia();
+    alert(`No se pudo guardar el orden: ${err.message}`);
+  }
 }
 
 // Recuadro con la foto del perfil (o la inicial mientras no la tenga); ella o administración la cambian pulsándolo

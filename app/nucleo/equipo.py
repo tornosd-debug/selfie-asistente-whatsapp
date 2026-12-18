@@ -124,6 +124,30 @@ def poner_foto(profesional_id: int, datos: FotoPerfil, q: Quien = Depends(quien)
     return {"id": p.id, "foto": p.foto or ""}
 
 
+class OrdenProfesionales(BaseModel):
+    ids: list[int] = Field(..., max_length=200)
+
+
+@router.put("/profesionales/orden")
+def ordenar_profesionales(datos: OrdenProfesionales, _: Quien = Depends(solo_admin),
+                          s: Session = Depends(sesion)) -> dict:
+    """Orden de las columnas de la agenda para todo el centro (solo administración).
+    Las que no vengan en la lista quedan detrás, por nombre."""
+    vistos: set[int] = set()
+    for pos, pid in enumerate(datos.ids, start=1):
+        p = s.get(Profesional, pid)
+        if p is None:
+            raise HTTPException(404, f"No existe la profesional {pid}")
+        if pid in vistos:
+            raise HTTPException(400, "Una profesional aparece dos veces")
+        vistos.add(pid)
+        p.orden = pos
+    for p in s.scalars(select(Profesional).where(Profesional.id.not_in(vistos or {0}))):
+        p.orden = None
+    s.commit()
+    return {"ids": datos.ids}
+
+
 # --- Usuarias (solo administración) ---------------------------------------
 
 def _comprobar(s: Session, rol: str | None, profesional_id: int | None) -> None:
