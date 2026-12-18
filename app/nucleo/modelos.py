@@ -161,6 +161,9 @@ class Bloqueo(Base):
     titulo: Mapped[str] = mapped_column(String(200), default="")
 
 
+DIAS_CLIENTA_NUEVA = 92  # «menos de 3 meses»
+
+
 class Clienta(Base):
     __tablename__ = "clientas"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -200,6 +203,25 @@ class Clienta(Base):
     @property
     def nombre_completo(self) -> str:
         return " ".join(p for p in (self.nombre, self.apellido1, self.apellido2) if p).strip()
+
+    @property
+    def alta(self) -> date | None:
+        """Día en que se dio de alta en el centro (fecha_alta de Koibox, «AAAA-MM-DD…» o «DD/MM/AAAA»)."""
+        t = (self.fecha_alta or "").strip()
+        try:
+            if len(t) >= 10 and t[4] == "-":
+                return date.fromisoformat(t[:10])
+            if len(t) >= 10 and t[2] == "/":
+                return date(int(t[6:10]), int(t[3:5]), int(t[0:2]))
+        except ValueError:
+            return None
+        return None
+
+    @property
+    def es_nueva(self) -> bool:
+        """Clienta nueva (david 18-dic-2026): se dio de alta hace menos de 3 meses."""
+        alta = self.alta
+        return alta is not None and (date.today() - alta).days < DIAS_CLIENTA_NUEVA
 
 
 class EstadoCita(Base):

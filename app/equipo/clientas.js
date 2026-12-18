@@ -44,7 +44,7 @@ const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "
   });
   $("#cl-exportar").addEventListener("click", exportarClientas);
   $("#cl-volver").addEventListener("click", cerrarFichaClienta);
-  const laAbierta = () => ({ id: cl.abierta, nombre: $("#cl-cabecera h2")?.textContent || "" });
+  const laAbierta = () => ({ id: cl.abierta, nombre: $("#cl-cabecera h2")?.firstChild?.textContent || "" });
   $("#cl-nueva-cita").addEventListener("click", () => abrirNuevaCita({ clienta: laAbierta() }));
   $("#cl-nueva-venta").addEventListener("click", () => abrirNuevaVenta({ clienta: laAbierta() }));
   $$("#cl-pestanas button").forEach((b) => b.addEventListener("click", () => pestanaClienta(b.dataset.pestana)));
@@ -104,7 +104,8 @@ async function cargarListaClientas() {
     });
     cl.porPagina = r.por_pagina;
     $("#cl-total").textContent = `${r.total.toLocaleString("es-ES")} ${r.total === 1 ? "clienta" : "clientas"}`;
-    cuerpo.innerHTML = r.clientas.map((c) => `<tr data-id="${c.id}" class="${c.activa ? "" : "inactiva"}">
+    cuerpo.innerHTML = r.clientas.map((c) => `<tr data-id="${c.id}" class="${c.activa ? "" : "inactiva"} ${c.nueva ? "nueva" : ""}"
+        ${c.nueva ? `title="Clienta nueva${c.alta ? ": alta el " + fechaCorta(c.alta) : ""}"` : ""}>
         <td>${esc(c.nombre)}</td><td>${esc(c.apellido1)}</td><td>${esc(c.apellido2)}</td>
         <td>${esc(c.movil)}</td><td>${esc(c.codigo)}</td><td>${esc(c.email)}</td>
         <td class="num">${euros(c.ingresos)}</td><td>${c.ultima_visita ? esc(fechaCorta(c.ultima_visita)) : ""}</td></tr>`).join("")
@@ -172,7 +173,7 @@ async function cargarCabeceraClienta(id) {
     const movil = c.movil ? c.movil.replace(/\D/g, "") : "";
     const wa = movil ? (movil.length === 9 ? "34" + movil : movil) : "";
     $("#cl-cabecera").innerHTML = `
-      <h2>${esc(c.nombre)}</h2>
+      <h2>${esc(c.nombre)}${c.nueva ? ' <span class="clienta-nueva" title="Clienta nueva: alta hace menos de 3 meses">N</span>' : ""}</h2>
       <div class="cl-contacto">
         ${c.movil ? `<a href="tel:${esc(c.movil)}">📞 ${esc(c.movil)}</a>` : ""}
         ${c.email ? `<a href="mailto:${esc(c.email)}">✉ ${esc(c.email)}</a>` : ""}
@@ -241,7 +242,7 @@ async function imprimirPendientesClienta() {
   const id = cl.abierta;
   try {
     const r = await api(`/clientas/${id}/citas?desde=${hoyISO()}`);
-    const nombre = $("#cl-cabecera h2")?.textContent || "";
+    const nombre = $("#cl-cabecera h2")?.firstChild?.textContent || "";
     const filas = r.citas.slice().reverse().map((x) => `<tr><td>${fechaCorta(x.fecha)}</td><td>${esc(x.hora_inicio || "")}</td>
       <td>${esc(x.servicios.join(", ") || x.titulo || "")}</td><td>${esc(x.profesional || "")}</td></tr>`).join("");
     const v = window.open("", "_blank");

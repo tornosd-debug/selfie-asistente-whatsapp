@@ -291,10 +291,11 @@ function bloqueCita(x, otra) {
   const color = !clase && /^#[0-9a-f]{6}$/i.test(c.color || "") ? `;background:${realizada ? oscurecer(c.color) : c.color}` : "";
   const ancho = 100 / (x.de || 1);
   const quien = c.clienta ? `[${c.clienta}${c.clienta_movil ? ` - ${c.clienta_movil}` : ""}]` : "";
+  const nueva = c.clienta_nueva ? '<span class="clienta-nueva" title="Clienta nueva: alta hace menos de 3 meses">N</span> ' : "";
   return `<div class="cita-bloque ${anulada ? "anulada" : ""} ${clase} ${c.origen === "olivia" ? "de-olivia" : ""}" data-cita="${c.id}"
       style="top:${top}px;height:${h}px;left:calc(${x.carril * ancho}% + 3px);width:calc(${ancho}% - 6px);right:auto${color}"
       title="${esc(`${c.hora_inicio}–${c.hora_fin || ""} ${c.clienta || ""} · ${c.servicios.join(", ")}${c.recursos.length ? " · " + c.recursos.join(", ") : ""} · ${c.profesional || ""} · ${c.estado || ""}${avisoTexto ? " · " + avisoTexto : ""}`)}">
-      <b>${c.origen === "olivia" ? '<span class="marca-olivia">OlivIA</span> ' : ""}${iconos(c)}${c.hora_inicio} - ${c.hora_fin || ""}</b>${esc(quien)}${quien ? ": " : ""}${esc(c.servicios.join(", ") || c.titulo || "")}${otra ? `<small>${esc(otra)}</small>` : ""}</div>`;
+      <b>${c.origen === "olivia" ? '<span class="marca-olivia">OlivIA</span> ' : ""}${nueva}${iconos(c)}${c.hora_inicio} - ${c.hora_fin || ""}</b>${esc(quien)}${quien ? ": " : ""}${esc(c.servicios.join(", ") || c.titulo || "")}${otra ? `<small>${esc(otra)}</small>` : ""}</div>`;
 }
 
 function reglaHoras(alto) {
@@ -479,7 +480,7 @@ function abrirCita(id) {
     <div class="ag-cita-tarjeta tarjeta" role="dialog" aria-label="Cita">
       <header><h3>Cita</h3><button class="enlace" id="ag-cerrar-cita" aria-label="Cerrar">✕</button></header>
       <div class="ag-cita-datos">
-        ${fila("Clienta", esc(c.clienta || "—") + (c.clienta_movil ? ` · ${esc(c.clienta_movil)}` : ""))}
+        ${fila("Clienta", esc(c.clienta || "—") + (c.clienta_movil ? ` · ${esc(c.clienta_movil)}` : "") + (c.clienta_nueva ? ' <span class="clienta-nueva">N</span> clienta nueva' : ""))}
         ${fila("Profesional", esc(c.profesional || "Sin asignar"))}
         ${fila("Servicios", c.servicios.map((s) => `<span class="chip" ${/^#[0-9a-f]{6}$/i.test(c.color || "") ? `style="background:${c.color}"` : ""}>${esc(s)}</span>`).join(" "))}
         ${fila("Cabina o equipo", esc(c.recursos.join(", ")))}

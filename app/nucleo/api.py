@@ -88,6 +88,7 @@ def _cita(c: Cita) -> dict:
         "profesional_id": c.profesional_id, "clienta_id": c.clienta_id,
         "clienta": c.clienta.nombre_completo if c.clienta else None,
         "clienta_movil": c.clienta.movil if c.clienta else "",
+        "clienta_nueva": bool(c.clienta and c.clienta.es_nueva),
         "observaciones": c.observaciones or "", "notas": c.notas or "", "origen": c.origen or "",
         "estado": c.estado.nombre if c.estado else None, "titulo": c.titulo,
         "servicios": [s.nombre for s in c.servicios], "recursos": [r.nombre for r in c.recursos],
@@ -106,6 +107,7 @@ def _clienta(c: Clienta) -> dict:
         "acepta_sms": c.acepta_sms, "acepta_email": c.acepta_email, "activa": c.activa,
         "total_citas_realizadas": c.total_citas_realizadas, "importe_ventas": float(c.importe_ventas or 0),
         "fecha_ultima_cita": c.fecha_ultima_cita or None, "ficha_completa": c.ficha_leida_en is not None,
+        "nueva": c.es_nueva, "alta": c.alta.isoformat() if c.alta else None,
     }
 
 

@@ -18,7 +18,7 @@ from sqlalchemy import exists, extract, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .api import Quien, _cita, _consulta_citas, sesion, solo_admin
-from .modelos import (BonoVendido, Cita, Clienta, EstadoCita, FirmaConsentimiento, LineaVenta, Venta,
+from .modelos import (DIAS_CLIENTA_NUEVA, BonoVendido, Cita, Clienta, EstadoCita, FirmaConsentimiento, LineaVenta, Venta,
                       cita_servicios)
 from .nuevas import es_de_olivia
 from .sync import normalizar_movil
@@ -51,7 +51,8 @@ def _consulta(q: str | None, nombre: str | None, apellido1: str | None, apellido
               consentimientos: str | None):
     g = _gastado()
     ingresos = func.coalesce(g.c.total, Clienta.importe_ventas, 0)
-    consulta = select(Clienta, ingresos.label("ingresos"), g.c.tickets, g.c.ultima).outerjoin(g, g.c.cid == Clienta.id)
+    consulta = select(Clienta, ingresos.label("ingresos"), g.c.tickets, g.c.ultima, g.c.primera) \
+        .outerjoin(g, g.c.cid == Clienta.id)
     condiciones = []
 
     def texto(campo, valor):
@@ -133,13 +134,19 @@ def _consulta(q: str | None, nombre: str | None, apellido1: str | None, apellido
     return consulta.where(*condiciones), condiciones, g
 
 
-def _fila(c: Clienta, ingresos, tickets, ultima) -> dict:
+def _fila(c: Clienta, ingresos, tickets, ultima, primera=None) -> dict:
+    # Nueva: alta de hace menos de 3 meses; si Koibox no dio la fecha de alta, su primera compra
+    if c.alta is not None:
+        nueva = c.es_nueva
+    else:
+        nueva = primera is not None and (date.today() - primera.astimezone(ZONA).date()).days < DIAS_CLIENTA_NUEVA
     return {"id": c.id, "nombre": c.nombre, "apellido1": c.apellido1, "apellido2": c.apellido2,
             "nombre_completo": c.nombre_completo, "movil": c.movil, "fijo": c.fijo, "email": c.email,
             "codigo": c.codigo or "",
             "ingresos": round(float(ingresos or 0), 2), "tickets": int(tickets or 0),
             "ultima_visita": ultima.astimezone(ZONA).date().isoformat() if ultima else (c.fecha_ultima_cita or None),
-            "activa": c.activa, "acepta_rgpd": c.acepta_rgpd,
+            "activa": c.activa, "acepta_rgpd": c.acepta_rgpd, "nueva": nueva,
+            "alta": c.alta.isoformat() if c.alta else None,
             "fecha_nacimiento": c.fecha_nacimiento.isoformat() if c.fecha_nacimiento else None}
 
 
