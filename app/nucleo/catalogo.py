@@ -231,3 +231,51 @@ def resumen(_: Quien = Depends(quien), s: Session = Depends(sesion),
     return {"servicios": len(s.scalars(select(Servicio.id).where(Servicio.activo.is_(True))).all()),
             "productos": len(todos), "bajo_minimo": bajos[:limite], "total_bajo_minimo": len(bajos),
             "valor_stock_coste": round(valor, 2)}
+
+
+# --- Bonos y packs que se venden ------------------------------------------------
+# La API de Koibox no da su lista de bonos ni de packs (Configuración › Bonos / Packs): salen de lo vendido
+# (líneas de venta de tipo bono o pack) y, para los bonos, las sesiones y la caducidad de los bonos vendidos.
+
+def _vendibles(s: Session, tipo: str) -> list[dict]:
+    from .modelos import BonoVendido, LineaVenta, Venta  # aquí para no cargar caja en el arranque del catálogo
+
+    filas = s.execute(select(LineaVenta.item_koibox_id, LineaVenta.concepto, LineaVenta.categoria,
+                             LineaVenta.precio_catalogo, Venta.fecha)
+                      .join(Venta, LineaVenta.venta_id == Venta.id)
+                      .where(or_(LineaVenta.tipo == tipo,
+                                 (LineaVenta.tipo == "") & LineaVenta.concepto.ilike(f"%{tipo}%")))
+                      .order_by(Venta.fecha)).all()
+    grupos: dict = {}
+    for item, concepto, categoria, precio, fecha in filas:
+        g = grupos.setdefault(item or concepto.strip().lower(), {
+            "koibox_id": item, "nombre": concepto, "categoria": categoria, "precio": None, "vendidos": 0,
+            "ultima_venta": None, "sesiones": None, "caducidad_dias": None})
+        g["nombre"], g["vendidos"] = concepto, g["vendidos"] + 1
+        g["categoria"] = categoria or g["categoria"]
+        if precio is not None:
+            g["precio"] = float(precio)
+        g["ultima_venta"] = fecha.date().isoformat() if fecha else g["ultima_venta"]
+    if tipo == "bono":
+        por_nombre = {g["nombre"].strip().lower(): g for g in grupos.values()}
+        for b in s.scalars(select(BonoVendido).order_by(BonoVendido.fecha)):
+            g = por_nombre.get((b.nombre or "").strip().lower())
+            if g is None:
+                continue
+            if b.limite_sesiones:
+                g["sesiones"] = b.limite_sesiones
+            if b.fecha and b.caducidad:
+                g["caducidad_dias"] = (b.caducidad - b.fecha).days
+    return sorted(grupos.values(), key=lambda g: (g["categoria"] or "zzz", g["nombre"].lower()))
+
+
+@router.get("/catalogo/bonos")
+def bonos_que_se_venden(_: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
+    return {"bonos": _vendibles(s, "bono"),
+            "nota": "Koibox no da su lista de bonos a otros programas: salen los que se han vendido alguna vez."}
+
+
+@router.get("/catalogo/packs")
+def packs_que_se_venden(_: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
+    return {"packs": _vendibles(s, "pack"),
+            "nota": "Koibox no da su lista de packs a otros programas: salen los que se han vendido alguna vez."}

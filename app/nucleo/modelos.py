@@ -608,6 +608,10 @@ class LineaVenta(Base):
     cuota: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
     descuento: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
     total: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    # Qué se vendió, como Koibox lo da: servicio, producto, bono, pack, tarjeta_regalo... (vacío en lo antiguo)
+    tipo: Mapped[str] = mapped_column(String(30), default="")
+    item_koibox_id: Mapped[int | None] = mapped_column(Integer)  # id en Koibox del servicio, bono, pack...
+    precio_catalogo: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
 
     venta: Mapped[Venta] = relationship(back_populates="lineas")
     servicio: Mapped[Servicio | None] = relationship()

@@ -1,11 +1,11 @@
-// Módulos copiados de Koibox: Categoría (servicios y productos con stock, dentro de Configuración), Bonos, Horarios y
+// Módulos copiados de Koibox: Catálogo (servicios, productos con stock, bonos y packs, dentro de Configuración), Horarios y
 // Estadísticas.
 // Va aparte de app.js: añade sus botones al menú y sus pantallas, y usa las utilidades de app.js
 // (api, esc, euros, $, $$, estado, cambiarVista).
 "use strict";
 
 const MODULOS = [
-  { vista: "catalogo", texto: "Categoría", enConfiguracion: true, cargar: () => cargarCatalogo() },
+  { vista: "catalogo", texto: "Catálogo", enConfiguracion: true, cargar: () => cargarCatalogo() },
   { vista: "bonos", texto: "Bonos", enConfiguracion: true, cargar: () => cargarBonos() },
   { vista: "horarios", texto: "Horarios", enConfiguracion: true, cargar: () => cargarHorarios() },
   { vista: "cifras", texto: "Estadísticas", soloAdmin: true, cargar: () => cargarCifras() },
@@ -51,7 +51,9 @@ function error(caja, err) {
       <div class="modulo-cabecera">
         <div class="pestanas">
           <button class="secundario activa" data-pestana="servicios">Servicios</button>
-          <button class="secundario" data-pestana="productos">Productos y stock</button>
+          <button class="secundario" data-pestana="productos">Productos</button>
+          <button class="secundario" data-pestana="bonos">Bonos</button>
+          <button class="secundario" data-pestana="packs">Packs</button>
         </div>
         <input type="search" id="buscar-catalogo" placeholder="Buscar…" autocomplete="off">
         <label class="casilla nota" id="caja-bajo-minimo" hidden><input type="checkbox" id="solo-bajo-minimo"> Solo bajo mínimo</label>
@@ -78,6 +80,8 @@ function error(caja, err) {
     </section>
 
     <section id="vista-bonos" class="vista modulo" hidden>
+      <p class="config-volver"><button type="button" class="enlace" data-ir="catalogo">← Catálogo › Bonos</button></p>
+      <h3>Bonos vendidos a clientes</h3>
       <div class="modulo-cabecera">
         <input type="search" id="buscar-bonos" placeholder="Cliente, móvil o bono…" autocomplete="off">
         <select id="filtro-bonos" aria-label="Qué bonos">
@@ -146,14 +150,20 @@ function error(caja, err) {
       <div id="cumpleanos"></div>
     </section>`);
   enlazar();
-  // Configuración (antes «Equipo»): pestañas «Equipo e importación», «Categoría», «Bonos» y «Horarios». Los bonos de cada
-  // cliente se ven en su ficha; aquí quedan el listado general y su importador.
-  const CONFIG = [["equipo", "Equipo e importación"], ["catalogo", "Categoría"], ["bonos", "Bonos"], ["horarios", "Horarios"]];
+  // Configuración (antes «Equipo»): pestañas «Equipo e importación», «Catálogo» y «Horarios». El catálogo tiene
+  // Servicios, Productos, Bonos y Packs; los bonos vendidos se ven en la ficha de cada cliente y, todos juntos (con su
+  // importador), desde Catálogo › Bonos.
+  const CONFIG = [["equipo", "Equipo e importación"], ["catalogo", "Catálogo"], ["horarios", "Horarios"]];
   for (const [vista] of CONFIG) {
     $(`#vista-${vista}`).insertAdjacentHTML("afterbegin", `<div class="pestanas config-pestanas">${CONFIG.map(([v, t]) =>
       `<button class="secundario${v === vista ? " activa" : ""}" data-config="${v}">${t}</button>`).join("")}</div>`);
   }
   $$("[data-config]").forEach((b) => b.addEventListener("click", () => irA(b.dataset.config)));
+  $$("[data-ir]").forEach((b) => b.addEventListener("click", () => {
+    mod.pestana = "bonos";
+    $$("#vista-catalogo [data-pestana]").forEach((x) => x.classList.toggle("activa", x.dataset.pestana === "bonos"));
+    irA(b.dataset.ir);
+  }));
 })();
 
 function enlazar() {
@@ -203,6 +213,15 @@ async function cargarCatalogo() {
   if (!productos) $("#form-producto").hidden = true;
   const caja = $("#catalogo");
   try {
+    if (mod.pestana === "bonos" || mod.pestana === "packs") {
+      const r = await api(`/catalogo/${mod.pestana}`);
+      mod.vendibles = r[mod.pestana];
+      mod.notaVendibles = r.nota;
+      $("#catalogo-resumen").innerHTML = `
+        <div class="cifra"><b>${numero(mod.vendibles.length)}</b><span>${mod.pestana === "bonos" ? "bonos" : "packs"} vendidos alguna vez</span></div>
+        <div class="cifra"><b>${numero(mod.vendibles.reduce((t, x) => t + x.vendidos, 0))}</b><span>ventas</span></div>`;
+      return pintarCatalogo();
+    }
     if (productos) {
       const [lista, resumen] = await Promise.all([api("/productos"), api("/catalogo/resumen")]);
       mod.productos = lista;
@@ -225,6 +244,21 @@ async function cargarCatalogo() {
 function pintarCatalogo() {
   const t = $("#buscar-catalogo").value.trim().toLowerCase();
   const caja = $("#catalogo");
+  if (mod.pestana === "bonos" || mod.pestana === "packs") {
+    const bonos = mod.pestana === "bonos";
+    const lista = (mod.vendibles || []).filter((x) => !t || `${x.nombre} ${x.categoria}`.toLowerCase().includes(t));
+    caja.innerHTML = `<p class="nota">${esc(mod.notaVendibles || "")} El precio es el último con el que se vendió.
+      ${bonos ? `<button type="button" class="secundario" id="ver-bonos-vendidos">Bonos vendidos a clientes →</button>` : ""}</p>` + (lista.length ? `
+      <table class="tabla">
+        <thead><tr><th>Nombre</th><th>Categoría</th><th>Precio</th>${bonos ? "<th>Caducidad (días)</th><th>Límite sesiones</th>" : ""}<th>Vendidos</th><th>Última venta</th></tr></thead>
+        <tbody>${lista.map((x) => `<tr><td>${esc(x.nombre)}</td><td>${esc(x.categoria || "")}</td><td>${x.precio == null ? "" : euros(x.precio)}</td>
+          ${bonos ? `<td>${x.caducidad_dias ?? ""}</td><td>${x.sesiones ?? ""}</td>` : ""}
+          <td>${numero(x.vendidos)}</td><td>${fechaCorta(x.ultima_venta)}</td></tr>`).join("")}</tbody>
+      </table>` : `<p class="vacio">${t ? "Nada con esa búsqueda." : bonos ? "Aún no hay bonos vendidos en OlivIA." : "No hay packs: en Koibox tampoco tenéis ninguno creado."}</p>`);
+    const ver = $("#ver-bonos-vendidos", caja);
+    if (ver) ver.addEventListener("click", () => irA("bonos"));
+    return;
+  }
   if (mod.pestana === "servicios") {
     if (!mod.servicios) return;
     const filtra = (s) => !t || `${s.nombre} ${s.categoria} ${s.profesionales.join(" ")}`.toLowerCase().includes(t);

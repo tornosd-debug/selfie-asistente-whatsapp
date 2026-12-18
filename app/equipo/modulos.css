@@ -60,3 +60,4 @@
 .color-familia input[type=color] { width: 2rem; height: 1.4rem; padding: 0; border: 1px solid var(--linea); vertical-align: middle; cursor: pointer; }
 
 .config-pestanas { margin-bottom: 1rem; }
+.config-volver { margin: 0 0 .6rem; }
