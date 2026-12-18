@@ -1,0 +1,157 @@
+"""Estadísticas como las de Koibox, con los datos que ya tiene OlivIA (ventas importadas y citas copiadas):
+facturación por mes, por forma de pago, por profesional y por familia; servicios más hechos; citas por
+estado; clientas nuevas. Y dos listas de marketing de Koibox: clientas perdidas y cumpleaños.
+
+Solo para administración (cifras económicas del centro). El informe mensual por trabajadora, con las
+reglas de comisiones de david (venta frente a producción, sesiones de bono…), va aparte en la fase 3b.
+"""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, selectinload
+
+from .api import Quien, sesion, solo_admin
+from .modelos import Cita, Clienta, Profesional, Venta
+
+router = APIRouter(prefix="/api/v1", tags=["estadisticas"])
+ZONA = ZoneInfo("Europe/Madrid")
+
+
+def _rango(desde: date, hasta: date) -> tuple[datetime, datetime]:
+    if hasta < desde:
+        raise HTTPException(400, "La fecha final es anterior a la inicial")
+    if (hasta - desde).days > 3 * 366:
+        raise HTTPException(400, "Como mucho tres años de una vez")
+    return datetime.combine(desde, time.min, ZONA), datetime.combine(hasta + timedelta(days=1), time.min, ZONA)
+
+
+def _local(m: datetime) -> datetime:
+    return (m if m.tzinfo else m.replace(tzinfo=ZoneInfo("UTC"))).astimezone(ZONA)
+
+
+def _r(x: float) -> float:
+    return round(x, 2)
+
+
+def _cifras(s: Session, desde: date, hasta: date) -> dict:
+    ini, fin = _rango(desde, hasta)
+    ventas = list(s.scalars(select(Venta).options(selectinload(Venta.lineas), selectinload(Venta.cobrada_por))
+                            .where(Venta.fecha >= ini, Venta.fecha < fin)))
+    total = sum(float(v.total or 0) for v in ventas)
+    tickets = [v for v in ventas if not v.ticket.upper().startswith("R")]
+    devoluciones = sum(float(v.total or 0) for v in ventas if v.ticket.upper().startswith("R"))
+    por_mes: dict[str, float] = defaultdict(float)
+    por_pago: dict[str, float] = defaultdict(float)
+    cobradas: dict[str, dict] = defaultdict(lambda: {"tickets": 0, "importe": 0.0})
+    for v in ventas:
+        por_mes[_local(v.fecha).strftime("%Y-%m")] += float(v.total or 0)
+        por_pago[(v.forma_pago or "Sin indicar").strip() or "Sin indicar"] += float(v.total or 0)
+        quien = v.cobrada_por.nombre if v.cobrada_por else "Sin indicar"
+        cobradas[quien]["tickets"] += 1
+        cobradas[quien]["importe"] += float(v.total or 0)
+
+    profesionales = dict(s.execute(select(Profesional.id, Profesional.nombre)).all())
+    hechas: dict[str, dict] = defaultdict(lambda: {"importe": 0.0, "servicios": 0})
+    familias: dict[str, float] = defaultdict(float)
+    servicios = Counter()
+    importe_servicio: dict[str, float] = defaultdict(float)
+    for v in ventas:
+        for linea in v.lineas:
+            quien = profesionales.get(linea.realizada_por_id, "Sin indicar")
+            hechas[quien]["importe"] += float(linea.total or 0)
+            familias[linea.categoria or "Sin categoría"] += float(linea.total or 0)
+            if linea.servicio_id:
+                hechas[quien]["servicios"] += int(linea.cantidad or 1)
+                servicios[linea.concepto] += int(linea.cantidad or 1)
+                importe_servicio[linea.concepto] += float(linea.total or 0)
+
+    citas = list(s.scalars(select(Cita).options(selectinload(Cita.estado))
+                           .where(Cita.fecha >= desde, Cita.fecha <= hasta, Cita.borrada_en_koibox.is_(False))))
+    por_estado = Counter((c.estado.nombre if c.estado else "Sin estado") for c in citas)
+
+    # Clientas nuevas: su primera venta (de todo lo importado) cae en el periodo
+    primeras = s.execute(select(Venta.clienta_id, func.min(Venta.fecha)).where(Venta.clienta_id.is_not(None))
+                         .group_by(Venta.clienta_id)).all()
+    nuevas = sum(1 for _, primera in primeras if primera is not None and ini <= _local(primera) < fin)
+    atendidas = len({v.clienta_id for v in tickets if v.clienta_id})
+
+    def importes(d: dict[str, float]) -> list[dict]:
+        return [{"nombre": k, "importe": _r(x)} for k, x in sorted(d.items(), key=lambda kv: -kv[1])]
+
+    def detalle(d: dict[str, dict]) -> list[dict]:
+        return [{"nombre": k, **{c: (_r(x) if isinstance(x, float) else x) for c, x in v.items()}}
+                for k, v in sorted(d.items(), key=lambda kv: -kv[1]["importe"])]
+
+    return {
+        "desde": desde.isoformat(), "hasta": hasta.isoformat(),
+        "facturacion": _r(total), "devoluciones": _r(devoluciones), "tickets": len(tickets),
+        "ticket_medio": _r(total / len(tickets)) if tickets else 0, "clientas_atendidas": atendidas,
+        "clientas_nuevas": nuevas,
+        "por_mes": [{"mes": k, "importe": _r(por_mes[k])} for k in sorted(por_mes)],
+        "por_forma_pago": importes(por_pago), "cobrado_por": detalle(cobradas),
+        "hecho_por": detalle(hechas), "por_familia": importes(familias),
+        "servicios_top": [{"nombre": k, "veces": n, "importe": _r(importe_servicio[k])}
+                          for k, n in servicios.most_common(15)],
+        "citas": {"total": len(citas), "por_estado": [{"estado": k, "citas": n} for k, n in por_estado.most_common()]},
+    }
+
+
+@router.get("/estadisticas")
+def estadisticas(desde: date | None = None, hasta: date | None = None, comparar: bool = True,
+                 _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+    """Por defecto, el mes en curso. Con `comparar`, el mismo periodo del año anterior al lado."""
+    hoy = date.today()
+    desde = desde or hoy.replace(day=1)
+    hasta = hasta or hoy
+    datos = _cifras(s, desde, hasta)
+    if comparar:
+        def un_anio_antes(d: date) -> date:
+            try:
+                return d.replace(year=d.year - 1)
+            except ValueError:  # 29 de febrero
+                return d.replace(year=d.year - 1, day=28)
+        a = _cifras(s, un_anio_antes(desde), un_anio_antes(hasta))
+        datos["anio_anterior"] = {k: a[k] for k in ("desde", "hasta", "facturacion", "tickets", "ticket_medio",
+                                                    "clientas_atendidas", "clientas_nuevas")}
+    return datos
+
+
+@router.get("/marketing/clientas-perdidas")
+def clientas_perdidas(meses: int = Query(default=6, ge=2, le=36), minimo_visitas: int = Query(default=2, ge=1, le=50),
+                      limite: int = Query(default=300, ge=1, le=2000), _: Quien = Depends(solo_admin),
+                      s: Session = Depends(sesion)) -> dict:
+    """Clientas que venían (al menos `minimo_visitas` tickets) y llevan `meses` sin volver. Solo la lista:
+    OlivIA no les escribe; una campaña la aprueba david (fase 6)."""
+    limite_fecha = datetime.combine(date.today() - timedelta(days=round(meses * 30.4)), time.min, ZONA)
+    filas = s.execute(select(Venta.clienta_id, func.max(Venta.fecha), func.count(Venta.id), func.sum(Venta.total))
+                      .where(Venta.clienta_id.is_not(None)).group_by(Venta.clienta_id)
+                      .having(func.count(Venta.id) >= minimo_visitas)).all()
+    perdidas = [(cid, _local(ultima), n, float(t or 0)) for cid, ultima, n, t in filas
+                if ultima is not None and _local(ultima) < limite_fecha]
+    perdidas.sort(key=lambda f: -f[3])
+    ids = [f[0] for f in perdidas[:limite]]
+    clientas = {c.id: c for c in s.scalars(select(Clienta).where(Clienta.id.in_(ids)))} if ids else {}
+    return {"total": len(perdidas), "clientas": [
+        {"id": cid, "nombre": clientas[cid].nombre_completo, "movil": clientas[cid].movil,
+         "acepta_publicidad": bool(clientas[cid].acepta_sms or clientas[cid].acepta_email),
+         "ultima_visita": ultima.date().isoformat(), "visitas": n, "gastado": _r(t)}
+        for cid, ultima, n, t in perdidas[:limite] if cid in clientas]}
+
+
+@router.get("/marketing/cumpleanos")
+def cumpleanos(mes: int | None = Query(default=None, ge=1, le=12), _: Quien = Depends(solo_admin),
+               s: Session = Depends(sesion)) -> list[dict]:
+    mes = mes or date.today().month
+    lista = [c for c in s.scalars(select(Clienta).where(Clienta.fecha_nacimiento.is_not(None),
+                                                         Clienta.activa.is_(True)))
+             if c.fecha_nacimiento.month == mes]
+    lista.sort(key=lambda c: c.fecha_nacimiento.day)
+    return [{"id": c.id, "nombre": c.nombre_completo, "dia": c.fecha_nacimiento.day, "movil": c.movil,
+             "acepta_publicidad": bool(c.acepta_sms or c.acepta_email),
+             "ultima_visita": c.fecha_ultima_cita or None} for c in lista]

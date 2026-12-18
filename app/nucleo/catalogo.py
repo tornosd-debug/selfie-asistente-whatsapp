@@ -1,0 +1,191 @@
+"""Catálogo como en Koibox: servicios (con categoría, precio, duración, profesionales y cabinas) y productos
+con su stock.
+
+Mientras Koibox siga activo, lo que viene de allí (koibox_id) se cambia en Koibox y aquí se copia cada noche;
+los productos propios de OlivIA se crean aquí y llevan su stock con movimientos (entrada, salida, recuento).
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session, selectinload
+
+from .api import Quien, quien, sesion, solo_admin
+from .modelos import MovimientoStock, Producto, Servicio, ServicioCombinado
+
+router = APIRouter(prefix="/api/v1", tags=["catalogo"])
+TIPOS_MOVIMIENTO = ("entrada", "salida", "recuento")
+
+
+def _num(v) -> float | None:
+    return float(v) if v is not None else None
+
+
+# --- Servicios ---------------------------------------------------------------
+
+def _servicio(s: Servicio) -> dict:
+    return {"id": s.id, "koibox_id": s.koibox_id, "nombre": s.nombre, "detalle": s.detalle,
+            "categoria": s.categoria.nombre if s.categoria else "Sin categoría",
+            "precio": float(s.precio or 0), "duracion_min": s.duracion_min, "activo": s.activo,
+            "online": s.online, "descuento_online": s.descuento_online,
+            "profesionales": sorted(p.nombre for p in s.profesionales),
+            "recursos": sorted(r.nombre for r in s.recursos)}
+
+
+@router.get("/catalogo/servicios")
+def servicios(activos: bool = True, s: Session = Depends(sesion)) -> dict:
+    """Servicios por categoría (como la pantalla de servicios de Koibox) y los combinados con sus pasos."""
+    q = select(Servicio).options(selectinload(Servicio.categoria), selectinload(Servicio.profesionales),
+                                 selectinload(Servicio.recursos)).order_by(Servicio.nombre)
+    if activos:
+        q = q.where(Servicio.activo.is_(True))
+    por_categoria: dict[str, list[dict]] = {}
+    for x in s.scalars(q):
+        d = _servicio(x)
+        por_categoria.setdefault(d["categoria"], []).append(d)
+    nombres = {x.id: x.nombre for x in s.scalars(select(Servicio))}
+    combinados = []
+    for c in s.scalars(select(ServicioCombinado).options(selectinload(ServicioCombinado.pasos))
+                       .order_by(ServicioCombinado.nombre)):
+        if activos and not c.activo:
+            continue
+        combinados.append({"id": c.id, "nombre": c.nombre, "activo": c.activo, "online": c.online, "pasos": [
+            {"tipo": p.tipo, "servicio": nombres.get(p.servicio_id) if p.servicio_id else None,
+             "duracion_min": p.duracion_min} for p in c.pasos]})
+    return {"categorias": [{"nombre": k, "servicios": v} for k, v in sorted(por_categoria.items())],
+            "combinados": combinados}
+
+
+# --- Productos ---------------------------------------------------------------
+
+def _producto(p: Producto) -> dict:
+    bajo = p.existencias is not None and p.stock_minimo is not None and p.existencias <= p.stock_minimo
+    margen = None
+    if p.precio_coste is not None and p.precio:
+        margen = round(float((p.precio - p.precio_coste) / p.precio * 100), 1)
+    return {"id": p.id, "koibox_id": p.koibox_id, "de_koibox": p.koibox_id is not None, "nombre": p.nombre,
+            "referencia": p.referencia, "codigo_barras": p.codigo_barras, "categoria": p.categoria,
+            "proveedor": p.proveedor, "detalle": p.detalle, "precio": float(p.precio or 0),
+            "precio_coste": _num(p.precio_coste), "iva": _num(p.iva), "margen_pct": margen, "activo": p.activo,
+            "uso_interno": p.uso_interno, "existencias": p.existencias, "stock_minimo": p.stock_minimo,
+            "bajo_minimo": bajo}
+
+
+@router.get("/productos")
+def productos(buscar: str = "", bajo_minimo: bool = False, activos: bool = True,
+              s: Session = Depends(sesion)) -> list[dict]:
+    q = select(Producto).order_by(Producto.categoria, Producto.nombre)
+    if activos:
+        q = q.where(Producto.activo.is_(True))
+    if buscar.strip():
+        t = f"%{buscar.strip()}%"
+        q = q.where(or_(Producto.nombre.ilike(t), Producto.referencia.ilike(t), Producto.codigo_barras == buscar.strip(),
+                        Producto.proveedor.ilike(t), Producto.categoria.ilike(t)))
+    lista = [_producto(p) for p in s.scalars(q)]
+    return [p for p in lista if p["bajo_minimo"]] if bajo_minimo else lista
+
+
+class DatosProducto(BaseModel):
+    nombre: str | None = Field(default=None, min_length=1, max_length=200)
+    referencia: str | None = Field(default=None, max_length=80)
+    codigo_barras: str | None = Field(default=None, max_length=80)
+    categoria: str | None = Field(default=None, max_length=160)
+    proveedor: str | None = Field(default=None, max_length=160)
+    detalle: str | None = Field(default=None, max_length=5000)
+    precio: Decimal | None = Field(default=None, ge=0, le=100000)
+    precio_coste: Decimal | None = Field(default=None, ge=0, le=100000)
+    iva: Decimal | None = Field(default=None, ge=0, le=100)
+    activo: bool | None = None
+    uso_interno: bool | None = None
+    stock_minimo: int | None = Field(default=None, ge=0, le=100000)
+
+
+def _aplicar(p: Producto, d: DatosProducto) -> None:
+    for campo, valor in d.model_dump(exclude_unset=True).items():
+        if isinstance(valor, str):
+            valor = valor.strip()
+        setattr(p, campo, valor)
+
+
+@router.post("/productos", status_code=201)
+def crear_producto(d: DatosProducto, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+    if not d.nombre:
+        raise HTTPException(400, "Falta el nombre")
+    p = Producto(nombre="", precio=Decimal("0"), existencias=0)
+    _aplicar(p, d)
+    s.add(p)
+    s.commit()
+    return _producto(p)
+
+
+@router.patch("/productos/{producto_id}")
+def cambiar_producto(producto_id: int, d: DatosProducto, _: Quien = Depends(solo_admin),
+                     s: Session = Depends(sesion)) -> dict:
+    p = s.get(Producto, producto_id)
+    if p is None:
+        raise HTTPException(404, "No existe")
+    if p.koibox_id is not None:
+        raise HTTPException(409, "Este producto viene de Koibox: mientras sigamos con Koibox se cambia allí "
+                                 "y aquí se copia solo.")
+    _aplicar(p, d)
+    s.commit()
+    return _producto(p)
+
+
+class DatosMovimiento(BaseModel):
+    tipo: str
+    cantidad: int = Field(ge=0, le=100000)
+    nota: str = Field(default="", max_length=300)
+
+
+@router.get("/productos/{producto_id}/movimientos")
+def movimientos(producto_id: int, s: Session = Depends(sesion)) -> list[dict]:
+    q = (select(MovimientoStock).where(MovimientoStock.producto_id == producto_id)
+         .order_by(MovimientoStock.id.desc()).limit(100))
+    return [{"id": m.id, "fecha": m.fecha.isoformat(), "tipo": m.tipo, "cantidad": m.cantidad,
+             "existencias_despues": m.existencias_despues, "nota": m.nota, "usuaria": m.usuaria}
+            for m in s.scalars(q)]
+
+
+@router.post("/productos/{producto_id}/movimientos", status_code=201)
+def mover_stock(producto_id: int, d: DatosMovimiento, q: Quien = Depends(quien),
+                s: Session = Depends(sesion)) -> dict:
+    """Entrada (pedido recibido), salida (venta, gasto en cabina, rotura) o recuento (inventario).
+    Lo puede apuntar cualquiera del equipo; queda quién lo hizo."""
+    p = s.get(Producto, producto_id)
+    if p is None:
+        raise HTTPException(404, "No existe")
+    if p.koibox_id is not None:
+        raise HTTPException(409, "El stock de este producto lo lleva Koibox mientras se venda allí.")
+    if d.tipo not in TIPOS_MOVIMIENTO:
+        raise HTTPException(400, f"Tipo no válido: usa {', '.join(TIPOS_MOVIMIENTO)}")
+    actual = p.existencias or 0
+    if d.tipo == "entrada":
+        nuevas = actual + d.cantidad
+    elif d.tipo == "salida":
+        if d.cantidad > actual:
+            raise HTTPException(400, f"Solo quedan {actual}")
+        nuevas = actual - d.cantidad
+    else:
+        nuevas = d.cantidad
+    p.existencias = nuevas
+    s.add(MovimientoStock(producto_id=p.id, tipo=d.tipo, cantidad=d.cantidad, existencias_despues=nuevas,
+                          nota=d.nota.strip(), usuaria=q.nombre))
+    s.commit()
+    return _producto(p)
+
+
+@router.get("/catalogo/resumen")
+def resumen(_: Quien = Depends(quien), s: Session = Depends(sesion),
+            limite: int = Query(default=10, ge=1, le=100)) -> dict:
+    """Cifras para la cabecera del catálogo: cuántos servicios y productos, y los productos bajo mínimo."""
+    todos = [_producto(p) for p in s.scalars(select(Producto).where(Producto.activo.is_(True)))]
+    bajos = sorted((p for p in todos if p["bajo_minimo"]), key=lambda p: p["nombre"])
+    valor = sum((p["precio_coste"] or 0) * (p["existencias"] or 0) for p in todos if (p["existencias"] or 0) > 0)
+    return {"servicios": len(s.scalars(select(Servicio.id).where(Servicio.activo.is_(True))).all()),
+            "productos": len(todos), "bajo_minimo": bajos[:limite], "total_bajo_minimo": len(bajos),
+            "valor_stock_coste": round(valor, 2)}

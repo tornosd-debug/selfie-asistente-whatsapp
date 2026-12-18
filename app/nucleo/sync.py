@@ -26,8 +26,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from .cifrado import Cifrador
-from .modelos import (Bloqueo, Categoria, Cita, Clienta, EstadoCita, Horario, PasoCombinado, Profesional,
-                      Recurso, Servicio, ServicioCombinado, Sincronizacion, ahora)
+from .modelos import (Bloqueo, Categoria, Cita, Clienta, EstadoCita, Horario, PasoCombinado, Producto,
+                      Profesional, Recurso, Servicio, ServicioCombinado, Sincronizacion, ahora)
 
 log = logging.getLogger("selfie.nucleo.sync")
 
@@ -362,15 +362,57 @@ class Sincronizador:
                 n += 1
             return n
 
+        def productos(sesion: Session) -> int:
+            n = 0
+            for p in self.lector.lista("productos/"):
+                self.guardar_producto(sesion, p)
+                n += 1
+            return n
+
+        partes = (("catalogo", servicios), ("combinados", combinados), ("recursos", recursos),
+                  ("productos", productos))
         total, fallos = 0, []
-        for tipo, trabajo in (("catalogo", servicios), ("combinados", combinados), ("recursos", recursos)):
+        for tipo, trabajo in partes:
             try:
                 total += self._registrar(tipo, trabajo)
             except Exception as e:  # noqa: BLE001 - queda en sincronizaciones
                 fallos.append(e)
-        if len(fallos) == 3:
+        if len(fallos) == len(partes):
             raise fallos[0]
         return total
+
+    def guardar_producto(self, sesion: Session, p: dict) -> Producto:
+        """Producto de Koibox (API o línea de venta de la copia JSON). Solo pisa lo que trae."""
+        fila = _por_koibox(sesion, Producto, int(p["id"]))
+        if fila is None:
+            fila = Producto(koibox_id=int(p["id"]), nombre="")
+            sesion.add(fila)
+        fila.nombre = _txt(p.get("nombre"))[:200] or fila.nombre or f"Producto {p['id']}"
+        for campo, clave, largo in (("referencia", "referencia", 80), ("codigo_barras", "barcode", 80),
+                                    ("detalle", "detalle", 10000)):
+            if clave in p:
+                setattr(fila, campo, _txt(p.get(clave))[:largo])
+        for campo, clave in (("categoria", "categoria"), ("proveedor", "proveedor")):
+            v = p.get(clave)
+            if isinstance(v, dict):
+                setattr(fila, campo, _txt(v.get("nombre") or v.get("text"))[:160])
+        if "precio" in p:
+            fila.precio = _dinero(p.get("precio")) or Decimal("0")
+        if "precio_coste" in p:
+            fila.precio_coste = _dinero(p.get("precio_coste"))
+        if isinstance(p.get("impuesto"), float):
+            fila.iva = _dinero(p["impuesto"])  # en las ventas viene el % (21.0); en el catálogo, el id del impuesto
+        if "is_active" in p:
+            fila.activo = bool(p.get("is_active"))
+        if "is_uso_interno" in p:
+            fila.uso_interno = bool(p.get("is_uso_interno"))
+        stock = p.get("stock")
+        if isinstance(stock, dict):
+            if stock.get("existencias") is not None:
+                fila.existencias = int(stock["existencias"])
+            if stock.get("stock_minimo") is not None:
+                fila.stock_minimo = int(stock["stock_minimo"])
+        return fila
 
     def _guardar_combinado(self, sesion: Session, c: dict) -> None:
         fila = _obtener(sesion, ServicioCombinado, int(c["id"]), nombre=_txt(c.get("descripcion")),

@@ -1,6 +1,6 @@
 // Guarda la "carcasa" de la app para que abra rápido; los datos siempre se piden a la red.
-const CACHE = "olivia-v15";
-const CARCASA = ["./", "index.html", "estilo.css", "app.js", "manifest.webmanifest", "icono.svg"];
+const CACHE = "olivia-v18";
+const CARCASA = ["./", "index.html", "estilo.css", "app.js", "modulos.js", "modulos.css", "manifest.webmanifest", "icono.svg"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CARCASA)).then(() => self.skipWaiting()));
