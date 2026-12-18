@@ -208,14 +208,17 @@ def _momento(valor) -> datetime | None:
 
 
 def tipo_movimiento(m: dict) -> str:
-    """Tipo de un movimiento de caja de Koibox, según a qué va unido."""
-    for campo, tipo in (("venta", "venta"), ("deuda", "deuda"), ("ingreso", "ingreso"),
+    """Tipo de un movimiento de caja de Koibox, según a qué va unido. Un abono de deuda va unido también a su
+    venta, así que la deuda se mira antes; «Eliminada deuda…» no mueve dinero."""
+    texto = _sin_tildes(_txt(m.get("descripcion"))).lower()
+    if texto.startswith("eliminada deuda"):
+        return "otro"
+    if m.get("deuda") or m.get("tarjeta_regalo_pago_deuda") or "para deuda" in texto:
+        return "deuda"
+    for campo, tipo in (("venta", "venta"), ("ingreso", "ingreso"),
                         ("extraccion", "extraccion"), ("cuota", "cuota")):
         if m.get(campo):
             return tipo
-    if m.get("tarjeta_regalo_pago_deuda"):
-        return "deuda"
-    texto = _sin_tildes(_txt(m.get("descripcion"))).lower()
     if "initial" in texto or "apertura" in texto or "caja inicial" in texto:
         return "apertura"
     return "otro"

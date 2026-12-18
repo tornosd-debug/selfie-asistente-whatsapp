@@ -30,7 +30,11 @@ MOVIMIENTOS = [
      "forma_pago": {"value": 1, "text": "Efectivo"}, "created_by": {"id": 16792, "text": "MARGA"}},
     {"id": 3, "fecha": f"{D}T10:02:00+01:00", "importe": 60.0, "descripcion": "[2610002] Venta", "venta": 2,
      "forma_pago": {"value": 2, "text": "Tarjeta"}, "created_by": {"id": 16792, "text": "MARGA"}},
-    {"id": 4, "fecha": f"{D}T11:00:00+01:00", "importe": 110.0, "descripcion": "Abono de deuda", "deuda": 5,
+    {"id": 4, "fecha": f"{D}T11:00:00+01:00", "importe": 110.0, "venta": 1,
+     "descripcion": "Entrega de 110.00€ para deuda de Lola Ruiz.",
+     "forma_pago": {"value": 1, "text": "Efectivo"}, "created_by": {"id": 16792, "text": "MARGA"}},
+    {"id": 6, "fecha": f"{D}T11:05:00+01:00", "importe": 0.0, "venta": 2,
+     "descripcion": "Eliminada deuda de Ana Ruiz. El importe restante era de 0.40€",
      "forma_pago": {"value": 1, "text": "Efectivo"}, "created_by": {"id": 16792, "text": "MARGA"}},
     {"id": 5, "fecha": f"{D}T12:00:00+01:00", "importe": -10.0, "descripcion": "Revistas", "extraccion": 3,
      "forma_pago": {"value": 1, "text": "Efectivo"}, "created_by": {"id": 16792, "text": "MARGA"}},
@@ -60,7 +64,7 @@ def _copiar(n, fk):
 def test_copia_ventas_y_caja_y_resumen_del_dia(cliente_api):
     _, n, c = cliente_api
     fk = FakeKoiboxCaja()
-    assert _copiar(n, fk) == 7
+    assert _copiar(n, fk) == 8
     # Repetir no duplica, y un cambio en Koibox se actualiza
     fk.ventas[1]["total"] = 65.0
     _copiar(n, fk)
@@ -68,16 +72,16 @@ def test_copia_ventas_y_caja_y_resumen_del_dia(cliente_api):
         ventas = s.query(Venta).order_by(Venta.ticket).all()
         assert [v.ticket for v in ventas] == ["2610001", "2610002"] and float(ventas[1].total) == 65.0
         assert ventas[0].origen == "koibox_api" and ventas[0].cobrada_por.nombre == "Marga"
-        assert s.query(MovimientoCaja).count() == 5
+        assert s.query(MovimientoCaja).count() == 6
         tipos = {m.koibox_id: m.tipo for m in s.query(MovimientoCaja)}
-        assert tipos == {1: "apertura", 2: "venta", 3: "venta", 4: "deuda", 5: "extraccion"}
+        assert tipos == {1: "apertura", 2: "venta", 3: "venta", 4: "deuda", 5: "extraccion", 6: "otro"}
     dias = c.get("/api/v1/caja/dias", headers=ADMIN).json()["dias"]
-    assert dias[0]["fecha"] == D and dias[0]["caja"] == 80.0 and dias[0]["extracciones"] == 10.0
+    assert dias[0]["fecha"] == D and dias[0]["caja"] == 85.0 and dias[0]["extracciones"] == 10.0  # Caja = suma de tickets
     # Efectivo en caja = apertura + ventas en efectivo + abonos en efectivo + ingresos − extracciones
     assert dias[0]["efectivo_en_caja"] == round(154.49 + 20 + 110 - 10, 2)
     r = c.get(f"/api/v1/caja/dia/{D}", headers=ADMIN).json()
-    assert r["caja_del_dia"] == 80.0 and r["ventas_por_forma"]["Efectivo"] == 20.0 and r["ventas_por_forma"]["Tarjeta"] == 60.0
-    assert r["abonos_por_forma"]["Efectivo"] == 110.0 and len(r["movimientos"]) == 5
+    assert r["caja_del_dia"] == 85.0 and r["ventas_por_forma"]["Efectivo"] == 20.0 and r["ventas_por_forma"]["Tarjeta"] == 60.0
+    assert r["abonos_por_forma"]["Efectivo"] == 110.0 and len(r["movimientos"]) == 6
     assert r["empleados"][0]["empleado"] == "Marga" and r["empleados"][0]["conceptos"] == 2 and r["empleados_estimado"]
     assert r["arqueo"]["efectivo_teorico"] == dias[0]["efectivo_en_caja"] and r["arqueo"]["tarjeta_teorica"] == 60.0
 

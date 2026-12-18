@@ -113,6 +113,16 @@ def _inicial(fecha: date, cierres: list[CierreCaja]) -> tuple[Decimal, str] | No
     return None
 
 
+def _ventas_por_dia(s: Session, desde: date, hasta: date) -> dict[date, Decimal]:
+    """Columna «Caja» de Koibox: la suma de los tickets del día (cobrados o no), sin las ventas de OlivIA."""
+    suma: dict[date, Decimal] = defaultdict(lambda: CERO)
+    for fecha, total in s.execute(select(Venta.fecha, Venta.total)
+                                  .where(Venta.fecha >= _inicio(desde), Venta.fecha < _inicio(hasta + timedelta(days=1)),
+                                         func.coalesce(Venta.origen, "") != "olivia")):
+        suma[_dia(fecha)] += total or CERO
+    return suma
+
+
 def _cierres_hasta(s: Session, hasta: date) -> list[CierreCaja]:
     return list(s.scalars(select(CierreCaja).where(CierreCaja.fecha <= hasta).order_by(CierreCaja.fecha)))
 
@@ -132,12 +142,13 @@ def dias(desde: date | None = None, hasta: date | None = None, s: Session = Depe
         por_dia[_dia(m.fecha)].append(m)
     todos = _cierres_hasta(s, hasta)
     cierres = {c.fecha: c for c in todos if c.fecha >= desde}
+    tickets = _ventas_por_dia(s, desde, hasta)
     filas = []
-    for d in sorted(set(por_dia) | set(cierres), reverse=True):
+    for d in sorted(set(por_dia) | set(cierres) | set(tickets), reverse=True):
         c = _cuentas(por_dia.get(d, []), _inicial(d, todos))
         cierre = cierres.get(d)
         filas.append({
-            "fecha": d.isoformat(), "apertura": _e(c["apertura"]), "apertura_origen": c["inicial_origen"], "caja": _e(c["ventas"]),
+            "fecha": d.isoformat(), "apertura": _e(c["apertura"]), "apertura_origen": c["inicial_origen"], "caja": _e(tickets.get(d, CERO)),
             "abonos_efectivo": _e(c["abonos_por_forma"]["Efectivo"]), "abonos": _e(c["abonos"]),
             "ingresos": _e(c["ingresos"]), "extracciones": _e(c["extracciones"]),
             "efectivo": _e(c["ventas_por_forma"]["Efectivo"]), "tarjeta": _e(c["ventas_por_forma"]["Tarjeta"]),
@@ -197,7 +208,7 @@ def resumen_dia(fecha: date, s: Session = Depends(sesion), _: Quien = Depends(qu
     for f, v in c["ventas_por_forma"].items():
         formas_ventas.setdefault(f, _e(v))
     return {
-        "fecha": fecha.isoformat(), "caja_del_dia": _e(c["ventas"]), "efectivo_en_caja": _e(c["efectivo_en_caja"]),
+        "fecha": fecha.isoformat(), "caja_del_dia": _e(sum((v.total or CERO for v in ventas), CERO)), "efectivo_en_caja": _e(c["efectivo_en_caja"]),
         "movimientos": [_mov(m) for m in movs],
         "ventas_por_forma": formas_ventas, "deudas_generadas": _e(sum((v.deuda or CERO for v in ventas), CERO)),
         "abonos_por_forma": formas_abonos, "abonos_total": _e(c["abonos"]),
