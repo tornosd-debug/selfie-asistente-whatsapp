@@ -427,10 +427,13 @@ function bloqueCita(x, otra) {
     a.consentimientos_pendientes?.length ? "Sin firmar: " + a.consentimientos_pendientes.join(", ") : ""].filter(Boolean).join(" · ") : "";
   // Color de la familia del servicio, como en Koibox; los avisos ⛔/✍ mandan sobre el color
   const realizada = /realizad/i.test(c.estado || "");
-  const color = !clase && /^#[0-9a-f]{6}$/i.test(c.color || "") ? `;background:${realizada ? oscurecer(c.color) : c.color}` : "";
+  const color = clase !== "recurso-ocupado" && /^#[0-9a-f]{6}$/i.test(c.color || "") ? `;background:${realizada ? oscurecer(c.color) : c.color}` : "";
   const ancho = 100 / (x.de || 1);
   const quien = c.clienta ? `[${c.clienta}${c.clienta_movil ? ` - ${c.clienta_movil}` : ""}]` : "";
-  const nueva = c.clienta_nueva ? '<span class="clienta-nueva" title="Cliente nuevo: alta hace menos de 3 meses">N</span> ' : "";
+  // N roja: cliente nuevo (alta hace menos de 3 meses) y también la cita sin ficha («Anónimo» en Koibox)
+  const anonima = !c.clienta_id || /an[oó]nim/i.test(c.clienta || "");
+  const nueva = c.clienta_nueva || anonima
+    ? `<span class="clienta-nueva" title="${anonima ? "Cliente sin ficha (anónimo)" : "Cliente nuevo: alta hace menos de 3 meses"}">N</span> ` : "";
   return `<div class="cita-bloque ${anulada ? "anulada" : ""} ${clase} ${c.origen === "olivia" ? "de-olivia" : ""}" data-cita="${c.id}"
       style="top:${top}px;height:${h}px;left:calc(${x.carril * ancho}% + 3px);width:calc(${ancho}% - 6px);right:auto${color}"
       title="${esc(`${c.hora_inicio}–${c.hora_fin || ""} ${c.clienta || ""} · ${c.servicios.join(", ")}${c.recursos.length ? " · " + c.recursos.join(", ") : ""} · ${c.profesional || ""} · ${c.estado || ""}${avisoTexto ? " · " + avisoTexto : ""}`)}">

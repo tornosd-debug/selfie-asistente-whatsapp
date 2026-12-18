@@ -57,6 +57,10 @@ class FakeKoibox:
                                            {"servicio": None, "sort": 2, "duracion": "00:20:00", "tipo": "e"}]}])
         if p == "/api/recursos":
             return self.pagina([{"id": 9, "nombre": "Cabina 1", "capacidad": 1, "is_active": True}])
+        if p == "/api/horarios/" and q.get("week__isnull") == "true":
+            # Horario por defecto (sin año ni semana), como el de Lucía en Koibox
+            return self.pagina([{"id": 900, "user": 16681, "year": None, "week": None,
+                                 "jueves": [{"hora_inicio": "10:00:00", "hora_fin": "15:00:00"}]}])
         if p == "/api/horarios/":
             return self.pagina([{"id": 500 + int(q["week"]), "user": 16792, "year": q["year"], "week": q["week"],
                                  "lunes": [{"hora_inicio": "09:00:00", "hora_fin": "14:00:00"}]}])
@@ -389,3 +393,19 @@ def test_ultimos_servicios_de_la_ultima_visita(entorno):
                                          "servicios": [{"id": 901, "nombre": "Láser"},
                                                        {"id": 902, "nombre": "Uñas"}]}
     assert n.ultimos_servicios(1) is None
+
+
+def test_copia_horarios_incluye_el_de_por_defecto(entorno):
+    """Quien solo tiene «Horario por defecto» en Koibox (sin año ni semana) también tiene turno en OlivIA."""
+    from app.nucleo.modelos import Horario, Profesional
+    fk, n = entorno
+    n.sync.profesionales()
+    n.sync.horarios(semanas=2, hoy=date(2026, 1, 5))
+    pedidas = [dict(r.url.params) for r in fk.peticiones if r.url.path == "/api/horarios/"]
+    assert {"year": "2026", "week": "02"} in [{k: v for k, v in q.items() if k in ("year", "week")} for q in pedidas]
+    assert any(q.get("week__isnull") == "true" and q.get("year__isnull") == "true" for q in pedidas)
+    with n.sesiones() as s:
+        defecto = s.scalar(select(Horario).where(Horario.koibox_id == 900))
+        laura = s.scalar(select(Profesional).where(Profesional.koibox_id == 16681))
+        assert defecto.anio == "" and defecto.semana == "" and defecto.profesional_id == laura.id
+        assert defecto.tramos["jueves"] == [["10:00", "15:00"]]

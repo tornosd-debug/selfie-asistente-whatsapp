@@ -332,10 +332,11 @@ def sincronizar_ya(que: str, tareas: BackgroundTasks, n: Nucleo = Depends(autori
         "catalogo": lambda: (n.sync.profesionales(), n.sync.catalogo()),
         "citas": lambda: n.sync.citas(hoy, hoy + timedelta(days=14)),
         "caja": lambda: n.sync.ventas_y_caja(hoy - timedelta(days=31), hoy),
+        "horarios": lambda: n.sync.horarios(),
         "todo": n.sync.repaso_largo,
     }
     if que not in trabajos:
-        raise HTTPException(400, "Usa catalogo, citas, caja o todo")
+        raise HTTPException(400, "Usa catalogo, citas, caja, horarios o todo")
     tareas.add_task(trabajos[que])
     return {"ok": True, "lanzado": que}
 

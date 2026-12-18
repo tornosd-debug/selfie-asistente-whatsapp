@@ -189,7 +189,10 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 .cita-bloque.recurso-ocupado { background: #fde8e7; border-left-color: var(--error); }
 .cita-bloque small { display: block; opacity: .75; }
 .muestra { display: inline-block; width: .8em; height: .8em; border-radius: 50%; margin-right: .3em; vertical-align: middle; border: 1px solid #0002; }
-.cita-bloque.sin-firma { background: #fff4e0; border-left-color: var(--aviso); }
+/* Consentimiento sin firmar: el texto de la cita en negro y parpadeando (se mantiene el color de la familia) */
+.agenda-rejilla .cita-bloque.sin-firma { color: #000; font-weight: 600; border-left-color: #000; animation: firma-pendiente 1.1s steps(1) infinite; }
+.agenda-rejilla .cita-bloque.sin-firma *:not(.clienta-nueva) { color: inherit; }
+@keyframes firma-pendiente { 50% { color: rgba(0, 0, 0, .15); } }
 .consentimiento { padding: .5rem 0; border-bottom: 1px dashed var(--linea); font-size: .88rem; display: grid; gap: .35rem; }
 .consentimiento .ok { color: var(--ok); }
 .consentimiento .falta { color: var(--aviso); font-weight: 600; }
