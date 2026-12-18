@@ -98,17 +98,15 @@
             <button class="secundario" data-ag-pestana="notas">Notas</button>
           </div>
         </details>
-        <span class="nota">Lo que crees aquí se queda en OlivIA (marca «OlivIA»): Koibox no lo ve. El cobro legal sigue en Koibox.</span>
+        <div class="ag-buscador" id="ag-buscador">
+          <input type="search" id="ag-buscar" placeholder="Buscar cliente, móvil, servicio o profesional" autocomplete="off">
+          <button id="ag-filtros-abrir" class="secundario icono" title="Más filtros" aria-expanded="false">▾</button>
+        </div>
+        <span id="ag-contadores" class="ag-contadores"></span>
+        <span id="ag-ingresos" class="ag-ingresos" hidden></span>
+        <span class="ag-info" title="Lo que crees aquí se queda en OlivIA (marca «OlivIA»): Koibox no lo ve. El cobro legal sigue en Koibox.">ⓘ</span>
       </div>
       <div id="ag-panel-agenda" class="ag-panel">
-        <div class="agenda-cabecera">
-          <div class="ag-buscador">
-            <input type="search" id="ag-buscar" placeholder="Buscar cliente, móvil, servicio o profesional" autocomplete="off">
-            <button id="ag-filtros-abrir" class="secundario icono" title="Más filtros" aria-expanded="false">▾</button>
-          </div>
-          <span id="ag-contadores" class="ag-contadores"></span>
-          <span id="ag-ingresos" class="ag-ingresos" hidden></span>
-        </div>
         <div id="ag-filtros" class="ag-filtros" hidden>
           <div class="ag-filtro" data-filtro="categorias"></div>
           <div class="ag-filtro" data-filtro="profesionales"></div>

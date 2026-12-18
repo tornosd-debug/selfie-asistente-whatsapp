@@ -146,3 +146,10 @@
 .contador-ag.huecos { color: #1f7a50; border-color: #bfe5d0; }
 .contador-ag.sin-confirmar { color: #b26a00; border-color: #f3d9b1; }
 .contador-ag.activa { box-shadow: inset 0 0 0 2px currentColor; }
+
+/* Cabecera compacta: buscador e indicadores en la fila de acciones */
+.agenda-acciones .ag-buscador { max-width: 420px; min-width: 200px; }
+.agenda-acciones .ag-buscador[hidden], .ag-contadores[hidden] { display: none; }
+.contador-ag, .ingreso { padding: .2rem .55rem; font-size: .78rem; border-radius: 999px; line-height: 1.4; }
+.contador-ag b, .ingreso b { font-weight: 600; margin-left: .15rem; }
+.ag-info { color: var(--suave, #888); cursor: help; font-size: .95rem; }
