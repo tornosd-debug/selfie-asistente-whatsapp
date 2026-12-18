@@ -10,11 +10,12 @@ from __future__ import annotations
 import re
 from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from .api import sesion
+from .api import Quien, sesion, solo_admin
 from .modelos import Bloqueo, Cita, Horario, Profesional
 
 router = APIRouter(prefix="/api/v1", tags=["horarios"])
@@ -98,3 +99,20 @@ def semana(fecha: date | None = None, s: Session = Depends(sesion)) -> dict:
                       "sin_horario": h is None, "dias": celdas, "horas_semana": round(total_turno / 60, 1),
                       "ocupacion_pct": round(total_ocupado / total_turno * 100) if total_turno else None})
     return {"semana": num_semana, "anio": anio, "dias": [d.isoformat() for d in dias], "profesionales": filas}
+
+
+class DatosProfesional(BaseModel):
+    activa: bool
+
+
+@router.patch("/profesionales/{profesional_id}")
+def cambiar_profesional(profesional_id: int, d: DatosProfesional, _: Quien = Depends(solo_admin),
+                        s: Session = Depends(sesion)) -> dict:
+    """Dar de baja (o volver a dar de alta) a una profesional que ya no trabaja en el centro. No se borra:
+    sus citas y ventas pasadas siguen a su nombre y las cifras cuadran. La copia de Koibox no la reactiva."""
+    p = s.get(Profesional, profesional_id)
+    if p is None:
+        raise HTTPException(404, "No existe")
+    p.activa = d.activa
+    s.commit()
+    return {"id": p.id, "koibox_id": p.koibox_id, "nombre": p.nombre, "color": p.color, "activa": p.activa}
