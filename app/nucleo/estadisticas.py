@@ -39,22 +39,34 @@ def _r(x: float) -> float:
     return round(x, 2)
 
 
-def _cifras(s: Session, desde: date, hasta: date) -> dict:
+def _importe(total, base, impuestos, con_iva: bool) -> float:
+    """Con IVA, el total. Sin IVA, la base imponible (o total − IVA si la base no vino en la importación)."""
+    total = float(total or 0)
+    if con_iva:
+        return total
+    if base:
+        return float(base)
+    return total - float(impuestos or 0)
+
+
+def _cifras(s: Session, desde: date, hasta: date, con_iva: bool = True) -> dict:
     ini, fin = _rango(desde, hasta)
+    imp = lambda v: _importe(v.total, v.subtotal, v.impuestos, con_iva)  # noqa: E731
+    imp_linea = lambda x: _importe(x.total, x.subtotal, x.cuota, con_iva)  # noqa: E731
     ventas = list(s.scalars(select(Venta).options(selectinload(Venta.lineas), selectinload(Venta.cobrada_por))
                             .where(Venta.fecha >= ini, Venta.fecha < fin)))
-    total = sum(float(v.total or 0) for v in ventas)
+    total = sum(imp(v) for v in ventas)
     tickets = [v for v in ventas if not v.ticket.upper().startswith("R")]
-    devoluciones = sum(float(v.total or 0) for v in ventas if v.ticket.upper().startswith("R"))
+    devoluciones = sum(imp(v) for v in ventas if v.ticket.upper().startswith("R"))
     por_mes: dict[str, float] = defaultdict(float)
     por_pago: dict[str, float] = defaultdict(float)
     cobradas: dict[str, dict] = defaultdict(lambda: {"tickets": 0, "importe": 0.0})
     for v in ventas:
-        por_mes[_local(v.fecha).strftime("%Y-%m")] += float(v.total or 0)
-        por_pago[(v.forma_pago or "Sin indicar").strip() or "Sin indicar"] += float(v.total or 0)
+        por_mes[_local(v.fecha).strftime("%Y-%m")] += imp(v)
+        por_pago[(v.forma_pago or "Sin indicar").strip() or "Sin indicar"] += imp(v)
         quien = v.cobrada_por.nombre if v.cobrada_por else "Sin indicar"
         cobradas[quien]["tickets"] += 1
-        cobradas[quien]["importe"] += float(v.total or 0)
+        cobradas[quien]["importe"] += imp(v)
 
     profesionales = dict(s.execute(select(Profesional.id, Profesional.nombre)).all())
     hechas: dict[str, dict] = defaultdict(lambda: {"importe": 0.0, "servicios": 0})
@@ -64,12 +76,12 @@ def _cifras(s: Session, desde: date, hasta: date) -> dict:
     for v in ventas:
         for linea in v.lineas:
             quien = profesionales.get(linea.realizada_por_id, "Sin indicar")
-            hechas[quien]["importe"] += float(linea.total or 0)
-            familias[linea.categoria or "Sin categoría"] += float(linea.total or 0)
+            hechas[quien]["importe"] += imp_linea(linea)
+            familias[linea.categoria or "Sin categoría"] += imp_linea(linea)
             if linea.servicio_id:
                 hechas[quien]["servicios"] += int(linea.cantidad or 1)
                 servicios[linea.concepto] += int(linea.cantidad or 1)
-                importe_servicio[linea.concepto] += float(linea.total or 0)
+                importe_servicio[linea.concepto] += imp_linea(linea)
 
     citas = list(s.scalars(select(Cita).options(selectinload(Cita.estado))
                            .where(Cita.fecha >= desde, Cita.fecha <= hasta, Cita.borrada_en_koibox.is_(False))))
@@ -89,7 +101,7 @@ def _cifras(s: Session, desde: date, hasta: date) -> dict:
                 for k, v in sorted(d.items(), key=lambda kv: -kv[1]["importe"])]
 
     return {
-        "desde": desde.isoformat(), "hasta": hasta.isoformat(),
+        "desde": desde.isoformat(), "hasta": hasta.isoformat(), "con_iva": con_iva,
         # Ventas de la copia JSON: el importe de cada línea es un reparto del ticket por precio de catálogo
         "importes_por_linea_estimados": any(v.origen == "koibox_json" for v in ventas),
         "facturacion": _r(total), "devoluciones": _r(devoluciones), "tickets": len(tickets),
@@ -105,20 +117,20 @@ def _cifras(s: Session, desde: date, hasta: date) -> dict:
 
 
 @router.get("/estadisticas")
-def estadisticas(desde: date | None = None, hasta: date | None = None, comparar: bool = True,
+def estadisticas(desde: date | None = None, hasta: date | None = None, comparar: bool = True, con_iva: bool = True,
                  _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
     """Por defecto, el mes en curso. Con `comparar`, el mismo periodo del año anterior al lado."""
     hoy = date.today()
     desde = desde or hoy.replace(day=1)
     hasta = hasta or hoy
-    datos = _cifras(s, desde, hasta)
+    datos = _cifras(s, desde, hasta, con_iva)
     if comparar:
         def un_anio_antes(d: date) -> date:
             try:
                 return d.replace(year=d.year - 1)
             except ValueError:  # 29 de febrero
                 return d.replace(year=d.year - 1, day=28)
-        a = _cifras(s, un_anio_antes(desde), un_anio_antes(hasta))
+        a = _cifras(s, un_anio_antes(desde), un_anio_antes(hasta), con_iva)
         datos["anio_anterior"] = {k: a[k] for k in ("desde", "hasta", "facturacion", "tickets", "ticket_medio",
                                                     "clientas_atendidas", "clientas_nuevas")}
     return datos

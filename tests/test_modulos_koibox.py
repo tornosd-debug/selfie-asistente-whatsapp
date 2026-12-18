@@ -248,3 +248,23 @@ def test_dar_de_baja_a_una_profesional(cliente_api):
     assert "Laura" not in nombres
     assert next(p for p in c.get("/api/v1/profesionales", headers=ADMIN).json() if p["id"] == laura["id"])["activa"] is False
     assert c.patch(f"/api/v1/profesionales/{laura['id']}", headers=ADMIN, json={"activa": True}).json()["activa"] is True
+
+
+def test_cifras_con_y_sin_iva(cliente_api):
+    _, n, c = cliente_api
+    with n.sesiones() as s:
+        v = Venta(ticket="I1", fecha=datetime.now(timezone.utc), total=Decimal("121"), subtotal=Decimal("100"),
+                  impuestos=Decimal("21"), forma_pago="Tarjeta")
+        v.lineas.append(LineaVenta(concepto="Facial", categoria="Facial", total=Decimal("121"), subtotal=Decimal("100"),
+                                   cuota=Decimal("21")))
+        # Importación sin base: sin IVA = total − IVA
+        s.add_all([v, Venta(ticket="I2", fecha=datetime.now(timezone.utc), total=Decimal("60.5"),
+                            impuestos=Decimal("10.5"))])
+        s.commit()
+    hoy = date.today()
+    url = f"/api/v1/estadisticas?desde={hoy.replace(day=1)}&hasta={hoy}"
+    con = c.get(url, headers=ADMIN).json()
+    sin = c.get(url + "&con_iva=false", headers=ADMIN).json()
+    assert con["con_iva"] and con["facturacion"] == 181.5
+    assert sin["con_iva"] is False and sin["facturacion"] == 150 and sin["ticket_medio"] == 75
+    assert sin["por_familia"] == [{"nombre": "Facial", "importe": 100}]

@@ -9,7 +9,7 @@ const MODULOS = [
   { vista: "horarios", texto: "Horarios", cargar: () => cargarHorarios() },
   { vista: "cifras", texto: "Cifras", soloAdmin: true, cargar: () => cargarCifras() },
 ];
-const mod = { pestana: "servicios", productos: [], servicios: null, semana: hoyISO(), filtroBonos: "vigentes" };
+const mod = { conIva: localStorage.getItem("olivia-cifras-iva") !== "no", pestana: "servicios", productos: [], servicios: null, semana: hoyISO(), filtroBonos: "vigentes" };
 
 function numero(n, dec = 0) {
   return n == null ? "" : n.toLocaleString("es-ES", { minimumFractionDigits: dec, maximumFractionDigits: dec });
@@ -126,6 +126,10 @@ function error(caja, err) {
         <button class="secundario" data-periodo="mes">Este mes</button>
         <button class="secundario" data-periodo="mes-pasado">Mes pasado</button>
         <button class="secundario" data-periodo="anio">Este año</button>
+        <div class="pestanas" role="group" aria-label="Importes">
+          <button class="secundario activa" data-iva="si">Con IVA</button>
+          <button class="secundario" data-iva="no">Sin IVA</button>
+        </div>
       </div>
       <p class="nota">Con las ventas importadas de Koibox y las citas copiadas. Solo administración.</p>
       <div id="cifras" class="modulo-cuerpo"></div>
@@ -166,6 +170,11 @@ function enlazar() {
   $("#semana-hoy").addEventListener("click", () => { mod.semana = hoyISO(); cargarHorarios(false); });
 
   $$("#vista-cifras [data-periodo]").forEach((b) => b.addEventListener("click", () => { periodo(b.dataset.periodo); cargarCifras(); }));
+  $$("#vista-cifras [data-iva]").forEach((b) => b.addEventListener("click", () => {
+    mod.conIva = b.dataset.iva === "si";
+    localStorage.setItem("olivia-cifras-iva", b.dataset.iva);
+    cargarCifras();
+  }));
   $("#cifras-desde").addEventListener("change", cargarCifras);
   $("#cifras-hasta").addEventListener("change", cargarCifras);
   $("#perdidas-meses").addEventListener("change", cargarPerdidas);
@@ -470,11 +479,12 @@ async function cargarCifras() {
   const caja = $("#cifras");
   caja.innerHTML = `<p class="nota">Calculando…</p>`;
   let d;
-  try { d = await api(`/estadisticas?desde=${$("#cifras-desde").value}&hasta=${$("#cifras-hasta").value}`); } catch (err) { return error(caja, err); }
+  $$("#vista-cifras [data-iva]").forEach((b) => b.classList.toggle("activa", (b.dataset.iva === "si") === mod.conIva));
+  try { d = await api(`/estadisticas?desde=${$("#cifras-desde").value}&hasta=${$("#cifras-hasta").value}&con_iva=${mod.conIva}`); } catch (err) { return error(caja, err); }
   const a = d.anio_anterior || {};
   caja.innerHTML = `
     <div class="cifras-fila">
-      <div class="cifra"><b>${euros(d.facturacion)}</b><span>facturación</span>${variacion(d.facturacion, a.facturacion)}</div>
+      <div class="cifra"><b>${euros(d.facturacion)}</b><span>facturación ${d.con_iva ? "con IVA" : "sin IVA"}</span>${variacion(d.facturacion, a.facturacion)}</div>
       <div class="cifra"><b>${numero(d.tickets)}</b><span>tickets</span>${variacion(d.tickets, a.tickets)}</div>
       <div class="cifra"><b>${euros(d.ticket_medio)}</b><span>ticket medio</span>${variacion(d.ticket_medio, a.ticket_medio)}</div>
       <div class="cifra"><b>${numero(d.clientas_atendidas)}</b><span>clientas</span>${variacion(d.clientas_atendidas, a.clientas_atendidas)}</div>
