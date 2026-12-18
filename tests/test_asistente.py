@@ -507,6 +507,7 @@ def test_combinados_de_koibox(entorno):
     cuerpo = fk.citas_creadas[-1]
     assert cuerpo["servicios_combinados"] == [40] and cuerpo["servicios"] == [1]
     assert "hora_fin" not in cuerpo
+    assert list(cuerpo).index("servicios_combinados") < list(cuerpo).index("servicios")
 
 
 # --- Cambiar y anular citas -------------------------------------------------
@@ -969,3 +970,14 @@ def test_confirmar_servicio_con_botones_si_y_otro(entorno):
     assert 'exactamente dos botones: "✅ Sí" y "✏️ Otro"' in prompt
     assert "pasa directo a las horas" in prompt and "Nunca des horas sin tener todos los servicios" in prompt
     assert "Sí, lo mismo" not in prompt and "Otros servicios" not in prompt
+
+
+def test_orden_en_cita_mechas_tras_color_y_resto_tras_lavado():
+    from app.assistant import _orden_en_cita
+    from app.koibox import Servicio
+
+    corte = Servicio(1, "Lady's Cut - Corte Señora", 20.0, 30, "Peluquería")
+    mechas = Servicio(2, "Focused Shine - Mechas Semi-lights (10 Paquetes)", 50.0, 60, "Peluquería")
+    color = Servicio(3, "Color raíz + lavado", 40.0, 90, "Servicios combinados")
+    orden = sorted([corte, mechas, color], key=_orden_en_cita)
+    assert [s.id for s in orden] == [3, 2, 1]

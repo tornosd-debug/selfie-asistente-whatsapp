@@ -151,12 +151,14 @@ class KoiboxClient:
             "fecha": fecha, "hora_inicio": hora_inicio, "titulo": titulo,
             "user": empleada_id, "cliente": cliente_id, "observaciones": observaciones,
         }
+        if combinados:
+            # El combinado (color, espera y lavado) va primero y los demás servicios (corte, peinado...)
+            # después, para que queden tras el lavado. Koibox divide la cita por servicios y calcula
+            # el final; no admite hora_fin.
+            cuerpo["servicios_combinados"] = combinados
         if normales:
             cuerpo["servicios"] = normales
-        if combinados:
-            # Koibox divide la cita por servicios y calcula el final; no admite hora_fin.
-            cuerpo["servicios_combinados"] = combinados
-        else:
+        if not combinados:
             inicio = datetime.strptime(f"{fecha} {hora_inicio}", "%Y-%m-%d %H:%M")
             cuerpo["hora_fin"] = (inicio + timedelta(minutes=duracion)).strftime("%H:%M")
         return self._request("POST", "agenda/", json=cuerpo)

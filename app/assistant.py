@@ -98,7 +98,8 @@ y pásala (pasar_a_persona).
 - Color de pelo: "tinte" significa color. Si no dice "completo", es siempre raíz. El color se \
 reserva siempre con un servicio de la categoría de servicios combinados, nunca con el color suelto.
 - Si un servicio está a la vez en servicios combinados y en otra categoría, elige siempre el de \
-servicios combinados. Si la cita lleva varios servicios, el combinado va el primero y después los demás.
+servicios combinados. Si la cita lleva varios servicios, el combinado va el primero y después, tras el lavado, los demás (corte, peinado, tratamiento...). \
+Excepción: si pide mechas por paquetes (5 o 10 paquetes), van justo detrás del color, antes del lavado.
 
 Para reservar:
 1. Si quiere reservar y no ha dicho qué servicios, llama a servicios_ultima_vez. Si tiene una visita anterior, \
@@ -347,6 +348,19 @@ def _normalizar(texto: str) -> str:
 
 def _es_combinado(servicio) -> bool:
     return "combinad" in _normalizar(servicio.categoria)
+
+
+def _es_mechas_paquetes(servicio) -> bool:
+    """Mechas por paquetes (5 o 10 paquetes): van justo detrás del color, no tras el lavado."""
+    n = _normalizar(servicio.nombre)
+    return "mecha" in n and "paquete" in n
+
+
+def _orden_en_cita(servicio) -> int:
+    """0 combinado de color, 1 mechas por paquetes, 2 los demás (tras el lavado)."""
+    if servicio is None:
+        return 2
+    return 0 if _es_combinado(servicio) else 1 if _es_mechas_paquetes(servicio) else 2
 
 
 class Asistente:
@@ -619,8 +633,7 @@ class Asistente:
             raise ValueError("ese hueco no se ha consultado; usa ver_huecos primero")
         # En la cita, primero el servicio combinado y después los demás.
         por_id = {i: self.agenda.servicio(i) for i in e["servicio_ids"]}
-        e = {**e, "servicio_ids": sorted(
-            e["servicio_ids"], key=lambda i: not (por_id[i] and _es_combinado(por_id[i])))}
+        e = {**e, "servicio_ids": sorted(e["servicio_ids"], key=lambda i: _orden_en_cita(por_id[i]))}
         # Volver a comprobar justo antes de reservar: el hueco puede haberse ocupado
         libres = self.agenda.horas_disponibles(e["fecha"], e["servicio_ids"], e["empleada_id"])
         if not any(h["hora"] == e["hora"] and h["user"] == e["empleada_id"] for h in libres):
