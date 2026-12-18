@@ -461,8 +461,7 @@ function abrirCita(id) {
   caja.onclick = (e) => { if (e.target === caja) cerrar(); };
   $("#ag-ficha")?.addEventListener("click", () => {
     cerrar();
-    cambiarVista("clientas");
-    cargarFicha(c.clienta_id, $("#ficha-clientas"));
+    abrirFichaClienta(c.clienta_id);
   });
   $("#ag-imprimir-cita").addEventListener("click", () => {
     document.body.classList.add("imprime-cita");
@@ -519,8 +518,7 @@ async function cargarCentro() {
       </tbody></table>` : `<p class="vacio">No hay datos: ahora mismo no hay ninguna cita en curso.</p>`;
     $$("[data-cita-centro]", caja).forEach((f) => f.addEventListener("click", () => {
       if (!f.dataset.citaCentro) return;
-      cambiarVista("clientas");
-      cargarFicha(Number(f.dataset.citaCentro), $("#ficha-clientas"));
+      abrirFichaClienta(Number(f.dataset.citaCentro));
     }));
   } catch (err) { $(".tabla-caja", caja).innerHTML = `<p class="error">${esc(err.message)}</p>`; }
 }
