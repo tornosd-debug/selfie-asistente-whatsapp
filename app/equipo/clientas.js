@@ -177,7 +177,8 @@ async function cargarCabeceraClienta(id) {
       <div class="cl-contacto">
         ${c.movil ? `<a href="tel:${esc(c.movil)}">📞 ${esc(c.movil)}</a>` : ""}
         ${c.email ? `<a href="mailto:${esc(c.email)}">✉ ${esc(c.email)}</a>` : ""}
-        ${wa ? `<a href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ""}
+        ${wa ? botonWhatsApp(c.movil, f.proximas_citas?.length ? textoRecordatorio({ ...f.proximas_citas[0], clienta: c.nombre }) : "",
+          f.proximas_citas?.length ? "Recordatorio de su próxima cita por WhatsApp" : "Escribir por WhatsApp") : ""}
         ${c.activa === false ? `<span class="etiqueta">No activa</span>` : ""}
       </div>`;
     let acumulado = 0;
