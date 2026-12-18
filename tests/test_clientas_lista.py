@@ -96,3 +96,25 @@ def test_resumen_citas_y_ventas_de_la_ficha(cliente_api):
     assert ventas["total"] == 2 and ventas["ventas"][0]["importes_estimados"] is True
     assert ventas["ventas"][1]["lineas"][0]["concepto"] == "Champú reparador"
     assert c.get("/api/v1/clientas/99999/resumen", headers=ADMIN).status_code == 404
+
+
+def test_foto_del_perfil(cliente_api):
+    from app.nucleo.modelos import Profesional, Usuaria
+    _, n, c = cliente_api
+    with n.sesiones() as s:
+        marga, laura = Profesional(nombre="Marga"), Profesional(nombre="Laura")
+        s.add_all([marga, laura])
+        s.commit()
+        ids = marga.id, laura.id
+    u = crear(c, "marga")
+    with n.sesiones() as s:
+        s.get(Usuaria, u["id"]).profesional_id = ids[0]
+        s.commit()
+    ella = entrar(c, "marga")
+    assert c.get("/api/v1/yo", headers=ella).json()["profesional_id"] == ids[0]
+    foto = "data:image/jpeg;base64,AAAA"
+    assert c.put(f"/api/v1/profesionales/{ids[0]}/foto", json={"foto": foto}, headers=ella).status_code == 200
+    assert c.put(f"/api/v1/profesionales/{ids[1]}/foto", json={"foto": foto}, headers=ella).status_code == 403
+    assert c.put(f"/api/v1/profesionales/{ids[1]}/foto", json={"foto": "javascript:x"}, headers=ADMIN).status_code == 400
+    fotos = {p["nombre"]: p["foto"] for p in c.get("/api/v1/profesionales", headers=ADMIN).json()}
+    assert fotos == {"Marga": foto, "Laura": ""}

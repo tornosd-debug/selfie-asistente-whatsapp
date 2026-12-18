@@ -30,6 +30,8 @@ class Profesional(Base):
     nombre: Mapped[str] = mapped_column(String(120))
     color: Mapped[str] = mapped_column(String(20), default="")
     activa: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Foto del perfil (imagen pequeña como data URL); la pone ella misma o administración
+    foto: Mapped[str | None] = mapped_column(Text)
 
 
 # Colores de cada familia tal como están en Koibox (Configuración → Categorías, vistos el 18-dic-2026).
