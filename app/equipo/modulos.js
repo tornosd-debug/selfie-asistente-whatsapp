@@ -77,24 +77,24 @@ function error(caja, err) {
 
     <section id="vista-bonos" class="vista modulo" hidden>
       <div class="modulo-cabecera">
-        <input type="search" id="buscar-bonos" placeholder="Clienta, móvil o bono…" autocomplete="off">
+        <input type="search" id="buscar-bonos" placeholder="Cliente, móvil o bono…" autocomplete="off">
         <select id="filtro-bonos" aria-label="Qué bonos">
           <option value="vigentes">Vigentes (con sesiones)</option>
           <option value="caducan">Caducan en 30 días</option>
           <option value="todos">Todos</option>
         </select>
       </div>
-      <p class="nota">Sesiones que le quedan a cada clienta. Para traer al momento los bonos de una clienta desde Koibox, búscala abajo y pulsa «Leer de Koibox».</p>
+      <p class="nota">Sesiones que le quedan a cada cliente. Para traer al momento los bonos de un cliente desde Koibox, búscala abajo y pulsa «Leer de Koibox».</p>
       <div id="bonos-resumen" class="cifras-fila"></div>
       <div id="bonos" class="modulo-cuerpo"></div>
       <details class="tarjeta bonos-clienta">
-        <summary>Leer de Koibox los bonos de una clienta</summary>
+        <summary>Leer de Koibox los bonos de un cliente</summary>
         <input type="search" id="buscar-clienta-bonos" placeholder="Nombre o móvil (mínimo 2 letras)" autocomplete="off">
         <ul id="clientas-bonos" class="lista-simple"></ul>
       </details>
       <details class="tarjeta importar-bonos" id="caja-importar-bonos" hidden>
         <summary>Importar bonos de la copia JSON de ventas (administración)</summary>
-        <p class="nota">Sube <b>koibox_maestro_ventas.json</b> (el mismo del cierre mensual). Se leen solo los bonos y sus sesiones; las ventas no se tocan. Va en segundo plano y no duplica si lo repites. Importa antes las clientas para que cada bono quede en su ficha.</p>
+        <p class="nota">Sube <b>koibox_maestro_ventas.json</b> (el mismo del cierre mensual). Se leen solo los bonos y sus sesiones; las ventas no se tocan. Va en segundo plano y no duplica si lo repites. Importa antes los clientes para que cada bono quede en su ficha.</p>
         <form id="form-importar-bonos">
           <input type="file" name="archivo" accept=".json,.gz" required>
           <button type="submit">Importar bonos</button>
@@ -134,7 +134,7 @@ function error(caja, err) {
       </div>
       <p class="nota">Con las ventas importadas de Koibox y las citas copiadas. Solo administración.</p>
       <div id="cifras" class="modulo-cuerpo"></div>
-      <h3>Clientas perdidas</h3>
+      <h3>Clientes perdidos</h3>
       <div class="modulo-cabecera">
         <label>Sin venir desde hace <select id="perdidas-meses"><option>3</option><option selected>6</option><option>12</option><option>24</option></select> meses</label>
         <label>y al menos <select id="perdidas-visitas"><option>1</option><option selected>2</option><option>4</option></select> visitas</label>
@@ -343,10 +343,10 @@ async function cargarBonos() {
     <div class="cifra"><b>${numero(datos.total)}</b><span>bonos</span></div>
     <div class="cifra"><b>${numero(datos.sesiones_pendientes)}</b><span>sesiones por hacer</span></div>`;
   caja.innerHTML = datos.bonos.length ? `
-    <table class="tabla"><thead><tr><th>Clienta</th><th>Bono</th><th>Le quedan</th><th>Caduca</th><th>Estado</th></tr></thead>
+    <table class="tabla"><thead><tr><th>Cliente</th><th>Bono</th><th>Le quedan</th><th>Caduca</th><th>Estado</th></tr></thead>
     <tbody>${datos.bonos.map((b) => filaBono(b)).join("")}</tbody></table>
     ${datos.total > datos.bonos.length ? `<p class="nota">Se ven ${datos.bonos.length} de ${datos.total}. Busca para afinar.</p>` : ""}`
-    : `<p class="vacio">No hay bonos${t ? " con esa búsqueda" : ""}. Se traen de Koibox clienta a clienta (abajo) o de la copia JSON de ventas.</p>`;
+    : `<p class="vacio">No hay bonos${t ? " con esa búsqueda" : ""}. Se traen de Koibox cliente a cliente (abajo) o de la copia JSON de ventas.</p>`;
   if (esAdmin()) estadoImportarBonos();
 }
 
@@ -359,7 +359,7 @@ async function buscarClientaBonos() {
   ul.innerHTML = lista.slice(0, 15).map((c) => `
     <li><span>${esc(c.nombre)} <small class="nota">${esc(c.movil || "")}</small></span>
       ${c.koibox_id ? `<button class="secundario" data-leer-bonos="${c.id}">Leer de Koibox</button>` : `<small class="nota">sin enlace con Koibox</small>`}
-      <div class="bonos-de-clienta" id="bonos-clienta-${c.id}"></div></li>`).join("") || `<li class="nota">Ninguna clienta con esa búsqueda.</li>`;
+      <div class="bonos-de-clienta" id="bonos-clienta-${c.id}"></div></li>`).join("") || `<li class="nota">Ningún cliente con esa búsqueda.</li>`;
   $$("[data-leer-bonos]", ul).forEach((b) => b.addEventListener("click", async () => {
     const id = b.dataset.leerBonos;
     const caja = $(`#bonos-clienta-${id}`);
@@ -395,7 +395,7 @@ async function estadoImportarBonos() {
   if (!u) return null;
   const r = u.resumen || {};
   $("#estado-importar-bonos").textContent = !u.fin ? `Importando… ${numero(r.ventas_leidas)} ventas leídas`
-    : u.ok ? `Última importación: ${numero(r.bonos)} bonos de ${numero(r.ventas_leidas)} ventas${r.lineas_sin_clienta ? ` (${numero(r.lineas_sin_clienta)} líneas sin ficha de clienta)` : ""}.`
+    : u.ok ? `Última importación: ${numero(r.bonos)} bonos de ${numero(r.ventas_leidas)} ventas${r.lineas_sin_clienta ? ` (${numero(r.lineas_sin_clienta)} líneas sin ficha de cliente)` : ""}.`
       : `La última importación falló: ${u.error}`;
   return u;
 }
@@ -500,7 +500,7 @@ async function cargarCifras() {
       <div class="cifra"><b>${euros(d.facturacion)}</b><span>facturación ${d.con_iva ? "con IVA" : "sin IVA"}</span>${variacion(d.facturacion, a.facturacion)}</div>
       <div class="cifra"><b>${numero(d.tickets)}</b><span>tickets</span>${variacion(d.tickets, a.tickets)}</div>
       <div class="cifra"><b>${euros(d.ticket_medio)}</b><span>ticket medio</span>${variacion(d.ticket_medio, a.ticket_medio)}</div>
-      <div class="cifra"><b>${numero(d.clientas_atendidas)}</b><span>clientas</span>${variacion(d.clientas_atendidas, a.clientas_atendidas)}</div>
+      <div class="cifra"><b>${numero(d.clientas_atendidas)}</b><span>clientes</span>${variacion(d.clientas_atendidas, a.clientas_atendidas)}</div>
       <div class="cifra"><b>${numero(d.clientas_nuevas)}</b><span>nuevas</span>${variacion(d.clientas_nuevas, a.clientas_nuevas)}</div>
       <div class="cifra"><b>${numero(d.citas.total)}</b><span>citas en agenda</span></div>
       ${d.devoluciones ? `<div class="cifra"><b>${euros(d.devoluciones)}</b><span>devoluciones</span></div>` : ""}
@@ -525,8 +525,8 @@ async function cargarPerdidas() {
   const caja = $("#perdidas");
   let d;
   try { d = await api(`/marketing/clientas-perdidas?meses=${$("#perdidas-meses").value}&minimo_visitas=${$("#perdidas-visitas").value}&limite=100`); } catch (err) { return error(caja, err); }
-  caja.innerHTML = d.clientas.length ? `<p class="nota">${numero(d.total)} clientas. Ordenadas por lo que han gastado; se ven las 100 primeras. OlivIA no les escribe: una campaña la decides tú.</p>
-    <table class="tabla"><thead><tr><th>Clienta</th><th>Móvil</th><th>Última visita</th><th>Visitas</th><th>Gastado</th><th>Publicidad</th></tr></thead><tbody>
+  caja.innerHTML = d.clientas.length ? `<p class="nota">${numero(d.total)} clientes. Ordenados por lo que han gastado; se ven las 100 primeras. OlivIA no les escribe: una campaña la decides tú.</p>
+    <table class="tabla"><thead><tr><th>Cliente</th><th>Móvil</th><th>Última visita</th><th>Visitas</th><th>Gastado</th><th>Publicidad</th></tr></thead><tbody>
     ${d.clientas.map((c) => `<tr><td>${esc(c.nombre)}</td><td>${esc(c.movil)}</td><td>${fechaCorta(c.ultima_visita)}</td><td>${c.visitas}</td><td>${euros(c.gastado)}</td><td>${c.acepta_publicidad ? "Acepta" : "No"}</td></tr>`).join("")}
     </tbody></table>` : `<p class="nota">Ninguna con estos criterios (o aún no hay ventas importadas).</p>`;
 }
@@ -535,7 +535,7 @@ async function cargarCumpleanos() {
   const caja = $("#cumpleanos");
   let lista;
   try { lista = await api("/marketing/cumpleanos"); } catch (err) { return error(caja, err); }
-  caja.innerHTML = lista.length ? `<table class="tabla"><thead><tr><th>Día</th><th>Clienta</th><th>Móvil</th><th>Última visita</th><th>Publicidad</th></tr></thead><tbody>
+  caja.innerHTML = lista.length ? `<table class="tabla"><thead><tr><th>Día</th><th>Cliente</th><th>Móvil</th><th>Última visita</th><th>Publicidad</th></tr></thead><tbody>
     ${lista.map((c) => `<tr><td>${c.dia}</td><td>${esc(c.nombre)}</td><td>${esc(c.movil)}</td><td>${esc(c.ultima_visita || "")}</td><td>${c.acepta_publicidad ? "Acepta" : "No"}</td></tr>`).join("")}
     </tbody></table>` : `<p class="nota">Nadie con fecha de nacimiento en este mes.</p>`;
 }

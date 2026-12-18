@@ -91,7 +91,7 @@ def choques(s: Session, fecha: date, inicio: time, fin: time, profesional_id: in
 def _rellenar(s: Session, cita: Cita, d: dict) -> None:
     if "clienta_id" in d:
         if d["clienta_id"] and s.get(Clienta, d["clienta_id"]) is None:
-            raise HTTPException(400, "Esa clienta no existe")
+            raise HTTPException(400, "Ese cliente no existe")
         cita.clienta_id = d["clienta_id"]
     if "profesional_id" in d:
         if d["profesional_id"] and s.get(Profesional, d["profesional_id"]) is None:
@@ -153,7 +153,7 @@ def nueva_cita(datos: CitaNueva, q: Quien = Depends(quien), s: Session = Depends
     if datos.bloqueo:
         d.update(clienta_id=None, servicio_ids=[], titulo=datos.titulo or "Bloqueo")
     elif not datos.clienta_id and not datos.titulo.strip():
-        raise HTTPException(400, "Elige una clienta o escribe un título")
+        raise HTTPException(400, "Elige un cliente o escribe un título")
     if not datos.bloqueo and not datos.servicio_ids and not datos.titulo.strip():
         raise HTTPException(400, "Elige al menos un servicio")
     if not datos.profesional_id and not datos.recurso_ids:
@@ -223,7 +223,7 @@ def _centimos(x: Decimal) -> Decimal:
 @router.post("/ventas-olivia", status_code=201)
 def nueva_venta(datos: VentaNueva, q: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
     if datos.clienta_id and s.get(Clienta, datos.clienta_id) is None:
-        raise HTTPException(400, "Esa clienta no existe")
+        raise HTTPException(400, "Ese cliente no existe")
     lineas, bruto = [], Decimal(0)
     for l in datos.lineas:
         iva, categoria, concepto = IVA_GENERAL, "", l.concepto.strip()

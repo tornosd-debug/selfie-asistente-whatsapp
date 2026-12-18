@@ -124,11 +124,11 @@ def apuntar_espera(d: DatosEspera, q: Quien = Depends(quien), s: Session = Depen
     if d.franja not in FRANJAS:
         raise HTTPException(400, "Franja no válida")
     if d.clienta_id is not None and s.get(Clienta, d.clienta_id) is None:
-        raise HTTPException(404, "No existe esa clienta")
+        raise HTTPException(404, "No existe ese cliente")
     if d.profesional_id is not None and s.get(Profesional, d.profesional_id) is None:
         raise HTTPException(404, "No existe esa profesional")
     if d.clienta_id is None and not d.nombre.strip():
-        raise HTTPException(400, "Falta la clienta o un nombre")
+        raise HTTPException(400, "Falta el cliente o un nombre")
     e = EsperaAgenda(**{**d.model_dump(), "nombre": d.nombre.strip(), "telefono": d.telefono.strip()},
                      creada_por=q.nombre)
     s.add(e)

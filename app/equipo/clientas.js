@@ -103,13 +103,13 @@ async function cargarListaClientas() {
       th.dataset.sentido = th.dataset.orden === cl.orden ? cl.sentido : "";
     });
     cl.porPagina = r.por_pagina;
-    $("#cl-total").textContent = `${r.total.toLocaleString("es-ES")} ${r.total === 1 ? "clienta" : "clientas"}`;
+    $("#cl-total").textContent = `${r.total.toLocaleString("es-ES")} ${r.total === 1 ? "cliente" : "clientes"}`;
     cuerpo.innerHTML = r.clientas.map((c) => `<tr data-id="${c.id}" class="${c.activa ? "" : "inactiva"} ${c.nueva ? "nueva" : ""}"
-        ${c.nueva ? `title="Clienta nueva${c.alta ? ": alta el " + fechaCorta(c.alta) : ""}"` : ""}>
+        ${c.nueva ? `title="Cliente nuevo${c.alta ? ": alta el " + fechaCorta(c.alta) : ""}"` : ""}>
         <td>${esc(c.nombre)}</td><td>${esc(c.apellido1)}</td><td>${esc(c.apellido2)}</td>
         <td>${esc(c.movil)}</td><td>${esc(c.codigo)}</td><td>${esc(c.email)}</td>
         <td class="num">${euros(c.ingresos)}</td><td>${c.ultima_visita ? esc(fechaCorta(c.ultima_visita)) : ""}</td></tr>`).join("")
-      || `<tr><td colspan="8" class="vacio">No hay clientas con esa búsqueda.</td></tr>`;
+      || `<tr><td colspan="8" class="vacio">No hay clientes con esa búsqueda.</td></tr>`;
     $$("#cl-filas tr[data-id]").forEach((tr) => tr.addEventListener("click", () => abrirFichaClienta(Number(tr.dataset.id))));
     const paginas = Math.max(1, Math.ceil(r.total / r.por_pagina));
     $("#cl-pagina").textContent = `Página ${r.pagina} de ${paginas}`;
@@ -134,7 +134,7 @@ async function exportarClientas() {
     if (!r.ok) throw new Error(r.status === 403 ? "Solo administración puede exportar." : `Error ${r.status}`);
     const enlace = document.createElement("a");
     enlace.href = URL.createObjectURL(await r.blob());
-    enlace.download = `clientas-${hoyISO()}.csv`;
+    enlace.download = `clientes-${hoyISO()}.csv`;
     enlace.click();
     URL.revokeObjectURL(enlace.href);
   } catch (err) { alert(err.message); } finally { boton.disabled = false; }
@@ -173,7 +173,7 @@ async function cargarCabeceraClienta(id) {
     const movil = c.movil ? c.movil.replace(/\D/g, "") : "";
     const wa = movil ? (movil.length === 9 ? "34" + movil : movil) : "";
     $("#cl-cabecera").innerHTML = `
-      <h2>${esc(c.nombre)}${c.nueva ? ' <span class="clienta-nueva" title="Clienta nueva: alta hace menos de 3 meses">N</span>' : ""}</h2>
+      <h2>${esc(c.nombre)}${c.nueva ? ' <span class="clienta-nueva" title="Cliente nuevo: alta hace menos de 3 meses">N</span>' : ""}</h2>
       <div class="cl-contacto">
         ${c.movil ? `<a href="tel:${esc(c.movil)}">📞 ${esc(c.movil)}</a>` : ""}
         ${c.email ? `<a href="mailto:${esc(c.email)}">✉ ${esc(c.email)}</a>` : ""}

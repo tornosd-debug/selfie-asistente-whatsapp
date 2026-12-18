@@ -84,7 +84,7 @@ async function abrirNuevaCita(o = {}) {
     <form class="ag-cita-tarjeta tarjeta nv-cita" role="dialog" aria-label="Nueva cita" autocomplete="off">
       <header><h3>${editar ? "Cambiar cita" : "Nueva cita"} <span class="marca-olivia">OlivIA</span></h3><button type="button" class="enlace nv-cerrar" aria-label="Cerrar">✕</button></header>
       <p class="nota">Se guarda solo en OlivIA: Koibox no la verá. Si el hueco está ocupado te aviso antes de guardar.</p>
-      <div class="nv-campo nv-con-lista"><label>Clienta</label>
+      <div class="nv-campo nv-con-lista"><label>Cliente</label>
         <input class="nv-clienta" placeholder="Nombre, apellidos o móvil"><input type="hidden" name="clienta_id">
         <ul class="nv-clienta-lista resultados"></ul></div>
       <label class="nv-campo">Empleada <select name="profesional_id">${opcionesProfesionales(editar?.profesional_id ?? o.profesional_id)}</select></label>
@@ -211,7 +211,7 @@ async function abrirNuevaVenta(o = {}) {
         <header><h3>Nueva venta <span class="marca-olivia">OlivIA · No es ticket</span></h3><button type="button" class="enlace nv-cerrar" aria-label="Cerrar">✕</button></header>
         <p class="nota">Registro interno de OlivIA. El ticket legal y el cobro siguen en Koibox (hasta que OlivIA cobre con Verifactu). No suma en Cifras.</p>
         <div class="nv-fila">
-          <div class="nv-campo nv-con-lista"><label>Clienta</label><input class="nv-clienta" placeholder="Nombre, apellidos o móvil"><input type="hidden" name="clienta_id"><ul class="nv-clienta-lista resultados"></ul></div>
+          <div class="nv-campo nv-con-lista"><label>Cliente</label><input class="nv-clienta" placeholder="Nombre, apellidos o móvil"><input type="hidden" name="clienta_id"><ul class="nv-clienta-lista resultados"></ul></div>
           <label>Fecha <input type="date" name="fecha" value="${cita?.fecha || hoyISO()}"></label>
           <label>Empleada <select name="vendedora_id">${opcionesProfesionales(cita?.profesional_id ?? estado.yo?.profesional_id)}</select></label>
         </div>
