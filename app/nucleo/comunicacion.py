@@ -55,6 +55,22 @@ def enlazar_clienta(sesion: Session, conv: Conversacion) -> None:
     conv.clienta_id = clienta.id if clienta else None
 
 
+def reenlazar_conversaciones(sesion: Session, clienta: Clienta) -> int:
+    """Una ficha nueva (o con móvil nuevo) pasa a ser la de los chats de ese número que aún no tienen
+    ficha confirmada. Con el número en varias fichas no se adivina: el chat queda como estaba."""
+    numero = clienta.movil_normalizado
+    if not numero or not clienta.activa or clienta.id is None:
+        return 0
+    n = 0
+    for conv in sesion.scalars(select(Conversacion).where(Conversacion.canal.in_(("whatsapp", "telefono")),
+                                                          Conversacion.contacto == numero,
+                                                          Conversacion.clienta_confirmada.is_(False))):
+        antes = conv.clienta_id
+        enlazar_clienta(sesion, conv)
+        n += conv.clienta_id != antes
+    return n
+
+
 def confirmar_clienta(sesion: Session, conv: Conversacion, clienta: Clienta | None) -> None:
     conv.clienta_id = clienta.id if clienta else None
     conv.clienta_confirmada = clienta is not None

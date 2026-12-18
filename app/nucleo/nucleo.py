@@ -125,6 +125,20 @@ class Nucleo:
                         servicios.append({"id": sv.koibox_id, "nombre": sv.nombre})
             return {"fecha": dia.isoformat(), "servicios": servicios}
 
+    def alta_clienta(self, datos_koibox: dict) -> bool:
+        """Una clienta recién creada en Koibox (por OlivIA) entra ya en la copia y su chat de WhatsApp
+        se une a la ficha, sin esperar a la próxima sincronización. Nunca rompe el flujo del asistente."""
+        if self.sync is None or not datos_koibox.get("id"):
+            return False
+        try:
+            with self.sesiones() as s:
+                self.sync.guardar_clienta(s, datos_koibox, completa=True)
+                s.commit()
+            return True
+        except Exception:  # noqa: BLE001
+            log.exception("No se pudo guardar la clienta nueva en el núcleo")
+            return False
+
     # --- Número compartido por varias fichas (lo usa OlivIA) ------------------
     def fichas_de_telefono(self, telefono: str) -> dict:
         """{"elegida": koibox_id | None, "fichas": [{"koibox_id", "nombre"}]} de ese WhatsApp.

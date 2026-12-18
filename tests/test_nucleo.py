@@ -409,3 +409,29 @@ def test_copia_horarios_incluye_el_de_por_defecto(entorno):
         laura = s.scalar(select(Profesional).where(Profesional.koibox_id == 16681))
         assert defecto.anio == "" and defecto.semana == "" and defecto.profesional_id == laura.id
         assert defecto.tramos["jueves"] == [["10:00", "15:00"]]
+
+
+def test_alta_de_clienta_une_el_chat_de_whatsapp(entorno):
+    _, n = entorno
+    with n.sesiones() as s:
+        registrar_mensaje(s, canal="whatsapp", contacto="34611000000", sentido="entrante", autor="clienta",
+                          texto="Hola", nombre="Ana")
+        s.commit()
+        assert s.scalar(select(Conversacion)).clienta_id is None
+    # Alta desde OlivIA (Koibox devuelve la ficha creada)
+    assert n.alta_clienta({"id": 99, "nombre": "Ana", "apellido1": "Pérez", "movil": "611000000"})
+    with n.sesiones() as s:
+        conv = s.scalar(select(Conversacion))
+        assert conv.clienta.nombre_completo == "Ana Pérez" and conv.clienta.koibox_id == 99
+    assert n.fichas_de_telefono("34611000000")["fichas"][0]["koibox_id"] == 99
+
+
+def test_alta_en_koibox_por_sync_une_el_chat(entorno):
+    _, n = entorno
+    with n.sesiones() as s:
+        registrar_mensaje(s, canal="whatsapp", contacto="34622333444", sentido="entrante", autor="clienta", texto="Hola")
+        s.commit()
+    with n.sesiones() as s:
+        n.sync.guardar_clienta(s, {"id": 55, "nombre": "Eva", "apellido1": "Ruiz", "movil": "622333444"})
+        s.commit()
+        assert s.scalar(select(Conversacion)).clienta.nombre_completo == "Eva Ruiz"

@@ -629,6 +629,7 @@ class Asistente:
         cliente = self._cliente(telefono)
         if cliente is None:
             cliente = self.agenda.crear_cliente(telefono=telefono, **_datos_ficha_nueva(e.get("ficha_nueva") or {}))
+            self._alta_en_nucleo(telefono, cliente)
         servicios = [por_id[i] for i in e["servicio_ids"]]
         titulo = " + ".join(s.nombre for s in servicios if s)
         cita = self.agenda.crear_cita(
@@ -644,6 +645,16 @@ class Asistente:
             nombres, precio, self._cierre(telefono, "¡Te esperamos{nombre}! 😊", ficha_nueva.get("nombre") or ""))
         return {"ok": True, "cita_id": cita.get("id"), "fecha": e["fecha"], "hora": e["hora"],
                 "servicio": titulo, "precio_eur": precio, "mensaje_whatsapp": mensaje}
+
+    def _alta_en_nucleo(self, telefono: str, cliente: dict) -> None:
+        """La ficha recién creada pasa al núcleo y el chat de este WhatsApp queda unido a ella."""
+        alta = getattr(self.fichas, "alta_clienta", None)
+        if alta is None:
+            return
+        try:
+            alta({"movil": telefono, **cliente})
+        except Exception:  # noqa: BLE001 - la bandeja no debe romper la reserva
+            log.exception("No se pudo unir el chat a la ficha nueva")
 
     def _mis_citas(self, telefono: str) -> dict:
         cliente = self._cliente(telefono)
