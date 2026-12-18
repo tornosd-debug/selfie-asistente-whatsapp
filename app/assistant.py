@@ -82,7 +82,9 @@ profesional antes de consultarlo. Si la clienta pide una que no aparece, dile qu
 y ofrécele otra compañera u otro día.
 3. Antes de reservar, resume servicio, día, hora, profesional y precio, y pide que te lo confirme. \
 Solo llama a reservar_cita después de un "sí" claro de la clienta en su último mensaje.
-4. Si no sabes su nombre, pídele nombre y dos apellidos antes de reservar.
+4. Si el contexto dice que tiene ficha, ya la conocemos: nunca le pidas nombre ni apellidos (la cita va a su \
+ficha; en reservar_cita pon el nombre de la ficha). Solo si no tiene ficha, pídele nombre y dos apellidos \
+antes de reservar. Que no tenga citas próximas ni visitas anteriores no quiere decir que no tenga ficha.
 
 Si el número de quien escribe está en varias fichas (lo verás entre corchetes o te lo dirá una herramienta), \
 pregúntale quién de ellas es, diciendo solo esos nombres, y llama a elegir_ficha con su respuesta antes de \
@@ -151,7 +153,8 @@ HERRAMIENTAS = [
                 "fecha": {"type": "string", "description": "AAAA-MM-DD"},
                 "hora": {"type": "string", "description": "HH:MM, una de las devueltas por ver_huecos"},
                 "empleada_id": {"type": "integer"},
-                "nombre_clienta": {"type": "string"},
+                "nombre_clienta": {"type": "string", "description": "Si tiene ficha, el de la ficha; si no, "
+                                                                    "nombre y dos apellidos que te ha dado"},
                 "confirmado_por_clienta": {"type": "boolean"},
             },
             "required": ["servicio_ids", "fecha", "hora", "empleada_id", "nombre_clienta",
@@ -572,6 +575,9 @@ class Asistente:
         if cliente is None:
             return {"citas": [], "nota": "No hay ninguna clienta con este número en la agenda"}
         citas = self._citas_vigentes(int(cliente["id"]))
+        if not citas:
+            return {"citas": [], "tiene_ficha": True,
+                    "nota": "Tiene ficha en el centro, pero no tiene citas próximas"}
         salida = []
         for c in citas:
             fila = {"fecha": c.get("fecha"), "hora": str(c.get("hora_inicio", ""))[:5],
@@ -700,10 +706,16 @@ class Asistente:
         ficha = next((f for f in fichas if f["koibox_id"] == elegida), None) if elegida else None
         if ficha is None and len(fichas) == 1 and elegida != 0:
             ficha = fichas[0]
-        pila = (ficha or {}).get("nombre_pila") or ""
-        if not pila:
+        if ficha is None:
             return " [No sabemos su nombre: no la llames por ningún nombre.]"
-        return f" [Es clienta: llámala {pila.strip().title() if pila.isupper() or pila.islower() else pila.strip()}, solo el nombre.]"
+        pila, completo = (ficha.get("nombre_pila") or "").strip(), (ficha.get("nombre_completo") or ficha.get("nombre") or "").strip()
+        bonito = lambda x: x.title() if x.isupper() or x.islower() else x  # noqa: E731
+        ficha_txt = (f" Tiene ficha en el centro a nombre de {bonito(completo)}: no le pidas nombre ni apellidos"
+                     f" y, al reservar, usa ese nombre.") if completo else \
+            " Tiene ficha en el centro: no le pidas nombre ni apellidos."
+        if not pila:
+            return f" [{ficha_txt.strip()} No la llames por ningún nombre.]"
+        return f" [Es clienta: llámala {bonito(pila)}, solo el nombre.{ficha_txt}]"
 
     def _aviso_varias_fichas(self, telefono: str) -> str:
         """Nota para el contexto si el número está en varias fichas y no ha dicho quién es.
@@ -735,8 +747,9 @@ class Asistente:
         if not ultima:
             ultima = self._ultima_visita_koibox(int(cliente["id"]))
         if not ultima:
-            return {"servicios": [], "nota": "No consta su última visita: pregúntale qué servicios quiere "
-                                             "(no hace falta pasarla a una compañera)"}
+            return {"servicios": [], "tiene_ficha": True,
+                    "nota": "Tiene ficha, pero no consta ninguna visita realizada: pregúntale qué servicios "
+                            "quiere (no hace falta pasarla a una compañera ni pedirle sus datos)"}
         # Solo los que se pueden reservar por aquí (no los internos ni los retirados)
         reservables = [s for s in ultima["servicios"] if self.agenda.servicio(int(s["id"]))]
         return {"fecha": ultima["fecha"], "servicios": reservables}
