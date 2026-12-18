@@ -53,3 +53,9 @@
 .cl-rango { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; margin-bottom: .6rem; }
 .cl-rango label { display: flex; flex-direction: column; font-size: .8rem; color: var(--suave); }
 .cl-ventas td small { color: var(--suave); }
+.cl-tabla th[data-orden] { cursor: pointer; user-select: none; white-space: nowrap; }
+.cl-tabla th[data-orden]:hover { color: var(--acento); }
+.cl-tabla th[data-orden]::after { content: " ↕"; color: var(--linea); }
+.cl-tabla th.ordenada { color: var(--acento); }
+.cl-tabla th.ordenada[data-sentido="asc"]::after { content: " ▲"; color: var(--acento); }
+.cl-tabla th.ordenada[data-sentido="desc"]::after { content: " ▼"; color: var(--acento); }

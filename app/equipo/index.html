@@ -141,9 +141,6 @@
           <h2>Clientes <small id="cl-total"></small></h2>
           <input type="search" id="buscar" placeholder="Buscar por nombre, apellidos, móvil o email" autocomplete="off">
           <button type="button" id="cl-filtros-abrir" class="secundario">Buscar clientes ▾</button>
-          <label class="cl-orden">Orden <select id="cl-orden">
-            <option value="nombre">Nombre</option><option value="recientes">Más recientes</option><option value="ingresos">Ingresos</option>
-          </select></label>
           <button type="button" id="cl-exportar" class="secundario" hidden>Exportar</button>
         </div>
         <form id="cl-filtros" class="cl-filtros" hidden>
@@ -172,7 +169,9 @@
         </form>
         <div class="cl-tabla-caja">
           <table class="tabla cl-tabla">
-            <thead><tr><th>Nombre</th><th>Primer apellido</th><th>Segundo apellido</th><th>Móvil</th><th>Fijo</th><th>Email</th><th class="num">Ingresos</th><th>Última visita</th></tr></thead>
+            <thead><tr><th data-orden="nombre">Nombre</th><th data-orden="apellido1">Primer apellido</th><th data-orden="apellido2">Segundo apellido</th>
+              <th data-orden="movil">Móvil</th><th data-orden="codigo">Código</th><th data-orden="email">Email</th>
+              <th data-orden="ingresos" class="num">Ingresos</th><th data-orden="ultima_visita">Última visita</th></tr></thead>
             <tbody id="cl-filas"></tbody>
           </table>
         </div>

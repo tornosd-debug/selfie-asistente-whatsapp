@@ -1,7 +1,8 @@
 // Clientes (como la pantalla de Koibox): listado con filtros y la ficha con sus cifras y pestañas.
 // No enseña la información clínica en ningún sitio; el DNI solo lo pide la ficha, aparte y con registro.
 
-const cl = { pagina: 1, total: 0, porPagina: 50, filtros: {}, abierta: null, servicios: null, cargado: false };
+const cl = { pagina: 1, total: 0, porPagina: 50, filtros: {}, abierta: null, servicios: null, cargado: false,
+  orden: "nombre", sentido: "asc" };
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
 (function prepararClientas() {
@@ -13,7 +14,13 @@ const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "
     clearTimeout(espera);
     espera = setTimeout(() => { cl.pagina = 1; cargarListaClientas(); }, 300);
   });
-  $("#cl-orden").addEventListener("change", () => { cl.pagina = 1; cargarListaClientas(); });
+  // Pulsar una cabecera ordena por esa columna; pulsarla otra vez, al revés (como Koibox)
+  $$(".cl-tabla th[data-orden]").forEach((th) => th.addEventListener("click", () => {
+    if (cl.orden === th.dataset.orden) cl.sentido = cl.sentido === "asc" ? "desc" : "asc";
+    else { cl.orden = th.dataset.orden; cl.sentido = "asc"; }
+    cl.pagina = 1;
+    cargarListaClientas();
+  }));
   $("#cl-filtros-abrir").addEventListener("click", () => {
     const f = $("#cl-filtros");
     f.hidden = !f.hidden;
@@ -74,7 +81,8 @@ function consultaClientas(extra = {}) {
   const p = new URLSearchParams();
   const q = $("#buscar").value.trim();
   if (q) p.set("q", q);
-  p.set("orden", $("#cl-orden").value);
+  p.set("orden", cl.orden);
+  p.set("sentido", cl.sentido);
   const filtros = { activa: "si", ...cl.filtros, ...extra };
   for (const [k, v] of Object.entries(filtros)) if (v !== "" && v != null) p.set(k, v);
   if (filtros.activa === "") p.set("activa", "todas");
@@ -90,11 +98,15 @@ async function cargarListaClientas() {
   try {
     const r = await api(`/clientas-lista?${p}`);
     cl.total = r.total;
+    $$(".cl-tabla th[data-orden]").forEach((th) => {
+      th.classList.toggle("ordenada", th.dataset.orden === cl.orden);
+      th.dataset.sentido = th.dataset.orden === cl.orden ? cl.sentido : "";
+    });
     cl.porPagina = r.por_pagina;
     $("#cl-total").textContent = `${r.total.toLocaleString("es-ES")} ${r.total === 1 ? "clienta" : "clientas"}`;
     cuerpo.innerHTML = r.clientas.map((c) => `<tr data-id="${c.id}" class="${c.activa ? "" : "inactiva"}">
         <td>${esc(c.nombre)}</td><td>${esc(c.apellido1)}</td><td>${esc(c.apellido2)}</td>
-        <td>${esc(c.movil)}</td><td>${esc(c.fijo)}</td><td>${esc(c.email)}</td>
+        <td>${esc(c.movil)}</td><td>${esc(c.codigo)}</td><td>${esc(c.email)}</td>
         <td class="num">${euros(c.ingresos)}</td><td>${c.ultima_visita ? esc(fechaCorta(c.ultima_visita)) : ""}</td></tr>`).join("")
       || `<tr><td colspan="8" class="vacio">No hay clientas con esa búsqueda.</td></tr>`;
     $$("#cl-filas tr[data-id]").forEach((tr) => tr.addEventListener("click", () => abrirFichaClienta(Number(tr.dataset.id))));
