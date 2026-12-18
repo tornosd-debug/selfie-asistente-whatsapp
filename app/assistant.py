@@ -83,12 +83,19 @@ y ofrécele otra compañera u otro día.
 3. Antes de reservar, resume servicio, día, hora, profesional y precio, y pide que te lo confirme. \
 Solo llama a reservar_cita después de un "sí" claro de la clienta en su último mensaje.
 4. Si el contexto dice que tiene ficha, ya la conocemos: nunca le pidas nombre ni apellidos (la cita va a su \
-ficha; en reservar_cita pon el nombre de la ficha). Solo si no tiene ficha, pídele nombre y dos apellidos \
-antes de reservar. Que no tenga citas próximas ni visitas anteriores no quiere decir que no tenga ficha.
+ficha; en reservar_cita pon el nombre de la ficha). Solo si no tiene ficha, antes de reservar \
+pídele los datos con este mensaje, tal cual:
+"Para abrirte ficha necesito:
+• *nombre y dos apellidos*
+• *correo electrónico* _(para que tengas tu cita)_
+• y *fecha de nacimiento* _(por estadística)_"
+Con esos datos rellena ficha_nueva en reservar_cita. El sexo no se pregunta: dedúcelo del nombre según el uso \
+en España (Alex, chico; Noa y Andrea, chica) y déjalo vacío solo si es de verdad dudoso. \
+Que no tenga citas próximas ni visitas anteriores no quiere decir que no tenga ficha.
 
 Si el número de quien escribe está en varias fichas (lo verás entre corchetes o te lo dirá una herramienta), \
 pregúntale quién de ellas es, diciendo solo esos nombres, y llama a elegir_ficha con su respuesta antes de \
-mirar o reservar citas. Si no es ninguna, elegir_ficha con cliente_id 0 y pídele nombre y dos apellidos.
+mirar o reservar citas. Si no es ninguna, elegir_ficha con cliente_id 0 y pídele los datos para abrirle ficha (punto 4).
 
 Pasa la conversación a una persona del centro (pasar_a_persona) cuando:
 - quiera cancelar, cambiar o retrasar una cita (tú no puedes hacerlo);
@@ -153,12 +160,27 @@ HERRAMIENTAS = [
                 "fecha": {"type": "string", "description": "AAAA-MM-DD"},
                 "hora": {"type": "string", "description": "HH:MM, una de las devueltas por ver_huecos"},
                 "empleada_id": {"type": "integer"},
-                "nombre_clienta": {"type": "string", "description": "Si tiene ficha, el de la ficha; si no, "
-                                                                    "nombre y dos apellidos que te ha dado"},
                 "confirmado_por_clienta": {"type": "boolean"},
+                "ficha_nueva": {
+                    "type": "object",
+                    "description": "Solo si no tiene ficha: los datos para abrírsela. Si ya tiene ficha, "
+                                   "todo vacío (\"\").",
+                    "properties": {
+                        "nombre": {"type": "string"},
+                        "apellido1": {"type": "string"},
+                        "apellido2": {"type": "string"},
+                        "email": {"type": "string"},
+                        "fecha_nacimiento": {"type": "string", "description": "AAAA-MM-DD"},
+                        "sexo": {"type": "string", "enum": ["h", "m", ""],
+                                 "description": "Deducido del nombre según el uso en España (h hombre, m mujer); "
+                                                "vacío solo si el nombre es de verdad dudoso. No se pregunta."},
+                    },
+                    "required": ["nombre", "apellido1", "apellido2", "email", "fecha_nacimiento", "sexo"],
+                    "additionalProperties": False,
+                },
             },
-            "required": ["servicio_ids", "fecha", "hora", "empleada_id", "nombre_clienta",
-                         "confirmado_por_clienta"],
+            "required": ["servicio_ids", "fecha", "hora", "empleada_id", "confirmado_por_clienta",
+                         "ficha_nueva"],
             "additionalProperties": False,
         },
     },
@@ -558,8 +580,7 @@ class Asistente:
 
         cliente = self._cliente(telefono)
         if cliente is None:
-            partes = e["nombre_clienta"].strip().split(maxsplit=1)
-            cliente = self.agenda.crear_cliente(partes[0], telefono, partes[1] if len(partes) > 1 else "")
+            cliente = self.agenda.crear_cliente(telefono=telefono, **_datos_ficha_nueva(e.get("ficha_nueva") or {}))
         servicios = [por_id[i] for i in e["servicio_ids"]]
         titulo = " + ".join(s.nombre for s in servicios if s)
         cita = self.agenda.crear_cita(
@@ -780,7 +801,7 @@ class Asistente:
     def _elegir_ficha(self, telefono: str, cliente_id: int) -> dict:
         if cliente_id == 0:
             self.store.elegir_ficha(telefono, 0)
-            return {"ok": True, "nota": "Clienta nueva: pídele nombre y dos apellidos para reservar"}
+            return {"ok": True, "nota": "Clienta nueva: pídele los datos para abrirle ficha (punto 4) antes de reservar"}
         fichas, _ = self._fichas_y_elegida(telefono)
         ficha = next((f for f in fichas if f["koibox_id"] == cliente_id), None)
         if ficha is None:
@@ -897,6 +918,31 @@ def _horas_pegadas(huecos: list[dict]) -> set[tuple[int, str]]:
             if primera or ultima:
                 pegadas.add((user, f"{m // 60:02d}:{m % 60:02d}"))
     return pegadas
+
+
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _datos_ficha_nueva(f: dict) -> dict:
+    """Comprueba los datos para abrir ficha (nombre y dos apellidos, correo y fecha de nacimiento)."""
+    limpio = {k: str(f.get(k) or "").strip() for k in
+              ("nombre", "apellido1", "apellido2", "email", "fecha_nacimiento", "sexo")}
+    faltan = [n for k, n in (("nombre", "nombre"), ("apellido1", "apellidos"), ("email", "correo electrónico"),
+                             ("fecha_nacimiento", "fecha de nacimiento")) if not limpio[k]]
+    if faltan:
+        raise ValueError("no tiene ficha: para abrírsela faltan " + ", ".join(faltan)
+                         + ". Pídeselos con el mensaje del punto 4")
+    if not _EMAIL.match(limpio["email"]):
+        raise ValueError("ese correo electrónico no parece válido; pídeselo de nuevo")
+    try:
+        nacimiento = date.fromisoformat(limpio["fecha_nacimiento"])
+    except ValueError:
+        raise ValueError("fecha_nacimiento debe ir como AAAA-MM-DD") from None
+    if not (1900 <= nacimiento.year <= date.today().year):
+        raise ValueError("esa fecha de nacimiento no parece correcta; pregúntasela de nuevo")
+    if limpio["sexo"] not in ("h", "m"):
+        limpio["sexo"] = ""
+    return limpio
 
 
 def _lista_fichas(fichas: list[dict]) -> str:

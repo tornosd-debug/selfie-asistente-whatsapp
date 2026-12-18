@@ -187,10 +187,18 @@ class KoiboxClient:
                 return data["results"][:maximo]
         return []
 
-    def crear_cliente(self, nombre: str, movil: str, apellido: str = "") -> dict:
-        cuerpo = {"nombre": nombre, "movil": _variantes_movil(movil)[0], "origen": "WhatsApp"}
-        if apellido:
-            cuerpo["apellido1"] = apellido
+    def crear_cliente(self, *, telefono: str, nombre: str, apellido1: str = "", apellido2: str = "",
+                      email: str = "", fecha_nacimiento: str = "", sexo: str = "") -> dict:
+        cuerpo = {"nombre": nombre, "movil": _variantes_movil(telefono)[0], "origen": "WhatsApp",
+                  # Sin consentimiento de publicidad: la newsletter se activa solo si lo da
+                  "is_suscrito_newsletter": False}
+        for campo, valor in (("apellido1", apellido1), ("apellido2", apellido2), ("email", email),
+                             ("fecha_nacimiento", fecha_nacimiento)):
+            if valor:
+                cuerpo[campo] = valor
+        if sexo in ("h", "m"):
+            cuerpo["sexo"] = sexo
+            cuerpo["notas"] = "Sexo deducido por OlivIA a partir del nombre: corregidlo si no es así."
         return self._request("POST", "clientes/", json=cuerpo)
 
 

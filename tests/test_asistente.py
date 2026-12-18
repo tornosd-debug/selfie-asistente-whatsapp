@@ -125,7 +125,7 @@ def test_flujo_reserva_completo(entorno):
              stop="tool_use"),
         resp(texto("Mañana tengo a las 10:00 o 11:30 con Marga. ¿Cuál prefieres?")),
         resp(herramienta("reservar_cita", {"servicio_ids": [1], "fecha": FECHA, "hora": "11:30",
-                                           "empleada_id": 5, "nombre_clienta": "Lucía",
+                                           "empleada_id": 5, "ficha_nueva": {"nombre": "", "apellido1": "", "apellido2": "", "email": "", "fecha_nacimiento": "", "sexo": ""},
                                            "confirmado_por_clienta": True}), stop="tool_use"),
         resp(texto("¡Listo! Te esperamos.")),
     ])
@@ -146,7 +146,7 @@ def test_no_reserva_hueco_no_consultado(entorno):
     fk, koibox, settings, store = entorno
     claude = FakeClaude([
         resp(herramienta("reservar_cita", {"servicio_ids": [1], "fecha": FECHA, "hora": "10:00",
-                                           "empleada_id": 5, "nombre_clienta": "Ana",
+                                           "empleada_id": 5, "ficha_nueva": {"nombre": "", "apellido1": "", "apellido2": "", "email": "", "fecha_nacimiento": "", "sexo": ""},
                                            "confirmado_por_clienta": True}), stop="tool_use"),
         resp(texto("Déjame mirar primero los huecos.")),
     ])
@@ -163,7 +163,7 @@ def test_crea_clienta_nueva(entorno):
         resp(herramienta("ver_huecos", {"servicio_ids": [2], "fecha": FECHA, "empleada_id": 5}),
              stop="tool_use"),
         resp(herramienta("reservar_cita", {"servicio_ids": [2], "fecha": FECHA, "hora": "10:00",
-                                           "empleada_id": 5, "nombre_clienta": "Ana Pérez",
+                                           "empleada_id": 5, "ficha_nueva": {"nombre": "Ana", "apellido1": "Pérez", "apellido2": "Gil", "email": "ana@ejemplo.test", "fecha_nacimiento": "1990-05-03", "sexo": "m"},
                                            "confirmado_por_clienta": True}, id_="tu_2"), stop="tool_use"),
         resp(texto("Reservado.")),
     ])
@@ -171,6 +171,9 @@ def test_crea_clienta_nueva(entorno):
     a.responder("34611000000", "Ana", "Sí, confirmo corte a las 10")
     nueva = next(c for c in fk.clientes if c["id"] == 99)
     assert nueva["nombre"] == "Ana" and nueva["apellido1"] == "Pérez" and nueva["movil"] == "611000000"
+    assert nueva["apellido2"] == "Gil" and nueva["email"] == "ana@ejemplo.test"
+    assert nueva["fecha_nacimiento"] == "1990-05-03" and nueva["sexo"] == "m" and "deducido" in nueva["notas"]
+    assert nueva["is_suscrito_newsletter"] is False
     assert fk.citas_creadas[0]["cliente"] == 99
 
 
@@ -479,7 +482,7 @@ def test_reserva_pone_primero_el_combinado():
     a._validar_fecha = lambda f: None
     a._huecos_vistos = {"34600": {(fecha, "10:00", 5)}}
     r = a._reservar("34600", {"servicio_ids": [1, 2], "fecha": fecha, "hora": "10:00",
-                              "empleada_id": 5, "nombre_clienta": "Ana", "confirmado_por_clienta": True})
+                              "empleada_id": 5, "ficha_nueva": {"nombre": "", "apellido1": "", "apellido2": "", "email": "", "fecha_nacimiento": "", "sexo": ""}, "confirmado_por_clienta": True})
     assert AgendaFalsa.creada["servicio_ids"] == [2, 1]
     assert r["servicio"] == "Corte + color raíz + Manicura"
 
@@ -911,3 +914,15 @@ def test_si_tiene_ficha_no_le_pide_nombre_ni_apellidos(entorno):
     a.agenda.citas_de_cliente = lambda cid, desde: []
     r = a._mis_citas("34600111222")
     assert r["tiene_ficha"] is True and "Tiene ficha" in r["nota"]
+
+
+def test_sin_ficha_no_reserva_sin_correo_ni_nacimiento():
+    from app.assistant import _datos_ficha_nueva
+    with pytest.raises(ValueError, match="correo electrónico, fecha de nacimiento"):
+        _datos_ficha_nueva({"nombre": "Ana", "apellido1": "Pérez", "apellido2": "", "email": "",
+                            "fecha_nacimiento": "", "sexo": ""})
+    with pytest.raises(ValueError, match="no parece válido"):
+        _datos_ficha_nueva({"nombre": "Ana", "apellido1": "Pérez", "email": "ana", "fecha_nacimiento": "1990-01-01"})
+    d = _datos_ficha_nueva({"nombre": "Alex", "apellido1": "Ruiz", "email": "a@b.es",
+                            "fecha_nacimiento": "1990-01-01", "sexo": "x"})
+    assert d["sexo"] == ""
