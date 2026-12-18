@@ -482,3 +482,79 @@ class LineaVenta(Base):
     venta: Mapped[Venta] = relationship(back_populates="lineas")
     servicio: Mapped[Servicio | None] = relationship()
     realizada_por: Mapped[Profesional | None] = relationship()
+
+
+# --- Productos y stock ----------------------------------------------------
+# Como en Koibox: catálogo de productos con coste, IVA, proveedor y existencias. Mientras Koibox siga
+# vendiendo, los productos que vienen de allí (con koibox_id) traen sus existencias de allí; los propios
+# de OlivIA llevan su stock aquí, con cada entrada, salida o recuento apuntado en movimientos_stock.
+
+class Producto(Base):
+    __tablename__ = "productos"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    koibox_id: Mapped[int | None] = mapped_column(Integer, unique=True)
+    nombre: Mapped[str] = mapped_column(String(200))
+    referencia: Mapped[str] = mapped_column(String(80), default="")
+    codigo_barras: Mapped[str] = mapped_column(String(80), default="", index=True)
+    categoria: Mapped[str] = mapped_column(String(160), default="")
+    proveedor: Mapped[str] = mapped_column(String(160), default="")
+    detalle: Mapped[str] = mapped_column(Text, default="")
+    precio: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    precio_coste: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    iva: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Producto de cabina (se gasta en servicios, no se vende)
+    uso_interno: Mapped[bool] = mapped_column(Boolean, default=False)
+    existencias: Mapped[int | None] = mapped_column(Integer)
+    stock_minimo: Mapped[int | None] = mapped_column(Integer)
+    actualizado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, onupdate=ahora)
+
+
+class MovimientoStock(Base):
+    __tablename__ = "movimientos_stock"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    producto_id: Mapped[int] = mapped_column(ForeignKey("productos.id", ondelete="CASCADE"), index=True)
+    fecha: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+    # "entrada" (pedido recibido), "salida" (venta, gasto en cabina, rotura) o "recuento" (inventario)
+    tipo: Mapped[str] = mapped_column(String(20))
+    # Entrada/salida: unidades que suman o restan. Recuento: unidades contadas
+    cantidad: Mapped[int] = mapped_column(Integer)
+    existencias_despues: Mapped[int] = mapped_column(Integer)
+    nota: Mapped[str] = mapped_column(String(300), default="")
+    usuaria: Mapped[str] = mapped_column(String(120), default="")
+
+
+# --- Bonos vendidos -------------------------------------------------------
+# Un bono vendido a una clienta: cuántas sesiones de cada servicio lleva gastadas y cuántas le quedan.
+# Vienen de Koibox (ficha de la clienta o copia JSON de ventas) mientras se siga cobrando allí.
+
+class BonoVendido(Base):
+    __tablename__ = "bonos_vendidos"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    koibox_id: Mapped[int | None] = mapped_column(Integer, unique=True)
+    clienta_id: Mapped[int | None] = mapped_column(ForeignKey("clientas.id"), index=True)
+    nombre: Mapped[str] = mapped_column(String(200), default="")
+    fecha: Mapped[date | None] = mapped_column(Date)
+    caducidad: Mapped[date | None] = mapped_column(Date, index=True)
+    limite_sesiones: Mapped[int | None] = mapped_column(Integer)
+    consumido: Mapped[bool] = mapped_column(Boolean, default=False)
+    venta_koibox_id: Mapped[int | None] = mapped_column(Integer)
+    # Fecha de la información (para no pisar un dato más nuevo con uno más viejo)
+    datos_de: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    actualizado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, onupdate=ahora)
+
+    clienta: Mapped[Clienta | None] = relationship()
+    servicios: Mapped[list["BonoVendidoServicio"]] = relationship(
+        cascade="all, delete-orphan", order_by="BonoVendidoServicio.id")
+
+
+class BonoVendidoServicio(Base):
+    __tablename__ = "bonos_vendidos_servicios"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    bono_id: Mapped[int] = mapped_column(ForeignKey("bonos_vendidos.id", ondelete="CASCADE"), index=True)
+    servicio_id: Mapped[int | None] = mapped_column(ForeignKey("servicios.id"))
+    nombre: Mapped[str] = mapped_column(String(200), default="")
+    consumidas: Mapped[int] = mapped_column(Integer, default=0)
+    restantes: Mapped[int | None] = mapped_column(Integer)
+
+    servicio: Mapped[Servicio | None] = relationship()
