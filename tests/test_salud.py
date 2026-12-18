@@ -55,7 +55,9 @@ def test_plantilla_solo_admin_y_versiones(preparado):
     assert c.put(f"/api/v1/consentimientos/{p['id']}", headers=ADMIN, json={"texto": TEXTO}).json()["version"] == 1
     assert c.put(f"/api/v1/consentimientos/{p['id']}", headers=ADMIN,
                  json={"texto": TEXTO + " Versión revisada."}).json()["version"] == 2
-    assert c.get("/api/v1/consentimientos", headers=h).json()[0]["version"] == 2
+    lista = c.get("/api/v1/consentimientos", headers=h).json()
+    assert next(x for x in lista if x["nombre"] == "Láser diodo")["version"] == 2
+    assert len(lista) == 19 and all(not x["servicios"] for x in lista if x["nombre"] != "Láser diodo")  # los 18 cargados, sin servicios
 
 
 def test_firma_por_enlace_quita_el_aviso_y_da_pdf(preparado):
@@ -169,3 +171,43 @@ def test_casillas_de_salud_solo_si_un_servicio_las_pide(preparado):
            json={"nombre": "Láser diodo", "texto": TEXTO, "servicio_ids": [laser], "pide_cuestionario": True})
     salud = c.get(f"/api/v1/clientas/{lucia}/salud", headers=ADMIN).json()
     assert salud["salud_necesaria"] is True and salud["condiciones"] == []
+
+
+def test_casillas_obligatorias_y_fecha_automatica(preparado):
+    n, c, laser, lucia = preparado
+    casillas = [{"texto": "Autorizo el tratamiento de mis datos de salud.", "obligatoria": True},
+                {"texto": "Conozco los riesgos.", "obligatoria": True},
+                {"texto": "Autorizo fotos de seguimiento (opcional).", "obligatoria": False}]
+    p = c.post("/api/v1/consentimientos", headers=ADMIN, json={
+        "nombre": "Láser LXD", "texto": TEXTO, "servicio_ids": [laser], "casillas": casillas,
+        "pide_cuestionario": False}).json()
+    assert p["casillas"] == casillas
+    assert c.post("/api/v1/consentimientos", headers=ADMIN,
+                  json={"nombre": "Cinco", "texto": TEXTO, "casillas": casillas + casillas[:2]}).status_code == 422
+    sol = c.post(f"/api/v1/clientas/{lucia}/firmas/solicitud", headers=ADMIN, json={"plantilla_id": p["id"]}).json()
+    token = sol["url"].rsplit("/", 1)[1]
+    assert c.get(f"/api/v1/firma/{token}").json()["casillas"] == casillas
+    # Falta una obligatoria, o una casilla que no existe: no se firma
+    assert _firmar(c, sol["url"], casillas=[0]).status_code == 400
+    assert _firmar(c, sol["url"], casillas=[0, 1, 7]).status_code == 400
+    # Sin la opcional (fotos) sí se firma; la fecha la pone el servidor
+    antes = ahora()
+    assert _firmar(c, sol["url"], casillas=[0, 1]).status_code == 200
+    with n.sesiones() as s:
+        f = s.scalar(select(FirmaConsentimiento))
+        assert f.casillas_marcadas == [0, 1] and f.firmada.replace(tzinfo=antes.tzinfo) >= antes.replace(microsecond=0)
+        firma_id = f.id
+    r = c.get(f"/api/v1/firmas/{firma_id}/pdf", headers=ADMIN)
+    assert r.status_code == 200 and r.content.startswith(b"%PDF")
+    # Cambiar solo las casillas también pide firmar otra vez
+    nuevo = c.put(f"/api/v1/consentimientos/{p['id']}", headers=ADMIN, json={"casillas": casillas[:2]}).json()
+    assert nuevo["version"] == 2 and len(nuevo["casillas"]) == 2
+
+
+def test_textos_semilla_cumplen_las_reglas():
+    from app.nucleo.semilla_consentimientos import CONSENTIMIENTOS
+    assert len(CONSENTIMIENTOS) == 18 and len({c["nombre"] for c in CONSENTIMIENTOS}) == 18
+    for c in CONSENTIMIENTOS:
+        assert len(c["nombre"]) <= 120 and "954 424 813" in c["texto"] and "☐" not in c["texto"]
+        assert 1 <= len(c["casillas"]) <= 4
+        assert sum(1 for x in c["casillas"] if not x["obligatoria"]) <= 2

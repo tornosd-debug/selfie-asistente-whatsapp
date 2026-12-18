@@ -138,6 +138,16 @@ def pdf_firma(f: FirmaConsentimiento, negocio: str = "Selfie Beauty") -> bytes:
     pdf.ln(3)
     pdf.set_font("helvetica", "", 10.5)
     pdf.multi_cell(0, 5.5, new_x="LMARGIN", new_y="NEXT", text=_latin1(f.version.texto))
+    pedidas = f.version.casillas or []
+    if pedidas:
+        pdf.ln(3)
+        pdf.set_font("helvetica", "B", 10.5)
+        pdf.multi_cell(0, 6, new_x="LMARGIN", new_y="NEXT", text="Casillas")
+        pdf.set_font("helvetica", "", 10)
+        marcadas = set(f.casillas_marcadas or [])
+        for i, c in enumerate(pedidas):
+            marca = "[X]" if i in marcadas else "[ ]"
+            pdf.multi_cell(0, 5, new_x="LMARGIN", new_y="NEXT", text=_latin1(f"{marca} {c.get('texto', '')}"))
     pdf.ln(4)
     pdf.set_font("helvetica", "B", 10.5)
     pdf.multi_cell(0, 6, new_x="LMARGIN", new_y="NEXT", text=_latin1(f"Firmado por: {f.nombre_firmante}"))

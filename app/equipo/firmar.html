@@ -75,11 +75,16 @@
           <div class="casillas">${casillas}</div>
           <label class="casilla" style="margin-top:.6rem"><input type="checkbox" id="ninguna"> No me afecta ninguna</label>
           <hr style="border:0;border-top:1px solid var(--linea);margin:1rem 0">` : ""}
+        ${(d.casillas || []).length ? `<h2>Para poder firmar</h2>
+          <p class="nota">Marca las casillas para confirmar.${d.casillas.some((c) => !c.obligatoria) ? " Las que dicen «opcional» puedes dejarlas sin marcar." : ""}</p>
+          ${d.casillas.map((c, i) => `<label class="casilla" style="margin-bottom:.5rem"><input type="checkbox" name="casilla" value="${i}" data-obligatoria="${c.obligatoria ? 1 : 0}"> ${esc(c.texto)}</label>`).join("")}
+          <hr style="border:0;border-top:1px solid var(--linea);margin:1rem 0">` : ""}
         <label class="campo">Nombre y apellidos de quien firma <input type="text" id="nombre" required minlength="3" maxlength="200" autocomplete="name"></label>
         <div>Firma</div>
         <div class="lienzo"><canvas id="lienzo"></canvas><div class="pista" id="pista">Firma aquí con el dedo</div></div>
         <div class="fila"><span class="nota">Puedes borrarla y repetirla.</span><button type="button" class="secundario" id="borrar">Borrar firma</button></div>
-        <label class="casilla" style="margin-top:1rem"><input type="checkbox" id="acepta"> He leído el texto, he podido preguntar mis dudas y doy mi consentimiento.</label>
+        ${(d.casillas || []).length ? `<p class="nota" style="margin-top:1rem">La fecha y la hora se registran automáticamente al firmar.</p>`
+          : `<label class="casilla" style="margin-top:1rem"><input type="checkbox" id="acepta"> He leído el texto, he podido preguntar mis dudas y doy mi consentimiento.</label>`}
         <button class="enviar" type="submit" id="enviar">Firmar</button>
         <p class="error" id="error" role="alert"></p>
       </form>`;
@@ -96,14 +101,17 @@
       const marcadas = [...caja.querySelectorAll("[name=condicion]:checked")].map((x) => x.value);
       if (d.pide_cuestionario && !marcadas.length && !ninguna.checked) return (error.textContent = "Marca lo que te afecte o «No me afecta ninguna».");
       if (!lienzo.firmado()) return (error.textContent = "Falta tu firma.");
-      if (!document.getElementById("acepta").checked) return (error.textContent = "Marca la casilla de consentimiento.");
+      const hayCasillas = (d.casillas || []).length > 0;
+      if (hayCasillas && [...caja.querySelectorAll("[name=casilla][data-obligatoria='1']")].some((x) => !x.checked)) return (error.textContent = "Marca todas las casillas obligatorias para poder firmar.");
+      if (!hayCasillas && !document.getElementById("acepta").checked) return (error.textContent = "Marca la casilla de consentimiento.");
       const boton = document.getElementById("enviar");
       boton.disabled = true;
       error.textContent = "";
       try {
         const r = await fetch(`/api/v1/firma/${encodeURIComponent(token)}`, {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ nombre: document.getElementById("nombre").value.trim(), firma_png: lienzo.png(), acepta: true, condiciones: marcadas }),
+          body: JSON.stringify({ nombre: document.getElementById("nombre").value.trim(), firma_png: lienzo.png(), acepta: true, condiciones: marcadas,
+            casillas: [...caja.querySelectorAll("[name=casilla]:checked")].map((x) => Number(x.value)) }),
         });
         const res = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(typeof res.detail === "string" ? res.detail : "Revisa los datos.");
