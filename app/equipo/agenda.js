@@ -291,10 +291,10 @@ function bloqueCita(x, otra) {
   const color = !clase && /^#[0-9a-f]{6}$/i.test(c.color || "") ? `;background:${realizada ? oscurecer(c.color) : c.color}` : "";
   const ancho = 100 / (x.de || 1);
   const quien = c.clienta ? `[${c.clienta}${c.clienta_movil ? ` - ${c.clienta_movil}` : ""}]` : "";
-  return `<div class="cita-bloque ${anulada ? "anulada" : ""} ${clase}" data-cita="${c.id}"
+  return `<div class="cita-bloque ${anulada ? "anulada" : ""} ${clase} ${c.origen === "olivia" ? "de-olivia" : ""}" data-cita="${c.id}"
       style="top:${top}px;height:${h}px;left:calc(${x.carril * ancho}% + 3px);width:calc(${ancho}% - 6px);right:auto${color}"
       title="${esc(`${c.hora_inicio}–${c.hora_fin || ""} ${c.clienta || ""} · ${c.servicios.join(", ")}${c.recursos.length ? " · " + c.recursos.join(", ") : ""} · ${c.profesional || ""} · ${c.estado || ""}${avisoTexto ? " · " + avisoTexto : ""}`)}">
-      <b>${iconos(c)}${c.hora_inicio} - ${c.hora_fin || ""}</b>${esc(quien)}${quien ? ": " : ""}${esc(c.servicios.join(", ") || c.titulo || "")}${otra ? `<small>${esc(otra)}</small>` : ""}</div>`;
+      <b>${c.origen === "olivia" ? '<span class="marca-olivia">OlivIA</span> ' : ""}${iconos(c)}${c.hora_inicio} - ${c.hora_fin || ""}</b>${esc(quien)}${quien ? ": " : ""}${esc(c.servicios.join(", ") || c.titulo || "")}${otra ? `<small>${esc(otra)}</small>` : ""}</div>`;
 }
 
 function reglaHoras(alto) {
@@ -361,14 +361,31 @@ function pintarDia() {
   }
   const alto = (HORA_FIN - HORA_INICIO) * PX_HORA;
   rejilla.innerHTML = lista.map(([nombre, l]) => `
-    <div class="columna"><h3>${estado.agrupar === "recurso" ? esc(nombre) : cabeceraProfesional(nombre)}</h3>
+    <div class="columna" ${datosColumna(nombre)}><h3>${estado.agrupar === "recurso" ? esc(nombre) : cabeceraProfesional(nombre)}</h3>
       <div class="columna-cuerpo" style="height:${alto}px">${reglaHoras(alto)}
         ${estado.agrupar === "recurso" ? "" : sombraTurno(tramosDe(nombre, estado.dia))}
         ${carriles(l).map((x) => bloqueCita(x, estado.agrupar === "recurso" ? (x.c.profesional || "") : x.c.recursos.join(", "))).join("")}
         ${lineaAhora(estado.dia)}
       </div></div>`).join("");
   $$("[data-foto-de]", rejilla).forEach((b) => b.addEventListener("click", () => cambiarFotoPerfil(Number(b.dataset.fotoDe))));
+  // Pulsar un hueco libre abre «Nueva cita» con esa empleada (o cabina) y esa hora, redondeada a 5 minutos
+  $$(".columna", rejilla).forEach((col) => $(".columna-cuerpo", col).addEventListener("click", (e) => {
+    if (e.target.closest(".cita-bloque")) return;
+    const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
+    const minutos = Math.round((HORA_INICIO * 60 + (y / PX_HORA) * 60) / 5) * 5;
+    const hora = `${String(Math.floor(minutos / 60)).padStart(2, "0")}:${String(minutos % 60).padStart(2, "0")}`;
+    abrirNuevaCita({ fecha: estado.dia, hora, profesional_id: Number(col.dataset.prof) || null, recurso_id: Number(col.dataset.recurso) || null });
+  }));
   enlazarCitas();
+}
+
+function datosColumna(nombre) {
+  if (estado.agrupar === "recurso") {
+    const r = (estado.recursos || []).find((x) => x.nombre === nombre);
+    return r ? `data-recurso="${r.id}"` : "";
+  }
+  const p = (estado.profesionales || []).find((x) => x.nombre === nombre);
+  return p ? `data-prof="${p.id}"` : "";
 }
 
 // Recuadro con la foto del perfil (o la inicial mientras no la tenga); ella o administración la cambian pulsándolo
@@ -474,7 +491,8 @@ function abrirCita(id) {
         ${fila("Avisos", a ? esc([a.recursos_ocupados?.length ? "⛔ Ocupado a la vez: " + a.recursos_ocupados.join(", ") : "",
           a.consentimientos_pendientes?.length ? "✍ Sin firmar: " + a.consentimientos_pendientes.join(", ") : ""].filter(Boolean).join(" · ")) : "")}
       </div>
-      <p class="nota">Para cambiarla, anularla o cobrarla: en Koibox, hasta que la agenda y la caja sean de OlivIA.</p>
+      ${c.origen === "olivia" ? `<p class="nota"><span class="marca-olivia">OlivIA</span> Creada en OlivIA: Koibox no la ve. ${esc(c.notas || "")}</p>`
+        : `<p class="nota">Cita de Koibox: para cambiarla, anularla o cobrarla, en Koibox.</p>`}
       <footer>
         <details class="ag-acciones"><summary class="boton secundario">··· Acciones</summary>
           <div class="menu">
@@ -483,7 +501,8 @@ function abrirCita(id) {
             <button class="enlace" id="ag-a-espera">Apuntar en lista de espera</button>
           </div>
         </details>
-        <button id="ag-cerrar-cita-2" class="secundario">Cerrar</button>
+        <span class="nv-botones">${c.origen === "olivia" ? `<button id="ag-editar-olivia" class="secundario">Cambiar</button><button id="ag-cobrar-olivia">Registrar venta</button>` : ""}
+        <button id="ag-cerrar-cita-2" class="secundario">Cerrar</button></span>
       </footer>
     </div>`;
   caja.hidden = false;
@@ -495,6 +514,8 @@ function abrirCita(id) {
     cerrar();
     abrirFichaClienta(c.clienta_id);
   });
+  $("#ag-editar-olivia")?.addEventListener("click", () => { cerrar(); abrirNuevaCita({ cita: c }); });
+  $("#ag-cobrar-olivia")?.addEventListener("click", () => { cerrar(); abrirNuevaVenta({ cita: c }); });
   $("#ag-imprimir-cita").addEventListener("click", () => {
     document.body.classList.add("imprime-cita");
     window.print();

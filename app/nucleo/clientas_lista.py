@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session, selectinload
 from .api import Quien, _cita, _consulta_citas, sesion, solo_admin
 from .modelos import (BonoVendido, Cita, Clienta, EstadoCita, FirmaConsentimiento, LineaVenta, Venta,
                       cita_servicios)
+from .nuevas import es_de_olivia
 from .sync import normalizar_movil
 
 router = APIRouter(prefix="/api/v1", tags=["clientas"])
@@ -35,7 +36,7 @@ def _gastado():
     return (select(Venta.clienta_id.label("cid"), func.sum(Venta.total).label("total"),
                    func.count(Venta.id).label("tickets"), func.min(Venta.fecha).label("primera"),
                    func.max(Venta.fecha).label("ultima"))
-            .where(Venta.clienta_id.is_not(None)).group_by(Venta.clienta_id).subquery())
+            .where(Venta.clienta_id.is_not(None), es_de_olivia(Venta.origen)).group_by(Venta.clienta_id).subquery())
 
 
 def _si_no(valor: str | None) -> bool | None:
@@ -198,7 +199,8 @@ def resumen(clienta_id: int, s: Session = Depends(sesion)) -> dict:
     """Ventas, deuda, frecuencia entre citas y citas por estado (la cabecera de la ficha de Koibox)."""
     c = _clienta_o_404(s, clienta_id)
     total, deuda, tickets = s.execute(select(func.coalesce(func.sum(Venta.total), 0), func.coalesce(func.sum(Venta.deuda), 0),
-                                             func.count(Venta.id)).where(Venta.clienta_id == c.id)).one()
+                                             func.count(Venta.id))
+                                      .where(Venta.clienta_id == c.id, es_de_olivia(Venta.origen))).one()
     filas = s.execute(select(Cita.fecha, EstadoCita.nombre).outerjoin(EstadoCita, EstadoCita.id == Cita.estado_id)
                       .where(Cita.clienta_id == c.id, Cita.borrada_en_koibox.is_(False)).order_by(Cita.fecha)).all()
     por_estado = Counter((e or "Sin estado") for _, e in filas)
@@ -236,7 +238,7 @@ def ventas_de(clienta_id: int, pagina: int = Query(1, ge=1), s: Session = Depend
     return {"total": total, "pagina": pagina, "por_pagina": 20, "ventas": [
         {"id": v.id, "ticket": v.ticket, "fecha": v.fecha.isoformat(), "total": float(v.total), "deuda": float(v.deuda),
          "forma_pago": v.forma_pago, "cobrada_por": v.cobrada_por.nombre if v.cobrada_por else "",
-         "importes_estimados": v.origen == "koibox_json",
+         "importes_estimados": v.origen == "koibox_json", "de_olivia": v.origen == "olivia",
          "lineas": [{"concepto": l.concepto, "cantidad": float(l.cantidad or 1), "total": float(l.total),
                      "profesional": l.realizada_por.nombre if l.realizada_por else ""} for l in v.lineas]}
         for v in filas]}

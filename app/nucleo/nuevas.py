@@ -1,0 +1,301 @@
+"""Nueva cita y Nueva venta hechas en OlivIA (como las ventanas de Koibox), SIN escribir nada en Koibox.
+
+Decisión de david (18-dic-2026): montarlo todo en OlivIA y que Koibox no cambie. Por eso:
+- Las citas se guardan con origen «olivia» y sin koibox_id: la copia de Koibox nunca las toca. Koibox no las ve,
+  así que al guardar se avisa si chocan con otra cita (de Koibox o de OlivIA) de la misma empleada o cabina.
+- Las ventas son un REGISTRO INTERNO («No es ticket»): el ticket legal sigue saliendo de Koibox hasta que OlivIA cobre
+  con Verifactu (fase 4). No cuentan en Cifras ni en los ingresos, para no sumar dos veces lo que también se cobra
+  en Koibox.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime, time, timedelta
+from decimal import ROUND_HALF_UP, Decimal
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from pydantic import BaseModel, Field
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from .api import Quien, _cita, _consulta_citas, quien, sesion
+from .modelos import (Cita, Clienta, EstadoCita, LineaVenta, Producto, Profesional, Recurso, Servicio, Venta,
+                      cita_recursos)
+
+router = APIRouter(prefix="/api/v1", tags=["nuevas"])
+ZONA = ZoneInfo("Europe/Madrid")
+ORIGEN = "olivia"
+IVA_GENERAL = Decimal("21")
+
+
+def es_de_olivia(origen_columna):
+    """Para dejar fuera de las sumas lo creado en OlivIA (ya se cobra en Koibox)."""
+    return func.coalesce(origen_columna, "") != ORIGEN
+
+
+# --- Citas ---------------------------------------------------------------------------------
+
+class CitaNueva(BaseModel):
+    clienta_id: int | None = None
+    profesional_id: int | None = None
+    servicio_ids: list[int] = Field(default_factory=list)
+    recurso_ids: list[int] = Field(default_factory=list)
+    fecha: date
+    hora_inicio: time
+    hora_fin: time | None = None
+    titulo: str = Field("", max_length=300)
+    observaciones: str = Field("", max_length=4000)
+    estado_id: int | None = None
+    bloqueo: bool = False  # «Bloquear franja»: sin clienta ni servicios
+    forzar: bool = False   # guardar aunque choque con otra cita
+
+
+class CitaCambio(BaseModel):
+    clienta_id: int | None = None
+    profesional_id: int | None = None
+    servicio_ids: list[int] | None = None
+    recurso_ids: list[int] | None = None
+    fecha: date | None = None
+    hora_inicio: time | None = None
+    hora_fin: time | None = None
+    titulo: str | None = Field(None, max_length=300)
+    observaciones: str | None = Field(None, max_length=4000)
+    estado_id: int | None = None
+    forzar: bool = False
+
+
+def _sumar(h: time, minutos: int) -> time:
+    return (datetime.combine(date(2000, 1, 1), h) + timedelta(minutes=minutos)).time()
+
+
+def choques(s: Session, fecha: date, inicio: time, fin: time, profesional_id: int | None,
+            recurso_ids: list[int], sin_id: int | None = None) -> list[dict]:
+    """Citas vivas que se pisan con ese hueco, de la misma empleada o con la misma cabina."""
+    quien_ = []
+    if profesional_id:
+        quien_.append(Cita.profesional_id == profesional_id)
+    if recurso_ids:
+        quien_.append(Cita.id.in_(select(cita_recursos.c.cita_id).where(cita_recursos.c.recurso_id.in_(recurso_ids))))
+    if not quien_:
+        return []
+    q = (_consulta_citas().outerjoin(EstadoCita, EstadoCita.id == Cita.estado_id)
+         .where(Cita.fecha == fecha, Cita.borrada_en_koibox.is_(False), Cita.hora_inicio < fin,
+                func.coalesce(Cita.hora_fin, Cita.hora_inicio) > inicio, or_(*quien_),
+                or_(EstadoCita.nombre.is_(None), ~func.lower(EstadoCita.nombre).contains("anulad")))
+         .order_by(Cita.hora_inicio))
+    if sin_id:
+        q = q.where(Cita.id != sin_id)
+    return [_cita(c) for c in s.scalars(q)]
+
+
+def _rellenar(s: Session, cita: Cita, d: dict) -> None:
+    if "clienta_id" in d:
+        if d["clienta_id"] and s.get(Clienta, d["clienta_id"]) is None:
+            raise HTTPException(400, "Esa clienta no existe")
+        cita.clienta_id = d["clienta_id"]
+    if "profesional_id" in d:
+        if d["profesional_id"] and s.get(Profesional, d["profesional_id"]) is None:
+            raise HTTPException(400, "Esa empleada no existe")
+        cita.profesional_id = d["profesional_id"]
+    if d.get("servicio_ids") is not None:
+        servicios = list(s.scalars(select(Servicio).where(Servicio.id.in_(d["servicio_ids"]))))
+        if len(servicios) != len(set(d["servicio_ids"])):
+            raise HTTPException(400, "Algún servicio no existe")
+        orden = {sid: i for i, sid in enumerate(d["servicio_ids"])}
+        cita.servicios = sorted(servicios, key=lambda x: orden[x.id])
+        cita.precio = sum((x.precio or Decimal(0) for x in servicios), Decimal(0)) if servicios else None
+    if d.get("recurso_ids") is not None:
+        cita.recursos = list(s.scalars(select(Recurso).where(Recurso.id.in_(d["recurso_ids"]))))
+    for campo in ("fecha", "hora_inicio", "titulo", "observaciones"):
+        if d.get(campo) is not None:
+            setattr(cita, campo, d[campo])
+    if "estado_id" in d and d["estado_id"] is not None:
+        if s.get(EstadoCita, d["estado_id"]) is None:
+            raise HTTPException(400, "Ese estado no existe")
+        cita.estado_id = d["estado_id"]
+    if d.get("hora_fin") is not None:
+        cita.hora_fin = d["hora_fin"]
+    elif cita.hora_fin is None or d.get("servicio_ids") is not None or d.get("hora_inicio") is not None:
+        minutos = sum(x.duracion_min or 0 for x in cita.servicios) or 30
+        cita.hora_fin = _sumar(cita.hora_inicio, minutos)
+    if cita.hora_fin <= cita.hora_inicio:
+        raise HTTPException(400, "La hora de fin tiene que ser después de la de inicio")
+
+
+def _guardar_si_no_choca(s: Session, cita: Cita, forzar: bool) -> dict:
+    s.flush()
+    pisadas = choques(s, cita.fecha, cita.hora_inicio, cita.hora_fin, cita.profesional_id,
+                      [r.id for r in cita.recursos], sin_id=cita.id)
+    if pisadas and not forzar:
+        s.rollback()
+        raise HTTPException(409, {"mensaje": "Ese hueco ya está ocupado", "choques": pisadas})
+    s.commit()
+    s.refresh(cita)
+    return {"cita": _cita(cita), "choques": pisadas}
+
+
+@router.get("/estados-cita")
+def estados(s: Session = Depends(sesion)) -> list[dict]:
+    return [{"id": e.id, "nombre": e.nombre} for e in s.scalars(select(EstadoCita).order_by(EstadoCita.id))
+            if e.nombre.lower() != "eliminada"]
+
+
+@router.get("/citas-olivia/choques")
+def ver_choques(fecha: date, hora_inicio: time, hora_fin: time, profesional_id: int | None = None,
+                recurso_ids: list[int] = Query(default=[]), sin_id: int | None = None,
+                s: Session = Depends(sesion)) -> list[dict]:
+    return choques(s, fecha, hora_inicio, hora_fin, profesional_id, recurso_ids, sin_id)
+
+
+@router.post("/citas-olivia", status_code=201)
+def nueva_cita(datos: CitaNueva, q: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
+    d = datos.model_dump()
+    if datos.bloqueo:
+        d.update(clienta_id=None, servicio_ids=[], titulo=datos.titulo or "Bloqueo")
+    elif not datos.clienta_id and not datos.titulo.strip():
+        raise HTTPException(400, "Elige una clienta o escribe un título")
+    if not datos.bloqueo and not datos.servicio_ids and not datos.titulo.strip():
+        raise HTTPException(400, "Elige al menos un servicio")
+    if not datos.profesional_id and not datos.recurso_ids:
+        raise HTTPException(400, "Elige la empleada o la cabina")
+    if not datos.estado_id:
+        pendiente = s.scalar(select(EstadoCita).where(func.lower(EstadoCita.nombre) == "pendiente"))
+        d["estado_id"] = pendiente.id if pendiente else None
+    cita = Cita(origen=ORIGEN, notas=f"Creada en OlivIA por {q.nombre}")
+    with s.no_autoflush:
+        _rellenar(s, cita, d)
+    s.add(cita)
+    return _guardar_si_no_choca(s, cita, datos.forzar)
+
+
+def _de_olivia(s: Session, cita_id: int) -> Cita:
+    c = s.get(Cita, cita_id)
+    if c is None:
+        raise HTTPException(404, "No existe")
+    if c.origen != ORIGEN or c.koibox_id is not None:
+        raise HTTPException(409, "Esta cita es de Koibox: se cambia en Koibox")
+    return c
+
+
+@router.patch("/citas-olivia/{cita_id}")
+def cambiar_cita(cita_id: int, datos: CitaCambio, s: Session = Depends(sesion)) -> dict:
+    cita = _de_olivia(s, cita_id)
+    with s.no_autoflush:
+        _rellenar(s, cita, datos.model_dump(exclude_unset=True, exclude={"forzar"}))
+    return _guardar_si_no_choca(s, cita, datos.forzar)
+
+
+@router.delete("/citas-olivia/{cita_id}", status_code=204)
+def borrar_cita(cita_id: int, s: Session = Depends(sesion)) -> Response:
+    s.delete(_de_olivia(s, cita_id))
+    s.commit()
+    return Response(status_code=204)
+
+
+# --- Ventas (registro interno, no es ticket) -------------------------------------------------
+
+class LineaNueva(BaseModel):
+    servicio_id: int | None = None
+    producto_id: int | None = None
+    concepto: str = Field("", max_length=300)
+    cantidad: Decimal = Field(Decimal(1), gt=0, le=1000)
+    precio: Decimal = Field(..., ge=0, le=100000)  # precio unidad con IVA
+    descuento_pct: Decimal = Field(Decimal(0), ge=0, le=100)
+    profesional_id: int | None = None  # quien hizo el servicio (producción)
+
+
+class VentaNueva(BaseModel):
+    clienta_id: int | None = None
+    fecha: date | None = None
+    vendedora_id: int | None = None  # quien vende / cobra
+    lineas: list[LineaNueva] = Field(..., min_length=1, max_length=100)
+    descuento: Decimal = Field(Decimal(0), ge=0)
+    tipo_descuento: str = Field("porcentaje", pattern="^(porcentaje|importe)$")
+    forma_pago: str = Field("Efectivo", max_length=40)
+    observaciones: str = Field("", max_length=2000)
+    cita_id: int | None = None
+
+
+def _centimos(x: Decimal) -> Decimal:
+    return x.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+@router.post("/ventas-olivia", status_code=201)
+def nueva_venta(datos: VentaNueva, q: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
+    if datos.clienta_id and s.get(Clienta, datos.clienta_id) is None:
+        raise HTTPException(400, "Esa clienta no existe")
+    lineas, bruto = [], Decimal(0)
+    for l in datos.lineas:
+        iva, categoria, concepto = IVA_GENERAL, "", l.concepto.strip()
+        if l.servicio_id:
+            sv = s.get(Servicio, l.servicio_id)
+            if sv is None:
+                raise HTTPException(400, "Algún servicio no existe")
+            concepto, categoria = concepto or sv.nombre, sv.categoria.nombre if sv.categoria else ""
+        elif l.producto_id:
+            pr = s.get(Producto, l.producto_id)
+            if pr is None:
+                raise HTTPException(400, "Algún producto no existe")
+            concepto, categoria, iva = concepto or pr.nombre, pr.categoria, pr.iva if pr.iva is not None else IVA_GENERAL
+        if not concepto:
+            raise HTTPException(400, "Cada línea necesita un concepto")
+        total = _centimos(l.precio * l.cantidad * (1 - l.descuento_pct / 100))
+        bruto += total
+        lineas.append((l, concepto, categoria, iva, total))
+    if datos.tipo_descuento == "porcentaje":
+        if datos.descuento > 100:
+            raise HTTPException(400, "El descuento no puede pasar del 100 %")
+        factor = 1 - datos.descuento / 100
+    else:
+        if datos.descuento > bruto:
+            raise HTTPException(400, "El descuento no puede ser mayor que el total")
+        factor = (bruto - datos.descuento) / bruto if bruto else Decimal(1)
+    fecha = datetime.combine(datos.fecha, datetime.now(ZONA).time(), ZONA) if datos.fecha else datetime.now(ZONA)
+    venta = Venta(ticket=f"OLIVIA-tmp-{datetime.now().timestamp()}", fecha=fecha, clienta_id=datos.clienta_id,
+                  nombre_clienta=s.get(Clienta, datos.clienta_id).nombre_completo if datos.clienta_id else "",
+                  cobrada_por_id=datos.vendedora_id, forma_pago=datos.forma_pago, origen=ORIGEN)
+    subtotal_venta = impuestos_venta = total_venta = Decimal(0)
+    for l, concepto, categoria, iva, total in lineas:
+        total = _centimos(total * factor)
+        base = _centimos(total / (1 + iva / 100))
+        venta.lineas.append(LineaVenta(concepto=concepto, categoria=categoria, servicio_id=l.servicio_id,
+                                       realizada_por_id=l.profesional_id or datos.vendedora_id, cantidad=l.cantidad,
+                                       subtotal=base, impuesto_pct=iva, cuota=total - base,
+                                       descuento=_centimos(l.precio * l.cantidad) - total, total=total))
+        subtotal_venta += base
+        impuestos_venta += total - base
+        total_venta += total
+    venta.subtotal, venta.impuestos, venta.total = subtotal_venta, impuestos_venta, total_venta
+    venta.descuento = _centimos(bruto - total_venta)
+    s.add(venta)
+    s.flush()
+    venta.ticket = f"OLIVIA-{venta.id:06d}"
+    if datos.cita_id:
+        cita = s.get(Cita, datos.cita_id)
+        if cita and cita.origen == ORIGEN:
+            realizada = s.scalar(select(EstadoCita).where(func.lower(EstadoCita.nombre) == "realizada"))
+            if realizada:
+                cita.estado_id = realizada.id
+    s.commit()
+    return {"id": venta.id, "ticket": venta.ticket, "total": float(venta.total), "base": float(venta.subtotal),
+            "impuestos": float(venta.impuestos), "descuento": float(venta.descuento), "forma_pago": venta.forma_pago,
+            "no_es_ticket": True, "creada_por": q.nombre}
+
+
+@router.get("/ventas-olivia")
+def ventas_olivia(desde: date | None = None, s: Session = Depends(sesion)) -> list[dict]:
+    q = select(Venta).where(Venta.origen == ORIGEN).order_by(Venta.fecha.desc()).limit(200)
+    if desde:
+        q = q.where(Venta.fecha >= datetime.combine(desde, time.min, ZONA))
+    return [{"id": v.id, "ticket": v.ticket, "fecha": v.fecha.isoformat(), "clienta": v.nombre_clienta,
+             "total": float(v.total), "forma_pago": v.forma_pago} for v in s.scalars(q)]
+
+
+@router.delete("/ventas-olivia/{venta_id}", status_code=204)
+def borrar_venta(venta_id: int, s: Session = Depends(sesion)) -> Response:
+    v = s.get(Venta, venta_id)
+    if v is None or v.origen != ORIGEN:
+        raise HTTPException(404, "No existe una venta de OlivIA con ese número")
+    s.delete(v)
+    s.commit()
+    return Response(status_code=204)

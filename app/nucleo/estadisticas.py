@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .api import Quien, sesion, solo_admin
 from .modelos import Cita, Clienta, Profesional, Venta
+from .nuevas import es_de_olivia
 
 YA_NO = "Ya no trabajan"
 
@@ -56,7 +57,7 @@ def _cifras(s: Session, desde: date, hasta: date, con_iva: bool = True) -> dict:
     imp = lambda v: _importe(v.total, v.subtotal, v.impuestos, con_iva)  # noqa: E731
     imp_linea = lambda x: _importe(x.total, x.subtotal, x.cuota, con_iva)  # noqa: E731
     ventas = list(s.scalars(select(Venta).options(selectinload(Venta.lineas), selectinload(Venta.cobrada_por))
-                            .where(Venta.fecha >= ini, Venta.fecha < fin)))
+                            .where(Venta.fecha >= ini, Venta.fecha < fin, es_de_olivia(Venta.origen))))
     total = sum(imp(v) for v in ventas)
     tickets = [v for v in ventas if not v.ticket.upper().startswith("R")]
     devoluciones = sum(imp(v) for v in ventas if v.ticket.upper().startswith("R"))
@@ -88,11 +89,13 @@ def _cifras(s: Session, desde: date, hasta: date, con_iva: bool = True) -> dict:
                 importe_servicio[linea.concepto] += imp_linea(linea)
 
     citas = list(s.scalars(select(Cita).options(selectinload(Cita.estado))
-                           .where(Cita.fecha >= desde, Cita.fecha <= hasta, Cita.borrada_en_koibox.is_(False))))
+                           .where(Cita.fecha >= desde, Cita.fecha <= hasta, Cita.borrada_en_koibox.is_(False),
+                                  es_de_olivia(Cita.origen))))
     por_estado = Counter((c.estado.nombre if c.estado else "Sin estado") for c in citas)
 
     # Clientas nuevas: su primera venta (de todo lo importado) cae en el periodo
-    primeras = s.execute(select(Venta.clienta_id, func.min(Venta.fecha)).where(Venta.clienta_id.is_not(None))
+    primeras = s.execute(select(Venta.clienta_id, func.min(Venta.fecha))
+                         .where(Venta.clienta_id.is_not(None), es_de_olivia(Venta.origen))
                          .group_by(Venta.clienta_id)).all()
     nuevas = sum(1 for _, primera in primeras if primera is not None and ini <= _local(primera) < fin)
     atendidas = len({v.clienta_id for v in tickets if v.clienta_id})
@@ -148,7 +151,7 @@ def clientas_perdidas(meses: int = Query(default=6, ge=2, le=36), minimo_visitas
     OlivIA no les escribe; una campaña la aprueba david (fase 6)."""
     limite_fecha = datetime.combine(date.today() - timedelta(days=round(meses * 30.4)), time.min, ZONA)
     filas = s.execute(select(Venta.clienta_id, func.max(Venta.fecha), func.count(Venta.id), func.sum(Venta.total))
-                      .where(Venta.clienta_id.is_not(None)).group_by(Venta.clienta_id)
+                      .where(Venta.clienta_id.is_not(None), es_de_olivia(Venta.origen)).group_by(Venta.clienta_id)
                       .having(func.count(Venta.id) >= minimo_visitas)).all()
     perdidas = [(cid, _local(ultima), n, float(t or 0)) for cid, ultima, n, t in filas
                 if ultima is not None and _local(ultima) < limite_fecha]
