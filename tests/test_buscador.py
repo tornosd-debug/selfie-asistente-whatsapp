@@ -100,3 +100,13 @@ def test_limite_por_minuto(cliente_api):
         assert c.post("/api/v1/buscador", headers=ADMIN, json={"texto": "hola"}).status_code == 200
     assert c.post("/api/v1/buscador", headers=ADMIN, json={"texto": "hola"}).status_code == 429
     assert c.post("/api/v1/buscador", json={"texto": "hola"}).status_code == 401
+
+
+def test_busqueda_rapida_sin_tildes_ni_mayusculas(cliente_api):
+    _, n, c = cliente_api
+    n.sync.citas(HOY, HOY + __import__("datetime").timedelta(days=14))
+    for texto in ("lucia", "LUCIA GARCIA", "garcía", "Lucía"):
+        r = c.get("/api/v1/buscador/rapido", params={"texto": texto}, headers=ADMIN).json()
+        assert [x["nombre"] for x in r["clientes"]] == ["Lucía García"], texto
+    assert c.get("/api/v1/buscador/rapido", params={"texto": "lucio"}, headers=ADMIN).json()["clientes"] == []
+    assert buscador._sin_tildes("Muñoz ÁLVAREZ") == "muñoz alvarez"
