@@ -981,3 +981,10 @@ def test_orden_en_cita_mechas_tras_color_y_resto_tras_lavado():
     color = Servicio(3, "Color raíz + lavado", 40.0, 90, "Servicios combinados")
     orden = sorted([corte, mechas, color], key=_orden_en_cita)
     assert [s.id for s in orden] == [3, 2, 1]
+
+
+def test_no_cuenta_la_duracion_si_no_la_preguntan(entorno):
+    _, koibox, settings, store = entorno
+    a = Asistente(settings, koibox, store, claude=FakeClaude([]))
+    prompt = a._prompt_negocio()
+    assert "No digas cuánto dura un servicio" in prompt and "salvo que la clienta lo pregunte" in prompt
