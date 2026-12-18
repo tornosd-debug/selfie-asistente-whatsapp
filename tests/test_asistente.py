@@ -12,7 +12,7 @@ import httpx
 import pytest
 from anthropic.types import TextBlock, ToolUseBlock
 
-from app.assistant import Asistente
+from app.assistant import Asistente, _fecha_larga, mensaje_cita
 from app.config import Settings
 from app.koibox import KoiboxClient, _variantes_movil
 from app.store import Store, recortar
@@ -133,13 +133,17 @@ def test_flujo_reserva_completo(entorno):
     r1 = a.responder("34600111222", "Lucía", "Quiero láser de piernas mañana")
     assert "10:00" in r1
     r2 = a.responder("34600111222", "Lucía", "Sí, a las 11:30 perfecto")
-    assert r2 == "¡Listo! Te esperamos."
+    assert r2 == (f"✅ *Cita reservada*\n\n📅 *Fecha*: {_fecha_larga(FECHA)}, *11:30*\n👤 *Profesional*: Marga\n"
+                  "✂ *Servicios*: Láser piernas completas\n💰 *Precio*: 60 €\n\n¡Te esperamos! 😊")
     assert len(fk.citas_creadas) == 1
     cita = fk.citas_creadas[0]
     assert cita["hora_inicio"] == "11:30" and cita["hora_fin"] == "12:15"
     assert cita["cliente"] == 7 and cita["user"] == 5 and cita["servicios"] == [1]
-    # El historial se guarda y se reenvía completo
-    assert len(claude.llamadas[-1]) == 9
+    # El mensaje de confirmación lo compone el código: Claude no vuelve a escribir tras reservar
+    assert len(claude.guion) == 1 and len(claude.llamadas[-1]) == 7
+    # El historial se guarda y se reenvía completo, con la confirmación como último mensaje
+    ultimo = store.historial("34600111222")[-1]
+    assert ultimo["role"] == "assistant" and ultimo["content"][0]["text"] == r2
 
 
 def test_no_reserva_hueco_no_consultado(entorno):
@@ -477,6 +481,7 @@ def test_reserva_pone_primero_el_combinado():
 
     a = Asistente.__new__(Asistente)
     a.agenda = AgendaFalsa()
+    a.s = Settings(koibox_api_key="k", empleadas={"5": "Marga"}, db_path=":memory:")
     a.store, a.fichas = Store(":memory:"), None
     fecha = (date.today() + timedelta(days=3)).isoformat()
     a._validar_fecha = lambda f: None
@@ -525,6 +530,10 @@ class AgendaCambios:
     def horas_disponibles(self, fecha, ids, emp):
         return [{"hora": "17:00", "user": emp}]
 
+    def servicio(self, i):
+        from app.koibox import Servicio
+        return Servicio(2, "Corte y peinado", 25.5, 40, "Peluquería") if i == 2 else None
+
     def actualizar_cita(self, cita_id, cambios):
         self.parches.append((cita_id, cambios))
         return {"id": cita_id}
@@ -564,8 +573,11 @@ def test_anular_cita_propia():
         a._anular("34600111222", {"cita_id": 1, "confirmado_por_clienta": False})
     with pytest.raises(ValueError):  # cita de otra clienta
         a._anular("34600111222", {"cita_id": 2, "confirmado_por_clienta": True})
-    a._anular("34600111222", {"cita_id": 1, "confirmado_por_clienta": True})
+    r = a._anular("34600111222", {"cita_id": 1, "confirmado_por_clienta": True})
     assert ag.parches[0][0] == 1 and ag.parches[0][1]["estado"] == 4
+    assert r["mensaje_whatsapp"].startswith("❌ *Cita anulada*\n\n📅 *Fecha*: ")
+    assert "👤 *Profesional*: Marga\n✂ *Servicios*: Corte y peinado" in r["mensaje_whatsapp"]
+    assert "Precio" not in r["mensaje_whatsapp"] and r["mensaje_whatsapp"].endswith("Cuando quieras, te busco otra cita 😊")
 
 
 def test_no_cambia_con_poca_antelacion_ni_citas_enlazadas():
@@ -590,6 +602,9 @@ def test_cambiar_cita():
     r = a._cambiar("34600111222", e)
     assert r["ok"] and ag.parches == [(1, {"fecha": nueva, "hora_inicio": "17:00", "user": 5,
                                            "titulo": "Corte y color", "hora_fin": "18:30"})]
+    assert r["mensaje_whatsapp"] == (f"✅ *Cita cambiada*\n\n📅 *Fecha*: {_fecha_larga(nueva)}, *17:00*\n"
+                                     "👤 *Profesional*: Marga\n✂ *Servicios*: Corte y peinado\n💰 *Precio*: 25,50 €\n\n"
+                                     "¡Te esperamos! 😊")
 
 
 def test_koibox_actualizar_cita(entorno):
@@ -926,3 +941,15 @@ def test_sin_ficha_no_reserva_sin_correo_ni_nacimiento():
     d = _datos_ficha_nueva({"nombre": "Alex", "apellido1": "Ruiz", "email": "a@b.es",
                             "fecha_nacimiento": "1990-01-01", "sexo": "x"})
     assert d["sexo"] == ""
+
+
+def test_mensaje_de_cita_con_la_estructura_del_centro():
+    """Estructura exacta que pidió el centro; lo que va entre asteriscos sale en negrita en WhatsApp."""
+    m = mensaje_cita("✅ *Cita reservada*", "2026-12-23", "19:15", "Carmen",
+                     ["Piernas enteras zona XL hombre", "Brazos completo"], 50.0, "¡Te esperamos, David! 😊")
+    assert m == ("✅ *Cita reservada*\n\n"
+                 "📅 *Fecha*: miércoles 23 de diciembre, *19:15*\n"
+                 "👤 *Profesional*: Carmen\n"
+                 "✂ *Servicios*: Piernas enteras zona XL hombre\nBrazos completo\n"
+                 "💰 *Precio*: 50 €\n\n"
+                 "¡Te esperamos, David! 😊")
