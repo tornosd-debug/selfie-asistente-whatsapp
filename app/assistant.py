@@ -32,6 +32,41 @@ class Respuesta(str):
         r.opciones = list(opciones or [])
         return r
 
+DIAS_ES = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+MESES_ES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
+            "octubre", "noviembre", "diciembre"]
+
+
+def _fecha_larga(fecha: str) -> str:
+    d = datetime.strptime(fecha[:10], "%Y-%m-%d")
+    return f"{DIAS_ES[d.weekday()]} {d.day} de {MESES_ES[d.month - 1]}"
+
+
+def _euros(valor: float) -> str:
+    valor = round(float(valor), 2)
+    return f"{int(valor)} €" if valor == int(valor) else f"{valor:.2f}".replace(".", ",") + " €"
+
+
+def _pila(nombre: str) -> str:
+    """Nombre de pila de un nombre completo, con mayúscula inicial si venía todo en mayúsculas o minúsculas."""
+    primero = (nombre or "").strip().split(" ")[0]
+    return primero.title() if primero.isupper() or primero.islower() else primero
+
+
+def mensaje_cita(titulo: str, fecha: str, hora: str, profesional: str, servicios: list[str],
+                 precio: float | None, cierre: str) -> str:
+    """Mensaje de confirmación de una cita por WhatsApp, con la estructura que pide el centro.
+    Lo entre asteriscos sale en negrita en WhatsApp. Un servicio por línea."""
+    lineas = [f"{titulo}", "", f"📅 *Fecha*: {_fecha_larga(fecha)}, *{hora[:5]}*"]
+    if profesional:
+        lineas.append(f"👤 *Profesional*: {profesional}")
+    if servicios:
+        lineas.append("✂ *Servicios*: " + "\n".join(servicios))
+    if precio is not None:
+        lineas.append(f"💰 *Precio*: {_euros(precio)}")
+    return "\n".join(lineas) + "\n\n" + cierre
+
+
 PROMPT_NEGOCIO = """\
 Eres OlivIA, la asistente virtual con inteligencia artificial de {negocio}, un centro de estética y peluquería en Sevilla \
 (barrio de Nervión, Calle Luis Montoto 24, 41018). Abierto desde 2001. Horario: lunes a viernes \
@@ -431,9 +466,12 @@ class Asistente:
                 return Respuesta(texto, _opciones_del_texto(texto, self._huecos_turno.get(telefono, [])))
 
             resultados = []
+            confirmacion = None
             for uso in usos:
                 try:
                     contenido = self._ejecutar(telefono, uso.name, uso.input)
+                    if isinstance(contenido, dict) and contenido.get("mensaje_whatsapp"):
+                        confirmacion = contenido.pop("mensaje_whatsapp")
                     resultados.append({"type": "tool_result", "tool_use_id": uso.id,
                                        "content": json.dumps(contenido, ensure_ascii=False)})
                 except (KoiboxError, ValueError) as e:
@@ -441,6 +479,11 @@ class Asistente:
                     resultados.append({"type": "tool_result", "tool_use_id": uso.id, "is_error": True,
                                        "content": f"No se pudo completar: {e}"})
             mensajes.append({"role": "user", "content": resultados})
+            if confirmacion:
+                # La cita ya está hecha, cambiada o anulada: el mensaje lo compone el código con la
+                # estructura del centro (no la IA), para que salga siempre igual.
+                mensajes.append({"role": "assistant", "content": [{"type": "text", "text": confirmacion}]})
+                return Respuesta(confirmacion)
 
         self._pasar(telefono, "La conversación se alargó sin resolverse")
         return "Le paso tu consulta a una compañera, que te escribirá por aquí en horario del centro."
@@ -588,8 +631,14 @@ class Asistente:
             empleada_id=e["empleada_id"], cliente_id=int(cliente["id"]), titulo=titulo,
             observaciones="Reservada por el asistente de WhatsApp",
         )
+        precio = sum(s.precio for s in servicios if s)
+        nombres = [s.nombre for s in servicios if s]
+        ficha_nueva = e.get("ficha_nueva") or {}
+        mensaje = mensaje_cita(
+            "✅ *Cita reservada*", e["fecha"], e["hora"], self.s.empleadas.get(str(e["empleada_id"]), ""),
+            nombres, precio, self._cierre(telefono, "¡Te esperamos{nombre}! 😊", ficha_nueva.get("nombre") or ""))
         return {"ok": True, "cita_id": cita.get("id"), "fecha": e["fecha"], "hora": e["hora"],
-                "servicio": titulo, "precio_eur": sum(s.precio for s in servicios if s)}
+                "servicio": titulo, "precio_eur": precio, "mensaje_whatsapp": mensaje}
 
     def _mis_citas(self, telefono: str) -> dict:
         cliente = self._cliente(telefono)
@@ -663,8 +712,14 @@ class Asistente:
             cambios["hora_fin"] = (nueva_inicio + duracion).strftime("%H:%M")
         self.agenda.actualizar_cita(int(cita["id"]), cambios)
         log.info("Cita %s cambiada por WhatsApp a %s %s", cita["id"], e["fecha"], e["hora"])
-        return {"ok": True, "fecha": e["fecha"], "hora": e["hora"],
-                "profesional": self.s.empleadas.get(str(e["empleada_id"]), "")}
+        profesional = self.s.empleadas.get(str(e["empleada_id"]), "")
+        servicios = [self.agenda.servicio(i) for i in servicio_ids]
+        nombres = [s.nombre for s in servicios if s] or ([cita["titulo"]] if cita.get("titulo") else [])
+        precio = sum(s.precio for s in servicios) if servicios and all(servicios) else None
+        mensaje = mensaje_cita("✅ *Cita cambiada*", e["fecha"], e["hora"], profesional, nombres, precio,
+                               self._cierre(telefono, "¡Te esperamos{nombre}! 😊"))
+        return {"ok": True, "fecha": e["fecha"], "hora": e["hora"], "profesional": profesional,
+                "mensaje_whatsapp": mensaje}
 
     def _anular(self, telefono: str, e: dict) -> dict:
         if not e["confirmado_por_clienta"]:
@@ -676,7 +731,13 @@ class Asistente:
             "observaciones": (notas + "\n" if notas else "") + "Anulada por la clienta por WhatsApp",
         })
         log.info("Cita %s anulada por WhatsApp", cita["id"])
-        return {"ok": True, "anulada": {"fecha": cita.get("fecha"), "hora": str(cita.get("hora_inicio", ""))[:5]}}
+        servicios = [self.agenda.servicio(i) for i in _ids_servicios(cita)]
+        nombres = [s.nombre for s in servicios if s] or ([cita["titulo"]] if cita.get("titulo") else [])
+        mensaje = mensaje_cita("❌ *Cita anulada*", str(cita.get("fecha")), str(cita.get("hora_inicio", ""))[:5],
+                               _texto(cita.get("user")), nombres, None,
+                               self._cierre(telefono, "Cuando quieras, te busco otra cita{nombre} 😊"))
+        return {"ok": True, "anulada": {"fecha": cita.get("fecha"), "hora": str(cita.get("hora_inicio", ""))[:5]},
+                "mensaje_whatsapp": mensaje}
 
     # --- ¿Quién escribe? -------------------------------------------------
     def _fichas_y_elegida(self, telefono: str) -> tuple[list[dict], int | None]:
@@ -711,6 +772,28 @@ class Asistente:
             return None
         raise ValueError("este número está en varias fichas: " + _lista_fichas(fichas)
                          + ". Pregúntale quién de ellas es y llama a elegir_ficha")
+
+    def _pila_de_ficha(self, telefono: str) -> str:
+        """Nombre de pila de su ficha en el núcleo, o vacío si no se sabe quién es."""
+        if self.fichas is None:
+            return ""
+        try:
+            d = self.fichas.fichas_de_telefono(telefono)
+        except Exception:  # noqa: BLE001
+            return ""
+        elegida = d.get("elegida") or self.store.ficha_elegida(telefono)
+        fichas = d.get("fichas") or []
+        ficha = next((f for f in fichas if f["koibox_id"] == elegida), None) if elegida else None
+        if ficha is None and len(fichas) == 1 and elegida != 0:
+            ficha = fichas[0]
+        if ficha is None:
+            return ""
+        return _pila((ficha.get("nombre_pila") or "").strip() or (ficha.get("nombre_completo") or ficha.get("nombre") or ""))
+
+    def _cierre(self, telefono: str, base: str, nombre_ficha_nueva: str = "") -> str:
+        """Cierre del mensaje con el nombre de pila de la ficha: «¡Te esperamos, David! 😊»."""
+        pila = _pila(nombre_ficha_nueva) or self._pila_de_ficha(telefono)
+        return base.format(nombre=f", {pila}" if pila else "")
 
     def _nota_nombre(self, telefono: str) -> str:
         """Cómo llamarla: por el nombre de pila de su ficha si se sabe quién es; si no, sin nombre.
