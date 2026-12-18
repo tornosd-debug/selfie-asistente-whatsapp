@@ -26,9 +26,15 @@ DIAS_ENLACE = 14
 MAX_FIRMA = 400_000  # bytes del PNG en base64
 
 
+class Casilla(BaseModel):
+    texto: str = Field(min_length=3, max_length=400)
+    obligatoria: bool = True
+
+
 class NuevaPlantilla(BaseModel):
     nombre: str = Field(min_length=2, max_length=120)
     texto: str = Field(min_length=20, max_length=30000)
+    casillas: list[Casilla] | None = Field(default=None, max_length=4)
     pide_cuestionario: bool = True
     servicio_ids: list[int] = []
 
@@ -36,6 +42,7 @@ class NuevaPlantilla(BaseModel):
 class CambioPlantilla(BaseModel):
     nombre: str | None = Field(default=None, min_length=2, max_length=120)
     texto: str | None = Field(default=None, min_length=20, max_length=30000)
+    casillas: list[Casilla] | None = Field(default=None, max_length=4)
     pide_cuestionario: bool | None = None
     activa: bool | None = None
     servicio_ids: list[int] | None = None
@@ -56,12 +63,13 @@ class Firma(BaseModel):
     firma_png: str = Field(max_length=MAX_FIRMA)
     acepta: bool
     condiciones: list[str] = []
+    casillas: list[int] = []  # posiciones de las casillas marcadas
 
 
 def _plantilla(p: PlantillaConsentimiento) -> dict:
     v = p.vigente
     return {"id": p.id, "nombre": p.nombre, "activa": p.activa, "pide_cuestionario": p.pide_cuestionario,
-            "version": v.numero if v else None, "texto": v.texto if v else "",
+            "version": v.numero if v else None, "texto": v.texto if v else "", "casillas": (v.casillas or []) if v else [],
             "servicios": [{"id": x.id, "nombre": x.nombre} for x in sorted(p.servicios, key=lambda x: x.nombre)]}
 
 
@@ -95,7 +103,8 @@ def crear_plantilla(datos: NuevaPlantilla, q: Quien = Depends(solo_admin), s: Se
         raise HTTPException(409, "Ya hay un consentimiento con ese nombre")
     p = PlantillaConsentimiento(nombre=datos.nombre.strip(), pide_cuestionario=datos.pide_cuestionario)
     p.servicios = _servicios(s, datos.servicio_ids)
-    p.versiones = [VersionConsentimiento(numero=1, texto=datos.texto.strip(), creada_por=q.nombre)]
+    p.versiones = [VersionConsentimiento(numero=1, texto=datos.texto.strip(), creada_por=q.nombre,
+                                         casillas=[c.model_dump() for c in datos.casillas] if datos.casillas else None)]
     s.add(p)
     s.commit()
     return _plantilla(s.scalar(_con_relaciones().where(PlantillaConsentimiento.id == p.id)))
@@ -114,10 +123,16 @@ def cambiar_plantilla(plantilla_id: int, datos: CambioPlantilla, q: Quien = Depe
             setattr(p, campo, getattr(datos, campo))
     if datos.servicio_ids is not None:
         p.servicios = _servicios(s, datos.servicio_ids)
-    if datos.texto and (p.vigente is None or datos.texto.strip() != p.vigente.texto):
-        # Texto nuevo = versión nueva: las firmas anteriores dejan de valer para las próximas citas
-        p.versiones.append(VersionConsentimiento(numero=(p.vigente.numero if p.vigente else 0) + 1,
-                                                 texto=datos.texto.strip(), creada_por=q.nombre))
+    nuevas = [c.model_dump() for c in datos.casillas] if datos.casillas is not None else None
+    cambia_texto = bool(datos.texto) and (p.vigente is None or datos.texto.strip() != p.vigente.texto)
+    cambia_casillas = nuevas is not None and (p.vigente is None or nuevas != (p.vigente.casillas or []))
+    if cambia_texto or cambia_casillas:
+        # Texto o casillas nuevos = versión nueva: las firmas anteriores dejan de valer para las próximas citas
+        p.versiones.append(VersionConsentimiento(
+            numero=(p.vigente.numero if p.vigente else 0) + 1,
+            texto=datos.texto.strip() if datos.texto else p.vigente.texto,
+            casillas=nuevas if nuevas is not None else (p.vigente.casillas if p.vigente else None),
+            creada_por=q.nombre))
     s.commit()
     return _plantilla(s.scalar(_con_relaciones().where(PlantillaConsentimiento.id == p.id)))
 
@@ -270,7 +285,7 @@ def ver_para_firmar(token: str, s: Session = Depends(_sesion_publica)) -> dict:
     v = sol.version
     return {"centro": "Selfie Beauty", "clienta": sol.clienta.nombre, "consentimiento": v.plantilla.nombre,
             "version": v.numero, "texto": v.texto, "pide_cuestionario": v.plantilla.pide_cuestionario,
-            "condiciones": CONDICIONES_SALUD}
+            "casillas": v.casillas or [], "condiciones": CONDICIONES_SALUD}
 
 
 @router.post("/firma/{token}")
@@ -281,15 +296,22 @@ def firmar(token: str, datos: Firma, request: Request, n: Nucleo = Depends(nucle
         raise HTTPException(400, "Tienes que marcar que has leído y aceptas el consentimiento")
     if not datos.firma_png.startswith("data:image/png;base64,") or len(datos.firma_png) < 200:
         raise HTTPException(400, "Falta la firma")
-    cuando = ahora()
+    cuando = ahora()  # la fecha y la hora las pone el servidor en el momento de firmar
     v = sol.version
+    marcadas = sorted(set(datos.casillas))
+    pedidas = v.casillas or []
+    if any(i < 0 or i >= len(pedidas) for i in marcadas):
+        raise HTTPException(400, "Casilla desconocida")
+    if any(c.get("obligatoria", True) and i not in marcadas for i, c in enumerate(pedidas)):
+        raise HTTPException(400, "Marca todas las casillas obligatorias para poder firmar")
     f = FirmaConsentimiento(
         clienta_id=sol.clienta_id, version_id=v.id, nombre_firmante=datos.nombre.strip(), firma_png=datos.firma_png,
         metodo=sol.metodo, recogida_por=sol.creada_por if sol.metodo == "tablet" else "",
         ip=(request.headers.get("x-forwarded-for", "").split(",")[0].strip()
             or (request.client.host if request.client else ""))[:64],
         navegador=request.headers.get("user-agent", "")[:300], firmada=cuando,
-        huella=huella_firma(v.texto, datos.firma_png, datos.nombre.strip(), cuando.isoformat()))
+        casillas_marcadas=marcadas if pedidas else None,
+        huella=huella_firma(v.texto + (f"\nCasillas marcadas: {marcadas}" if pedidas else ""), datos.firma_png, datos.nombre.strip(), cuando.isoformat()))
     s.add(f)
     sol.usada_en = cuando
     if v.plantilla.pide_cuestionario:

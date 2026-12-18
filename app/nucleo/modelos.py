@@ -447,6 +447,8 @@ class VersionConsentimiento(Base):
     plantilla_id: Mapped[int] = mapped_column(ForeignKey("plantillas_consentimiento.id", ondelete="CASCADE"))
     numero: Mapped[int] = mapped_column(Integer)
     texto: Mapped[str] = mapped_column(Text)
+    # Casillas que ve la clienta al firmar: [{"texto": ..., "obligatoria": true|false}]. Sin ellas, una sola de «he leído».
+    casillas: Mapped[list | None] = mapped_column(JSON)
     creada_por: Mapped[str] = mapped_column(String(80), default="")
     creada: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
 
@@ -484,6 +486,8 @@ class FirmaConsentimiento(Base):
     navegador: Mapped[str] = mapped_column(String(300), default="")
     # Huella SHA-256 de texto + firma + fecha + firmante: prueba de que nada cambió después
     huella: Mapped[str] = mapped_column(String(64))
+    # Casillas marcadas, por posición en VersionConsentimiento.casillas
+    casillas_marcadas: Mapped[list | None] = mapped_column(JSON)
     firmada: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
 
     clienta: Mapped[Clienta] = relationship()
