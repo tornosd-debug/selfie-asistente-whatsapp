@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="estilo.css">
   <link rel="stylesheet" href="modulos.css">
   <link rel="stylesheet" href="agenda.css">
+  <link rel="stylesheet" href="clientas.css">
 </head>
 <body>
   <!-- Entrar -->
@@ -132,12 +133,60 @@
 
     <!-- Clientas -->
     <section id="vista-clientas" class="vista clientas" hidden>
-      <div class="buscador">
-        <input type="search" id="buscar" placeholder="Nombre, apellido, móvil o email" autocomplete="off">
+      <div id="cl-lista" class="cl-lista">
+        <div class="cl-barra">
+          <h2>Clientes <small id="cl-total"></small></h2>
+          <input type="search" id="buscar" placeholder="Buscar por nombre, apellidos, móvil o email" autocomplete="off">
+          <button type="button" id="cl-filtros-abrir" class="secundario">Buscar clientes ▾</button>
+          <label class="cl-orden">Orden <select id="cl-orden">
+            <option value="nombre">Nombre</option><option value="recientes">Más recientes</option><option value="ingresos">Ingresos</option>
+          </select></label>
+          <button type="button" id="cl-exportar" class="secundario" hidden>Exportar</button>
+        </div>
+        <form id="cl-filtros" class="cl-filtros" hidden>
+          <label>Nombre <input name="nombre"></label>
+          <label>Primer apellido <input name="apellido1"></label>
+          <label>Segundo apellido <input name="apellido2"></label>
+          <label>Teléfono <input name="telefono" inputmode="tel"></label>
+          <label>Imp. mín. (€) <input name="importe_min" type="number" step="0.01" min="0"></label>
+          <label>Imp. máx. (€) <input name="importe_max" type="number" step="0.01" min="0"></label>
+          <label>Activa <select name="activa"><option value="si">Sí</option><option value="no">No</option><option value="">Todas</option></select></label>
+          <label>Servicios realizados <input name="servicio" list="cl-servicios" placeholder="Escribe y elige"></label>
+          <datalist id="cl-servicios"></datalist>
+          <label>Productos comprados <input name="producto" placeholder="Nombre del producto"></label>
+          <label>Bonos activos <select name="bonos_activos"><option value=""></option><option value="si">Sí</option><option value="no">No</option></select></label>
+          <label>Clienta perdida <select name="perdida"><option value=""></option><option value="si">Sí</option><option value="no">No</option></select></label>
+          <label>Clienta nueva <select name="nueva"><option value=""></option><option value="si">Sí</option><option value="no">No</option></select></label>
+          <label>Inicio fecha <input name="desde" type="date"></label>
+          <label>Fin fecha <input name="hasta" type="date"></label>
+          <label>Mes cumpleaños <select name="mes_cumple"><option value=""></option></select></label>
+          <label>Día cumpleaños <input name="dia_cumple" type="number" min="1" max="31"></label>
+          <label>Correo electrónico <select name="con_email"><option value=""></option><option value="si">Con correo</option><option value="no">Sin correo</option></select></label>
+          <label>RGPD <select name="rgpd"><option value=""></option><option value="si">Aceptado</option><option value="no">Sin aceptar</option></select></label>
+          <label>Consentimientos firmados <select name="consentimientos"><option value=""></option><option value="si">Sí</option><option value="no">No</option></select></label>
+          <p class="nota cl-ayuda">Clienta nueva: primera compra entre las fechas (sin fechas, los últimos 90 días). Perdida: dos compras o más y seis meses sin volver. Sin «Clienta nueva», las fechas buscan clientas con alguna cita entre ellas.</p>
+          <div class="cl-filtros-botones"><button type="submit">Buscar</button><button type="button" id="cl-limpiar" class="secundario">Quitar filtros</button></div>
+        </form>
+        <div class="cl-tabla-caja">
+          <table class="tabla cl-tabla">
+            <thead><tr><th>Nombre</th><th>Primer apellido</th><th>Segundo apellido</th><th>Móvil</th><th>Fijo</th><th>Email</th><th class="num">Ingresos</th><th>Última visita</th></tr></thead>
+            <tbody id="cl-filas"></tbody>
+          </table>
+        </div>
+        <div class="cl-paginas"><button type="button" id="cl-ant" class="secundario">‹ Anterior</button> <span id="cl-pagina"></span> <button type="button" id="cl-sig" class="secundario">Siguiente ›</button></div>
       </div>
-      <div class="clientas-cuerpo">
-        <ul id="resultados" class="resultados"></ul>
-        <aside class="ficha" id="ficha-clientas"></aside>
+      <div id="cl-ficha" class="cl-ficha" hidden>
+        <div class="cl-ficha-barra"><button type="button" id="cl-volver" class="secundario">‹ Clientes</button></div>
+        <header id="cl-cabecera" class="cl-cabecera"></header>
+        <div id="cl-cifras" class="cl-cifras"></div>
+        <nav class="cl-pestanas" id="cl-pestanas">
+          <button type="button" data-pestana="datos" class="activa">Datos</button>
+          <button type="button" data-pestana="citas">Citas</button>
+          <button type="button" data-pestana="ventas">Ventas</button>
+        </nav>
+        <div class="cl-panel" data-panel="datos"><aside class="ficha" id="ficha-clientas"></aside></div>
+        <div class="cl-panel" data-panel="citas" hidden></div>
+        <div class="cl-panel" data-panel="ventas" hidden></div>
       </div>
     </section>
 
@@ -238,6 +287,7 @@
 
   <script src="app.js"></script>
   <script src="agenda.js"></script>
+  <script src="clientas.js"></script>
   <script src="modulos.js"></script>
 </body>
 </html>

@@ -131,7 +131,6 @@ const CARGAR_VISTA = {
   bandeja: () => cargarBandeja(),
   agenda: () => cargarAgenda(),
   equipo: () => { cargarEquipo(); cargarConsentimientosAdmin(); cargarRecursosAdmin(); },
-  clientas: (izquierda) => { if (izquierda) $("#buscar").focus(); },
 };
 
 $$(".barra nav button").forEach((b) => b.addEventListener("click", () => irA(b.dataset.vista)));
@@ -592,28 +591,7 @@ async function abrirPdf(firmaId) {
 
 // --- Agenda: en agenda.js -----------------------------------------------------
 
-// --- Clientas ---------------------------------------------------------------
-
-let esperaBusqueda;
-$("#buscar").addEventListener("input", (e) => {
-  clearTimeout(esperaBusqueda);
-  const q = e.target.value.trim();
-  if (q.length < 2) { $("#resultados").innerHTML = ""; return; }
-  esperaBusqueda = setTimeout(async () => {
-    try {
-      const lista = await api(`/clientas?q=${encodeURIComponent(q)}`);
-      $("#resultados").innerHTML = lista.map((c) => `<li data-id="${c.id}">${esc(c.nombre)}
-          <br><small>${esc(c.movil || "")} ${c.fecha_ultima_cita ? "· última cita " + esc(c.fecha_ultima_cita) : ""}</small></li>`).join("")
-        || `<li class="vacio">Sin resultados.</li>`;
-      $$("#resultados li[data-id]").forEach((li) => li.addEventListener("click", () => {
-        $$("#resultados li").forEach((x) => x.classList.toggle("elegida", x === li));
-        cargarFicha(Number(li.dataset.id), $("#ficha-clientas"));
-      }));
-    } catch (err) {
-      $("#resultados").innerHTML = `<li class="error">${esc(err.message)}</li>`;
-    }
-  }, 250);
-});
+// --- Clientas: en clientas.js ------------------------------------------------
 
 // --- Equipo (administración) -----------------------------------------------
 
