@@ -90,6 +90,8 @@ def _cifras(s: Session, desde: date, hasta: date) -> dict:
 
     return {
         "desde": desde.isoformat(), "hasta": hasta.isoformat(),
+        # Ventas de la copia JSON: el importe de cada línea es un reparto del ticket por precio de catálogo
+        "importes_por_linea_estimados": any(v.origen == "koibox_json" for v in ventas),
         "facturacion": _r(total), "devoluciones": _r(devoluciones), "tickets": len(tickets),
         "ticket_medio": _r(total / len(tickets)) if tickets else 0, "clientas_atendidas": atendidas,
         "clientas_nuevas": nuevas,

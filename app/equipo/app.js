@@ -417,6 +417,7 @@ async function cargarFicha(clientaId, destino) {
       <div class="estado">${esc(v.conceptos.join(", "))}</div></div>`).join("")}` : ""}
     ${f.llamadas.length ? `<h4>Llamadas</h4>${f.llamadas.map((l) => `<div class="cita-linea">${hora(l.inicio)} · ${l.sentido} · ${l.estado}</div>`).join("")}` : ""}`;
   cargarSalud(clientaId, c, destino);
+  if (typeof pintarBonosFicha === "function") pintarBonosFicha(clientaId, destino);  // modulos.js
   const celdaDni = destino.querySelector(".dni");
   api(`/clientas/${clientaId}/dni`)
     .then((p) => { celdaDni.textContent = p.dni || "—"; })

@@ -52,3 +52,4 @@
   .modulo { padding: .6rem; }
   .modulo .tabla { display: block; overflow-x: auto; }
 }
+.bonos-ficha .leer-bonos { padding-left: 0; font-size: .82rem; }
