@@ -755,3 +755,61 @@ class NotaAgenda(Base):
     propietaria: Mapped[str] = mapped_column(String(120), default="")
     usuaria_id: Mapped[int | None] = mapped_column(Integer)
     creada_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
+# --- Marketing -------------------------------------------------------------------
+# Pestaña Marketing: ajustes (enlace de reseñas de Google y textos), reseñas pedidas y tarjetas regalo.
+
+class AjustesMarketing(Base):
+    """Una sola fila (id 1)."""
+    __tablename__ = "ajustes_marketing"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    enlace_resenas: Mapped[str] = mapped_column(String(500), default="")
+    texto_resena: Mapped[str] = mapped_column(Text, default="")
+    texto_cumple: Mapped[str] = mapped_column(Text, default="")
+
+
+class ResenaPedida(Base):
+    """A quién se le pidió reseña por WhatsApp (para no pedírsela otra vez en unos meses)."""
+    __tablename__ = "resenas_pedidas"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    clienta_id: Mapped[int] = mapped_column(ForeignKey("clientas.id", ondelete="CASCADE"), index=True)
+    cita_id: Mapped[int | None] = mapped_column(ForeignKey("citas.id", ondelete="SET NULL"))
+    pedida_por: Mapped[str] = mapped_column(String(120), default="")
+    pedida_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, index=True)
+
+
+class TarjetaRegalo(Base):
+    """Tarjeta regalo con código y saldo. El cobro sigue en Koibox (Nueva venta › Tarjetas regalo) hasta la fase 4;
+    aquí se lleva el código, para quién es, lo que le queda y cada canje."""
+    __tablename__ = "tarjetas_regalo"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    codigo: Mapped[str] = mapped_column(String(20), unique=True)
+    importe: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    saldo: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    # Si regala un servicio en vez de dinero (texto libre: «Limpieza facial»)
+    servicio: Mapped[str] = mapped_column(String(200), default="")
+    de: Mapped[str] = mapped_column(String(200), default="")
+    para: Mapped[str] = mapped_column(String(200), default="")
+    movil_para: Mapped[str] = mapped_column(String(30), default="")
+    mensaje: Mapped[str] = mapped_column(Text, default="")
+    caduca: Mapped[date | None] = mapped_column(Date)
+    anulada: Mapped[bool] = mapped_column(Boolean, default=False)
+    creada_por: Mapped[str] = mapped_column(String(120), default="")
+    creada_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, index=True)
+
+    movimientos: Mapped[list["MovimientoTarjetaRegalo"]] = relationship(
+        back_populates="tarjeta", cascade="all, delete-orphan", order_by="MovimientoTarjetaRegalo.id")
+
+
+class MovimientoTarjetaRegalo(Base):
+    __tablename__ = "movimientos_tarjeta_regalo"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tarjeta_id: Mapped[int] = mapped_column(ForeignKey("tarjetas_regalo.id", ondelete="CASCADE"), index=True)
+    tipo: Mapped[str] = mapped_column(String(20))  # alta | canje | anulacion
+    importe: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    nota: Mapped[str] = mapped_column(String(300), default="")
+    por: Mapped[str] = mapped_column(String(120), default="")
+    fecha: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+    tarjeta: Mapped[TarjetaRegalo] = relationship(back_populates="movimientos")
