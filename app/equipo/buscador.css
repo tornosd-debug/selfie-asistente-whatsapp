@@ -1,0 +1,49 @@
+/* Buscador con IA de la barra de arriba */
+.bus { position: relative; flex: 0 1 22rem; min-width: 9rem; }
+.bus input {
+  width: 100%; box-sizing: border-box; padding: .45rem .7rem; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .25); background: rgba(255, 255, 255, .12); color: #fff; font: inherit;
+}
+.bus input::placeholder { color: #d9d2dc; }
+.bus input:focus { outline: none; background: #fff; color: var(--tinta); border-color: var(--acento); }
+.bus input:focus::placeholder { color: var(--suave); }
+.bus-panel {
+  position: absolute; right: 0; top: calc(100% + .4rem); z-index: 60; width: min(34rem, 92vw);
+  max-height: 70vh; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--papel); color: var(--tinta); border: 1px solid var(--linea); border-radius: var(--radio);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .18);
+}
+.bus-panel[hidden] { display: none; }
+.bus-panel h4 { margin: .6rem .9rem .2rem; font-size: .75rem; text-transform: uppercase; color: var(--suave); }
+.bus-preguntar {
+  display: flex; justify-content: space-between; align-items: center; gap: .5rem; width: 100%; text-align: left;
+  background: var(--acento-claro); color: var(--acento); border-radius: 0; padding: .7rem .9rem; font-weight: 600;
+}
+.bus-preguntar kbd { font: inherit; font-size: .7rem; color: var(--suave); border: 1px solid var(--linea);
+  border-radius: 4px; padding: 0 .3rem; background: #fff; }
+.bus-lista { list-style: none; margin: 0; padding: 0 0 .4rem; overflow-y: auto; }
+.bus-lista button {
+  display: flex; flex-wrap: wrap; gap: .1rem .5rem; align-items: baseline; width: 100%; text-align: left;
+  background: transparent; color: var(--tinta); padding: .4rem .9rem; border-radius: 0;
+}
+.bus-lista button:hover, .bus-lista button:focus { background: var(--fondo); }
+.bus-servicio { display: flex; justify-content: space-between; gap: .5rem; padding: .3rem .9rem; }
+.bus-n { background: var(--error); color: #fff; border-radius: 50%; font-size: .65rem; padding: 0 .3rem; }
+.bus-conversacion { overflow-y: auto; padding: .6rem .9rem; display: flex; flex-direction: column; gap: .5rem; }
+.bus-yo { align-self: flex-end; margin: 0; background: var(--acento-claro); padding: .4rem .7rem; border-radius: 12px; max-width: 85%; }
+.bus-ia p { margin: 0; line-height: 1.4; }
+.bus-acciones { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .4rem; }
+.bus-acciones button { padding: .3rem .6rem; font-size: .85rem; }
+.bus-pensando { margin: 0; color: var(--suave); animation: bus-latido 1.2s ease-in-out infinite; }
+@keyframes bus-latido { 50% { opacity: .4; } }
+.bus-pie { display: flex; justify-content: space-between; align-items: center; gap: .5rem;
+  padding: .4rem .9rem; border-top: 1px solid var(--linea); }
+.bus-pie .enlace { color: var(--acento); }
+
+@media (max-width: 700px) {
+  .barra { position: relative; }
+  .bus { flex: 0 0 6.5rem; min-width: 0; }
+  .bus:focus-within { position: absolute; left: .4rem; right: .4rem; z-index: 61; }
+  .bus-pie .nota { display: none; }
+  .bus-panel { position: fixed; left: .4rem; right: .4rem; top: 3.2rem; width: auto; }
+}
