@@ -39,9 +39,9 @@
     <header class="barra">
       <strong class="marca">Oliv<span>IA</span></strong>
       <nav>
-        <button data-vista="bandeja" class="activa">Bandeja <span id="contador" class="contador" hidden></span></button>
+        <button data-vista="bandeja" class="activa">Chat <span id="contador" class="contador" hidden></span></button>
         <button data-vista="agenda">Agenda</button>
-        <button data-vista="clientas">Clientas</button>
+        <button data-vista="clientas">Clientes</button>
         <button data-vista="equipo" id="nav-equipo" hidden>Equipo</button>
       </nav>
       <label id="partir" class="partir" hidden title="Ver dos apartados a la vez">Al lado
@@ -88,7 +88,7 @@
       </div>
       <div class="pestanas agenda-pestanas">
         <button class="secundario activa" data-ag-pestana="agenda">Agenda</button>
-        <button class="secundario" data-ag-pestana="centro">Clientas en el centro</button>
+        <button class="secundario" data-ag-pestana="centro">Clientes en el centro</button>
         <button class="secundario" data-ag-pestana="espera">Lista de espera</button>
         <button class="secundario" data-ag-pestana="alarmas">Alarmas <span id="ag-n-alarmas" class="contador" hidden></span></button>
         <button class="secundario" data-ag-pestana="notas">Notas</button>
@@ -96,7 +96,7 @@
       <div id="ag-panel-agenda" class="ag-panel">
         <div class="agenda-cabecera">
           <div class="ag-buscador">
-            <input type="search" id="ag-buscar" placeholder="Buscar clienta, móvil, servicio o profesional" autocomplete="off">
+            <input type="search" id="ag-buscar" placeholder="Buscar cliente, móvil, servicio o profesional" autocomplete="off">
             <button id="ag-filtros-abrir" class="secundario icono" title="Más filtros" aria-expanded="false">▾</button>
           </div>
           <span id="ag-ingresos" class="ag-ingresos" hidden></span>
@@ -155,8 +155,8 @@
           <datalist id="cl-servicios"></datalist>
           <label>Productos comprados <input name="producto" placeholder="Nombre del producto"></label>
           <label>Bonos activos <select name="bonos_activos"><option value=""></option><option value="si">Sí</option><option value="no">No</option></select></label>
-          <label>Clienta perdida <select name="perdida"><option value=""></option><option value="si">Sí</option><option value="no">No</option></select></label>
-          <label>Clienta nueva <select name="nueva"><option value=""></option><option value="si">Sí</option><option value="no">No</option></select></label>
+          <label>Cliente perdido <select name="perdida"><option value=""></option><option value="si">Sí</option><option value="no">No</option></select></label>
+          <label>Cliente nuevo <select name="nueva"><option value=""></option><option value="si">Sí</option><option value="no">No</option></select></label>
           <label>Inicio fecha <input name="desde" type="date"></label>
           <label>Fin fecha <input name="hasta" type="date"></label>
           <label>Mes cumpleaños <select name="mes_cumple"><option value=""></option></select></label>
@@ -164,7 +164,7 @@
           <label>Correo electrónico <select name="con_email"><option value=""></option><option value="si">Con correo</option><option value="no">Sin correo</option></select></label>
           <label>RGPD <select name="rgpd"><option value=""></option><option value="si">Aceptado</option><option value="no">Sin aceptar</option></select></label>
           <label>Consentimientos firmados <select name="consentimientos"><option value=""></option><option value="si">Sí</option><option value="no">No</option></select></label>
-          <p class="nota cl-ayuda">Clienta nueva: primera compra entre las fechas (sin fechas, los últimos 90 días). Perdida: dos compras o más y seis meses sin volver. Sin «Clienta nueva», las fechas buscan clientas con alguna cita entre ellas.</p>
+          <p class="nota cl-ayuda">Cliente nuevo: primera compra entre las fechas (sin fechas, los últimos 90 días). Perdida: dos compras o más y seis meses sin volver. Sin «Cliente nuevo», las fechas buscan clientes con alguna cita entre ellas.</p>
           <div class="cl-filtros-botones"><button type="submit">Buscar</button><button type="button" id="cl-limpiar" class="secundario">Quitar filtros</button></div>
         </form>
         <div class="cl-tabla-caja">
@@ -214,8 +214,8 @@
         <p class="error" id="error-usuaria" role="alert"></p>
       </form>
 
-      <h2>Importar clientas de Koibox</h2>
-      <p class="nota">La copia automática solo trae las clientas con citas recientes o próximas. Para tenerlas todas, exporta el listado de clientes de Koibox (Excel o CSV) y súbelo aquí. Las que ya están se completan sin pisar lo que vino de Koibox; el DNI se guarda cifrado. Puedes repetirlo cuando quieras.</p>
+      <h2>Importar clientes de Koibox</h2>
+      <p class="nota">La copia automática solo trae los clientes con citas recientes o próximas. Para tenerlos todos, exporta el listado de clientes de Koibox (Excel o CSV) y súbelo aquí. Los que ya están se completan sin pisar lo que vino de Koibox; el DNI se guarda cifrado. Puedes repetirlo cuando quieras.</p>
       <form id="form-importar" class="tarjeta importar">
         <a class="plantilla-enlace" href="/api/v1/importar/plantilla/clientas" download>Descargar plantilla (Excel)</a>
         <input type="file" name="archivo" accept=".xlsx,.xlsm,.csv,.txt" required>
@@ -242,7 +242,7 @@
       </form>
 
       <h2>Importar la copia completa de Koibox (JSON)</h2>
-      <p class="nota">Los archivos JSON de Koibox (clientes, citas y ventas). Súbelos en este orden: clientas, citas, ventas. Se importan en segundo plano y puedes ir viendo el avance; no duplica nada y no pisa lo que ya llegó de Koibox más reciente. Cuando acabe, borra los archivos de tu ordenador: llevan datos personales.</p>
+      <p class="nota">Los archivos JSON de Koibox (clientes, citas y ventas). Súbelos en este orden: clientes, citas, ventas. Se importan en segundo plano y puedes ir viendo el avance; no duplica nada y no pisa lo que ya llegó de Koibox más reciente. Cuando acabe, borra los archivos de tu ordenador: llevan datos personales.</p>
       <form id="form-importar-json" class="tarjeta importar">
         <label>Qué es <select name="tipo">
           <option value="clientas">1. Clientes (koibox_maestro_clientes)</option>
@@ -277,7 +277,7 @@
       <form id="form-plantilla" class="tarjeta form-plantilla" hidden>
         <h3>Nuevo consentimiento</h3>
         <label>Nombre <input name="nombre" required maxlength="120" placeholder="Láser diodo"></label>
-        <label>Texto que lee y firma la clienta <textarea name="texto" rows="12" required minlength="20"></textarea></label>
+        <label>Texto que lee y firma el cliente <textarea name="texto" rows="12" required minlength="20"></textarea></label>
         <label class="casilla"><input type="checkbox" name="pide_cuestionario" checked> Pedirle que marque sus casillas de salud al firmar</label>
         <label class="casilla fila-activa"><input type="checkbox" name="activa" checked> Activo</label>
         <label>Servicios que lo piden <input class="buscar-servicio" placeholder="Buscar servicio…" autocomplete="off"></label>

@@ -258,7 +258,7 @@ function pintarConversaciones() {
     <li data-id="${c.id}" class="${c.id === estado.conversacion ? "elegida" : ""} ${c.pasada_al_equipo ? "pasada" : ""} ${c.parpadea ? "parpadea" : ""} ${c.olivia_atiende ? "olivia" : ""}"
         title="${c.pasada_al_equipo ? "OlivIA ha pasado este chat al equipo" : c.olivia_atiende ? "OlivIA está atendiendo este chat" : ""}">
       <div class="fila"><span class="nombre ${c.no_leidos ? "no-leidos" : ""}"><span class="asterisco ${c.clienta_id ? "es-clienta" : "no-clienta"}"
-          title="${c.clienta_id ? "Clienta del centro" : "No es clienta (o no se sabe cuál de la ficha)"}">*</span> ${esc(c.nombre || "+" + c.contacto)}</span>
+          title="${c.clienta_id ? "Cliente del centro" : "No es cliente (o no se sabe cuál de la ficha)"}">*</span> ${esc(c.nombre || "+" + c.contacto)}</span>
         <span class="hora">${hora(c.ultimo_mensaje_en)}</span></div>
       <div class="fila"><span class="extracto">${c.ultimo_mensaje ? esc((c.ultimo_mensaje.sentido === "saliente" ? "Tú: " : "") + c.ultimo_mensaje.texto) : ""}</span>
         <span><span class="canal ${c.canal}">${NOMBRE_CANAL[c.canal] || c.canal}</span>${c.no_leidos ? ` <span class="contador">${c.no_leidos}</span>` : ""}</span></div>
@@ -302,7 +302,7 @@ async function pintarFichaChat(c) {
     caja.innerHTML = `<p class="nota">Ficha elegida a mano. <button class="enlace quitar-ficha">Quitar</button></p>`;
   } else if (!f.clienta_id) {
     caja.innerHTML = `<h3>${esc(c.nombre || "+" + c.contacto)}</h3>
-      <p class="nota">Este número no está en ninguna ficha. Si es una clienta que escribe desde otro número, únela a su ficha:</p>
+      <p class="nota">Este número no está en ninguna ficha. Si es un cliente que escribe desde otro número, únela a su ficha:</p>
       <input class="buscar-ficha" placeholder="Nombre, apellido, móvil o email" autocomplete="off"><ul class="resultados opciones-ficha"></ul>`;
   } else {
     caja.innerHTML = "";
@@ -532,7 +532,7 @@ async function cargarSalud(clientaId, clienta, destino) {
   const todas = await api("/salud/condiciones").catch(() => ({}));
   cajaS.innerHTML = `<div class="casillas">${Object.entries(todas).map(([k, v]) =>
       `<label class="casilla"><input type="checkbox" value="${esc(k)}" ${marcadas.has(k) ? "checked" : ""}> ${esc(v)}</label>`).join("")}</div>
-    <p class="nota">${datos.condiciones_actualizadas ? "Actualizado el " + new Date(datos.condiciones_actualizadas).toLocaleDateString("es-ES") + ". " : "Sin rellenar. "}La clienta las marca al firmar un consentimiento. Queda registrado quién las ve o cambia.</p>
+    <p class="nota">${datos.condiciones_actualizadas ? "Actualizado el " + new Date(datos.condiciones_actualizadas).toLocaleDateString("es-ES") + ". " : "Sin rellenar. "}El cliente las marca al firmar un consentimiento. Queda registrado quién las ve o cambia.</p>
     <button class="secundario guardar-condiciones">Guardar casillas</button> <span class="nota resultado"></span>`;
   $(".guardar-condiciones", cajaS).addEventListener("click", async () => {
     const claves = $$("input:checked", cajaS).map((x) => x.value);
@@ -809,8 +809,8 @@ $("#form-importar-citas").addEventListener("submit", async (e) => {
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : `Error ${r.status}`);
     salida.innerHTML = `<b>Hecho.</b> ${d.filas} filas: ${d.importadas} citas importadas, ${d.ya_estaban} ya estaban,
-      ${d.recientes_omitidas} recientes o futuras (llegan solas), ${d.omitidas} sin fecha o sin clienta.
-      ${d.clientas_nuevas ? `<br>${d.clientas_nuevas} clientas que no estaban se han creado.` : ""}
+      ${d.recientes_omitidas} recientes o futuras (llegan solas), ${d.omitidas} sin fecha o sin cliente.
+      ${d.clientas_nuevas ? `<br>${d.clientas_nuevas} clientes que no estaban se han creado.` : ""}
       ${d.servicios_sin_catalogo_distintos ? `<br>${d.servicios_sin_catalogo_distintos} servicios antiguos no están en el catálogo actual (se guardan en el título).` : ""}`;
     e.target.reset();
   } catch (err) {
@@ -832,7 +832,7 @@ $("#form-importar-ventas").addEventListener("submit", async (e) => {
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : `Error ${r.status}`);
     salida.innerHTML = `<b>Hecho.</b> ${d.importados} tickets nuevos (${d.lineas} líneas, ${euros(d.importe)})${d.desde ? ` del ${d.desde} al ${d.hasta}` : ""}.
-      ${d.ya_estaban} ya estaban. ${d.devoluciones} devoluciones. ${d.sin_clienta ? `${d.sin_clienta} tickets sin clienta reconocida (se guarda el nombre).` : ""}`;
+      ${d.ya_estaban} ya estaban. ${d.devoluciones} devoluciones. ${d.sin_clienta ? `${d.sin_clienta} tickets sin cliente reconocido (se guarda el nombre).` : ""}`;
     e.target.reset();
   } catch (err) {
     salida.innerHTML = `<span class="error">${esc(err.message)}</span>`;
@@ -842,7 +842,7 @@ $("#form-importar-ventas").addEventListener("submit", async (e) => {
 });
 
 // Copia completa de Koibox en JSON: se sube y se importa en segundo plano
-const NOMBRES_JSON = { clientas: "clientas", citas: "citas", ventas: "ventas" };
+const NOMBRES_JSON = { clientas: "clientes", citas: "citas", ventas: "ventas" };
 function textoImportacionJson(x) {
   const r = x.resumen || {};
   if (x.error) return `<span class="error">${esc(NOMBRES_JSON[x.tipo] || x.tipo)}: falló (${esc(x.error)})</span>`;

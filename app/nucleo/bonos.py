@@ -146,7 +146,7 @@ def leer_bonos_de_koibox(clienta_id: int, n: Nucleo = Depends(autorizado), _: Qu
     if c is None:
         raise HTTPException(404, "No existe")
     if c.koibox_id is None:
-        raise HTTPException(409, "Esta clienta no está enlazada con Koibox")
+        raise HTTPException(409, "Este cliente no está enlazado con Koibox")
     if n.sync is None:
         raise HTTPException(503, "Falta KOIBOX_API_KEY")
     try:

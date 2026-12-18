@@ -1,6 +1,6 @@
 // Agenda de OlivIA, con los mismos menús que la de Koibox: Día / Semana / Mes, por profesional o por
 // cabina, buscador, ingresos del día (administración), línea de la hora actual, colores por familia y
-// las pestañas Clientas en el centro, Lista de espera, Alarmas y Notas.
+// las pestañas Clientes en el centro, Lista de espera, Alarmas y Notas.
 // Las citas se siguen creando, cambiando, anulando y cobrando en Koibox: aquí solo se ven.
 // Usa las utilidades de app.js (api, esc, euros, $, $$, estado, cambiarVista, hoyISO, cargarFicha).
 "use strict";
@@ -291,7 +291,7 @@ function bloqueCita(x, otra) {
   const color = !clase && /^#[0-9a-f]{6}$/i.test(c.color || "") ? `;background:${realizada ? oscurecer(c.color) : c.color}` : "";
   const ancho = 100 / (x.de || 1);
   const quien = c.clienta ? `[${c.clienta}${c.clienta_movil ? ` - ${c.clienta_movil}` : ""}]` : "";
-  const nueva = c.clienta_nueva ? '<span class="clienta-nueva" title="Clienta nueva: alta hace menos de 3 meses">N</span> ' : "";
+  const nueva = c.clienta_nueva ? '<span class="clienta-nueva" title="Cliente nuevo: alta hace menos de 3 meses">N</span> ' : "";
   return `<div class="cita-bloque ${anulada ? "anulada" : ""} ${clase} ${c.origen === "olivia" ? "de-olivia" : ""}" data-cita="${c.id}"
       style="top:${top}px;height:${h}px;left:calc(${x.carril * ancho}% + 3px);width:calc(${ancho}% - 6px);right:auto${color}"
       title="${esc(`${c.hora_inicio}–${c.hora_fin || ""} ${c.clienta || ""} · ${c.servicios.join(", ")}${c.recursos.length ? " · " + c.recursos.join(", ") : ""} · ${c.profesional || ""} · ${c.estado || ""}${avisoTexto ? " · " + avisoTexto : ""}`)}">
@@ -480,7 +480,7 @@ function abrirCita(id) {
     <div class="ag-cita-tarjeta tarjeta" role="dialog" aria-label="Cita">
       <header><h3>Cita</h3><button class="enlace" id="ag-cerrar-cita" aria-label="Cerrar">✕</button></header>
       <div class="ag-cita-datos">
-        ${fila("Clienta", esc(c.clienta || "—") + (c.clienta_movil ? ` · ${esc(c.clienta_movil)}` : "") + (c.clienta_nueva ? ' <span class="clienta-nueva">N</span> clienta nueva' : ""))}
+        ${fila("Clienta", esc(c.clienta || "—") + (c.clienta_movil ? ` · ${esc(c.clienta_movil)}` : "") + (c.clienta_nueva ? ' <span class="clienta-nueva">N</span> cliente nuevo' : ""))}
         ${fila("Profesional", esc(c.profesional || "Sin asignar"))}
         ${fila("Servicios", c.servicios.map((s) => `<span class="chip" ${/^#[0-9a-f]{6}$/i.test(c.color || "") ? `style="background:${c.color}"` : ""}>${esc(s)}</span>`).join(" "))}
         ${fila("Cabina o equipo", esc(c.recursos.join(", ")))}
@@ -497,7 +497,7 @@ function abrirCita(id) {
       <footer>
         <details class="ag-acciones"><summary class="boton secundario">··· Acciones</summary>
           <div class="menu">
-            ${c.clienta_id ? `<button class="enlace" id="ag-ficha">Ficha de la clienta</button>` : ""}
+            ${c.clienta_id ? `<button class="enlace" id="ag-ficha">Ficha del cliente</button>` : ""}
             <button class="enlace" id="ag-imprimir-cita">Imprimir</button>
             <button class="enlace" id="ag-a-espera">Apuntar en lista de espera</button>
           </div>
@@ -534,7 +534,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#ag-
 // --- Exportar las citas que se ven (archivo CSV para Excel) -------------------------------
 
 function exportarCitas() {
-  const filas = [["Fecha", "Inicio", "Fin", "Clienta", "Móvil", "Profesional", "Servicios", "Cabina o equipo", "Estado", "Importe", "Observaciones"]];
+  const filas = [["Fecha", "Inicio", "Fin", "Cliente", "Móvil", "Profesional", "Servicios", "Cabina o equipo", "Estado", "Importe", "Observaciones"]];
   for (const c of citasVisibles()) {
     filas.push([c.fecha, c.hora_inicio || "", c.hora_fin || "", c.clienta || c.titulo || "", c.clienta_movil || "", c.profesional || "",
       c.servicios.join(", "), c.recursos.join(", "), c.estado || "", c.precio != null ? String(c.precio).replace(".", ",") : "", c.observaciones || ""]);
@@ -548,7 +548,7 @@ function exportarCitas() {
   setTimeout(() => URL.revokeObjectURL(enlace.href), 1000);
 }
 
-// --- Pestañas: Clientas en el centro, Lista de espera, Alarmas, Notas -----------------------
+// --- Pestañas: Clientes en el centro, Lista de espera, Alarmas, Notas -----------------------
 
 function abrirPestanaAgenda(p, relleno = null) {
   ag.pestana = p;
@@ -563,10 +563,10 @@ function abrirPestanaAgenda(p, relleno = null) {
 
 async function cargarCentro() {
   const caja = $("#ag-panel-centro");
-  caja.innerHTML = `<p class="nota">Clientas con la cita de hoy en curso ahora mismo (hasta que fichemos la llegada en OlivIA).</p><div class="tabla-caja">Cargando…</div>`;
+  caja.innerHTML = `<p class="nota">Clientes con la cita de hoy en curso ahora mismo (hasta que fichemos la llegada en OlivIA).</p><div class="tabla-caja">Cargando…</div>`;
   try {
     const l = await api("/agenda/en-el-centro");
-    $(".tabla-caja", caja).innerHTML = l.length ? `<table class="tabla"><thead><tr><th>Clienta</th><th>Cita</th><th>Tiempo en el centro</th><th>Profesional</th><th>Servicios</th><th>Cabina o equipo</th></tr></thead><tbody>
+    $(".tabla-caja", caja).innerHTML = l.length ? `<table class="tabla"><thead><tr><th>Cliente</th><th>Cita</th><th>Tiempo en el centro</th><th>Profesional</th><th>Servicios</th><th>Cabina o equipo</th></tr></thead><tbody>
       ${l.map((c) => `<tr data-cita-centro="${c.clienta_id ?? ""}"><td>${esc(c.clienta || c.titulo || "")}</td><td>${esc(c.hora_inicio)} – ${esc(c.hora_fin || "")}</td>
         <td>${c.minutos_en_centro} min</td><td>${esc(c.profesional || "")}</td><td>${esc(c.servicios.join(", "))}</td><td>${esc(c.recursos.join(", "))}</td></tr>`).join("")}
       </tbody></table>` : `<p class="vacio">No hay datos: ahora mismo no hay ninguna cita en curso.</p>`;
@@ -587,9 +587,9 @@ async function cargarEspera(relleno = null) {
   const r = relleno || {};
   caja.innerHTML = `
     <form class="tarjeta form-modulo ag-form" id="form-espera">
-      <h3>Añadir clienta a la lista de espera</h3>
+      <h3>Añadir cliente a la lista de espera</h3>
       <input type="hidden" name="clienta_id" value="${esc(r.clienta_id ?? "")}">
-      <label>Clienta <input name="nombre" maxlength="200" value="${esc(r.nombre || "")}" required></label>
+      <label>Cliente <input name="nombre" maxlength="200" value="${esc(r.nombre || "")}" required></label>
       <label>Teléfono <input name="telefono" maxlength="30" value="${esc(r.telefono || "")}"></label>
       <label>Servicios <input name="servicios" maxlength="300" value="${esc(r.servicios || "")}"></label>
       <label>Profesional <select name="profesional_id">${opcionesProfesionales(r.profesional_id)}</select></label>
@@ -619,7 +619,7 @@ async function pintarListaEspera() {
   const caja = $("#ag-panel-espera .tabla-caja");
   try {
     const l = await api(`/agenda/espera${$("#espera-todas").checked ? "?todas=true" : ""}`);
-    caja.innerHTML = l.length ? `<table class="tabla"><thead><tr><th>Día</th><th>Franja</th><th>Profesional</th><th>Servicios</th><th>Duración</th><th>Clienta</th><th>Contacto</th><th>Notas</th><th></th></tr></thead><tbody>
+    caja.innerHTML = l.length ? `<table class="tabla"><thead><tr><th>Día</th><th>Franja</th><th>Profesional</th><th>Servicios</th><th>Duración</th><th>Cliente</th><th>Contacto</th><th>Notas</th><th></th></tr></thead><tbody>
       ${l.map((e) => `<tr class="${e.atendida ? "atendida" : ""}"><td>${e.fecha ? esc(fechaLarga(e.fecha)) : "Cualquiera"}</td><td>${esc(e.franja || "Cualquiera")}</td>
         <td>${esc(e.profesional || "Cualquiera")}</td><td>${esc(e.servicios)}</td><td>${e.duracion_min ? e.duracion_min + " min" : ""}</td>
         <td>${esc(e.nombre)}</td><td>${esc(e.telefono)}</td><td>${esc(e.notas)}<br><small class="nota">${esc(e.creada_por)}</small></td>

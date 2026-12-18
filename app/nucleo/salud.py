@@ -205,7 +205,7 @@ def pedir_firma(clienta_id: int, datos: PedirFirma, request: Request, q: Quien =
     enviado = False
     if datos.enviar_whatsapp:
         if not c.movil_normalizado:
-            raise HTTPException(400, "La clienta no tiene móvil en la ficha")
+            raise HTTPException(400, "El cliente no tiene móvil en la ficha")
         if n.enviar_whatsapp is None:
             raise HTTPException(503, "WhatsApp no está conectado")
         conv = s.scalar(select(Conversacion).where(Conversacion.canal == "whatsapp",
