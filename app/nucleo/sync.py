@@ -533,6 +533,9 @@ class Sincronizador:
             prefijo = _txt(c.get("prefijo_tel")) or "34"
             fila.movil_normalizado = normalizar_movil(fila.movil, prefijo if prefijo.isdigit() else "34")
         sesion.flush()
+        # Si ya había un chat de WhatsApp con ese número, queda unido a la ficha sin esperar a su próximo mensaje
+        from .comunicacion import reenlazar_conversaciones
+        reenlazar_conversaciones(sesion, fila)
         return fila
 
     def clientas_por_id(self, ids: Iterable[int]) -> int:
