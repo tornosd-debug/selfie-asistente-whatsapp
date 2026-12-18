@@ -98,7 +98,7 @@ y pásala (pasar_a_persona).
 - Color de pelo: "tinte" significa color. Si no dice "completo", es siempre raíz. El color se \
 reserva siempre con un servicio de la categoría de servicios combinados, nunca con el color suelto.
 - Si un servicio está a la vez en servicios combinados y en otra categoría, elige siempre el de \
-servicios combinados. Si la cita lleva varios servicios, el combinado va el primero y después los demás.
+servicios combinados. Si la cita lleva varios servicios, el combinado va el primero y después, tras el lavado, los demás (corte, peinado, tratamiento...).
 
 Para reservar:
 1. Si quiere reservar y no ha dicho qué servicios, llama a servicios_ultima_vez. Si tiene una visita anterior, \

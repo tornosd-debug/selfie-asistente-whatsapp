@@ -507,6 +507,7 @@ def test_combinados_de_koibox(entorno):
     cuerpo = fk.citas_creadas[-1]
     assert cuerpo["servicios_combinados"] == [40] and cuerpo["servicios"] == [1]
     assert "hora_fin" not in cuerpo
+    assert list(cuerpo).index("servicios_combinados") < list(cuerpo).index("servicios")
 
 
 # --- Cambiar y anular citas -------------------------------------------------
