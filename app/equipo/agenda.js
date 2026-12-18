@@ -16,6 +16,7 @@ const ag = {
   citas: [],
   horarios: {},          // lunes ISO -> respuesta de /horarios/semana
   citaAbierta: null,
+  verOtras: false,
 };
 
 const esAdminAg = () => estado.yo?.rol === "admin";
@@ -143,13 +144,25 @@ async function pintarIngresos(desde, hasta) {
 
 // --- Pintar -----------------------------------------------------------------------------
 
+// Citas de quien ya no está en activo (Equipo/Horarios → «Quién trabaja en el centro»): ocultas, como en Koibox
+function esDeOtra(c) {
+  if (!c.profesional_id) return false;
+  const p = estado.profesionales.find((x) => x.id === c.profesional_id);
+  return Boolean(p && !p.activa);
+}
+
 function citasVisibles() {
-  return ag.citas.filter((c) => (!ag.ocultarAnuladas || !ANULADA.test(c.estado || "")) &&
+  return ag.citas.filter((c) => (ag.verOtras || !esDeOtra(c)) && (!ag.ocultarAnuladas || !ANULADA.test(c.estado || "")) &&
     (!ag.buscar || `${c.clienta || ""} ${c.clienta_movil || ""} ${c.titulo || ""} ${c.servicios.join(" ")} ${c.profesional || ""} ${c.recursos.join(" ")}`
       .toLowerCase().includes(ag.buscar)));
 }
 
 function pintarAgenda() {
+  const otras = ag.citas.filter(esDeOtra).length;
+  $("#ag-otras").hidden = !otras;
+  $("#ag-otras").innerHTML = otras ? `${otras} cita${otras > 1 ? "s" : ""} de personas que ya no están en el equipo ${ag.verOtras ? "a la vista" : "ocultas"}.
+    <button class="enlace" id="ag-ver-otras">${ag.verOtras ? "Ocultarlas" : "Verlas"}</button>` : "";
+  $("#ag-ver-otras")?.addEventListener("click", () => { ag.verOtras = !ag.verOtras; pintarAgenda(); });
   $("#ag-anuladas").classList.toggle("activa", ag.ocultarAnuladas);
   $("#ag-anuladas").title = ag.ocultarAnuladas ? "Mostrar anuladas y perdidas" : "Ocultar anuladas y perdidas";
   $("#ag-ancho").classList.toggle("activa", ag.ancho);
