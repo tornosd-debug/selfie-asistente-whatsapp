@@ -189,6 +189,20 @@ def test_pasar_a_persona_silencia_al_asistente(entorno):
     assert a.responder("34600111222", "Lucía", "¿Hola?") is None
 
 
+def test_si_promete_una_companera_sin_herramienta_se_pasa_igual(entorno):
+    _, koibox, settings, store = entorno
+    avisos = []
+    claude = FakeClaude([resp(texto("Ahora el centro está cerrado y una compañera retomará tu caso mañana."))])
+    a = Asistente(settings, koibox, store, claude=claude, avisar_equipo=lambda t, m: avisos.append((t, m)))
+    a.responder("34600111333", "Lucía", "quiero cambiar mi cita")
+    assert store.pausa("34600111333") == "asistente" and len(avisos) == 1
+    # Una respuesta normal no pasa nada
+    claude2 = FakeClaude([resp(texto("¿Qué servicio quieres?"))])
+    b = Asistente(settings, koibox, store, claude=claude2, avisar_equipo=lambda t, m: avisos.append((t, m)))
+    b.responder("34600111444", "Ana", "quiero cita")
+    assert store.pausa("34600111444") is None and len(avisos) == 1
+
+
 def test_rechaza_fecha_pasada_y_domingo(entorno):
     _, koibox, settings, store = entorno
     a = Asistente(settings, koibox, store, claude=FakeClaude([]))
@@ -863,3 +877,21 @@ def test_ultima_visita_sale_de_koibox_si_el_nucleo_no_la_tiene(entorno):
     a.agenda.citas_de_cliente = citas_de_cliente
     r = a._servicios_ultima_vez("34600111222")
     assert pedidas == [7] and r["fecha"] == "2026-03-02" and [s["id"] for s in r["servicios"]] == [1]
+
+
+def test_al_devolverle_el_chat_olivia_sabe_que_vuelve_a_ser_suyo(entorno):
+    _, koibox, settings, store = entorno
+    claude = FakeClaude([
+        resp(herramienta("pasar_a_persona", {"motivo": "No encuentra su última visita"}), stop="tool_use"),
+        resp(texto("Le paso tu consulta a una compañera.")),
+        resp(texto("Claro, dime qué servicio quieres.")),
+    ])
+    a = Asistente(settings, koibox, store, claude=claude)
+    a.responder("34600111222", "David", "quiero cita")
+    store.devolver_al_asistente("34600111222")
+    assert store.pausa("34600111222") is None
+    assert a.responder("34600111222", "David", "quiero que me la des tú") == "Claro, dime qué servicio quieres."
+    enviado = json.dumps(claude.llamadas[-1], ensure_ascii=False)
+    assert "Ya NO está con ninguna compañera" in enviado and "Ya pasaste" not in enviado
+    roles = [m["role"] for m in claude.llamadas[-1]]
+    assert all(x != y for x, y in zip(roles, roles[1:]))

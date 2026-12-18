@@ -405,20 +405,21 @@ def test_numero_compartido_no_se_adivina(cliente_api):
                  json={"clienta_id": 99999}).status_code == 404
 
 
-def test_chat_pasado_al_equipo_parpadea_hasta_abrirlo(cliente_api):
+def test_chat_pasado_al_equipo_en_rojo_hasta_que_contesten(cliente_api):
     _, n, c = cliente_api
     n.registrar_whatsapp(telefono="34644000111", sentido="entrante", autor="clienta", texto="Quiero una queja")
     n.marcar_pasada("34644000111")
     v = next(x for x in c.get("/api/v1/bandeja", headers=ADMIN).json()["conversaciones"] if x["contacto"] == "34644000111")
-    assert v["pasada_al_equipo"] is True and v["clienta_id"] is None
+    assert v["pasada_al_equipo"] is True and v["parpadea"] is True and v["clienta_id"] is None
     crear(c)
     c.post(f"/api/v1/conversaciones/{v['id']}/leida", headers=entrar(c))
     with n.sesiones() as s:
         from app.nucleo.modelos import Conversacion
         assert s.get(Conversacion, v["id"]).pasada_vista_en is not None
     v = next(x for x in c.get("/api/v1/bandeja", headers=ADMIN).json()["conversaciones"] if x["id"] == v["id"])
-    assert v["pasada_al_equipo"] is False
-    # Contestar desde el móvil también cuenta como visto
+    # Abierta: deja de parpadear pero sigue en rojo hasta que alguien conteste
+    assert v["pasada_al_equipo"] is True and v["parpadea"] is False
+    # Contestar desde el móvil también la quita
     n.marcar_pasada("34644000111")
     n.registrar_whatsapp(telefono="34644000111", sentido="saliente", autor="equipo", texto="Te llamo ahora")
     v = next(x for x in c.get("/api/v1/bandeja", headers=ADMIN).json()["conversaciones"] if x["id"] == v["id"])
@@ -468,8 +469,35 @@ def test_chat_que_atiende_olivia_va_en_verde_sin_contador_ni_parpadeo(cliente_ap
     n.registrar_whatsapp(telefono="34655000111", sentido="entrante", autor="clienta", texto="¿Hola?")
     v = fila()
     assert v["olivia_atiende"] is False and v["pasada_al_equipo"] is True and v["no_leidos"] == 1
+    # Abrirla quita el parpadeo, no el rojo
+    c.post(f"/api/v1/conversaciones/{v['id']}/leida", headers=ADMIN)
+    v = fila()
+    assert v["pasada_al_equipo"] is True and v["parpadea"] is False and v["olivia_atiende"] is False
     # Devolverla a OlivIA quita el parpadeo
     r = c.post(f"/api/v1/conversaciones/{v['id']}/asistente", headers=ADMIN, json={"activo": True})
     assert r.status_code == 200
     store.pasar_a_humano("34655000111", por="equipo")
     assert fila()["pasada_al_equipo"] is False
+
+
+def test_el_dni_sale_en_la_ficha_para_todo_el_equipo(cliente_api):
+    _, n, c = cliente_api
+    from sqlalchemy import select
+
+    from app.nucleo.cifrado import Cifrador
+    from app.nucleo.modelos import AccesoDatos, Clienta
+    n.cifrador = Cifrador("x" * 40)
+    with n.sesiones() as s:
+        cl = Clienta(nombre="Prueba", dni_cifrado=n.cifrador.cifrar("12345678Z"))
+        sin = Clienta(nombre="Sin DNI")
+        s.add_all([cl, sin])
+        s.commit()
+        ids = cl.id, sin.id
+    crear(c)  # empleada sin permiso de salud
+    h = entrar(c)
+    assert c.get(f"/api/v1/clientas/{ids[0]}/dni", headers=h).json() == {"dni": "12345678Z"}
+    with n.sesiones() as s:
+        assert s.scalar(select(AccesoDatos).where(AccesoDatos.que == "dni")).usuaria == "Marga"
+    assert c.get(f"/api/v1/clientas/{ids[1]}/dni", headers=h).json() == {"dni": None}
+    assert c.get("/api/v1/clientas/99999/dni", headers=h).status_code == 404
+    assert c.get(f"/api/v1/clientas/{ids[0]}/dni").status_code == 401

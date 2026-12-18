@@ -114,7 +114,7 @@
           <select name="rol"><option value="empleada">Empleada</option><option value="admin">Administración</option></select>
         </label>
         <label>Su agenda <select name="profesional_id" id="sel-profesional"><option value="">Ninguna</option></select></label>
-        <label class="casilla"><input type="checkbox" name="ve_datos_salud"> Puede ver información clínica y DNI</label>
+        <label class="casilla"><input type="checkbox" name="ve_datos_salud"> Puede ver información clínica</label>
         <button type="submit">Crear</button>
         <p class="error" id="error-usuaria" role="alert"></p>
       </form>
@@ -143,6 +143,19 @@
         <a class="plantilla-enlace" href="/api/v1/importar/plantilla/ventas" download>Descargar plantilla (Excel)</a>
         <input type="file" name="archivo" accept=".xlsx,.xlsm,.csv" required>
         <button type="submit">Importar ventas</button>
+        <div class="nota resultado" role="status"></div>
+      </form>
+
+      <h2>Importar la copia completa de Koibox (JSON)</h2>
+      <p class="nota">Los archivos JSON de Koibox (clientes, citas y ventas). Súbelos en este orden: clientas, citas, ventas. Se importan en segundo plano y puedes ir viendo el avance; no duplica nada y no pisa lo que ya llegó de Koibox más reciente. Cuando acabe, borra los archivos de tu ordenador: llevan datos personales.</p>
+      <form id="form-importar-json" class="tarjeta importar">
+        <label>Qué es <select name="tipo">
+          <option value="clientas">1. Clientes (koibox_maestro_clientes)</option>
+          <option value="citas">2. Citas (koibox_maestro_citas)</option>
+          <option value="ventas">3. Ventas (koibox_maestro_ventas)</option>
+        </select></label>
+        <input type="file" name="archivo" accept=".json,.gz" required>
+        <button type="submit">Subir e importar</button>
         <div class="nota resultado" role="status"></div>
       </form>
 

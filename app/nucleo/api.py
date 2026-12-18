@@ -225,17 +225,23 @@ def ficha(clienta_id: int, s: Session = Depends(sesion), n: Nucleo = Depends(nuc
 
 # --- Bandeja ------------------------------------------------------------
 
-def olivia_atiende(n: Nucleo, v: Conversacion) -> bool:
-    """True si OlivIA está contestando este chat (WhatsApp y sin pausa). Si no se puede saber, False."""
+def pausa_de_olivia(n: Nucleo, v: Conversacion) -> str | None:
+    """None si OlivIA contesta este chat; "equipo" o "asistente" si está en pausa; "?" si no se sabe
+    (otro canal o sin asistente)."""
     leer = getattr(n, "estado_asistente", None)
     if v.canal != "whatsapp" or leer is None:
-        return False
+        return "?"
     try:
         por, _ = leer(v.contacto)
     except Exception:  # noqa: BLE001
         log.exception("No se pudo leer el estado de OlivIA")
-        return False
-    return por is None
+        return "?"
+    return por
+
+
+def olivia_atiende(n: Nucleo, v: Conversacion) -> bool:
+    """True si OlivIA está contestando este chat (WhatsApp y sin pausa). Si no se puede saber, False."""
+    return pausa_de_olivia(n, v) is None
 
 
 @router.get("/bandeja")
@@ -251,13 +257,16 @@ def bandeja(estado: str = "abierta", canal: str | None = None, s: Session = Depe
     salida = []
     for v in s.scalars(q):
         ultimo = s.scalar(select(Mensaje).where(Mensaje.conversacion_id == v.id).order_by(Mensaje.id.desc()).limit(1))
-        atiende = olivia_atiende(n, v)
+        pausa = pausa_de_olivia(n, v)
+        atiende = pausa is None
+        # Rojo: OlivIA la pasó a recepción, se ha apartado y nadie del equipo ha contestado todavía
+        pendiente = v.pasada_al_equipo_en is not None and pausa in ("asistente", "?")
         salida.append({
             "id": v.id, "canal": v.canal, "contacto": v.contacto,
             "nombre": v.clienta.nombre_completo if v.clienta else v.nombre_contacto,
             "clienta_id": v.clienta_id, "clienta_confirmada": v.clienta_confirmada, "estado": v.estado,
             "olivia_atiende": atiende,
-            "pasada_al_equipo": not atiende and pide_atencion(v), "asignada_a": v.asignada_a,
+            "pasada_al_equipo": pendiente, "parpadea": pendiente and pide_atencion(v), "asignada_a": v.asignada_a,
             "no_leidos": 0 if atiende else v.no_leidos,
             "ultimo_mensaje_en": v.ultimo_mensaje_en.isoformat(),
             "ultimo_mensaje": _mensaje(ultimo) if ultimo else None,
