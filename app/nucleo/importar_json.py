@@ -341,7 +341,7 @@ def venta_de_koibox(v: dict, ticket: str, clientas: dict, servicios: dict, profe
         subtotal=Decimal(str(v.get("base_imponible") or 0)).quantize(Decimal("0.01")),
         impuestos=Decimal(str(v.get("importe_impuestos") or 0)).quantize(Decimal("0.01")),
         descuento=desc.quantize(Decimal("0.01")), total=total,
-        deuda=Decimal("0") if v.get("is_pagada", True) else total,
+        deuda=Decimal("0") if v.get("is_pagada", True) else max(total - Decimal(str(v.get("entrega") or 0)), Decimal("0")).quantize(Decimal("0.01")),
         origen=origen, koibox_id=_id(v.get("id")) if v.get("id") is not None else None,
         observaciones=_txt(v.get("observaciones")))
     lineas = [ImportadorJSON._linea(l, servicios, profesional) for l in v.get("lineas_venta") or []]

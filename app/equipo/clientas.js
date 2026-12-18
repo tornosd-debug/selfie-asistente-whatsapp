@@ -21,6 +21,7 @@ const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "
     cl.pagina = 1;
     cargarListaClientas();
   }));
+  $("#cl-activa").addEventListener("change", () => { cl.pagina = 1; cargarListaClientas(); });
   $("#cl-filtros-abrir").addEventListener("click", () => {
     const f = $("#cl-filtros");
     f.hidden = !f.hidden;
@@ -83,7 +84,7 @@ function consultaClientas(extra = {}) {
   if (q) p.set("q", q);
   p.set("orden", cl.orden);
   p.set("sentido", cl.sentido);
-  const filtros = { activa: "si", ...cl.filtros, ...extra };
+  const filtros = { ...cl.filtros, activa: $("#cl-activa").value, ...extra };
   for (const [k, v] of Object.entries(filtros)) if (v !== "" && v != null) p.set(k, v);
   if (filtros.activa === "") p.set("activa", "todas");
   return p;
@@ -104,10 +105,10 @@ async function cargarListaClientas() {
     });
     cl.porPagina = r.por_pagina;
     $("#cl-total").textContent = `${r.total.toLocaleString("es-ES")} ${r.total === 1 ? "cliente" : "clientes"}`;
-    cuerpo.innerHTML = r.clientas.map((c) => `<tr data-id="${c.id}" class="${c.activa ? "" : "inactiva"} ${c.nueva ? "nueva" : ""}"
-        ${c.nueva ? `title="Cliente nuevo${c.alta ? ": alta el " + fechaCorta(c.alta) : ""}"` : ""}>
+    cuerpo.innerHTML = r.clientas.map((c) => `<tr data-id="${c.id}" class="${c.activa ? "" : "inactiva"} ${c.nueva ? "nueva" : ""} ${c.deuda > 0 ? "deuda" : ""}"
+        ${c.deuda > 0 ? `title="Debe ${euros(c.deuda)}"` : c.nueva ? `title="Cliente nuevo${c.alta ? ": alta el " + fechaCorta(c.alta) : ""}"` : ""}>
         <td>${esc(c.nombre)}</td><td>${esc(c.apellido1)}</td><td>${esc(c.apellido2)}</td>
-        <td>${esc(c.movil)}</td><td>${esc(c.codigo)}</td><td>${esc(c.email)}</td>
+        <td>${esc(c.movil)}</td><td>${esc(c.codigo)}</td><td class="cl-email" title="${esc(c.email)}">${esc(c.email)}</td>
         <td class="num">${euros(c.ingresos)}</td><td>${c.ultima_visita ? esc(fechaCorta(c.ultima_visita)) : ""}</td></tr>`).join("")
       || `<tr><td colspan="8" class="vacio">No hay clientes con esa búsqueda.</td></tr>`;
     $$("#cl-filas tr[data-id]").forEach((tr) => tr.addEventListener("click", () => abrirFichaClienta(Number(tr.dataset.id))));
