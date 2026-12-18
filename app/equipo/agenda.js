@@ -153,8 +153,8 @@ async function pintarIngresos(desde, hasta) {
   if (caja.hidden) return;
   try {
     const r = await api(`/agenda/ingresos?desde=${desde}&hasta=${hasta}`);
-    caja.innerHTML = `<span class="ingreso hecho">✓ Ingresos realizados: <b>${euros(r.realizados)}</b></span>
-      <span class="ingreso pendiente">⚠ Ingresos pendientes: <b>${euros(r.pendientes)}</b></span>`;
+    caja.innerHTML = `<span class="ingreso hecho">Realizados <b>${euros(r.realizados)}</b></span>
+      <span class="ingreso pendiente">Pendientes <b>${euros(r.pendientes)}</b></span>`;
   } catch { caja.hidden = true; }
 }
 
@@ -371,8 +371,8 @@ function pintarContadores() {
   const conHuecos = ag.modo === "dia" && estado.agrupar !== "recurso";
   const n = conHuecos ? $$("#agenda .hueco").length : 0;
   const soloSin = ag.filtros.estados.length === 1 && ag.filtros.estados[0] === "Sin confirmación";
-  caja.innerHTML = (conHuecos ? `<button class="contador-ag huecos ${ag.soloHuecos ? "activa" : ""}" data-contador="huecos" title="Resaltar los huecos libres">${n} hueco${n === 1 ? "" : "s"} libre${n === 1 ? "" : "s"}</button>` : "") +
-    `<button class="contador-ag sin-confirmar ${soloSin ? "activa" : ""}" data-contador="sin" title="Ver solo las citas sin confirmar">${sinConfirmar} sin confirmar</button>`;
+  caja.innerHTML = (conHuecos ? `<button class="contador-ag huecos ${ag.soloHuecos ? "activa" : ""}" data-contador="huecos" title="Resaltar los huecos libres">Libres <b>${n}</b></button>` : "") +
+    `<button class="contador-ag sin-confirmar ${soloSin ? "activa" : ""}" data-contador="sin" title="Ver solo las citas sin confirmar">Sin confirmar <b>${sinConfirmar}</b></button>`;
   $("[data-contador=huecos]", caja)?.addEventListener("click", () => { ag.soloHuecos = !ag.soloHuecos; pintarAgenda(); });
   $("[data-contador=sin]", caja).addEventListener("click", () => {
     ag.filtros.estados = soloSin ? [...ESTADOS_POR_DEFECTO] : ["Sin confirmación"];
@@ -795,6 +795,8 @@ function abrirPestanaAgenda(p, relleno = null) {
   const elegido = $(`[data-ag-pestana="${p}"]`);
   if (elegido) $("#ag-seccion-actual").textContent = elegido.textContent.trim();
   $("#ag-secciones").open = false;
+  for (const id of ["#ag-buscador", "#ag-contadores"]) $(id).hidden = p !== "agenda";
+  if (p !== "agenda") $("#ag-ingresos").hidden = true;
   $$(".ag-panel").forEach((x) => { x.hidden = x.id !== `ag-panel-${p}`; });
   if (p === "agenda") return cargarAgenda();
   if (p === "centro") return cargarCentro();
