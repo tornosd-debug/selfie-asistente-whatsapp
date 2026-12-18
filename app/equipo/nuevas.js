@@ -1,0 +1,335 @@
+// Nueva cita y Nueva venta (como las ventanas de Koibox), guardadas SOLO en OlivIA: Koibox no cambia.
+// Las citas llevan la marca «OlivIA» y avisan si chocan con otra; las ventas son registro interno, no ticket.
+
+const nv = { servicios: null, productos: null, estados: null };
+
+async function datosNuevas() {
+  const pedidos = [];
+  if (!nv.servicios) pedidos.push(api("/catalogo/servicios").then((r) => {
+    nv.servicios = r.categorias.flatMap((c) => c.servicios.map((s) => ({ ...s, color: c.color })));
+  }).catch(() => { nv.servicios = []; }));
+  if (!nv.productos) pedidos.push(api("/productos").then((r) => { nv.productos = r; }).catch(() => { nv.productos = []; }));
+  if (!nv.estados) pedidos.push(api("/estados-cita").then((r) => { nv.estados = r; }).catch(() => { nv.estados = []; }));
+  if (!estado.recursos) pedidos.push(api("/recursos").then((r) => { estado.recursos = r; }).catch(() => { estado.recursos = []; }));
+  if (!estado.profesionales?.length) pedidos.push(api("/profesionales").then((r) => { estado.profesionales = r; }).catch(() => {}));
+  await Promise.all(pedidos);
+}
+
+function cajaNueva() {
+  let caja = $("#nueva-caja");
+  if (!caja) {
+    caja = document.createElement("div");
+    caja.id = "nueva-caja";
+    caja.className = "ag-cita-fondo nueva-fondo";
+    document.body.appendChild(caja);
+  }
+  caja.hidden = false;
+  return caja;
+}
+
+function cerrarNueva() {
+  const caja = $("#nueva-caja");
+  if (caja) { caja.hidden = true; caja.innerHTML = ""; }
+}
+
+// Buscador de clienta reutilizable: escribe y elige; guarda el id en input[name=clienta_id]
+function buscadorClienta(raiz, inicial) {
+  const entrada = $(".nv-clienta", raiz);
+  const lista = $(".nv-clienta-lista", raiz);
+  const oculto = $("[name=clienta_id]", raiz);
+  if (inicial) { oculto.value = inicial.id; entrada.value = inicial.nombre; }
+  let espera;
+  entrada.addEventListener("input", () => {
+    oculto.value = "";
+    clearTimeout(espera);
+    const q = entrada.value.trim();
+    if (q.length < 2) { lista.innerHTML = ""; return; }
+    espera = setTimeout(async () => {
+      try {
+        const r = await api(`/clientas-lista?q=${encodeURIComponent(q)}&activa=todas&orden=nombre`);
+        lista.innerHTML = r.clientas.slice(0, 12).map((c) => `<li data-id="${c.id}" data-nombre="${esc(c.nombre_completo)}">${esc(c.nombre_completo)} <small>${esc(c.movil || "")}</small></li>`).join("")
+          || `<li class="vacio">Sin resultados.</li>`;
+        $$("li[data-id]", lista).forEach((li) => li.addEventListener("click", () => {
+          oculto.value = li.dataset.id;
+          entrada.value = li.dataset.nombre;
+          lista.innerHTML = "";
+          oculto.dispatchEvent(new Event("change"));
+        }));
+      } catch (err) { lista.innerHTML = `<li class="error">${esc(err.message)}</li>`; }
+    }, 250);
+  });
+}
+
+function opcionesProfesionales(elegida) {
+  return `<option value="">—</option>` + (estado.profesionales || []).filter((p) => p.activa)
+    .map((p) => `<option value="${p.id}" ${String(p.id) === String(elegida) ? "selected" : ""}>${esc(p.nombre)}</option>`).join("");
+}
+
+// --- Nueva cita ---------------------------------------------------------------------------
+
+async function abrirNuevaCita(o = {}) {
+  await datosNuevas();
+  const editar = o.cita || null;  // solo citas de OlivIA
+  const caja = cajaNueva();
+  const hora = (editar?.hora_inicio || o.hora || "10:00").slice(0, 5);
+  const elegidos = new Set();
+  if (editar) {
+    for (const nombre of editar.servicios) {
+      const s = nv.servicios.find((x) => x.nombre === nombre);
+      if (s) elegidos.add(s.id);
+    }
+  }
+  const recursosElegidos = new Set(editar?.recurso_ids || (o.recurso_id ? [o.recurso_id] : []));
+  caja.innerHTML = `
+    <form class="ag-cita-tarjeta tarjeta nv-cita" role="dialog" aria-label="Nueva cita" autocomplete="off">
+      <header><h3>${editar ? "Cambiar cita" : "Nueva cita"} <span class="marca-olivia">OlivIA</span></h3><button type="button" class="enlace nv-cerrar" aria-label="Cerrar">✕</button></header>
+      <p class="nota">Se guarda solo en OlivIA: Koibox no la verá. Si el hueco está ocupado te aviso antes de guardar.</p>
+      <div class="nv-campo nv-con-lista"><label>Clienta</label>
+        <input class="nv-clienta" placeholder="Nombre, apellidos o móvil"><input type="hidden" name="clienta_id">
+        <ul class="nv-clienta-lista resultados"></ul></div>
+      <label class="nv-campo">Empleada <select name="profesional_id">${opcionesProfesionales(editar?.profesional_id ?? o.profesional_id)}</select></label>
+      <div class="nv-campo nv-con-lista"><label>Servicios</label>
+        <div class="nv-chips"></div>
+        <input class="nv-buscar-servicio" placeholder="Escribe para añadir un servicio">
+        <ul class="nv-servicios-lista resultados"></ul></div>
+      <label class="nv-campo">Cabina o equipo <select name="recurso" multiple size="3">${(estado.recursos || []).filter((r) => r.activo)
+        .map((r) => `<option value="${r.id}" ${recursosElegidos.has(r.id) ? "selected" : ""}>${esc(r.nombre)}</option>`).join("")}</select></label>
+      <div class="nv-fila">
+        <label>Fecha <input type="date" name="fecha" required value="${editar?.fecha || o.fecha || estado.dia || hoyISO()}"></label>
+        <label>Hora inicio <input type="time" name="hora_inicio" step="300" required value="${hora}"></label>
+        <label>Hora fin <input type="time" name="hora_fin" step="300" value="${(editar?.hora_fin || "").slice(0, 5)}"></label>
+      </div>
+      <label class="nv-campo">Título <input name="titulo" maxlength="300" value="${esc(editar?.titulo || "")}"></label>
+      <label class="nv-campo">Observaciones <textarea name="observaciones" rows="2" maxlength="4000">${esc(editar?.observaciones || "")}</textarea></label>
+      <label class="nv-campo">Estado <select name="estado_id">${nv.estados.map((e) => `<option value="${e.id}" ${(editar ? e.nombre === editar.estado : /^pendiente$/i.test(e.nombre)) ? "selected" : ""}>${esc(e.nombre)}</option>`).join("")}</select></label>
+      <p class="nv-total nota"></p>
+      <div class="nv-choques" hidden></div>
+      <p class="error nv-error" role="alert"></p>
+      <footer>
+        ${editar ? `<button type="button" class="enlace peligro nv-borrar">Borrar cita</button>` : `<button type="button" class="enlace peligro nv-bloquear">⊘ Bloquear franja</button>`}
+        <span class="nv-botones"><button type="button" class="secundario nv-cerrar">Cancelar</button><button type="submit">Guardar</button></span>
+      </footer>
+    </form>`;
+  const f = $(".nv-cita", caja);
+  buscadorClienta(f, editar?.clienta_id ? { id: editar.clienta_id, nombre: editar.clienta } : o.clienta);
+
+  const pintarChips = () => {
+    const lista = [...elegidos].map((id) => nv.servicios.find((s) => s.id === id)).filter(Boolean);
+    $(".nv-chips", f).innerHTML = lista.map((s) => `<span class="chip" style="${/^#[0-9a-f]{6}$/i.test(s.color || "") ? `background:${s.color}` : ""}">${esc(s.nombre)} <button type="button" class="enlace" data-quitar="${s.id}" aria-label="Quitar">✕</button></span>`).join("");
+    $$("[data-quitar]", f).forEach((b) => b.addEventListener("click", () => { elegidos.delete(Number(b.dataset.quitar)); pintarChips(); }));
+    const minutos = lista.reduce((t, s) => t + (s.duracion_min || 0), 0);
+    const precio = lista.reduce((t, s) => t + (s.precio || 0), 0);
+    $(".nv-total", f).textContent = lista.length ? `${minutos} min · ${euros(precio)}` : "";
+    if (lista.length && !editar) {
+      const [h, m] = f.hora_inicio.value.split(":").map(Number);
+      const fin = h * 60 + m + (minutos || 30);
+      f.hora_fin.value = `${String(Math.floor(fin / 60)).padStart(2, "0")}:${String(fin % 60).padStart(2, "0")}`;
+    }
+  };
+  pintarChips();
+  const buscar = $(".nv-buscar-servicio", f);
+  buscar.addEventListener("input", () => {
+    const t = buscar.value.trim().toLowerCase();
+    const lista = $(".nv-servicios-lista", f);
+    if (t.length < 2) { lista.innerHTML = ""; return; }
+    lista.innerHTML = nv.servicios.filter((s) => s.nombre.toLowerCase().includes(t) || (s.categoria || "").toLowerCase().includes(t)).slice(0, 15)
+      .map((s) => `<li data-id="${s.id}">${esc(s.nombre)} <small>${esc(s.categoria)} · ${s.duracion_min} min · ${euros(s.precio)}</small></li>`).join("")
+      || `<li class="vacio">Ningún servicio.</li>`;
+    $$("li[data-id]", lista).forEach((li) => li.addEventListener("click", () => {
+      elegidos.add(Number(li.dataset.id));
+      buscar.value = "";
+      lista.innerHTML = "";
+      pintarChips();
+    }));
+  });
+
+  const leer = (extra = {}) => ({
+    clienta_id: Number(f.clienta_id.value) || null,
+    profesional_id: Number(f.profesional_id.value) || null,
+    servicio_ids: [...elegidos],
+    recurso_ids: [...f.recurso.selectedOptions].map((x) => Number(x.value)),
+    fecha: f.fecha.value,
+    hora_inicio: f.hora_inicio.value,
+    hora_fin: f.hora_fin.value || null,
+    titulo: f.titulo.value.trim(),
+    observaciones: f.observaciones.value.trim(),
+    estado_id: Number(f.estado_id.value) || null,
+    ...extra,
+  });
+
+  const guardar = async (extra = {}) => {
+    $(".nv-error", f).textContent = "";
+    try {
+      const cuerpo = leer(extra);
+      if (editar) { delete cuerpo.bloqueo; }
+      await api(editar ? `/citas-olivia/${editar.id}` : "/citas-olivia", { method: editar ? "PATCH" : "POST", body: JSON.stringify(cuerpo) });
+      cerrarNueva();
+      if (estado.vista === "agenda" || vistaDerecha() === "agenda") cargarAgenda();
+    } catch (err) {
+      if (err.status === 409 && err.datos?.choques) {
+        const ch = $(".nv-choques", f);
+        ch.hidden = false;
+        ch.innerHTML = `<p><b>⚠ Ese hueco ya está ocupado:</b></p>${err.datos.choques.map((c) => `<div>${esc(c.hora_inicio)}–${esc(c.hora_fin || "")} · ${esc(c.profesional || "")} · ${esc(c.clienta || c.titulo || "")} · ${esc(c.servicios.join(", "))} <small>(${c.koibox_id ? "Koibox" : "OlivIA"})</small></div>`).join("")}
+          <button type="button" class="secundario nv-forzar">Guardar igualmente</button>`;
+        $(".nv-forzar", ch).addEventListener("click", () => guardar({ ...extra, forzar: true }));
+      } else {
+        $(".nv-error", f).textContent = err.message;
+      }
+    }
+  };
+  f.addEventListener("submit", (e) => { e.preventDefault(); guardar(); });
+  $(".nv-bloquear", f)?.addEventListener("click", () => guardar({ bloqueo: true }));
+  $(".nv-borrar", f)?.addEventListener("click", async () => {
+    if (!confirm("¿Borrar esta cita de OlivIA?")) return;
+    try {
+      await api(`/citas-olivia/${editar.id}`, { method: "DELETE" });
+      cerrarNueva();
+      cargarAgenda();
+    } catch (err) { $(".nv-error", f).textContent = err.message; }
+  });
+  $$(".nv-cerrar", f).forEach((b) => b.addEventListener("click", cerrarNueva));
+  caja.onclick = (e) => { if (e.target === caja) cerrarNueva(); };
+  (o.clienta || editar ? buscar : $(".nv-clienta", f)).focus();
+}
+
+// --- Nueva venta (registro interno) -------------------------------------------------------
+
+async function abrirNuevaVenta(o = {}) {
+  await datosNuevas();
+  const caja = cajaNueva();
+  const lineas = [];
+  const cita = o.cita || null;
+  if (cita) {
+    for (const nombre of cita.servicios) {
+      const s = nv.servicios.find((x) => x.nombre === nombre);
+      if (s) lineas.push({ servicio_id: s.id, concepto: s.nombre, precio: s.precio, cantidad: 1, descuento_pct: 0, profesional_id: cita.profesional_id || null });
+    }
+  }
+  caja.innerHTML = `
+    <form class="tarjeta nv-venta" role="dialog" aria-label="Nueva venta" autocomplete="off">
+      <section class="nv-ticket">
+        <header><h3>Nueva venta <span class="marca-olivia">OlivIA · No es ticket</span></h3><button type="button" class="enlace nv-cerrar" aria-label="Cerrar">✕</button></header>
+        <p class="nota">Registro interno de OlivIA. El ticket legal y el cobro siguen en Koibox (hasta que OlivIA cobre con Verifactu). No suma en Cifras.</p>
+        <div class="nv-fila">
+          <div class="nv-campo nv-con-lista"><label>Clienta</label><input class="nv-clienta" placeholder="Nombre, apellidos o móvil"><input type="hidden" name="clienta_id"><ul class="nv-clienta-lista resultados"></ul></div>
+          <label>Fecha <input type="date" name="fecha" value="${cita?.fecha || hoyISO()}"></label>
+          <label>Empleada <select name="vendedora_id">${opcionesProfesionales(cita?.profesional_id ?? estado.yo?.profesional_id)}</select></label>
+        </div>
+        <div class="nv-lineas-caja"><table class="tabla nv-lineas"><thead><tr><th>Concepto</th><th>Hecho por</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Dto. %</th><th class="num">Total</th><th></th></tr></thead><tbody></tbody></table></div>
+        <div class="nv-pie">
+          <div class="nv-fila">
+            <label>Descuento <input type="number" name="descuento" min="0" step="0.01" value="0"></label>
+            <label>Tipo descuento <select name="tipo_descuento"><option value="porcentaje">Porcentaje</option><option value="importe">Importe (€)</option></select></label>
+            <label class="nv-ancho">Observaciones <input name="observaciones" maxlength="2000"></label>
+          </div>
+          <div class="nv-cobro">
+            <div><span class="nota">Total</span><b class="nv-suma">0,00 €</b></div>
+            <button type="button" class="secundario" data-pago="Efectivo">Efectivo</button>
+            <button type="button" class="secundario" data-pago="Tarjeta">Tarjeta</button>
+            <select class="nv-otros" aria-label="Otras formas de pago"><option value="">Otros ▾</option><option>Bizum</option><option>Transferencia</option><option>Bono</option><option>Tarjeta regalo</option><option>Mixto</option></select>
+          </div>
+          <p class="error nv-error" role="alert"></p>
+        </div>
+      </section>
+      <section class="nv-catalogo">
+        <nav class="cl-pestanas"><button type="button" class="activa" data-cat="servicios">Servicios</button><button type="button" data-cat="productos">Productos</button><button type="button" data-cat="libre">Concepto libre</button></nav>
+        <input class="nv-buscar-cat" placeholder="Buscar">
+        <div class="nv-cat-lista"></div>
+      </section>
+    </form>`;
+  const f = $(".nv-venta", caja);
+  buscadorClienta(f, cita?.clienta_id ? { id: cita.clienta_id, nombre: cita.clienta } : o.clienta);
+  let pestana = "servicios";
+
+  const totalLinea = (l) => Math.round(l.precio * l.cantidad * (1 - l.descuento_pct / 100) * 100) / 100;
+  const pintarLineas = () => {
+    $(".nv-lineas tbody", f).innerHTML = lineas.map((l, i) => `<tr>
+      <td>${esc(l.concepto)}</td>
+      <td><select data-i="${i}" data-campo="profesional_id">${opcionesProfesionales(l.profesional_id)}</select></td>
+      <td class="num"><input type="number" min="1" step="1" value="${l.cantidad}" data-i="${i}" data-campo="cantidad"></td>
+      <td class="num"><input type="number" min="0" step="0.01" value="${l.precio}" data-i="${i}" data-campo="precio"></td>
+      <td class="num"><input type="number" min="0" max="100" step="1" value="${l.descuento_pct}" data-i="${i}" data-campo="descuento_pct"></td>
+      <td class="num">${euros(totalLinea(l))}</td>
+      <td><button type="button" class="enlace" data-quitar="${i}" aria-label="Quitar">✕</button></td></tr>`).join("")
+      || `<tr><td colspan="7" class="vacio">Añade servicios o productos desde la derecha.</td></tr>`;
+    $$("[data-campo]", f).forEach((x) => x.addEventListener("change", () => {
+      const l = lineas[Number(x.dataset.i)];
+      l[x.dataset.campo] = x.dataset.campo === "profesional_id" ? (Number(x.value) || null) : Math.max(0, Number(x.value) || 0);
+      pintarLineas();
+    }));
+    $$("[data-quitar]", f).forEach((b) => b.addEventListener("click", () => { lineas.splice(Number(b.dataset.quitar), 1); pintarLineas(); }));
+    sumar();
+  };
+  const sumar = () => {
+    const bruto = lineas.reduce((t, l) => t + totalLinea(l), 0);
+    const d = Number(f.descuento.value) || 0;
+    const total = f.tipo_descuento.value === "porcentaje" ? bruto * (1 - Math.min(d, 100) / 100) : Math.max(0, bruto - d);
+    $(".nv-suma", f).textContent = euros(total);
+  };
+  f.descuento.addEventListener("input", sumar);
+  f.tipo_descuento.addEventListener("change", sumar);
+
+  const pintarCatalogo = () => {
+    const t = $(".nv-buscar-cat", f).value.trim().toLowerCase();
+    const lista = $(".nv-cat-lista", f);
+    if (pestana === "libre") {
+      lista.innerHTML = `<div class="nv-libre"><label>Concepto <input class="nv-libre-concepto" maxlength="300"></label>
+        <label>Precio (€) <input class="nv-libre-precio" type="number" min="0" step="0.01"></label>
+        <button type="button" class="secundario nv-libre-anadir">Añadir</button></div>`;
+      $(".nv-libre-anadir", lista).addEventListener("click", () => {
+        const concepto = $(".nv-libre-concepto", lista).value.trim();
+        const precio = Number($(".nv-libre-precio", lista).value);
+        if (!concepto || !(precio >= 0)) return;
+        lineas.push({ concepto, precio, cantidad: 1, descuento_pct: 0, profesional_id: Number(f.vendedora_id.value) || null });
+        pintarLineas();
+      });
+      return;
+    }
+    const fuente = pestana === "servicios" ? nv.servicios : nv.productos;
+    const filas = fuente.filter((x) => !t || x.nombre.toLowerCase().includes(t) || (x.categoria || "").toLowerCase().includes(t)).slice(0, 80);
+    lista.innerHTML = `<table class="tabla"><thead><tr><th>Nombre</th><th>Categoría</th><th class="num">Precio</th><th class="num">${pestana === "servicios" ? "Duración" : "Stock"}</th></tr></thead><tbody>
+      ${filas.map((x) => `<tr data-id="${x.id}"><td>${esc(x.nombre)}</td><td>${esc(x.categoria || "")}</td><td class="num">${euros(x.precio || 0)}</td>
+        <td class="num">${pestana === "servicios" ? `${x.duracion_min || 0} min` : (x.existencias ?? "")}</td></tr>`).join("") || `<tr><td colspan="4" class="vacio">Nada con esa búsqueda.</td></tr>`}
+      </tbody></table>`;
+    $$("tr[data-id]", lista).forEach((tr) => tr.addEventListener("click", () => {
+      const x = fuente.find((y) => y.id === Number(tr.dataset.id));
+      lineas.push({ [pestana === "servicios" ? "servicio_id" : "producto_id"]: x.id, concepto: x.nombre, precio: x.precio || 0,
+        cantidad: 1, descuento_pct: 0, profesional_id: pestana === "servicios" ? (Number(f.vendedora_id.value) || null) : null });
+      pintarLineas();
+    }));
+  };
+  $$(".nv-catalogo [data-cat]", f).forEach((b) => b.addEventListener("click", () => {
+    pestana = b.dataset.cat;
+    $$(".nv-catalogo [data-cat]", f).forEach((x) => x.classList.toggle("activa", x === b));
+    pintarCatalogo();
+  }));
+  $(".nv-buscar-cat", f).addEventListener("input", pintarCatalogo);
+
+  const registrar = async (forma) => {
+    $(".nv-error", f).textContent = "";
+    if (!lineas.length) { $(".nv-error", f).textContent = "Añade al menos un servicio o producto."; return; }
+    try {
+      const r = await api("/ventas-olivia", { method: "POST", body: JSON.stringify({
+        clienta_id: Number(f.clienta_id.value) || null, fecha: f.fecha.value || null, vendedora_id: Number(f.vendedora_id.value) || null,
+        forma_pago: forma, descuento: Number(f.descuento.value) || 0, tipo_descuento: f.tipo_descuento.value,
+        observaciones: f.observaciones.value.trim(), cita_id: cita?.origen === "olivia" ? cita.id : null,
+        lineas: lineas.map((l) => ({ servicio_id: l.servicio_id || null, producto_id: l.producto_id || null, concepto: l.concepto,
+          cantidad: l.cantidad || 1, precio: l.precio, descuento_pct: l.descuento_pct || 0, profesional_id: l.profesional_id })),
+      }) });
+      caja.innerHTML = `<div class="ag-cita-tarjeta tarjeta"><header><h3>Venta registrada en OlivIA</h3></header>
+        <p><b>${esc(r.ticket)}</b> · ${euros(r.total)} · ${esc(r.forma_pago)}</p>
+        <p class="nota">No es un ticket: cóbrala y emite el ticket en Koibox.</p>
+        <footer><span></span><button type="button" class="nv-cerrar">Cerrar</button></footer></div>`;
+      $(".nv-cerrar", caja).addEventListener("click", () => {
+        cerrarNueva();
+        if (cita && (estado.vista === "agenda" || vistaDerecha() === "agenda")) cargarAgenda();
+      });
+    } catch (err) { $(".nv-error", f).textContent = err.message; }
+  };
+  $$("[data-pago]", f).forEach((b) => b.addEventListener("click", () => registrar(b.dataset.pago)));
+  $(".nv-otros", f).addEventListener("change", (e) => { if (e.target.value) registrar(e.target.value); e.target.value = ""; });
+  f.addEventListener("submit", (e) => e.preventDefault());
+  $$(".nv-cerrar", f).forEach((b) => b.addEventListener("click", cerrarNueva));
+  pintarLineas();
+  pintarCatalogo();
+}

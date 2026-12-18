@@ -1,0 +1,48 @@
+/* Nueva cita y Nueva venta (nuevas.js) */
+.marca-olivia { display: inline-block; font-size: .68rem; font-weight: 700; letter-spacing: .03em; padding: 0 .35rem; border-radius: 5px;
+  background: var(--tinta); color: #fff; vertical-align: 1px; }
+.cita-bloque.de-olivia { outline: 2px dashed var(--tinta); outline-offset: -2px; }
+.columna-cuerpo { cursor: copy; }
+.columna-cuerpo .cita-bloque { cursor: pointer; }
+.nueva-fondo { z-index: 40; }
+.nv-cita .nv-campo, .nv-venta .nv-campo { display: flex; flex-direction: column; gap: .2rem; font-size: .85rem; color: var(--suave); }
+.nv-cita input, .nv-cita select, .nv-cita textarea { width: 100%; color: var(--tinta); }
+.nv-fila { display: flex; flex-wrap: wrap; gap: .6rem; }
+.nv-fila > label, .nv-fila > .nv-campo { display: flex; flex-direction: column; gap: .2rem; font-size: .85rem; color: var(--suave); flex: 1; min-width: 140px; }
+.nv-con-lista { position: relative; }
+.nv-con-lista .resultados { position: absolute; top: 100%; left: 0; right: 0; z-index: 5; max-height: 260px; overflow-y: auto;
+  box-shadow: 0 6px 18px #0002; border-radius: 8px; }
+.nv-con-lista .resultados:empty { display: none; }
+.nv-con-lista .resultados li { padding: .45rem .7rem; }
+.nv-chips { display: flex; flex-wrap: wrap; gap: .3rem; }
+.nv-chips .chip { display: inline-flex; align-items: center; gap: .2rem; color: var(--tinta); }
+.nv-choques { background: #fff4e0; border: 1px solid var(--aviso); border-radius: 8px; padding: .5rem .7rem; font-size: .85rem; }
+.nv-choques p { margin: 0 0 .3rem; }
+.nv-choques button { margin-top: .5rem; }
+.peligro { color: var(--error) !important; }
+.nv-botones { display: inline-flex; gap: .5rem; }
+
+.nv-venta { width: min(1500px, 100%); height: min(860px, 94vh); display: grid; grid-template-columns: 7fr 5fr; gap: 1rem; padding: 1rem; overflow: hidden; }
+.nv-ticket, .nv-catalogo { display: flex; flex-direction: column; gap: .6rem; min-height: 0; }
+.nv-ticket header { display: flex; justify-content: space-between; align-items: center; }
+.nv-ticket h3 { margin: 0; }
+.nv-lineas-caja { flex: 1; overflow-y: auto; border: 1px solid var(--linea); border-radius: 8px; }
+.nv-lineas { width: 100%; }
+.nv-lineas input, .nv-lineas select { width: 100%; max-width: 110px; }
+.nv-lineas input[type=number] { max-width: 80px; text-align: right; }
+.nv-pie { border-top: 1px solid var(--linea); padding-top: .6rem; display: flex; flex-direction: column; gap: .6rem; }
+.nv-ancho { flex: 3 !important; }
+.nv-cobro { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.nv-cobro > div { display: flex; flex-direction: column; margin-right: auto; }
+.nv-suma { font-size: 1.8rem; }
+.nv-catalogo { border-left: 1px solid var(--linea); padding-left: 1rem; }
+.nv-catalogo .cl-pestanas { padding: 0; }
+.nv-cat-lista { flex: 1; overflow-y: auto; }
+.nv-cat-lista tbody tr { cursor: pointer; }
+.nv-cat-lista tbody tr:hover { background: var(--acento-claro); }
+.nv-libre { display: flex; flex-direction: column; gap: .5rem; max-width: 360px; }
+.nv-libre label { display: flex; flex-direction: column; font-size: .85rem; color: var(--suave); }
+@media (max-width: 900px) {
+  .nv-venta { grid-template-columns: 1fr; height: 94vh; overflow-y: auto; }
+  .nv-catalogo { border-left: 0; padding-left: 0; }
+}

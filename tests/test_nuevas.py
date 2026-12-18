@@ -1,0 +1,72 @@
+from datetime import date, time
+from decimal import Decimal
+
+from app.nucleo.modelos import Categoria, Cita, Clienta, EstadoCita, Producto, Profesional, Servicio, Venta
+from tests.test_equipo import ADMIN
+from tests.test_nucleo import FakeKoibox, cliente_api, entorno  # noqa: F401
+
+DIA = "2026-12-21"
+
+
+def _base(n):
+    with n.sesiones() as s:
+        s.add_all([EstadoCita(nombre="Pendiente"), EstadoCita(nombre="Realizada"), EstadoCita(nombre="Anulada por centro")])
+        maite = Profesional(nombre="Maite")
+        eva = Clienta(nombre="Eva")
+        laser = Servicio(nombre="Láser axilas", precio=Decimal("30"), duracion_min=15, categoria=Categoria(nombre="Laser Mujer"))
+        champu = Producto(nombre="Champú", precio=Decimal("12.10"), iva=Decimal("21"))
+        s.add_all([maite, eva, laser, champu])
+        s.flush()
+        # Cita de Koibox a las 10:00-10:30
+        s.add(Cita(koibox_id=1, fecha=date(2026, 12, 21), hora_inicio=time(10), hora_fin=time(10, 30), profesional_id=maite.id))
+        s.commit()
+        return maite.id, eva.id, laser.id, champu.id
+
+
+def test_nueva_cita_solo_en_olivia_y_avisa_si_choca(cliente_api):
+    k, n, c = cliente_api
+    maite, eva, laser, _ = _base(n)
+    datos = {"clienta_id": eva, "profesional_id": maite, "servicio_ids": [laser], "fecha": DIA, "hora_inicio": "10:15"}
+    r = c.post("/api/v1/citas-olivia", json=datos, headers=ADMIN)
+    assert r.status_code == 409 and r.json()["detail"]["choques"][0]["koibox_id"] == 1
+    r = c.post("/api/v1/citas-olivia", json={**datos, "hora_inicio": "10:30"}, headers=ADMIN)
+    assert r.status_code == 201, r.text
+    cita = r.json()["cita"]
+    assert cita["origen"] == "olivia" and cita["koibox_id"] is None and cita["hora_fin"] == "10:45"
+    assert cita["precio"] == 30.0 and cita["estado"] == "Pendiente"
+    assert c.post("/api/v1/citas-olivia", json={**datos, "hora_inicio": "10:15", "forzar": True}, headers=ADMIN).status_code == 201
+    bloqueo = c.post("/api/v1/citas-olivia", json={"profesional_id": maite, "fecha": DIA, "hora_inicio": "14:00",
+                                                    "hora_fin": "15:00", "bloqueo": True}, headers=ADMIN).json()["cita"]
+    assert bloqueo["titulo"] == "Bloqueo" and bloqueo["clienta_id"] is None
+    # Se mueve y se borra; las de Koibox no
+    assert c.patch(f"/api/v1/citas-olivia/{cita['id']}", json={"hora_inicio": "11:00"}, headers=ADMIN).json()["cita"]["hora_fin"] == "11:15"
+    with n.sesiones() as s:
+        de_koibox = s.query(Cita).filter_by(koibox_id=1).one().id
+    assert c.patch(f"/api/v1/citas-olivia/{de_koibox}", json={"hora_inicio": "12:00"}, headers=ADMIN).status_code == 409
+    assert c.delete(f"/api/v1/citas-olivia/{de_koibox}", headers=ADMIN).status_code == 409
+    assert c.delete(f"/api/v1/citas-olivia/{cita['id']}", headers=ADMIN).status_code == 204
+    assert len(c.get("/api/v1/estados-cita", headers=ADMIN).json()) == 3
+
+
+def test_nueva_venta_es_registro_interno(cliente_api):
+    _, n, c = cliente_api
+    maite, eva, laser, champu = _base(n)
+    r = c.post("/api/v1/ventas-olivia", headers=ADMIN, json={
+        "clienta_id": eva, "vendedora_id": maite, "forma_pago": "Tarjeta", "descuento": 10, "tipo_descuento": "porcentaje",
+        "lineas": [{"servicio_id": laser, "precio": 30, "profesional_id": maite},
+                   {"producto_id": champu, "precio": 12.10, "cantidad": 2}]})
+    assert r.status_code == 201, r.text
+    v = r.json()
+    assert v["ticket"].startswith("OLIVIA-") and v["no_es_ticket"] and v["total"] == 48.78
+    assert abs(v["base"] + v["impuestos"] - v["total"]) < 0.001
+    with n.sesiones() as s:
+        venta = s.get(Venta, v["id"])
+        assert venta.origen == "olivia" and len(venta.lineas) == 2 and venta.lineas[1].concepto == "Champú"
+    # No suma en Cifras ni en los ingresos de la clienta (ya se cobra en Koibox)
+    assert c.get(f"/api/v1/clientas/{eva}/resumen", headers=ADMIN).json()["ventas"] == 0
+    ventas = c.get(f"/api/v1/clientas/{eva}/ventas", headers=ADMIN).json()["ventas"]
+    assert ventas[0]["de_olivia"] is True
+    assert c.post("/api/v1/ventas-olivia", headers=ADMIN, json={"lineas": []}).status_code == 422
+    assert c.post("/api/v1/ventas-olivia", headers=ADMIN, json={
+        "descuento": 50, "tipo_descuento": "importe", "lineas": [{"concepto": "Varios", "precio": 10}]}).status_code == 400
+    assert c.delete(f"/api/v1/ventas-olivia/{v['id']}", headers=ADMIN).status_code == 204

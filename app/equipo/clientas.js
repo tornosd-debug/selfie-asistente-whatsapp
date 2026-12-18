@@ -37,6 +37,9 @@ const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "
   });
   $("#cl-exportar").addEventListener("click", exportarClientas);
   $("#cl-volver").addEventListener("click", cerrarFichaClienta);
+  const laAbierta = () => ({ id: cl.abierta, nombre: $("#cl-cabecera h2")?.textContent || "" });
+  $("#cl-nueva-cita").addEventListener("click", () => abrirNuevaCita({ clienta: laAbierta() }));
+  $("#cl-nueva-venta").addEventListener("click", () => abrirNuevaVenta({ clienta: laAbierta() }));
   $$("#cl-pestanas button").forEach((b) => b.addEventListener("click", () => pestanaClienta(b.dataset.pestana)));
 })();
 
@@ -254,7 +257,7 @@ async function cargarVentasClienta(pagina = 1) {
       <table class="tabla cl-ventas"><thead><tr><th>Fecha</th><th>Ticket</th><th>Conceptos</th><th>Cobró</th><th>Forma de pago</th><th class="num">Deuda</th><th class="num">Total</th></tr></thead><tbody>
       ${r.ventas.map((v) => `<tr><td>${new Date(v.fecha).toLocaleDateString("es-ES")}</td><td>${esc(v.ticket)}${v.importes_estimados ? " *" : ""}</td>
         <td>${v.lineas.map((l) => `<div>${l.cantidad !== 1 ? l.cantidad + " × " : ""}${esc(l.concepto)} <small>${esc(l.profesional)}${v.importes_estimados ? "" : " · " + euros(l.total)}</small></div>`).join("")}</td>
-        <td>${esc(v.cobrada_por)}</td><td>${esc(v.forma_pago)}</td><td class="num">${v.deuda ? euros(v.deuda) : ""}</td><td class="num"><b>${euros(v.total)}</b></td></tr>`).join("")}
+        <td>${esc(v.cobrada_por)}${v.de_olivia ? ' <span class="marca-olivia">OlivIA · No es ticket</span>' : ""}</td><td>${esc(v.forma_pago)}</td><td class="num">${v.deuda ? euros(v.deuda) : ""}</td><td class="num"><b>${euros(v.total)}</b></td></tr>`).join("")}
       </tbody></table>${paginasFicha(r, "ventas")}` : `<p class="vacio">No tiene ventas guardadas en OlivIA.</p>`;
     enlazarPaginas(caja, cargarVentasClienta);
   } catch (err) { caja.innerHTML = `<p class="error">${esc(err.message)}</p>`; }

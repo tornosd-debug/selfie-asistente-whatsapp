@@ -46,7 +46,12 @@ async function api(ruta, opciones = {}) {
   });
   if (r.status === 401 && ruta !== "/acceso") { salir(); throw new ErrorApi(401, "Sesión caducada"); }
   const datos = r.headers.get("content-type")?.includes("json") ? await r.json() : null;
-  if (!r.ok) throw new ErrorApi(r.status, datos?.detail ? (typeof datos.detail === "string" ? datos.detail : "Datos no válidos") : `Error ${r.status}`);
+  if (!r.ok) {
+    const d = datos?.detail;
+    const error = new ErrorApi(r.status, d ? (typeof d === "string" ? d : d.mensaje || "Datos no válidos") : `Error ${r.status}`);
+    error.datos = d;
+    throw error;
+  }
   return datos;
 }
 

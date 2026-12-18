@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="modulos.css">
   <link rel="stylesheet" href="agenda.css">
   <link rel="stylesheet" href="clientas.css">
+  <link rel="stylesheet" href="nuevas.css">
 </head>
 <body>
   <!-- Entrar -->
@@ -79,9 +80,11 @@
     <!-- Agenda -->
     <section id="vista-agenda" class="vista agenda" hidden>
       <div class="agenda-acciones">
+        <button id="ag-nueva-cita">+ Nueva cita</button>
+        <button id="ag-nueva-venta">+ Nueva venta</button>
         <button id="ag-imprimir" class="secundario">Imprimir</button>
         <button id="ag-exportar" class="secundario">Exportar</button>
-        <span class="nota">Las citas se crean, cambian, anulan y cobran en Koibox; aquí se ven al momento.</span>
+        <span class="nota">Lo que crees aquí se queda en OlivIA (marca «OlivIA»): Koibox no lo ve. El cobro legal sigue en Koibox.</span>
       </div>
       <div class="pestanas agenda-pestanas">
         <button class="secundario activa" data-ag-pestana="agenda">Agenda</button>
@@ -176,7 +179,8 @@
         <div class="cl-paginas"><button type="button" id="cl-ant" class="secundario">‹ Anterior</button> <span id="cl-pagina"></span> <button type="button" id="cl-sig" class="secundario">Siguiente ›</button></div>
       </div>
       <div id="cl-ficha" class="cl-ficha" hidden>
-        <div class="cl-ficha-barra"><button type="button" id="cl-volver" class="secundario">‹ Clientes</button></div>
+        <div class="cl-ficha-barra"><button type="button" id="cl-volver" class="secundario">‹ Clientes</button>
+          <button type="button" id="cl-nueva-cita">+ Nueva cita</button> <button type="button" id="cl-nueva-venta">+ Nueva venta</button></div>
         <header id="cl-cabecera" class="cl-cabecera"></header>
         <div id="cl-cifras" class="cl-cifras"></div>
         <nav class="cl-pestanas" id="cl-pestanas">
@@ -288,6 +292,7 @@
   <script src="app.js"></script>
   <script src="agenda.js"></script>
   <script src="clientas.js"></script>
+  <script src="nuevas.js"></script>
   <script src="modulos.js"></script>
 </body>
 </html>

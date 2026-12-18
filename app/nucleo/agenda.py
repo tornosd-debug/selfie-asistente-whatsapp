@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from .api import Quien, quien, sesion, solo_admin, _cita
@@ -45,7 +45,8 @@ def ingresos(desde: date, hasta: date | None = None, _: Quien = Depends(solo_adm
         raise HTTPException(400, "Como mucho dos meses por consulta")
     realizados = pendientes = Decimal("0")
     for c in s.scalars(select(Cita).options(selectinload(Cita.estado), selectinload(Cita.servicios))
-                       .where(Cita.fecha >= desde, Cita.fecha <= hasta, Cita.borrada_en_koibox.is_(False))):
+                       .where(Cita.fecha >= desde, Cita.fecha <= hasta, Cita.borrada_en_koibox.is_(False),
+                              func.coalesce(Cita.origen, "") != "olivia")):
         nombre = c.estado.nombre if c.estado else ""
         if NO_CUENTA.search(nombre):
             continue
