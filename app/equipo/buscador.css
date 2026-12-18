@@ -1,5 +1,15 @@
-/* Buscador con IA de la barra de arriba */
-.bus { position: relative; flex: 0 1 22rem; min-width: 9rem; }
+/* Buscador con IA: lupa en la barra de arriba que abre el buscador */
+.bus { position: relative; flex: 0 0 auto; }
+.bus-lupa {
+  display: inline-flex; align-items: center; justify-content: center; width: 2.3rem; height: 2.3rem; padding: 0;
+  border-radius: 50%; background: transparent; color: #fff; border: 1px solid rgba(255, 255, 255, .25);
+}
+.bus-lupa:hover, .bus-lupa:focus-visible, .bus.abierto .bus-lupa { background: rgba(255, 255, 255, .14); }
+.bus input { display: none; }
+.bus.abierto input {
+  display: block; position: absolute; z-index: 61; right: calc(100% + .4rem); top: 50%; transform: translateY(-50%);
+  width: min(34rem, 60vw);
+}
 .bus input {
   width: 100%; box-sizing: border-box; padding: .45rem .7rem; border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, .25); background: rgba(255, 255, 255, .12); color: #fff; font: inherit;
@@ -8,7 +18,7 @@
 .bus input:focus { outline: none; background: #fff; color: var(--tinta); border-color: var(--acento); }
 .bus input:focus::placeholder { color: var(--suave); }
 .bus-panel {
-  position: absolute; right: 0; top: calc(100% + .4rem); z-index: 60; width: min(34rem, 92vw);
+  position: absolute; right: 0; top: calc(100% + .6rem); z-index: 60; width: min(34rem, 92vw);
   max-height: 70vh; display: flex; flex-direction: column; overflow: hidden;
   background: var(--papel); color: var(--tinta); border: 1px solid var(--linea); border-radius: var(--radio);
   box-shadow: 0 10px 30px rgba(0, 0, 0, .18);
@@ -41,9 +51,7 @@
 .bus-pie .enlace { color: var(--acento); }
 
 @media (max-width: 700px) {
-  .barra { position: relative; }
-  .bus { flex: 0 0 6.5rem; min-width: 0; }
-  .bus:focus-within { position: absolute; left: .4rem; right: .4rem; z-index: 61; }
+  .bus.abierto input { position: fixed; left: .4rem; right: 3.2rem; top: .45rem; transform: none; width: auto; }
   .bus-pie .nota { display: none; }
   .bus-panel { position: fixed; left: .4rem; right: .4rem; top: 3.2rem; width: auto; }
 }

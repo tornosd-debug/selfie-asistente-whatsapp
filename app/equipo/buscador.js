@@ -1,4 +1,4 @@
-// Buscador con IA, siempre arriba en la barra (Ctrl+K o «/» para ir a él).
+// Buscador con IA: una lupa arriba en la barra; al pulsarla (o Ctrl+K o «/») se abre el buscador.
 // Mientras se escribe enseña clientes y servicios al momento (sin IA, gratis); con Intro pregunta a la IA,
 // que contesta con datos de OlivIA y botones para ir a la pantalla (ficha, día de agenda…).
 // Usa las utilidades de app.js (api, esc, euros, $, $$, estado, irA) y abrirFichaClienta de clientas.js.
@@ -12,6 +12,9 @@ const ABRIR = /^\s*(abre|abrir|abreme|ábreme|ve a|vete a|ir a|ll[eé]vame|lleva
   caja.className = "bus";
   caja.id = "bus";
   caja.innerHTML = `
+    <button type="button" id="bus-lupa" class="bus-lupa" title="Buscar con IA (Ctrl K)" aria-label="Abrir el buscador">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+    </button>
     <input type="search" id="bus-texto" placeholder="✨ Pregunta o busca… (Ctrl K)" autocomplete="off"
       aria-label="Buscador con IA" enterkeyhint="search">
     <div id="bus-panel" class="bus-panel" hidden role="dialog" aria-label="Resultados del buscador"></div>`;
@@ -22,7 +25,18 @@ const busTexto = $("#bus-texto");
 const busPanel = $("#bus-panel");
 
 function abrirPanel() { busPanel.hidden = false; }
-function cerrarPanel() { busPanel.hidden = true; }
+function cerrarPanel() { busPanel.hidden = true; $("#bus").classList.remove("abierto"); }
+
+// La lupa abre el buscador con el cursor ya dentro; si había conversación, se ve otra vez
+function abrirBuscador() {
+  $("#bus").classList.add("abierto");
+  busTexto.focus();
+  busTexto.select();
+}
+$("#bus-lupa").addEventListener("click", (e) => {
+  e.stopPropagation();
+  if ($("#bus").classList.contains("abierto")) cerrarPanel(); else abrirBuscador();
+});
 
 // Texto de la IA: escapado, con **negrita** y saltos de línea
 function textoIA(t) {
@@ -114,7 +128,7 @@ busTexto.addEventListener("input", () => {
 });
 busTexto.addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); clearTimeout(bus.espera); preguntar(); }
-  if (e.key === "Escape") { cerrarPanel(); busTexto.blur(); }
+  if (e.key === "Escape") { cerrarPanel(); busTexto.blur(); $("#bus-lupa").focus(); }
 });
 busTexto.addEventListener("focus", () => {
   if (busTexto.value.trim().length >= 2) sugerir(busTexto.value.trim());
@@ -131,14 +145,13 @@ busPanel.addEventListener("click", (e) => {
 });
 
 document.addEventListener("click", (e) => {
-  if (!busPanel.hidden && !e.target.closest("#bus")) cerrarPanel();
+  if ($("#bus").classList.contains("abierto") && !e.target.closest("#bus")) cerrarPanel();
 });
 document.addEventListener("keydown", (e) => {
   if ($("#app").hidden) return;
   const escribiendo = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
   if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") || (e.key === "/" && !escribiendo)) {
     e.preventDefault();
-    busTexto.focus();
-    busTexto.select();
+    abrirBuscador();
   }
 });
