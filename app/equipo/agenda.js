@@ -380,6 +380,28 @@ function pintarDia() {
   enlazarCitas();
 }
 
+// Botón verde de WhatsApp (como Koibox): abre WhatsApp con el recordatorio de la cita ya escrito.
+// Lo envía la persona a mano desde su WhatsApp; OlivIA no manda nada ni gasta mensajes de pago.
+function numeroWhatsApp(movil) {
+  const d = String(movil || "").replace(/\D/g, "");
+  if (!d) return "";
+  return d.length === 9 ? "34" + d : d.replace(/^00/, "");
+}
+
+function textoRecordatorio(c) {
+  const nombre = (c.clienta || "").trim().split(/\s+/)[0] || "";
+  const servicios = (c.servicios || []).join(", ") || c.titulo || "";
+  return `Hola ${nombre} 👋 Te recordamos tu cita en Selfie Beauty el ${new Date(c.fecha + "T12:00").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" }).replace(",", "")} a las ${(c.hora_inicio || "").slice(0, 5)}`
+    + `${servicios ? ` (${servicios})` : ""}${c.profesional ? ` con ${c.profesional}` : ""}. Si no puedes venir, avísanos, por favor. ¡Te esperamos!`;
+}
+
+function botonWhatsApp(movil, texto, titulo = "Enviar recordatorio por WhatsApp") {
+  const n = numeroWhatsApp(movil);
+  if (!n) return "";
+  return `<a class="boton-whatsapp" href="https://wa.me/${n}${texto ? "?text=" + encodeURIComponent(texto) : ""}" target="_blank" rel="noopener" title="${esc(titulo)}" aria-label="${esc(titulo)}">`
+    + `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2l-.4-.3z"/></svg></a>`;
+}
+
 function datosColumna(nombre) {
   if (estado.agrupar === "recurso") {
     const r = (estado.recursos || []).find((x) => x.nombre === nombre);
@@ -480,7 +502,7 @@ function abrirCita(id) {
     <div class="ag-cita-tarjeta tarjeta" role="dialog" aria-label="Cita">
       <header><h3>Cita</h3><button class="enlace" id="ag-cerrar-cita" aria-label="Cerrar">✕</button></header>
       <div class="ag-cita-datos">
-        ${fila("Clienta", esc(c.clienta || "—") + (c.clienta_movil ? ` · ${esc(c.clienta_movil)}` : "") + (c.clienta_nueva ? ' <span class="clienta-nueva">N</span> cliente nuevo' : ""))}
+        ${fila("Cliente", (c.clienta_movil && !ANULADA.test(c.estado || "") ? botonWhatsApp(c.clienta_movil, textoRecordatorio(c)) + " " : "") + esc(c.clienta || "—") + (c.clienta_movil ? ` · ${esc(c.clienta_movil)}` : "") + (c.clienta_nueva ? ' <span class="clienta-nueva">N</span> cliente nuevo' : ""))}
         ${fila("Profesional", esc(c.profesional || "Sin asignar"))}
         ${fila("Servicios", c.servicios.map((s) => `<span class="chip" ${/^#[0-9a-f]{6}$/i.test(c.color || "") ? `style="background:${c.color}"` : ""}>${esc(s)}</span>`).join(" "))}
         ${fila("Cabina o equipo", esc(c.recursos.join(", ")))}
