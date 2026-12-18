@@ -230,3 +230,21 @@ def test_estadisticas_y_marketing(cliente_api):
     assert perdidas["total"] == 0  # Eva volvió este mes
     cumple = c.get(f"/api/v1/marketing/cumpleanos?mes={hoy.month}", headers=ADMIN).json()
     assert [x["nombre"] for x in cumple] == ["Ana Ruiz"] and cumple[0]["acepta_publicidad"]
+
+
+def test_dar_de_baja_a_una_profesional(cliente_api):
+    _, n, c = cliente_api
+    n.sync.catalogo()
+    laura = next(p for p in c.get("/api/v1/profesionales", headers=ADMIN).json() if p["nombre"] == "Laura")
+    crear(c)
+    assert c.patch(f"/api/v1/profesionales/{laura['id']}", headers=entrar(c), json={"activa": False}).status_code == 403
+    assert c.patch(f"/api/v1/profesionales/{laura['id']}", headers=ADMIN, json={"activa": False}).json()["activa"] is False
+    # Desaparece del catálogo y de los horarios, y la copia de Koibox no la reactiva
+    n.sync.profesionales()
+    n.sync.catalogo()
+    laser = c.get("/api/v1/catalogo/servicios", headers=ADMIN).json()["categorias"][0]["servicios"][0]
+    assert laser["profesionales"] == ["Marga"]
+    nombres = [p["profesional"] for p in c.get("/api/v1/horarios/semana", headers=ADMIN).json()["profesionales"]]
+    assert "Laura" not in nombres
+    assert next(p for p in c.get("/api/v1/profesionales", headers=ADMIN).json() if p["id"] == laura["id"])["activa"] is False
+    assert c.patch(f"/api/v1/profesionales/{laura['id']}", headers=ADMIN, json={"activa": True}).json()["activa"] is True

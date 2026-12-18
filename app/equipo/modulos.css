@@ -53,3 +53,5 @@
   .modulo .tabla { display: block; overflow-x: auto; }
 }
 .bonos-ficha .leer-bonos { padding-left: 0; font-size: .82rem; }
+.plantilla-equipo { margin-top: 1rem; max-width: 820px; }
+.plantilla-equipo summary { cursor: pointer; color: var(--acento); }

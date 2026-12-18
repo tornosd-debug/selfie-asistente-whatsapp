@@ -654,7 +654,7 @@ $("#buscar").addEventListener("input", (e) => {
 async function cargarEquipo() {
   const select = $("#sel-profesional");
   select.innerHTML = `<option value="">Ninguna</option>` +
-    estado.profesionales.map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join("");
+    estado.profesionales.filter((p) => p.activa).map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join("");
   let lista;
   try {
     lista = await api("/usuarias");
