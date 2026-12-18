@@ -61,7 +61,8 @@ def _consulta(q: str | None, nombre: str | None, apellido1: str | None, apellido
     if q and q.strip():
         patron = f"%{q.strip()}%"
         partes = [Clienta.nombre.ilike(patron), Clienta.apellido1.ilike(patron), Clienta.apellido2.ilike(patron),
-                  Clienta.email.ilike(patron), Clienta.movil.ilike(patron), Clienta.fijo.ilike(patron)]
+                  Clienta.email.ilike(patron), Clienta.movil.ilike(patron), Clienta.fijo.ilike(patron),
+                  Clienta.codigo == q.strip()]
         numero = normalizar_movil(q)
         if len(numero) >= 6:
             partes.append(Clienta.movil_normalizado.contains(numero[-9:]))
@@ -135,6 +136,7 @@ def _consulta(q: str | None, nombre: str | None, apellido1: str | None, apellido
 def _fila(c: Clienta, ingresos, tickets, ultima) -> dict:
     return {"id": c.id, "nombre": c.nombre, "apellido1": c.apellido1, "apellido2": c.apellido2,
             "nombre_completo": c.nombre_completo, "movil": c.movil, "fijo": c.fijo, "email": c.email,
+            "codigo": c.codigo or "",
             "ingresos": round(float(ingresos or 0), 2), "tickets": int(tickets or 0),
             "ultima_visita": ultima.astimezone(ZONA).date().isoformat() if ultima else (c.fecha_ultima_cita or None),
             "activa": c.activa, "acepta_rgpd": c.acepta_rgpd,
@@ -152,33 +154,45 @@ def _filtros(q: str | None = None, nombre: str | None = None, apellido1: str | N
     return dict(locals())
 
 
+def _orden(orden: str, sentido: str, g) -> list:
+    """Como las cabeceras de Koibox: cada columna ordena de la A a la Z (o de menor a mayor) y al revés."""
+    columnas = {"nombre": [Clienta.nombre, Clienta.apellido1], "apellido1": [Clienta.apellido1, Clienta.nombre],
+                "apellido2": [Clienta.apellido2, Clienta.nombre], "movil": [Clienta.movil],
+                "email": [Clienta.email], "codigo": [func.length(Clienta.codigo), Clienta.codigo],
+                "ingresos": [func.coalesce(g.c.total, Clienta.importe_ventas, 0)], "ultima_visita": [g.c.ultima],
+                "recientes": [Clienta.id]}
+    if orden not in columnas:
+        orden, sentido = "recientes", "desc"
+    if orden == "recientes" and sentido not in ("asc", "desc"):
+        sentido = "desc"
+    return [x.desc() if sentido == "desc" else x.asc() for x in columnas[orden]] + [Clienta.id]
+
+
 @router.get("/clientas-lista")
-def lista(pagina: int = Query(1, ge=1), orden: str = "recientes", f: dict = Depends(_filtros),
+def lista(pagina: int = Query(1, ge=1), orden: str = "recientes", sentido: str = "asc", f: dict = Depends(_filtros),
           s: Session = Depends(sesion)) -> dict:
     consulta, condiciones, g = _consulta(**f)
     total = s.scalar(select(func.count()).select_from(Clienta).outerjoin(g, g.c.cid == Clienta.id)
                      .where(*condiciones))
-    ordenes = {"recientes": [Clienta.id.desc()], "nombre": [Clienta.nombre, Clienta.apellido1],
-               "ingresos": [func.coalesce(g.c.total, Clienta.importe_ventas, 0).desc()]}
-    filas = s.execute(consulta.order_by(*ordenes.get(orden, ordenes["recientes"]))
+    filas = s.execute(consulta.order_by(*_orden(orden, sentido, g))
                       .offset((pagina - 1) * POR_PAGINA).limit(POR_PAGINA)).all()
     return {"total": total, "pagina": pagina, "por_pagina": POR_PAGINA,
             "clientas": [_fila(*f) for f in filas]}
 
 
 @router.get("/clientas-lista/exportar")
-def exportar(orden: str = "nombre", f: dict = Depends(_filtros), _: Quien = Depends(solo_admin),
-             s: Session = Depends(sesion)) -> StreamingResponse:
+def exportar(orden: str = "nombre", sentido: str = "asc", f: dict = Depends(_filtros),
+             _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> StreamingResponse:
     """CSV (para Excel) del listado filtrado. Solo administración. Sin DNI ni datos de salud."""
-    consulta, _c, _g = _consulta(**f)
+    consulta, _c, g = _consulta(**f)
     salida = io.StringIO()
     salida.write("\ufeff")
     w = csv.writer(salida, delimiter=";")
-    w.writerow(["Nombre", "Primer apellido", "Segundo apellido", "Móvil", "Fijo", "Email", "Ingresos", "Tickets",
+    w.writerow(["Nombre", "Primer apellido", "Segundo apellido", "Móvil", "Código", "Email", "Ingresos", "Tickets",
                 "Última visita", "Nacimiento", "Acepta RGPD"])
-    for fila in s.execute(consulta.order_by(Clienta.nombre, Clienta.apellido1).limit(20000)).all():
+    for fila in s.execute(consulta.order_by(*_orden(orden, sentido, g)).limit(20000)).all():
         d = _fila(*fila)
-        w.writerow([d["nombre"], d["apellido1"], d["apellido2"], d["movil"], d["fijo"], d["email"],
+        w.writerow([d["nombre"], d["apellido1"], d["apellido2"], d["movil"], d["codigo"], d["email"],
                     str(d["ingresos"]).replace(".", ","), d["tickets"], d["ultima_visita"] or "",
                     d["fecha_nacimiento"] or "", "Sí" if d["acepta_rgpd"] else "No"])
     return StreamingResponse(iter([salida.getvalue()]), media_type="text/csv; charset=utf-8",

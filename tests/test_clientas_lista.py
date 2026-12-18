@@ -118,3 +118,26 @@ def test_foto_del_perfil(cliente_api):
     assert c.put(f"/api/v1/profesionales/{ids[1]}/foto", json={"foto": "javascript:x"}, headers=ADMIN).status_code == 400
     fotos = {p["nombre"]: p["foto"] for p in c.get("/api/v1/profesionales", headers=ADMIN).json()}
     assert fotos == {"Marga": foto, "Laura": ""}
+
+
+def test_ordenar_por_columnas_y_codigo(cliente_api):
+    _, n, c = cliente_api
+    _sembrar(n)
+    with n.sesiones() as s:
+        for cl in s.query(Clienta):
+            cl.codigo = {"Eva": "10", "Ana": "9"}.get(cl.nombre, "")
+        s.commit()
+    assert _nombres(c, "&sentido=desc") == ["Eva", "Ana"]
+    r = c.get("/api/v1/clientas-lista?orden=codigo&sentido=asc", headers=ADMIN).json()["clientas"]
+    assert [x["codigo"] for x in r] == ["9", "10"]  # de menor a mayor, no como texto
+    assert [x["nombre"] for x in c.get("/api/v1/clientas-lista?orden=ingresos&sentido=desc", headers=ADMIN)
+            .json()["clientas"]] == ["Eva", "Ana"]
+    assert _nombres(c, "&q=9") == ["Ana"]
+    assert "Código" in c.get("/api/v1/clientas-lista/exportar", headers=ADMIN).text
+
+
+def test_codigo_desde_koibox(cliente_api):
+    k, n, c = cliente_api
+    with n.sesiones() as s:
+        fila = n.sync.guardar_clienta(s, {"value": 77, "text": "Rosa", "code": 2143, "manual_code": None}, completa=False)
+        assert fila.codigo == "2143"

@@ -39,7 +39,8 @@ def _clave(texto: object) -> str:
 # columna normalizada -> campo
 COLUMNAS = {
     # El «Código» de la exportación de Koibox es el número de clienta que ve el equipo, NO el id de la API:
-    # no se usa para cruzar (se cruza por móvil o email).
+    # no se usa para cruzar (se cruza por móvil o email); se guarda para enseñarlo en Clientes.
+    "codigo": "codigo", "codigo cliente": "codigo", "codigo de cliente": "codigo", "n cliente": "codigo",
     "id": "koibox_id", "id cliente": "koibox_id", "id koibox": "koibox_id",
     "nombre": "nombre", "nombre cliente": "nombre",
     "apellido1": "apellido1", "apellido 1": "apellido1", "primer apellido": "apellido1", "apellido": "apellido1",
@@ -213,6 +214,8 @@ def importar_clientas(s: Session, cifrador: Cifrador | None, filas: list[list]) 
         poner("movil", movil[:30])
         poner("movil_normalizado", movil_n[:20])
         poner("fijo", _txt(v.get("fijo"))[:30])
+        if not c.codigo:
+            poner("codigo", _txt(v.get("codigo")).removesuffix(".0")[:30])
         poner("email", email[:200])
         poner("fecha_nacimiento", _fecha(v.get("fecha_nacimiento")))
         poner("notas", _txt(v.get("notas")))

@@ -495,6 +495,9 @@ class Sincronizador:
         for campo in ("movil", "fijo", "email", "notas"):
             if c.get(campo) is not None:
                 setattr(fila, campo, _txt(c.get(campo)))
+        codigo = c.get("manual_code") or c.get("code")
+        if codigo not in (None, ""):
+            fila.codigo = _txt(codigo)[:30]
         if fila.movil:
             prefijo = _txt(c.get("prefijo_tel")) or "34"
             fila.movil_normalizado = normalizar_movil(fila.movil, prefijo if prefijo.isdigit() else "34")

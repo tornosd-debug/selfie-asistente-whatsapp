@@ -116,6 +116,9 @@ class ImportadorJSON:
                 if fila is not None and fila.ficha_leida_en is not None and fila.koibox_id == kid \
                         and kid in por_id:
                     r["ya_al_dia"] += 1  # leída de la API: más reciente que esta copia
+                    codigo = d.get("manual_code") or d.get("code")
+                    if codigo not in (None, "") and not fila.codigo:
+                        fila.codigo = str(codigo)[:30]
                     continue
                 nueva = fila is None
                 fila = self.sync.guardar_clienta(s, d, completa=True)

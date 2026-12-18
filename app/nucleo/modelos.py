@@ -172,6 +172,8 @@ class Clienta(Base):
     # Solo dígitos y con prefijo de país (34600111222): así se cruza con WhatsApp y las llamadas
     movil_normalizado: Mapped[str] = mapped_column(String(20), default="", index=True)
     fijo: Mapped[str] = mapped_column(String(30), default="")
+    # Número de clienta que ve el equipo en Koibox («Código»; manual_code si lo pusieron a mano). No es el id de la API.
+    codigo: Mapped[str] = mapped_column(String(30), default="", index=True)
     email: Mapped[str] = mapped_column(String(200), default="")
     fecha_nacimiento: Mapped[date | None] = mapped_column(Date)
     notas: Mapped[str] = mapped_column(Text, default="")
