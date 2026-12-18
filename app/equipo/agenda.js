@@ -18,7 +18,9 @@ const ag = {
   horarios: {},          // lunes ISO -> respuesta de /horarios/semana
   citaAbierta: null,
   verOtras: false,
+  soloHuecos: false,       // contador «huecos libres» pulsado: resalta los huecos y apaga las citas
 };
+const HUECO_MIN = 15;      // minutos: lo que sea menos no se cuenta como hueco
 
 const esAdminAg = () => estado.yo?.rol === "admin";
 const ANULADA = /anulad|perdid|eliminad/i;
@@ -238,9 +240,99 @@ function pintarAgenda() {
   $("#ag-ancho").classList.toggle("activa", ag.ancho);
   $("#agenda").classList.toggle("ancha", ag.ancho);
   $("#agenda").classList.toggle("mes", ag.modo === "mes");
-  if (ag.modo === "mes") return pintarMes();
-  if (ag.modo === "semana") return pintarSemana();
-  pintarDia();
+  $("#agenda").classList.toggle("solo-huecos", ag.soloHuecos && ag.modo === "dia");
+  if (ag.modo === "mes") pintarMes();
+  else if (ag.modo === "semana") pintarSemana();
+  else pintarDia();
+  pintarContadores();
+}
+
+// --- Huecos libres ----------------------------------------------------------------------
+// Un hueco es un rato dentro del turno de la empleada sin citas ni bloqueos, de HUECO_MIN minutos o más.
+// Se calcula con todas sus citas del día (no solo las que dejan ver los filtros), sin contar anuladas ni perdidas.
+// Hoy, lo que ya ha pasado no cuenta.
+
+function huecosDe(prof, iso) {
+  const tramos = tramosDe(prof.nombre, iso);
+  if (!tramos || !tramos.length) return [];
+  const ocupado = ag.citas.filter((c) => c.profesional_id === prof.id && c.fecha === iso && c.hora_inicio && !ANULADA.test(c.estado || ""))
+    .map((c) => { const a = minutos(c.hora_inicio); return [a, c.hora_fin ? minutos(c.hora_fin) : a + 30]; });
+  const sem = ag.horarios[lunesDe(iso)];
+  const dia = sem?.profesionales?.find((x) => x.profesional_id === prof.id)?.dias.find((d) => d.fecha === iso);
+  for (const b of dia?.bloqueos || []) if (b.inicio && b.fin) ocupado.push([minutos(b.inicio), minutos(b.fin)]);
+  ocupado.sort((x, y) => x[0] - y[0]);
+  let corte = 0;
+  if (iso === hoyISO()) { const d = new Date(); corte = Math.ceil((d.getHours() * 60 + d.getMinutes()) / 5) * 5; }
+  if (iso < hoyISO()) return [];
+  const huecos = [];
+  for (const [a, b] of [...tramos].sort()) {
+    let desde = Math.max(minutos(a), corte);
+    const fin = minutos(b);
+    for (const [oi, of] of ocupado) {
+      if (of <= desde || oi >= fin) continue;
+      if (oi - desde >= HUECO_MIN) huecos.push([desde, oi]);
+      desde = Math.max(desde, of);
+    }
+    if (fin - desde >= HUECO_MIN) huecos.push([desde, fin]);
+  }
+  return huecos;
+}
+
+function hhmm(m) { return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; }
+function duracion(m) { const h = Math.floor(m / 60), r = m % 60; return h ? `${h} h${r ? ` ${r}` : ""}` : `${r} min`; }
+
+function cajasHueco(huecos) {
+  return huecos.map(([a, b]) => `<div class="hueco" data-ini="${a}" data-fin="${b}" style="top:${((a - HORA_INICIO * 60) / 60) * PX_HORA + 1}px;height:${((b - a) / 60) * PX_HORA - 2}px"
+      title="Libre de ${hhmm(a)} a ${hhmm(b)}: pulsa para dar una cita"><span class="hueco-texto">＋ Libre ${duracion(b - a)}</span><span class="hueco-hora" hidden></span></div>`).join("");
+}
+
+// Bajo el nombre: cuándo vuelve a estar libre (hoy) o su primer hueco (otro día)
+function libreDesde(prof, iso, huecos) {
+  const tramos = tramosDe(prof.nombre, iso);
+  if (!tramos) return "";
+  if (!tramos.length) return `<small class="libre-desde nada">no trabaja</small>`;
+  if (!huecos.length) return `<small class="libre-desde nada">${iso < hoyISO() ? "" : "completa"}</small>`;
+  const [a] = huecos[0];
+  if (iso === hoyISO()) {
+    const d = new Date(), ahora = d.getHours() * 60 + d.getMinutes();
+    return `<small class="libre-desde">${a <= ahora + 5 ? "libre ahora" : `libre ${hhmm(a)}`}</small>`;
+  }
+  return `<small class="libre-desde">primer hueco ${hhmm(a)}</small>`;
+}
+
+// Al pasar el ratón por un hueco se ve la hora a la que caería la cita (redondeada a 5 minutos)
+function enlazarHuecos(rejilla) {
+  $$(".hueco", rejilla).forEach((h) => {
+    const etiqueta = $(".hueco-hora", h);
+    h.addEventListener("mousemove", (e) => {
+      const y = e.clientY - h.closest(".columna-cuerpo").getBoundingClientRect().top;
+      let m = Math.floor((HORA_INICIO * 60 + (y / PX_HORA) * 60) / 5) * 5;
+      m = Math.min(Math.max(m, Number(h.dataset.ini)), Number(h.dataset.fin) - 5);
+      etiqueta.hidden = false;
+      etiqueta.textContent = `+${hhmm(m)}`;
+      etiqueta.style.top = `${e.clientY - h.getBoundingClientRect().top - 10}px`;
+    });
+    h.addEventListener("mouseleave", () => { etiqueta.hidden = true; });
+  });
+}
+
+// Contadores de arriba: huecos libres (vista Día por empleadas) y citas sin confirmar
+function pintarContadores() {
+  const caja = $("#ag-contadores");
+  if (!caja) return;
+  const sinConfirmar = citasVisibles().filter((c) => /sin confirm/i.test(c.estado || "")).length;
+  const conHuecos = ag.modo === "dia" && estado.agrupar !== "recurso";
+  const n = conHuecos ? $$("#agenda .hueco").length : 0;
+  const soloSin = ag.filtros.estados.length === 1 && ag.filtros.estados[0] === "Sin confirmación";
+  caja.innerHTML = (conHuecos ? `<button class="contador-ag huecos ${ag.soloHuecos ? "activa" : ""}" data-contador="huecos" title="Resaltar los huecos libres">${n} hueco${n === 1 ? "" : "s"} libre${n === 1 ? "" : "s"}</button>` : "") +
+    `<button class="contador-ag sin-confirmar ${soloSin ? "activa" : ""}" data-contador="sin" title="Ver solo las citas sin confirmar">${sinConfirmar} sin confirmar</button>`;
+  $("[data-contador=huecos]", caja)?.addEventListener("click", () => { ag.soloHuecos = !ag.soloHuecos; pintarAgenda(); });
+  $("[data-contador=sin]", caja).addEventListener("click", () => {
+    ag.filtros.estados = soloSin ? [...ESTADOS_POR_DEFECTO] : ["Sin confirmación"];
+    guardarFiltros();
+    pintarFiltros();
+    pintarAgenda();
+  });
 }
 
 // Reparte las citas que se pisan en carriles, para que no se tapen unas a otras
@@ -361,20 +453,31 @@ function pintarDia() {
     return;
   }
   const alto = (HORA_FIN - HORA_INICIO) * PX_HORA;
-  rejilla.innerHTML = lista.map(([nombre, l]) => `
-    <div class="columna" ${datosColumna(nombre)}><h3>${estado.agrupar === "recurso" ? esc(nombre) : cabeceraProfesional(nombre)}</h3>
+  rejilla.innerHTML = lista.map(([nombre, l]) => {
+    const prof = estado.agrupar === "recurso" ? null : (estado.profesionales || []).find((x) => x.nombre === nombre);
+    const huecos = prof ? huecosDe(prof, estado.dia) : [];
+    return `
+    <div class="columna" ${datosColumna(nombre)}><h3>${prof ? cabeceraProfesional(nombre) + libreDesde(prof, estado.dia, huecos) : esc(nombre)}</h3>
       <div class="columna-cuerpo" style="height:${alto}px">${reglaHoras(alto)}
         ${estado.agrupar === "recurso" ? "" : sombraTurno(tramosDe(nombre, estado.dia))}
+        ${cajasHueco(huecos)}
         ${carriles(l).map((x) => bloqueCita(x, estado.agrupar === "recurso" ? (x.c.profesional || "") : x.c.recursos.join(", "))).join("")}
         ${lineaAhora(estado.dia)}
-      </div></div>`).join("");
+      </div></div>`;
+  }).join("");
+  enlazarHuecos(rejilla);
   $$("[data-foto-de]", rejilla).forEach((b) => b.addEventListener("click", () => cambiarFotoPerfil(Number(b.dataset.fotoDe))));
   if (estado.agrupar !== "recurso") enlazarOrdenColumnas(rejilla);
   // Pulsar un hueco libre abre «Nueva cita» con esa empleada (o cabina) y esa hora, redondeada a 5 minutos
   $$(".columna", rejilla).forEach((col) => $(".columna-cuerpo", col).addEventListener("click", (e) => {
     if (e.target.closest(".cita-bloque")) return;
     const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
-    const minutos = Math.round((HORA_INICIO * 60 + (y / PX_HORA) * 60) / 5) * 5;
+    let minutos = Math.round((HORA_INICIO * 60 + (y / PX_HORA) * 60) / 5) * 5;
+    const hueco = e.target.closest(".hueco");
+    if (hueco) {  // la misma hora que enseña la etiqueta del hueco
+      minutos = Math.floor((HORA_INICIO * 60 + (y / PX_HORA) * 60) / 5) * 5;
+      minutos = Math.min(Math.max(minutos, Number(hueco.dataset.ini)), Number(hueco.dataset.fin) - 5);
+    }
     const hora = `${String(Math.floor(minutos / 60)).padStart(2, "0")}:${String(minutos % 60).padStart(2, "0")}`;
     abrirNuevaCita({ fecha: estado.dia, hora, profesional_id: Number(col.dataset.prof) || null, recurso_id: Number(col.dataset.recurso) || null });
   }));
