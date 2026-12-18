@@ -147,6 +147,7 @@
         <div class="cl-barra">
           <h2>Clientes <small id="cl-total"></small></h2>
           <input type="search" id="buscar" placeholder="Buscar por nombre, apellidos, móvil o email" autocomplete="off">
+          <select id="cl-activa" title="Clientes activos y no activos"><option value="si">Activos</option><option value="no">No activos</option><option value="">Todos</option></select>
           <button type="button" id="cl-filtros-abrir" class="secundario">Buscar clientes ▾</button>
           <button type="button" id="cl-exportar" class="secundario" hidden>Exportar</button>
         </div>
@@ -157,7 +158,6 @@
           <label>Teléfono <input name="telefono" inputmode="tel"></label>
           <label>Imp. mín. (€) <input name="importe_min" type="number" step="0.01" min="0"></label>
           <label>Imp. máx. (€) <input name="importe_max" type="number" step="0.01" min="0"></label>
-          <label>Activa <select name="activa"><option value="si">Sí</option><option value="no">No</option><option value="">Todas</option></select></label>
           <label>Servicios realizados <input name="servicio" list="cl-servicios" placeholder="Escribe y elige"></label>
           <datalist id="cl-servicios"></datalist>
           <label>Productos comprados <input name="producto" placeholder="Nombre del producto"></label>

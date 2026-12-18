@@ -56,6 +56,7 @@ def test_listado_y_filtros(cliente_api):
     assert r["total"] == 2 and r["por_pagina"] == 50  # la inactiva no sale por defecto
     eva = next(x for x in r["clientas"] if x["nombre"] == "Eva")
     assert eva["ingresos"] == 80.0 and eva["tickets"] == 2
+    assert eva["deuda"] == 5.0 and next(x for x in r["clientas"] if x["nombre"] == "Ana")["deuda"] == 0
     assert "dni" not in str(r).lower() and "secreto" not in str(r) and "clinica" not in str(r).lower()
     assert _nombres(c, "&activa=no") == ["Baja"]
     assert _nombres(c, "&q=eva garcía") == ["Eva"]

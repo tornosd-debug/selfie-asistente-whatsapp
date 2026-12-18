@@ -34,7 +34,8 @@ def _inicio(d: date) -> datetime:
 
 def _gastado():
     return (select(Venta.clienta_id.label("cid"), func.sum(Venta.total).label("total"),
-                   func.count(Venta.id).label("tickets"), func.min(Venta.fecha).label("primera"),
+                   func.count(Venta.id).label("tickets"), func.sum(Venta.deuda).label("deuda"),
+                   func.min(Venta.fecha).label("primera"),
                    func.max(Venta.fecha).label("ultima"))
             .where(Venta.clienta_id.is_not(None), es_de_olivia(Venta.origen)).group_by(Venta.clienta_id).subquery())
 
@@ -51,7 +52,7 @@ def _consulta(q: str | None, nombre: str | None, apellido1: str | None, apellido
               consentimientos: str | None):
     g = _gastado()
     ingresos = func.coalesce(g.c.total, Clienta.importe_ventas, 0)
-    consulta = select(Clienta, ingresos.label("ingresos"), g.c.tickets, g.c.ultima, g.c.primera) \
+    consulta = select(Clienta, ingresos.label("ingresos"), g.c.tickets, g.c.ultima, g.c.primera, g.c.deuda) \
         .outerjoin(g, g.c.cid == Clienta.id)
     condiciones = []
 
@@ -134,7 +135,7 @@ def _consulta(q: str | None, nombre: str | None, apellido1: str | None, apellido
     return consulta.where(*condiciones), condiciones, g
 
 
-def _fila(c: Clienta, ingresos, tickets, ultima, primera=None) -> dict:
+def _fila(c: Clienta, ingresos, tickets, ultima, primera=None, deuda=None) -> dict:
     # Nueva: alta de hace menos de 3 meses; si Koibox no dio la fecha de alta, su primera compra
     if c.alta is not None:
         nueva = c.es_nueva
@@ -145,7 +146,7 @@ def _fila(c: Clienta, ingresos, tickets, ultima, primera=None) -> dict:
             "codigo": c.codigo or "",
             "ingresos": round(float(ingresos or 0), 2), "tickets": int(tickets or 0),
             "ultima_visita": ultima.astimezone(ZONA).date().isoformat() if ultima else (c.fecha_ultima_cita or None),
-            "activa": c.activa, "acepta_rgpd": c.acepta_rgpd, "nueva": nueva,
+            "deuda": round(float(deuda or 0), 2), "activa": c.activa, "acepta_rgpd": c.acepta_rgpd, "nueva": nueva,
             "alta": c.alta.isoformat() if c.alta else None,
             "fecha_nacimiento": c.fecha_nacimiento.isoformat() if c.fecha_nacimiento else None}
 

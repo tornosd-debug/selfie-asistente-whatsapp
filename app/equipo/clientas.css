@@ -64,3 +64,8 @@
 .cl-tabla tbody tr.nueva:hover td { background: #ffef8a; }
 .clienta-nueva { display: inline-grid; place-items: center; width: 1.25em; height: 1.25em; border-radius: 50%; background: #d62828;
   color: #fff; font-size: .72em; font-weight: 700; line-height: 1; vertical-align: middle; font-style: normal; }
+/* Correo más corto: se corta con puntos suspensivos (el texto completo sale al pasar el ratón) */
+.cl-tabla td.cl-email { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Cliente con deuda: fila roja (gana a la amarilla de cliente nuevo) */
+.cl-tabla tr.deuda td, .cl-tabla tr.nueva.deuda td { background: #fdd; color: #8a1c1c; }
+.cl-tabla tbody tr.deuda:hover td, .cl-tabla tbody tr.nueva.deuda:hover td { background: #f9b8b8; }
