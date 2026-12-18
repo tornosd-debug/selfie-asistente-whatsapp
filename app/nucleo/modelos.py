@@ -32,6 +32,8 @@ class Profesional(Base):
     activa: Mapped[bool] = mapped_column(Boolean, default=True)
     # Foto del perfil (imagen pequeña como data URL); la pone ella misma o administración
     foto: Mapped[str | None] = mapped_column(Text)
+    # Posición de su columna en la agenda (la misma en todos los ordenadores); vacía = al final, por nombre
+    orden: Mapped[int | None] = mapped_column(Integer)
 
 
 # Colores de cada familia tal como están en Koibox (Configuración → Categorías, vistos el 18-dic-2026).

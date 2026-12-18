@@ -113,3 +113,10 @@
 .foto-perfil img { width: 100%; height: 100%; object-fit: cover; }
 .foto-perfil.editable { cursor: pointer; }
 .foto-perfil.editable:hover { outline: 2px solid var(--acento); }
+
+/* Cambiar el orden de las columnas arrastrando la cabecera (solo administración) */
+.columna h3.arrastrable { cursor: grab; }
+.columna h3.arrastrable:active { cursor: grabbing; }
+.columna.moviendo { opacity: .45; }
+.columna.soltar-antes { box-shadow: inset 4px 0 0 #6b4bd8; }
+.columna.soltar-despues { box-shadow: inset -4px 0 0 #6b4bd8; }
