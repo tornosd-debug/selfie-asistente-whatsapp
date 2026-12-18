@@ -466,6 +466,7 @@ async function cargarCifras() {
       ${d.citas.por_estado.length ? `<div class="tarjeta bloque-cifras"><h4>Citas por estado</h4><table class="tabla"><tbody>${d.citas.por_estado.map((e) =>
         `<tr><td>${esc(e.estado)}</td><td class="num">${numero(e.citas)}</td></tr>`).join("")}</tbody></table></div>` : ""}
     </div>
+    ${d.importes_por_linea_estimados ? `<p class="nota">«Hecho por», «Por familia» y «Servicios más hechos» son aproximados: en las ventas que vienen de la copia JSON de Koibox solo el total del ticket es exacto, y el importe de cada línea se reparte por precio de catálogo.</p>` : ""}
     ${d.tickets ? "" : `<p class="vacio">No hay ventas importadas en estas fechas. Se importan en Equipo → Importar.</p>`}`;
   cargarPerdidas();
   cargarCumpleanos();
@@ -488,4 +489,31 @@ async function cargarCumpleanos() {
   caja.innerHTML = lista.length ? `<table class="tabla"><thead><tr><th>Día</th><th>Clienta</th><th>Móvil</th><th>Última visita</th><th>Publicidad</th></tr></thead><tbody>
     ${lista.map((c) => `<tr><td>${c.dia}</td><td>${esc(c.nombre)}</td><td>${esc(c.movil)}</td><td>${esc(c.ultima_visita || "")}</td><td>${c.acepta_publicidad ? "Acepta" : "No"}</td></tr>`).join("")}
     </tbody></table>` : `<p class="nota">Nadie con fecha de nacimiento en este mes.</p>`;
+}
+
+// --- Bonos dentro de la ficha (la llama cargarFicha de app.js) ------------------------
+
+async function pintarBonosFicha(clientaId, destino) {
+  const caja = document.createElement("div");
+  caja.className = "bonos-ficha";
+  caja.innerHTML = `<h4>Bonos</h4><p class="nota">Cargando…</p>`;
+  destino.appendChild(caja);
+  const pintar = (bonos, leidoAhora = false) => {
+    const vigentes = bonos.filter((b) => b.vigente);
+    caja.innerHTML = `<h4>Bonos</h4>
+      ${vigentes.map((b) => `<div class="cita-linea"><b>${esc(b.nombre)}</b>
+        <div class="estado">${b.servicios.map((x) => `${esc(x.servicio)}: le quedan <b>${x.restantes ?? "?"}</b>`).join(" · ")}
+        ${b.caducidad ? ` · caduca ${fechaCorta(b.caducidad)}` : ""}${b.dias_para_caducar != null && b.dias_para_caducar <= 30 ? ` <span class="etiqueta aviso">${b.dias_para_caducar} d</span>` : ""}</div></div>`).join("")
+        || `<p class="nota">${bonos.length ? "Ningún bono vigente." : "Sin bonos guardados."}${leidoAhora ? " (leído de Koibox ahora)" : ""}</p>`}
+      <button class="enlace leer-bonos">Leer de Koibox</button>`;
+    $(".leer-bonos", caja).addEventListener("click", async (e) => {
+      e.target.disabled = true;
+      e.target.textContent = "Leyendo…";
+      try { pintar(await api(`/clientas/${clientaId}/bonos/koibox`, { method: "POST" }), true); } catch (err) {
+        e.target.disabled = false;
+        e.target.textContent = `No se pudo: ${err.message}`;
+      }
+    });
+  };
+  try { pintar(await api(`/clientas/${clientaId}/bonos`)); } catch (err) { caja.innerHTML = `<h4>Bonos</h4><p class="error">${esc(err.message)}</p>`; }
 }

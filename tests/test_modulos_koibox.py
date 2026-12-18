@@ -219,7 +219,12 @@ def test_estadisticas_y_marketing(cliente_api):
     assert d["por_forma_pago"][0] == {"nombre": "Tarjeta", "importe": 50}
     assert d["hecho_por"] == [{"nombre": "Marga", "importe": 90, "servicios": 3}]
     assert d["servicios_top"][0]["veces"] == 3 and d["por_familia"] == [{"nombre": "Láser", "importe": 90}]
-    assert "anio_anterior" in d
+    assert "anio_anterior" in d and d["importes_por_linea_estimados"] is False
+    with n.sesiones() as s:
+        s.add(Venta(ticket="J1", fecha=datetime.now(timezone.utc), total=Decimal("5"), origen="koibox_json"))
+        s.commit()
+    d = c.get(f"/api/v1/estadisticas?desde={hoy.replace(day=1)}&hasta={hoy}", headers=ADMIN).json()
+    assert d["importes_por_linea_estimados"] is True and d["facturacion"] == 95
     assert c.get("/api/v1/estadisticas?desde=2026-02-01&hasta=2026-01-01", headers=ADMIN).status_code == 400
     perdidas = c.get("/api/v1/marketing/clientas-perdidas?meses=6&minimo_visitas=2", headers=ADMIN).json()
     assert perdidas["total"] == 0  # Eva volvió este mes
