@@ -92,3 +92,16 @@
   body.imprime-cita .ag-cita-tarjeta footer { display: none; }
   .ag-cita-fondo:not([hidden]) ~ * { display: none; }
 }
+
+/* Buscador con filtros */
+.ag-buscador { display: flex; gap: .3rem; flex: 1; min-width: 220px; max-width: 520px; }
+.ag-buscador #ag-buscar { flex: 1; max-width: none; }
+.agenda-cabecera button.icono.activa, #ag-filtros-abrir.activa { background: var(--acento); color: #fff; }
+.ag-filtros { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; padding: .6rem 1rem; background: var(--papel); border-bottom: 1px solid var(--linea); }
+.ag-filtro details { position: relative; }
+.ag-filtro summary { list-style: none; cursor: pointer; padding: .45rem .8rem; border: 1px solid var(--linea); border-radius: 8px; min-width: 12rem; background: var(--papel); }
+.ag-filtro summary::-webkit-details-marker { display: none; }
+.ag-filtro summary::after { content: " ▾"; color: var(--suave); }
+.ag-filtro .menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 6; background: var(--papel); border: 1px solid var(--linea); border-radius: 8px; box-shadow: 0 6px 20px #0002; padding: .4rem .6rem; min-width: 15rem; max-height: 340px; overflow: auto; display: flex; flex-direction: column; gap: .15rem; }
+.ag-filtro .menu-botones { display: flex; justify-content: space-between; gap: .6rem; padding-bottom: .3rem; border-bottom: 1px solid var(--linea); margin-bottom: .2rem; font-size: .85rem; }
+.ag-filtro .casilla { display: flex; align-items: center; gap: .45rem; padding: .25rem 0; font-size: .9rem; cursor: pointer; }

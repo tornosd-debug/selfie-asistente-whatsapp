@@ -11,7 +11,8 @@ const ag = {
   modo: localStorage.getItem("olivia-ag-modo") || "dia",
   pestana: "agenda",
   buscar: "",
-  ocultarAnuladas: localStorage.getItem("olivia-ag-anuladas") === "ocultar",
+  filtros: null,           // ver «Filtros del buscador»
+  categorias: null,
   ancho: localStorage.getItem("olivia-ag-ancho") === "si",
   citas: [],
   horarios: {},          // lunes ISO -> respuesta de /horarios/semana
@@ -70,9 +71,17 @@ $$("[data-ag-agrupar]").forEach((b) => b.addEventListener("click", () => {
   if (ag.modo !== "dia") ag.modo = "dia";
   cargarAgenda();
 }));
-$("#ag-anuladas").addEventListener("click", () => {
-  ag.ocultarAnuladas = !ag.ocultarAnuladas;
-  localStorage.setItem("olivia-ag-anuladas", ag.ocultarAnuladas ? "ocultar" : "ver");
+$("#ag-filtros-abrir").addEventListener("click", () => {
+  const caja = $("#ag-filtros");
+  caja.hidden = !caja.hidden;
+  $("#ag-filtros-abrir").setAttribute("aria-expanded", String(!caja.hidden));
+  $("#ag-filtros-abrir").textContent = caja.hidden ? "▾" : "▴";
+  if (!caja.hidden) pintarFiltros();
+});
+$("#ag-filtros-limpiar").addEventListener("click", () => {
+  ag.filtros = filtrosPorDefecto();
+  guardarFiltros();
+  pintarFiltros();
   pintarAgenda();
 });
 $("#ag-ancho").addEventListener("click", () => {
@@ -151,8 +160,71 @@ function esDeOtra(c) {
   return Boolean(p && !p.activa);
 }
 
+// --- Filtros del buscador (como el desplegable «Buscar» de Koibox): familias, empleadas, cabinas, estados ---
+// Una lista vacía = todas. Estados por defecto como Koibox: sin anuladas ni perdidas.
+
+const ESTADOS = ["Realizada", "Pendiente", "Anulada por centro", "Perdida", "Anulada por el usuario", "Sin confirmación", "Bonificada"];
+const ESTADOS_POR_DEFECTO = ["Realizada", "Pendiente", "Sin confirmación", "Bonificada"];
+
+function filtrosPorDefecto() {
+  return { categorias: [], profesionales: [], recursos: [], estados: [...ESTADOS_POR_DEFECTO] };
+}
+function leerFiltros() {
+  try { return { ...filtrosPorDefecto(), ...JSON.parse(localStorage.getItem("olivia-ag-filtros") || "{}") }; } catch { return filtrosPorDefecto(); }
+}
+ag.filtros = leerFiltros();
+function guardarFiltros() { localStorage.setItem("olivia-ag-filtros", JSON.stringify(ag.filtros)); }
+
+async function pintarFiltros() {
+  if (!ag.categorias) { try { ag.categorias = await api("/categorias"); } catch { ag.categorias = []; } }
+  if (!estado.recursos) { try { estado.recursos = await api("/recursos"); } catch { estado.recursos = []; } }
+  const estadosVistos = [...new Set(ag.citas.map((c) => c.estado).filter(Boolean))];
+  const opciones = {
+    categorias: { titulo: "Familias", lista: ag.categorias.filter((c) => c.servicios).map((c) => [String(c.id), c.nombre, c.color]) },
+    profesionales: { titulo: "Empleadas", lista: estado.profesionales.filter((p) => p.activa).map((p) => [String(p.id), p.nombre]) },
+    recursos: { titulo: "Cabinas y equipos", lista: estado.recursos.filter((r) => r.activo).map((r) => [String(r.id), r.nombre]) },
+    estados: { titulo: "Estados", lista: [...new Set([...ESTADOS, ...estadosVistos])].map((e) => [e, e]) },
+  };
+  for (const caja of $$("#ag-filtros .ag-filtro")) {
+    const clave = caja.dataset.filtro;
+    const { titulo, lista } = opciones[clave];
+    const marcados = new Set(ag.filtros[clave]);
+    const resumen = !marcados.size ? "Todas" : marcados.size === 1 ? (lista.find(([v]) => marcados.has(v))?.[1] || "1") : `${marcados.size} seleccionadas`;
+    caja.innerHTML = `<details><summary><span class="nota">${titulo}</span> <b>${esc(resumen)}</b></summary>
+      <div class="menu">
+        <div class="menu-botones"><button class="enlace" data-todos="1">Marcar todos</button><button class="enlace" data-todos="0">Desmarcar todos</button></div>
+        ${lista.map(([v, n, color]) => `<label class="casilla"><input type="checkbox" value="${esc(v)}" ${marcados.has(v) ? "checked" : ""}>
+          ${color ? `<span class="muestra" style="background:${esc(color)}"></span>` : ""}${esc(n)}</label>`).join("") || `<p class="nota">Nada que elegir.</p>`}
+      </div></details>`;
+    const aplicar = () => {
+      ag.filtros[clave] = $$("input:checked", caja).map((i) => i.value);
+      guardarFiltros();
+      const abierto = $("details", caja).open;
+      pintarFiltros().then(() => { $("details", caja).open = abierto; });
+      pintarAgenda();
+    };
+    $$("input", caja).forEach((i) => i.addEventListener("change", aplicar));
+    $$("[data-todos]", caja).forEach((b) => b.addEventListener("click", () => {
+      $$("input", caja).forEach((i) => { i.checked = b.dataset.todos === "1"; });
+      aplicar();
+    }));
+  }
+  const activos = ["categorias", "profesionales", "recursos"].some((k) => ag.filtros[k].length) ||
+    ag.filtros.estados.join() !== ESTADOS_POR_DEFECTO.join();
+  $("#ag-filtros-abrir").classList.toggle("activa", activos);
+}
+
+function pasaFiltros(c) {
+  const f = ag.filtros;
+  if (f.categorias.length && !c.categoria_ids?.some((id) => f.categorias.includes(String(id)))) return false;
+  if (f.profesionales.length && !f.profesionales.includes(String(c.profesional_id))) return false;
+  if (f.recursos.length && !c.recurso_ids?.some((id) => f.recursos.includes(String(id)))) return false;
+  if (f.estados.length && !f.estados.includes(c.estado || "")) return false;
+  return true;
+}
+
 function citasVisibles() {
-  return ag.citas.filter((c) => (ag.verOtras || !esDeOtra(c)) && (!ag.ocultarAnuladas || !ANULADA.test(c.estado || "")) &&
+  return ag.citas.filter((c) => (ag.verOtras || !esDeOtra(c)) && pasaFiltros(c) &&
     (!ag.buscar || `${c.clienta || ""} ${c.clienta_movil || ""} ${c.titulo || ""} ${c.servicios.join(" ")} ${c.profesional || ""} ${c.recursos.join(" ")}`
       .toLowerCase().includes(ag.buscar)));
 }
@@ -163,8 +235,6 @@ function pintarAgenda() {
   $("#ag-otras").innerHTML = otras ? `${otras} cita${otras > 1 ? "s" : ""} de personas que ya no están en el equipo ${ag.verOtras ? "a la vista" : "ocultas"}.
     <button class="enlace" id="ag-ver-otras">${ag.verOtras ? "Ocultarlas" : "Verlas"}</button>` : "";
   $("#ag-ver-otras")?.addEventListener("click", () => { ag.verOtras = !ag.verOtras; pintarAgenda(); });
-  $("#ag-anuladas").classList.toggle("activa", ag.ocultarAnuladas);
-  $("#ag-anuladas").title = ag.ocultarAnuladas ? "Mostrar anuladas y perdidas" : "Ocultar anuladas y perdidas";
   $("#ag-ancho").classList.toggle("activa", ag.ancho);
   $("#agenda").classList.toggle("ancha", ag.ancho);
   $("#agenda").classList.toggle("mes", ag.modo === "mes");
@@ -194,9 +264,16 @@ function carriles(lista) {
   return orden;
 }
 
+// Las citas realizadas salen en un tono más oscuro de su color, como en Koibox
+function oscurecer(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (v) => Math.round(v * 0.8).toString(16).padStart(2, "0");
+  return `#${f(n >> 16)}${f((n >> 8) & 255)}${f(n & 255)}`;
+}
+
 function iconos(c) {
   const a = c.avisos;
-  return (a?.recursos_ocupados?.length ? "⛔ " : "") + (a?.consentimientos_pendientes?.length ? "✍ " : "") +
+  return (/realizad/i.test(c.estado || "") ? "✓ " : "") + (a?.recursos_ocupados?.length ? "⛔ " : "") + (a?.consentimientos_pendientes?.length ? "✍ " : "") +
     (c.observaciones ? "≡ " : "") + (/online|web|widget|app/i.test(c.origen || "") ? "@ " : "");
 }
 
@@ -210,7 +287,8 @@ function bloqueCita(x, otra) {
   const avisoTexto = a ? [a.recursos_ocupados?.length ? "Ocupado a la vez por otra cita: " + a.recursos_ocupados.join(", ") : "",
     a.consentimientos_pendientes?.length ? "Sin firmar: " + a.consentimientos_pendientes.join(", ") : ""].filter(Boolean).join(" · ") : "";
   // Color de la familia del servicio, como en Koibox; los avisos ⛔/✍ mandan sobre el color
-  const color = !clase && /^#[0-9a-f]{6}$/i.test(c.color || "") ? `;background:${c.color}` : "";
+  const realizada = /realizad/i.test(c.estado || "");
+  const color = !clase && /^#[0-9a-f]{6}$/i.test(c.color || "") ? `;background:${realizada ? oscurecer(c.color) : c.color}` : "";
   const ancho = 100 / (x.de || 1);
   const quien = c.clienta ? `[${c.clienta}${c.clienta_movil ? ` - ${c.clienta_movil}` : ""}]` : "";
   return `<div class="cita-bloque ${anulada ? "anulada" : ""} ${clase}" data-cita="${c.id}"
@@ -259,7 +337,8 @@ function pintarDia() {
   const citas = citasVisibles();
   const columnas = new Map();
   if (estado.agrupar === "recurso") {
-    for (const r of (estado.recursos || []).filter((x) => x.activo)) columnas.set(r.nombre, []);
+    const elegidos = ag.filtros.recursos;
+    for (const r of (estado.recursos || []).filter((x) => x.activo && (!elegidos.length || elegidos.includes(String(x.id))))) columnas.set(r.nombre, []);
     for (const c of citas) {
       for (const clave of (c.recursos.length ? c.recursos : ["Sin cabina"])) {
         if (!columnas.has(clave)) columnas.set(clave, []);
@@ -267,7 +346,8 @@ function pintarDia() {
       }
     }
   } else {
-    for (const p of estado.profesionales.filter((x) => x.activa)) columnas.set(p.nombre, []);
+    const elegidas = ag.filtros.profesionales;
+    for (const p of estado.profesionales.filter((x) => x.activa && (!elegidas.length || elegidas.includes(String(x.id))))) columnas.set(p.nombre, []);
     for (const c of citas) {
       const clave = c.profesional || "Sin asignar";
       if (!columnas.has(clave)) columnas.set(clave, []);
@@ -618,3 +698,8 @@ async function cargarNotas() {
 setInterval(() => {
   if (!$("#vista-agenda").hidden && ag.pestana === "agenda" && ag.modo !== "mes" && !document.hidden) pintarAgenda();
 }, 60000);
+
+// Solo un desplegable de filtros abierto a la vez; se cierra al pulsar fuera
+document.addEventListener("click", (e) => {
+  for (const d of $$("#ag-filtros details[open]")) if (!d.contains(e.target)) d.open = false;
+});

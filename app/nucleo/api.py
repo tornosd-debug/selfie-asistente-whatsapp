@@ -93,6 +93,7 @@ def _cita(c: Cita) -> dict:
         "servicios": [s.nombre for s in c.servicios], "recursos": [r.nombre for r in c.recursos],
         # Color de la familia del primer servicio que la tenga (como la agenda de Koibox)
         "color": next((s.categoria.color for s in c.servicios if s.categoria and s.categoria.color), ""),
+        "categoria_ids": sorted({s.categoria_id for s in c.servicios if s.categoria_id}),
         "recurso_ids": [r.id for r in c.recursos], "precio": float(c.precio) if c.precio is not None else None,
         "borrada_en_koibox": c.borrada_en_koibox,
     }
