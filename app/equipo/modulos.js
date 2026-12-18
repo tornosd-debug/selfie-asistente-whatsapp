@@ -6,8 +6,8 @@
 
 const MODULOS = [
   { vista: "catalogo", texto: "Categoría", enConfiguracion: true, cargar: () => cargarCatalogo() },
-  { vista: "bonos", texto: "Bonos", cargar: () => cargarBonos() },
-  { vista: "horarios", texto: "Horarios", cargar: () => cargarHorarios() },
+  { vista: "bonos", texto: "Bonos", enConfiguracion: true, cargar: () => cargarBonos() },
+  { vista: "horarios", texto: "Horarios", enConfiguracion: true, cargar: () => cargarHorarios() },
   { vista: "cifras", texto: "Estadísticas", soloAdmin: true, cargar: () => cargarCifras() },
 ];
 const mod = { conIva: localStorage.getItem("olivia-cifras-iva") !== "no", pestana: "servicios", productos: [], servicios: null, semana: hoyISO(), filtroBonos: "vigentes" };
@@ -48,7 +48,6 @@ function error(caja, err) {
   sincronizar();
   $("#app").insertAdjacentHTML("beforeend", `
     <section id="vista-catalogo" class="vista modulo" hidden>
-      <div class="pestanas config-pestanas"><button class="secundario" data-config="equipo">Equipo e importación</button><button class="secundario activa" data-config="catalogo">Categoría</button></div>
       <div class="modulo-cabecera">
         <div class="pestanas">
           <button class="secundario activa" data-pestana="servicios">Servicios</button>
@@ -147,7 +146,13 @@ function error(caja, err) {
       <div id="cumpleanos"></div>
     </section>`);
   enlazar();
-  // Configuración: pestañas «Equipo e importación» y «Categoría»
+  // Configuración (antes «Equipo»): pestañas «Equipo e importación», «Categoría», «Bonos» y «Horarios». Los bonos de cada
+  // cliente se ven en su ficha; aquí quedan el listado general y su importador.
+  const CONFIG = [["equipo", "Equipo e importación"], ["catalogo", "Categoría"], ["bonos", "Bonos"], ["horarios", "Horarios"]];
+  for (const [vista] of CONFIG) {
+    $(`#vista-${vista}`).insertAdjacentHTML("afterbegin", `<div class="pestanas config-pestanas">${CONFIG.map(([v, t]) =>
+      `<button class="secundario${v === vista ? " activa" : ""}" data-config="${v}">${t}</button>`).join("")}</div>`);
+  }
   $$("[data-config]").forEach((b) => b.addEventListener("click", () => irA(b.dataset.config)));
 })();
 
