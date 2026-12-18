@@ -1,0 +1,66 @@
+/* Caja (como Koibox) */
+.caja h2 { margin: 0; font-size: 1.15rem; }
+.caja h2 small { margin-left: .4rem; }
+.cj-sub { margin: .8rem 0 .4rem; font-size: .9rem; color: var(--suave); font-weight: 500; }
+.cj-acciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .5rem; background: var(--papel);
+  border: 1px solid var(--linea); border-radius: var(--radio); padding: .8rem; }
+.cj-acciones button { display: flex; flex-direction: column; align-items: center; gap: .35rem; background: none; color: inherit; border: 0;
+  padding: .4rem; font-size: .85rem; cursor: pointer; border-radius: 8px; }
+.cj-acciones button:hover { background: var(--fondo, #f4f4f4); }
+.cj-ico { width: 2rem; height: 2rem; border-radius: 8px; display: grid; place-items: center; color: #fff; font-size: 1rem; }
+.cj-verde { background: #2e9e57; } .cj-naranja { background: #e07b17; } .cj-azul { background: #1e88e5; }
+.cj-verde-osc { background: #3a8a3d; } .cj-gris { background: #8a8f98; }
+.cj-buscar { margin: .8rem 0; padding: .6rem 1rem; }
+.cj-buscar summary { cursor: pointer; font-weight: 500; }
+.cj-buscar .cl-filtros { padding: .6rem 0 0; border: 0; background: none; }
+.cj-tabla td:last-child { width: 2rem; }
+.cj-tabla th.ordenable { cursor: pointer; user-select: none; }
+.cj-descuadre { color: var(--error); font-weight: 600; }
+.cj-menu { position: relative; }
+.cj-menu-abrir { font-size: 1.2rem; padding: 0 .4rem; }
+.cj-menu-lista { position: absolute; right: 0; top: 100%; z-index: 5; background: var(--papel); border: 1px solid var(--linea);
+  border-radius: 8px; box-shadow: 0 6px 20px #0002; display: flex; flex-direction: column; min-width: 220px; padding: .3rem 0; }
+.cj-menu-lista[hidden] { display: none; }
+.cj-menu-lista button { background: none; color: inherit; border: 0; text-align: left; padding: .5rem .9rem; font-size: .88rem; cursor: pointer; }
+.cj-menu-lista button:hover { background: var(--fondo, #f4f4f4); }
+.cj-devolucion td { color: var(--error); }
+tr.cj-venta td { color: #2e7d32; }
+tr[data-venta] { cursor: pointer; }
+
+/* Ventanas */
+.cj-ventana { width: min(980px, 96vw); max-height: 92vh; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.cj-ventana.cj-estrecha { width: min(560px, 96vw); }
+.cj-ventana.cj-media { width: min(760px, 96vw); }
+.cj-ventana.cj-ancha { width: min(1200px, 96vw); }
+.cj-ventana > header { display: flex; justify-content: space-between; align-items: center; padding: .8rem 1.2rem; border-bottom: 1px solid var(--linea); }
+.cj-ventana > header h3 { margin: 0; font-size: 1.05rem; }
+.cj-cuerpo { padding: 1rem 1.2rem; overflow-y: auto; }
+.cj-cuerpo h4 { margin: 1rem 0 .4rem; }
+.cj-ventana > footer { display: flex; justify-content: flex-end; gap: .5rem; padding: .7rem 1.2rem; border-top: 1px solid var(--linea); }
+.cj-cifras { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; margin-bottom: .6rem; }
+.cj-cifras .tarjeta, .cj-cifras-una { display: flex; flex-direction: column; gap: .2rem; padding: .9rem 1.1rem; }
+.cj-cifras b, .cj-cifras-una b { font-size: 1.7rem; }
+.cj-cifras-una { margin-bottom: .8rem; }
+.cj-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.cj-ancho { grid-column: 1 / -1; display: grid; gap: .2rem; }
+.cj-form { display: grid; gap: .6rem; }
+.cj-form label { display: grid; gap: .2rem; font-size: .88rem; }
+.cj-con-boton { display: flex; gap: .4rem; }
+.cj-con-boton input { flex: 1; }
+.cj-ceros { margin: .6rem 0; }
+.cj-scroll { overflow-x: auto; }
+.cj-total td { font-weight: 700; }
+.cj-billete { display: grid; grid-template-columns: 4rem 1fr; align-items: center; gap: .5rem; margin-bottom: .35rem; }
+.cj-billete input { width: 100%; min-width: 0; }
+.cj-billete span { background: var(--fondo, #f1f1f1); border-radius: 999px; text-align: center; padding: .25rem; font-size: .85rem; }
+.cj-capa { z-index: 60; }
+.cj-tipos { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .4rem 1rem; border: 0; padding: 0; margin: 0; }
+.cj-tipos label.casilla { flex-direction: row; align-items: center; gap: .35rem; white-space: nowrap; color: inherit; font-size: .88rem; }
+.cj-tipos legend { font-size: .8rem; color: var(--suave); padding: 0; margin-bottom: .2rem; }
+.cj-venta-cabecera { display: flex; justify-content: space-between; align-items: center; margin-bottom: .6rem; }
+.cj-total-venta { font-size: 1.6rem; font-weight: 700; }
+.cj-totales { max-width: 360px; margin-left: auto; margin-top: .6rem; }
+.cj-solo-impresion { margin-top: .8rem; }
+@media (max-width: 720px) {
+  .cj-cifras, .cj-dos { grid-template-columns: 1fr; }
+}

@@ -1,0 +1,515 @@
+// Caja (como la pantalla de Koibox): días de caja, resumen del día, ingreso, extracción, arqueo/cierre con
+// contador de billetes, buscar venta y buscar movimientos. Lo de Koibox llega solo (copia cada 15 min).
+// Lo que se apunta aquí es registro interno de OlivIA: sale marcado y no cambia nada en Koibox.
+
+const cj = { desde: "", hasta: "", ventas: { pagina: 1, orden: "fecha", sentido: "desc", filtros: {} },
+  opciones: null, servicios: null, resumen: null, ceros: true, pagMov: 1 };
+const TIPO_MOV = { apertura: "Apertura de caja", venta: "Venta", deuda: "Abono de deuda", ingreso: "Ingreso",
+  extraccion: "Extracción", cuota: "Cuota", otro: "Otro" };
+
+(function montarCaja() {
+  const b = document.createElement("button");
+  b.dataset.vista = "caja";
+  b.textContent = "Caja";
+  b.addEventListener("click", () => irA("caja"));
+  $(".barra nav").insertBefore(b, $('.barra nav [data-vista="bonos"]') || $("#nav-equipo"));
+  $("#app").insertAdjacentHTML("beforeend", `
+    <section id="vista-caja" class="vista modulo caja" hidden>
+      <div id="cj-principal">
+        <div class="modulo-cabecera">
+          <h2>Caja</h2>
+          <button type="button" class="secundario" id="cj-exportar" hidden>Exportar cajas</button>
+        </div>
+        <p class="nota">Las ventas y los movimientos de Koibox llegan solos cada 15 minutos. Lo que apuntes aquí (ingresos, extracciones, cierres) es un registro de OlivIA y sale marcado: no cambia nada en Koibox.</p>
+        <h3 class="cj-sub">Caja del día</h3>
+        <div class="cj-acciones">
+          <button type="button" data-accion="ingreso"><span class="cj-ico cj-verde">⬇</span>Ingreso</button>
+          <button type="button" data-accion="extraccion"><span class="cj-ico cj-naranja">⬆</span>Extracción</button>
+          <button type="button" data-accion="resumen"><span class="cj-ico cj-azul">👁</span>Resumen</button>
+          <button type="button" data-accion="cierre"><span class="cj-ico cj-verde-osc">🔒</span>Arqueo / Cierre</button>
+          <button type="button" data-accion="ventas"><span class="cj-ico cj-gris">🔍</span>Buscar venta</button>
+          <button type="button" data-accion="movimientos"><span class="cj-ico cj-gris">⇄</span>Buscar movimientos</button>
+        </div>
+        <details class="tarjeta cj-buscar">
+          <summary>🔍 Buscar</summary>
+          <form id="cj-fechas" class="cl-filtros">
+            <label>Inicio fecha <input type="date" name="desde"></label>
+            <label>Fin fecha <input type="date" name="hasta"></label>
+            <div class="cl-filtros-botones"><button type="submit">Buscar</button></div>
+          </form>
+        </details>
+        <div id="cj-dias"></div>
+      </div>
+      <div id="cj-ventas" hidden></div>
+    </section>`);
+  CARGAR_VISTA.caja = () => {
+    $("#cj-exportar").hidden = estado.yo?.rol !== "admin";
+    if (!$("#cj-ventas").hidden) return cargarVentasCaja();
+    cargarDiasCaja();
+  };
+  $$("#vista-caja .cj-acciones button").forEach((x) => x.addEventListener("click", () => accionCaja(x.dataset.accion)));
+  $("#cj-fechas").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    cj.desde = f.get("desde") || "";
+    cj.hasta = f.get("hasta") || "";
+    cargarDiasCaja();
+  });
+  $("#cj-exportar").addEventListener("click", () => descargarCaja(`/caja/dias/exportar?${new URLSearchParams(rangoCaja())}`, "cajas.csv", $("#cj-exportar")));
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".cj-menu")) $$(".cj-menu-lista").forEach((m) => { m.hidden = true; });
+  });
+})();
+
+function rangoCaja() {
+  const p = {};
+  if (cj.desde) p.desde = cj.desde;
+  if (cj.hasta) p.hasta = cj.hasta;
+  return p;
+}
+
+function accionCaja(accion) {
+  if (accion === "ingreso" || accion === "extraccion") return ventanaMovimiento(accion);
+  if (accion === "resumen") return abrirResumenCaja(hoyISO());
+  if (accion === "cierre") return abrirCierreCaja(hoyISO());
+  if (accion === "ventas") return abrirBuscarVentas();
+  if (accion === "movimientos") return abrirBuscarMovimientos();
+}
+
+async function descargarCaja(ruta, nombre, boton) {
+  if (boton) boton.disabled = true;
+  try {
+    const r = await fetch(API + ruta, { headers: { Authorization: `Bearer ${localStorage.getItem("pase")}` } });
+    if (!r.ok) throw new Error(`Error ${r.status}`);
+    const url = URL.createObjectURL(await r.blob());
+    const a = Object.assign(document.createElement("a"), { href: url, download: nombre });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (err) { alert(err.message); } finally { if (boton) boton.disabled = false; }
+}
+
+function fechaCaja(iso) {
+  const t = new Date(iso + "T12:00:00").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+function menuCaja(opciones) {
+  return `<div class="cj-menu"><button type="button" class="enlace cj-menu-abrir" aria-label="Opciones">⋮</button>
+    <div class="cj-menu-lista" hidden>${opciones.map(([accion, texto]) => `<button type="button" data-menu="${accion}">${texto}</button>`).join("")}</div></div>`;
+}
+
+function activarMenus(raiz, manejar) {
+  $$(".cj-menu-abrir", raiz).forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const lista = b.nextElementSibling;
+    const abierta = !lista.hidden;
+    $$(".cj-menu-lista").forEach((m) => { m.hidden = true; });
+    lista.hidden = abierta;
+  }));
+  $$(".cj-menu-lista [data-menu]", raiz).forEach((b) => b.addEventListener("click", () => {
+    b.parentElement.hidden = true;
+    manejar(b.dataset.menu, b.closest("[data-id]")?.dataset.id);
+  }));
+}
+
+// --- Días de caja ---------------------------------------------------------------
+
+async function cargarDiasCaja() {
+  const caja = $("#cj-dias");
+  caja.innerHTML = `<p class="nota">Cargando…</p>`;
+  try {
+    const r = await api(`/caja/dias?${new URLSearchParams(rangoCaja())}`);
+    const f = $("#cj-fechas");
+    f.desde.value = r.desde;
+    f.hasta.value = r.hasta;
+    if (!r.dias.length) {
+      caja.innerHTML = `<p class="vacio">No hay movimientos de caja en estas fechas. La copia de Koibox trae el día de hoy cada 15 minutos y los últimos 7 días cada noche.</p>`;
+      return;
+    }
+    caja.innerHTML = `<table class="tabla cj-tabla"><thead><tr><th>Fecha</th><th class="num">Caja inicial</th><th class="num">Abonos efectivo</th>
+      <th class="num">Ingresos</th><th class="num">Extracciones</th><th class="num">Efectivo en caja</th><th class="num">Descuadre</th><th class="num">Caja</th><th></th></tr></thead>
+      <tbody>${r.dias.map((d) => `<tr data-id="${d.fecha}">
+        <td>${esc(fechaCaja(d.fecha))}</td><td class="num">${euros(d.apertura)}</td><td class="num">${euros(d.abonos_efectivo)}</td>
+        <td class="num">${euros(d.ingresos)}${d.olivia.ingresos ? ` <span class="marca-olivia" title="Apuntado en OlivIA">+${euros(d.olivia.ingresos)}</span>` : ""}</td>
+        <td class="num">${euros(d.extracciones)}${d.olivia.extracciones ? ` <span class="marca-olivia" title="Apuntado en OlivIA">+${euros(d.olivia.extracciones)}</span>` : ""}</td>
+        <td class="num">${euros(d.efectivo_en_caja)}</td>
+        <td class="num ${d.descuadre ? "cj-descuadre" : ""}">${d.descuadre == null ? "" : euros(d.descuadre)}${d.cerrada_en_olivia ? ` <span class="marca-olivia" title="Cierre hecho en OlivIA">OlivIA</span>` : ""}</td>
+        <td class="num"><b>${euros(d.caja)}</b></td>
+        <td>${menuCaja([["detalle", "👁 Detalles de la caja"], ["imprimir", "🖨 Imprimir"], ["cierre", "✎ Arqueo / cierre"]])}</td></tr>`).join("")}</tbody></table>`;
+    activarMenus(caja, (accion, fecha) => {
+      if (accion === "detalle") abrirResumenCaja(fecha);
+      if (accion === "imprimir") abrirResumenCaja(fecha, true);
+      if (accion === "cierre") abrirCierreCaja(fecha);
+    });
+  } catch (err) { caja.innerHTML = `<p class="error">${esc(err.message)}</p>`; }
+}
+
+// --- Ventanas -------------------------------------------------------------------
+
+function ventanaCaja(titulo, cuerpo, pie = "", clase = "") {
+  const caja = cajaNueva();
+  caja.innerHTML = `<div class="tarjeta cj-ventana ${clase}" role="dialog" aria-label="${esc(titulo)}">
+    <header><h3>${titulo}</h3><button type="button" class="enlace cj-cerrar" aria-label="Cerrar">✕</button></header>
+    <div class="cj-cuerpo">${cuerpo}</div>${pie ? `<footer>${pie}</footer>` : ""}</div>`;
+  $(".cj-cerrar", caja).addEventListener("click", cerrarNueva);
+  caja.onclick = (e) => { if (e.target === caja) cerrarNueva(); };
+  return caja;
+}
+
+function ventanaMovimiento(tipo) {
+  const ingreso = tipo === "ingreso";
+  const caja = ventanaCaja(ingreso ? "Ingreso" : "Extracción", `
+    <p class="nota">${ingreso ? "Un ingreso es una entrada de dinero en efectivo en la caja del día que no va unida a ninguna venta. Por ejemplo: 20 € para cambio."
+      : "Una extracción es una salida de dinero en efectivo de la caja del día que no va unida a ninguna venta. Por ejemplo: 20 € para comprar revistas."}</p>
+    <p class="nota"><span class="marca-olivia">OlivIA</span> Se apunta solo en OlivIA; en Koibox hay que hacerlo también mientras se cobre allí.</p>
+    <form class="cj-form" id="cj-form-mov">
+      <label>Fecha <input type="date" name="fecha" value="${hoyISO()}" required></label>
+      <label>Descripción <input name="descripcion" maxlength="300" value="${ingreso ? "Ingreso en caja" : "Extracción en caja"}"></label>
+      <label>Importe (€) <input type="number" name="importe" min="0.01" step="0.01" required></label>
+      <p class="error" role="alert"></p>
+    </form>`, `<button type="submit" form="cj-form-mov">💾 Guardar</button>`, "cj-estrecha");
+  $("#cj-form-mov", caja).addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    try {
+      await api("/caja/movimientos", { method: "POST", body: JSON.stringify({ tipo, fecha: f.get("fecha"), descripcion: f.get("descripcion"), importe: Number(f.get("importe")) }) });
+      cerrarNueva();
+      cargarDiasCaja();
+    } catch (err) { $(".error", caja).textContent = err.message; }
+  });
+  $("[name=importe]", caja).focus();
+}
+
+async function abrirResumenCaja(fecha, imprimir = false) {
+  const caja = ventanaCaja(`Resumen de caja · ${esc(fechaCaja(fecha))}`, `<p class="nota">Cargando…</p>`,
+    `<button type="button" class="cj-imprimir">🖨 Imprimir</button>`, "cj-ancha");
+  $(".cj-imprimir", caja).addEventListener("click", () => imprimirCaja($(".cj-ventana", caja)));
+  try {
+    cj.resumen = await api(`/caja/dia/${fecha}`);
+    cj.pagMov = 1;
+    pintarResumenCaja(caja);
+    if (imprimir) imprimirCaja($(".cj-ventana", caja));
+  } catch (err) { $(".cj-cuerpo", caja).innerHTML = `<p class="error">${esc(err.message)}</p>`; }
+}
+
+function pintarResumenCaja(caja) {
+  const r = cj.resumen;
+  const movs = r.movimientos.filter((m) => cj.ceros || m.importe !== 0);
+  const paginas = Math.max(1, Math.ceil(movs.length / 50));
+  cj.pagMov = Math.min(cj.pagMov, paginas);
+  const trozo = movs.slice((cj.pagMov - 1) * 50, cj.pagMov * 50);
+  const filas = (obj, extra = "") => Object.entries(obj).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${euros(v)}</td></tr>`).join("") + extra;
+  $(".cj-cuerpo", caja).innerHTML = `
+    <div class="cj-cifras">
+      <div class="tarjeta"><span class="nota">Caja del día</span><b>${euros(r.caja_del_dia)}</b></div>
+      <div class="tarjeta"><span class="nota">Efectivo en caja</span><b>${euros(r.efectivo_en_caja)}</b></div>
+    </div>
+    ${r.olivia.ingresos || r.olivia.extracciones ? `<p class="nota"><span class="marca-olivia">OlivIA</span> Apuntado solo en OlivIA, fuera de estas cuentas: ingresos ${euros(r.olivia.ingresos)}, extracciones ${euros(r.olivia.extracciones)}.</p>` : ""}
+    <label class="casilla cj-ceros"><input type="checkbox" ${cj.ceros ? "checked" : ""}> Mostrar importes a 0</label>
+    <h4>Movimientos de caja</h4>
+    ${trozo.length ? `<div class="cj-scroll"><table class="tabla"><thead><tr><th>Hora</th><th>Tipo</th><th>Descripción</th><th class="num">Importe</th><th class="num">Importe venta</th><th class="num">Impuestos venta</th><th>Forma de pago</th><th>Empleado</th></tr></thead>
+      <tbody>${trozo.map((m) => `<tr class="${m.tipo === "venta" ? "cj-venta" : ""}" ${m.venta_id ? `data-venta="${m.venta_id}"` : ""}>
+        <td>${esc(m.hora)}</td><td>${esc(TIPO_MOV[m.tipo] || m.tipo)}${m.de_olivia ? ` <span class="marca-olivia">OlivIA</span>` : ""}</td>
+        <td>${esc(m.descripcion)}</td><td class="num">${euros(m.importe)}</td><td class="num">${m.importe_venta == null ? "" : euros(m.importe_venta)}</td>
+        <td class="num">${m.impuestos_venta == null ? "" : euros(m.impuestos_venta)}</td><td>${esc(m.forma_pago)}</td><td>${esc(m.empleado)}</td></tr>`).join("")}</tbody></table></div>
+      ${paginas > 1 ? `<div class="cl-paginas"><button type="button" class="enlace" data-pag="-1" ${cj.pagMov === 1 ? "disabled" : ""}>‹</button>${(cj.pagMov - 1) * 50 + 1}-${Math.min(cj.pagMov * 50, movs.length)} de ${movs.length}<button type="button" class="enlace" data-pag="1" ${cj.pagMov === paginas ? "disabled" : ""}>›</button></div>` : ""}`
+      : `<p class="vacio">Sin movimientos este día.</p>`}
+    <div class="cj-dos">
+      <div><h4>Ventas</h4><table class="tabla">${filas(r.ventas_por_forma, `<tr><td>Importe deudas generadas</td><td class="num">${euros(r.deudas_generadas)}</td></tr>`)}</table></div>
+      <div><h4>Abonos de deudas</h4><table class="tabla">${filas(r.abonos_por_forma, `<tr class="cj-total"><td>Total</td><td class="num">${euros(r.abonos_total)}</td></tr>`)}</table></div>
+    </div>
+    <h4>Empleados ${r.empleados_estimado ? `<span class="nota" title="Koibox no da el importe de cada servicio: se reparte el total de cada ticket según el precio de catálogo">(importes aproximados)</span>` : ""}</h4>
+    ${r.empleados.length ? `<table class="tabla"><thead><tr><th>Empleado</th><th class="num">Ventas</th><th class="num">Conceptos</th></tr></thead>
+      <tbody>${r.empleados.map((e) => `<tr><td>${esc(e.empleado)}</td><td class="num">${euros(e.ventas)}</td><td class="num">${e.conceptos}</td></tr>`).join("")}</tbody></table>` : `<p class="nota">Sin ventas.</p>`}`;
+  $(".cj-ceros input", caja).addEventListener("change", (e) => { cj.ceros = e.target.checked; pintarResumenCaja(caja); });
+  $$("[data-pag]", caja).forEach((b) => b.addEventListener("click", () => { cj.pagMov += Number(b.dataset.pag); pintarResumenCaja(caja); }));
+  $$("tr[data-venta]", caja).forEach((tr) => tr.addEventListener("click", () => verVentaCaja(tr.dataset.venta)));
+}
+
+function imprimirCaja(nodo, titulo = "Caja") {
+  const v = window.open("", "_blank", "width=900,height=700");
+  if (!v) return;
+  const copia = nodo.cloneNode(true);
+  $$("button, input[type=checkbox], .cj-menu", copia).forEach((x) => x.remove());
+  v.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(titulo)}</title>
+    <style>body{font:13px system-ui,sans-serif;margin:16px;color:#222}table{width:100%;border-collapse:collapse;margin:.4rem 0}th,td{text-align:left;padding:4px 6px;border-bottom:1px solid #ddd}
+    .num{text-align:right}.cj-cifras,.cj-dos{display:flex;gap:16px}.cj-cifras>div,.cj-dos>div{flex:1}.cj-cifras b{display:block;font-size:20px}
+    .marca-olivia{font-size:10px;border:1px solid #888;border-radius:4px;padding:0 3px}.nota{color:#666}h3{margin:0 0 8px}</style></head>
+    <body>${copia.innerHTML}</body></html>`);
+  v.document.close();
+  v.focus();
+  v.print();
+}
+
+// --- Arqueo / cierre ----------------------------------------------------------------
+
+const BILLETES = ["0.01", "0.02", "0.05", "0.1", "0.2", "0.5", "1", "2", "5", "10", "20", "50", "100", "200", "500"];
+
+async function abrirCierreCaja(fecha) {
+  const caja = ventanaCaja(`Cierre de caja ${new Date(fecha + "T12:00:00").toLocaleDateString("es-ES")}`, `<p class="nota">Cargando…</p>`,
+    `<button type="submit" form="cj-form-cierre">💾 Guardar</button>`);
+  let r;
+  try { r = await api(`/caja/dia/${fecha}`); } catch (err) { $(".cj-cuerpo", caja).innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
+  const a = r.arqueo, c = r.cierre;
+  const recuento = { ...(c?.recuento || {}) };
+  $(".cj-cuerpo", caja).innerHTML = `
+    <p class="nota">En el arqueo/cierre de caja cuentan todos los movimientos de caja en efectivo: ventas, abonos de deudas, apertura de caja, ingresos y extracciones (los de Koibox).</p>
+    <p class="nota"><span class="marca-olivia">OlivIA</span> El cierre se guarda solo en OlivIA; mientras se cobre en Koibox, ciérrala también allí.${c ? ` Último guardado por ${esc(c.hecho_por)}.` : ""}</p>
+    <div class="cj-cifras">
+      <div class="tarjeta"><span class="nota">Cantidad teórica</span><b>${euros(a.efectivo_teorico)}</b></div>
+      <div class="tarjeta"><span class="nota cj-descuadre-titulo">Descuadre</span><b class="cj-descuadre-valor"></b></div>
+    </div>
+    <form id="cj-form-cierre" class="cj-dos">
+      <div>
+        <h4>Resumen arqueo</h4>
+        <div class="tarjeta cj-form">
+          <label>Cantidad real (efectivo contado)
+            <span class="cj-con-boton"><input type="number" name="efectivo_real" min="0" step="0.01" value="${c ? c.efectivo_real : 0}" required>
+            <button type="button" class="secundario cj-contador" title="Contador de billetes y monedas">🧮</button></span></label>
+          <label>Caja siguiente jornada <input type="number" name="siguiente_jornada" min="0" step="0.01" value="${c ? c.siguiente_jornada : 0}" required></label>
+        </div>
+        <h4>Ventas y abonos con tarjeta</h4>
+        <div class="tarjeta cj-form">
+          <label>Cantidad teórica <input type="number" value="${a.tarjeta_teorica}" disabled></label>
+          <label>Cantidad real <input type="number" name="tarjeta_real" min="0" step="0.01" value="${c ? c.tarjeta_real : a.tarjeta_teorica}" required></label>
+        </div>
+      </div>
+      <div>
+        <h4>Ventas en efectivo</h4>
+        <table class="tabla"><tr><td>Importe tickets</td><td class="num">${euros(a.importe_tickets)}</td></tr><tr><td>Importe abonos</td><td class="num">${euros(a.importe_abonos)}</td></tr></table>
+        <h4>Movimientos no asociados a ventas</h4>
+        <table class="tabla"><tr><td>Caja inicial</td><td class="num">${euros(a.caja_inicial)}</td></tr><tr><td>Importe ingresos</td><td class="num">${euros(a.ingresos)}</td></tr><tr><td>Importe extracciones</td><td class="num">${euros(a.extracciones)}</td></tr></table>
+      </div>
+      <label class="cj-ancho">Observaciones <textarea name="observaciones" rows="3" maxlength="2000">${esc(c?.observaciones || "")}</textarea></label>
+      <p class="error cj-ancho" role="alert"></p>
+    </form>`;
+  const form = $("#cj-form-cierre", caja);
+  const descuadre = () => {
+    const d = Math.round((Number(form.efectivo_real.value || 0) - a.efectivo_teorico) * 100) / 100;
+    $(".cj-descuadre-valor", caja).textContent = euros(d);
+    $(".cj-descuadre-valor", caja).classList.toggle("cj-descuadre", d !== 0);
+  };
+  form.efectivo_real.addEventListener("input", descuadre);
+  descuadre();
+  $(".cj-contador", caja).addEventListener("click", () => contadorBilletes(recuento, (total) => { form.efectivo_real.value = total.toFixed(2); descuadre(); }));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(form);
+    try {
+      await api(`/caja/cierre/${fecha}`, { method: "PUT", body: JSON.stringify({
+        efectivo_real: Number(f.get("efectivo_real")), tarjeta_real: Number(f.get("tarjeta_real")),
+        siguiente_jornada: Number(f.get("siguiente_jornada")), recuento, observaciones: f.get("observaciones") || "" }) });
+      cerrarNueva();
+      if (estado.vista === "caja") cargarDiasCaja();
+    } catch (err) { $(".error", form).textContent = err.message; }
+  });
+}
+
+function contadorBilletes(recuento, alGuardar) {
+  const capa = document.createElement("div");
+  capa.className = "ag-cita-fondo cj-capa";
+  const fila = (b) => `<label class="cj-billete"><span>${b.replace(".", ",")}</span><input type="number" min="0" step="1" data-b="${b}" value="${recuento[b] || 0}"></label>`;
+  capa.innerHTML = `<div class="tarjeta cj-ventana cj-estrecha" role="dialog" aria-label="Contador de billetes y monedas">
+    <header><h3>Contador de billetes y monedas</h3><button type="button" class="enlace cj-cerrar-capa" aria-label="Cerrar">✕</button></header>
+    <div class="cj-cuerpo"><div class="tarjeta cj-cifras-una"><span class="nota">Total</span><b class="cj-total-billetes"></b></div>
+      <div class="cj-dos"><div>${BILLETES.slice(0, 8).map(fila).join("")}</div><div>${BILLETES.slice(8).map(fila).join("")}</div></div></div>
+    <footer><button type="button" class="secundario cj-limpiar">🧹 Limpiar contador</button><button type="button" class="cj-guardar-billetes">💾 Guardar</button></footer></div>`;
+  document.body.appendChild(capa);
+  const total = () => $$("[data-b]", capa).reduce((s, i) => s + Number(i.dataset.b) * Number(i.value || 0), 0);
+  const pintar = () => { $(".cj-total-billetes", capa).textContent = euros(Math.round(total() * 100) / 100); };
+  $$("[data-b]", capa).forEach((i) => i.addEventListener("input", pintar));
+  pintar();
+  $(".cj-cerrar-capa", capa).addEventListener("click", () => capa.remove());
+  $(".cj-limpiar", capa).addEventListener("click", () => { $$("[data-b]", capa).forEach((i) => { i.value = 0; }); pintar(); });
+  $(".cj-guardar-billetes", capa).addEventListener("click", () => {
+    $$("[data-b]", capa).forEach((i) => { const n = Math.max(0, Math.floor(Number(i.value || 0))); if (n) recuento[i.dataset.b] = n; else delete recuento[i.dataset.b]; });
+    alGuardar(Math.round(total() * 100) / 100);
+    capa.remove();
+  });
+}
+
+// --- Buscar ventas (pantalla aparte, como Koibox) -------------------------------------------
+
+async function opcionesCaja() {
+  if (!cj.opciones) cj.opciones = await api("/caja/opciones").catch(() => ({ formas_pago: [], categorias: [] }));
+  if (!cj.servicios) cj.servicios = await api("/catalogo/servicios").then((r) => r.categorias.flatMap((c) => c.servicios)).catch(() => []);
+  if (!estado.profesionales?.length) estado.profesionales = await api("/profesionales").catch(() => []);
+}
+
+async function abrirBuscarVentas() {
+  await opcionesCaja();
+  $("#cj-principal").hidden = true;
+  const v = $("#cj-ventas");
+  v.hidden = false;
+  const hoy = hoyISO();
+  const hace = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
+  const lista = (nombre, opciones) => `<select name="${nombre}"><option value="">Todos</option>${opciones}</select>`;
+  v.innerHTML = `
+    <div class="modulo-cabecera">
+      <button type="button" class="enlace" id="cj-volver">← Caja</button>
+      <h2>Buscar ventas <small id="cj-ventas-total" class="nota"></small></h2>
+      <button type="button" class="secundario" id="cj-exportar-ventas" ${estado.yo?.rol === "admin" ? "" : "hidden"}>Exportar ventas</button>
+    </div>
+    <details class="tarjeta cj-buscar" open>
+      <summary>🔍 Buscar</summary>
+      <form id="cj-filtros-ventas" class="cl-filtros">
+        <label>Número de ticket <input name="ticket"></label>
+        <label>Inicio fecha <input type="date" name="desde" value="${hace}"></label>
+        <label>Fin fecha <input type="date" name="hasta" value="${hoy}"></label>
+        <label>Importe mín. (ticket) <input type="number" name="importe_min" step="0.01"></label>
+        <label>Importe máx. (ticket) <input type="number" name="importe_max" step="0.01"></label>
+        <label>Empleados ${lista("empleado_id", (estado.profesionales || []).map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join(""))}</label>
+        <label>Nombre cliente <input name="nombre"></label>
+        <label>Primer apellido <input name="apellido1"></label>
+        <label>Segundo apellido <input name="apellido2"></label>
+        <label>Categorías ${lista("categoria", cj.opciones.categorias.map((c) => `<option>${esc(c)}</option>`).join(""))}</label>
+        <label>Servicio <input name="servicio" list="cj-lista-servicios" placeholder="Escribe y elige"></label>
+        <label>Producto o concepto <input name="concepto"></label>
+        <label>Pagado <select name="pagado"><option value="">Todos</option><option value="si">Sí</option><option value="no">No (con deuda)</option></select></label>
+        <label>Forma de pago ${lista("forma_pago", cj.opciones.formas_pago.map((f) => `<option>${esc(f)}</option>`).join(""))}</label>
+        <label>Origen <select name="origen"><option value="">Koibox y OlivIA</option><option value="koibox">Solo Koibox</option><option value="olivia">Solo OlivIA (no es ticket)</option></select></label>
+        <datalist id="cj-lista-servicios">${cj.servicios.map((s) => `<option value="${esc(s.nombre)}">`).join("")}</datalist>
+        <div class="cl-filtros-botones"><button type="submit">🔍 Buscar</button><button type="button" class="secundario" id="cj-limpiar-ventas">Limpiar filtros</button></div>
+      </form>
+    </details>
+    <p class="nota">Los importes mínimo y máximo miran el total del ticket. Imprimir factura, enviar por email y la venta rectificativa siguen en Koibox.</p>
+    <div id="cj-tabla-ventas"></div>`;
+  $("#cj-volver").addEventListener("click", () => { v.hidden = true; $("#cj-principal").hidden = false; cargarDiasCaja(); });
+  const form = $("#cj-filtros-ventas");
+  form.addEventListener("submit", (e) => { e.preventDefault(); cj.ventas.filtros = leerFiltrosVentas(); cj.ventas.pagina = 1; cargarVentasCaja(); });
+  $("#cj-limpiar-ventas").addEventListener("click", () => { form.reset(); cj.ventas.filtros = leerFiltrosVentas(); cj.ventas.pagina = 1; cargarVentasCaja(); });
+  $("#cj-exportar-ventas").addEventListener("click", () => descargarCaja(`/caja/ventas/exportar?${consultaVentas(false)}`, "ventas.csv", $("#cj-exportar-ventas")));
+  cj.ventas.filtros = leerFiltrosVentas();
+  cj.ventas.pagina = 1;
+  cargarVentasCaja();
+}
+
+function leerFiltrosVentas() {
+  const form = $("#cj-filtros-ventas");
+  const p = new URLSearchParams();
+  for (const [k, val] of new FormData(form).entries()) {
+    if (k === "servicio" || val === "") continue;
+    p.append(k, val);
+  }
+  const nombre = (form.servicio.value || "").trim().toLowerCase();
+  if (nombre) {
+    const s = (cj.servicios || []).find((x) => x.nombre.toLowerCase() === nombre);
+    p.append("servicio_id", s ? s.id : -1);
+  }
+  return p.toString();
+}
+
+function consultaVentas(conPagina = true) {
+  const p = new URLSearchParams(cj.ventas.filtros);
+  p.set("orden", cj.ventas.orden);
+  p.set("sentido", cj.ventas.sentido);
+  if (conPagina) p.set("pagina", cj.ventas.pagina);
+  return p.toString();
+}
+
+async function cargarVentasCaja() {
+  const caja = $("#cj-tabla-ventas");
+  if (!caja) return;
+  caja.innerHTML = `<p class="nota">Cargando…</p>`;
+  try {
+    const r = await api(`/caja/ventas?${consultaVentas()}`);
+    $("#cj-ventas-total").textContent = `${r.total.toLocaleString("es-ES")} ventas · ${euros(r.importe)}`;
+    const flecha = (c) => (cj.ventas.orden === c ? (cj.ventas.sentido === "asc" ? " ▲" : " ▼") : "");
+    const th = (c, t, num = false) => `<th data-orden="${c}" class="${num ? "num " : ""}ordenable">${t}${flecha(c)}</th>`;
+    const paginas = Math.max(1, Math.ceil(r.total / r.por_pagina));
+    caja.innerHTML = r.ventas.length ? `<div class="cj-scroll"><table class="tabla cj-tabla"><thead><tr>${th("ticket", "Ticket")}<th>Cliente</th><th>Empleado</th>${th("fecha", "Fecha")}
+      ${th("forma_pago", "Forma de pago")}<th>Pagado</th>${th("descuento", "Descuento", true)}${th("total", "Total", true)}<th></th></tr></thead>
+      <tbody>${r.ventas.map((x) => `<tr data-id="${x.id}" data-clienta="${x.clienta_id || ""}" class="${x.devolucion ? "cj-devolucion" : ""}">
+        <td>${esc(x.ticket)}${x.de_olivia ? ` <span class="marca-olivia">OlivIA · No es ticket</span>` : ""}</td><td>${esc(x.cliente)}</td><td>${esc(x.empleado)}</td>
+        <td>${new Date(x.fecha).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}</td>
+        <td>${esc(x.forma_pago)}</td><td>${x.pagado ? "Sí" : "<b>No</b>"}</td><td class="num">${x.descuento ? euros(x.descuento) : ""}</td><td class="num">${euros(x.total)}</td>
+        <td>${menuCaja([["ver", "👁 Ver venta"], ["ticket", "🖨 Imprimir ticket"], ...(x.clienta_id ? [["ficha", "👤 Ir a la ficha del cliente"]] : [])])}</td></tr>`).join("")}</tbody></table></div>
+      <div class="cl-paginas"><button type="button" class="enlace" data-pag="-1" ${r.pagina === 1 ? "disabled" : ""}>‹</button>
+        ${(r.pagina - 1) * r.por_pagina + 1}-${Math.min(r.pagina * r.por_pagina, r.total)} de ${r.total.toLocaleString("es-ES")}
+        <button type="button" class="enlace" data-pag="1" ${r.pagina >= paginas ? "disabled" : ""}>›</button></div>`
+      : `<p class="vacio">No hay ventas con estos filtros.</p>`;
+    $$("th[data-orden]", caja).forEach((t) => t.addEventListener("click", () => {
+      if (cj.ventas.orden === t.dataset.orden) cj.ventas.sentido = cj.ventas.sentido === "asc" ? "desc" : "asc";
+      else { cj.ventas.orden = t.dataset.orden; cj.ventas.sentido = "asc"; }
+      cj.ventas.pagina = 1;
+      cargarVentasCaja();
+    }));
+    $$("[data-pag]", caja).forEach((b) => b.addEventListener("click", () => { cj.ventas.pagina += Number(b.dataset.pag); cargarVentasCaja(); }));
+    activarMenus(caja, (accion, id) => {
+      if (accion === "ver") verVentaCaja(id);
+      if (accion === "ticket") verVentaCaja(id, true);
+      if (accion === "ficha") { const c = $(`tr[data-id="${id}"]`, caja).dataset.clienta; irA("clientas"); abrirFichaClienta(Number(c)); }
+    });
+  } catch (err) { caja.innerHTML = `<p class="error">${esc(err.message)}</p>`; }
+}
+
+async function verVentaCaja(id, imprimir = false) {
+  let v;
+  try { v = await api(`/caja/ventas/${id}`); } catch (err) { alert(err.message); return; }
+  const caja = ventanaCaja(`Venta ${esc(v.ticket)} ${v.de_olivia ? `<span class="marca-olivia">OlivIA · No es ticket</span>` : ""}`, `
+    <div class="cj-venta-cabecera"><div><b>${esc(v.cliente)}</b><br><span class="nota">${new Date(v.fecha).toLocaleString("es-ES")} · cobró ${esc(v.empleado || "—")}</span></div>
+      <div class="cj-total-venta">${euros(v.total)}</div></div>
+    <table class="tabla"><thead><tr><th>Concepto</th><th>Hecho por</th><th class="num">Cant.</th><th class="num">IVA</th><th class="num">Total</th></tr></thead>
+      <tbody>${v.lineas.map((l) => `<tr><td>${esc(l.concepto)}${l.categoria ? ` <small class="nota">${esc(l.categoria)}</small>` : ""}</td><td>${esc(l.empleado)}</td>
+        <td class="num">${l.cantidad}</td><td class="num">${l.iva ? `${l.iva} %` : ""}</td><td class="num">${v.importes_estimados ? "≈ " : ""}${euros(l.total)}</td></tr>`).join("")}</tbody></table>
+    ${v.importes_estimados ? `<p class="nota">≈ Koibox no da el importe de cada línea: se reparte el total del ticket (exacto) según el precio de catálogo.</p>` : ""}
+    <table class="tabla cj-totales"><tr><td>Base imponible</td><td class="num">${euros(v.subtotal)}</td></tr><tr><td>Impuestos</td><td class="num">${euros(v.impuestos)}</td></tr>
+      ${v.descuento ? `<tr><td>Descuento</td><td class="num">${euros(v.descuento)}</td></tr>` : ""}<tr class="cj-total"><td>Total</td><td class="num">${euros(v.total)}</td></tr>
+      ${v.pagos.map((p) => `<tr><td>Pagado · ${esc(p.forma_pago)}</td><td class="num">${euros(p.importe)}</td></tr>`).join("") || `<tr><td>Forma de pago</td><td class="num">${esc(v.forma_pago)}</td></tr>`}
+      ${v.deuda ? `<tr><td>Deuda</td><td class="num">${euros(v.deuda)}</td></tr>` : ""}</table>
+    ${v.observaciones ? `<p><b>Observaciones:</b> ${esc(v.observaciones)}</p>` : ""}
+    <p class="nota cj-solo-impresion">Copia informativa de OlivIA. No es factura${v.de_olivia ? " ni ticket" : "; el ticket legal lo emite Koibox"}.</p>`,
+    `${v.clienta_id ? `<button type="button" class="secundario cj-ficha">👤 Ficha del cliente</button>` : ""}<button type="button" class="cj-imprimir">🖨 Imprimir ticket</button>`, "cj-media");
+  const ventana = $(".cj-ventana", caja);
+  $(".cj-imprimir", caja).addEventListener("click", () => imprimirCaja(ventana, `Ticket ${v.ticket}`));
+  $(".cj-ficha", caja)?.addEventListener("click", () => { cerrarNueva(); irA("clientas"); abrirFichaClienta(v.clienta_id); });
+  if (imprimir) imprimirCaja(ventana, `Ticket ${v.ticket}`);
+}
+
+// --- Buscar movimientos ------------------------------------------------------------------
+
+async function abrirBuscarMovimientos() {
+  await opcionesCaja();
+  const hoy = hoyISO();
+  const caja = ventanaCaja("Movimientos de caja", `
+    <details class="tarjeta cj-buscar" open><summary>🔍 Buscar</summary>
+      <form id="cj-filtros-mov" class="cl-filtros">
+        <fieldset class="cj-tipos"><legend>Tipo</legend>${["venta", "ingreso", "extraccion", "deuda", "apertura"].map((t) => `<label class="casilla"><input type="checkbox" name="tipo" value="${t}"> ${TIPO_MOV[t]}</label>`).join("")}</fieldset>
+        <label>Inicio fecha <input type="date" name="desde" value="${hoy}"></label>
+        <label>Fin fecha <input type="date" name="hasta" value="${hoy}"></label>
+        <label>Importe mín. <input type="number" name="importe_min" step="0.01"></label>
+        <label>Importe máx. <input type="number" name="importe_max" step="0.01"></label>
+        <label>Forma de pago <select name="forma_pago"><option value="">Todas</option>${cj.opciones.formas_pago.map((f) => `<option>${esc(f)}</option>`).join("")}</select></label>
+        <div class="cl-filtros-botones"><button type="submit">🔍 Buscar</button></div>
+      </form></details>
+    <div id="cj-tabla-mov"></div>`, "", "cj-ancha");
+  let pagina = 1;
+  const form = $("#cj-filtros-mov", caja);
+  const cargar = async () => {
+    const p = new URLSearchParams();
+    for (const [k, val] of new FormData(form).entries()) if (val !== "") p.append(k, val);
+    p.set("pagina", pagina);
+    const t = $("#cj-tabla-mov", caja);
+    t.innerHTML = `<p class="nota">Cargando…</p>`;
+    try {
+      const r = await api(`/caja/movimientos?${p}`);
+      const paginas = Math.max(1, Math.ceil(r.total / r.por_pagina));
+      t.innerHTML = r.movimientos.length ? `<div class="cj-scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Tipo</th><th>Descripción</th><th class="num">Importe</th><th class="num">Importe venta</th><th class="num">Impuestos venta</th><th>Forma de pago</th><th>Empleado</th><th></th></tr></thead>
+        <tbody>${r.movimientos.map((m) => `<tr class="${m.tipo === "venta" ? "cj-venta" : ""}" ${m.venta_id ? `data-venta="${m.venta_id}"` : ""}>
+          <td>${new Date(m.fecha + "T12:00:00").toLocaleDateString("es-ES")} ${esc(m.hora)}</td><td>${esc(TIPO_MOV[m.tipo] || m.tipo)}${m.de_olivia ? ` <span class="marca-olivia">OlivIA</span>` : ""}</td>
+          <td>${esc(m.descripcion)}</td><td class="num">${euros(m.importe)}</td><td class="num">${m.importe_venta == null ? "" : euros(m.importe_venta)}</td>
+          <td class="num">${m.impuestos_venta == null ? "" : euros(m.impuestos_venta)}</td><td>${esc(m.forma_pago)}</td><td>${esc(m.empleado)}</td>
+          <td>${m.de_olivia ? `<button type="button" class="enlace" data-borrar="${m.id}" title="Borrar (solo los de OlivIA)">🗑</button>` : ""}</td></tr>`).join("")}</tbody></table></div>
+        <div class="cl-paginas"><button type="button" class="enlace" data-pag="-1" ${pagina === 1 ? "disabled" : ""}>‹</button>${(pagina - 1) * r.por_pagina + 1}-${Math.min(pagina * r.por_pagina, r.total)} de ${r.total}<button type="button" class="enlace" data-pag="1" ${pagina >= paginas ? "disabled" : ""}>›</button></div>`
+        : `<p class="vacio">Sin movimientos con estos filtros.</p>`;
+      $$("[data-pag]", t).forEach((b) => b.addEventListener("click", () => { pagina += Number(b.dataset.pag); cargar(); }));
+      $$("tr[data-venta]", t).forEach((tr) => tr.addEventListener("click", (e) => { if (!e.target.closest("button")) verVentaCaja(tr.dataset.venta); }));
+      $$("[data-borrar]", t).forEach((b) => b.addEventListener("click", async () => {
+        if (!confirm("¿Borrar este movimiento apuntado en OlivIA?")) return;
+        try { await api(`/caja/movimientos/${b.dataset.borrar}`, { method: "DELETE" }); cargar(); } catch (err) { alert(err.message); }
+      }));
+    } catch (err) { t.innerHTML = `<p class="error">${esc(err.message)}</p>`; }
+  };
+  form.addEventListener("submit", (e) => { e.preventDefault(); pagina = 1; cargar(); });
+  cargar();
+}
