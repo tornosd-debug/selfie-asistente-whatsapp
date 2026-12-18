@@ -36,7 +36,8 @@ function error(caja, err) {
     b.dataset.vista = m.vista;
     b.textContent = m.texto;
     if (m.soloAdmin) { b.hidden = true; b.dataset.soloAdmin = "1"; }
-    b.addEventListener("click", () => { cambiarVista(m.vista); m.cargar(); });
+    CARGAR_VISTA[m.vista] = m.cargar;
+    b.addEventListener("click", () => irA(m.vista));
     nav.insertBefore(b, antesDe);
   }
   // Los botones de administración se ven cuando se ve «Equipo» (app.js lo decide al entrar)

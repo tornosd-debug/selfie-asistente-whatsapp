@@ -1,0 +1,607 @@
+// Agenda de OlivIA, con los mismos menús que la de Koibox: Día / Semana / Mes, por profesional o por
+// cabina, buscador, ingresos del día (administración), línea de la hora actual, colores por familia y
+// las pestañas Clientas en el centro, Lista de espera, Alarmas y Notas.
+// Las citas se siguen creando, cambiando, anulando y cobrando en Koibox: aquí solo se ven.
+// Usa las utilidades de app.js (api, esc, euros, $, $$, estado, cambiarVista, hoyISO, cargarFicha).
+"use strict";
+
+const HORA_INICIO = 9, HORA_FIN = 21, PX_HORA = 64;
+const DIAS_CORTOS = ["Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do"];
+const ag = {
+  modo: localStorage.getItem("olivia-ag-modo") || "dia",
+  pestana: "agenda",
+  buscar: "",
+  ocultarAnuladas: localStorage.getItem("olivia-ag-anuladas") === "ocultar",
+  ancho: localStorage.getItem("olivia-ag-ancho") === "si",
+  citas: [],
+  horarios: {},          // lunes ISO -> respuesta de /horarios/semana
+  citaAbierta: null,
+};
+
+const esAdminAg = () => estado.yo?.rol === "admin";
+const ANULADA = /anulad|perdid|eliminad/i;
+
+// --- Fechas -----------------------------------------------------------------------------
+
+function isoDe(d) {
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+function fechaDe(iso) { return new Date(iso + "T12:00:00"); }
+function sumarDias(iso, n) { const d = fechaDe(iso); d.setDate(d.getDate() + n); return isoDe(d); }
+function lunesDe(iso) { const d = fechaDe(iso); return sumarDias(iso, -((d.getDay() + 6) % 7)); }
+function minutos(hhmm) { const [h, m] = hhmm.split(":").map(Number); return h * 60 + m; }
+
+function rango() {
+  if (ag.modo === "semana") { const l = lunesDe(estado.dia); return [l, sumarDias(l, 6)]; }
+  if (ag.modo === "mes") {
+    const d = fechaDe(estado.dia);
+    const primero = isoDe(new Date(d.getFullYear(), d.getMonth(), 1, 12));
+    const ultimo = isoDe(new Date(d.getFullYear(), d.getMonth() + 1, 0, 12));
+    return [lunesDe(primero), sumarDias(lunesDe(ultimo), 6)];
+  }
+  return [estado.dia, estado.dia];
+}
+
+function tituloRango() {
+  const d = fechaDe(estado.dia);
+  if (ag.modo === "mes") return d.toLocaleDateString("es-ES", { month: "long", year: "numeric" });
+  if (ag.modo === "semana") {
+    const [a, b] = rango();
+    return `${fechaDe(a).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} – ${fechaDe(b).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" })}`;
+  }
+  return d.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
+}
+
+// --- Eventos de la cabecera -------------------------------------------------------------
+
+$("#dia").addEventListener("change", (e) => { estado.dia = e.target.value || hoyISO(); cargarAgenda(); });
+$("#dia-anterior").addEventListener("click", () => moverRango(-1));
+$("#dia-siguiente").addEventListener("click", () => moverRango(1));
+$("#hoy").addEventListener("click", () => { estado.dia = hoyISO(); cargarAgenda(); });
+$$("[data-ag-modo]").forEach((b) => b.addEventListener("click", () => {
+  ag.modo = b.dataset.agModo;
+  localStorage.setItem("olivia-ag-modo", ag.modo);
+  cargarAgenda();
+}));
+$$("[data-ag-agrupar]").forEach((b) => b.addEventListener("click", () => {
+  estado.agrupar = b.dataset.agAgrupar;
+  localStorage.setItem("olivia-agrupar", estado.agrupar);
+  if (ag.modo !== "dia") ag.modo = "dia";
+  cargarAgenda();
+}));
+$("#ag-anuladas").addEventListener("click", () => {
+  ag.ocultarAnuladas = !ag.ocultarAnuladas;
+  localStorage.setItem("olivia-ag-anuladas", ag.ocultarAnuladas ? "ocultar" : "ver");
+  pintarAgenda();
+});
+$("#ag-ancho").addEventListener("click", () => {
+  ag.ancho = !ag.ancho;
+  localStorage.setItem("olivia-ag-ancho", ag.ancho ? "si" : "no");
+  pintarAgenda();
+});
+let esperaBuscarAg;
+$("#ag-buscar").addEventListener("input", (e) => {
+  clearTimeout(esperaBuscarAg);
+  esperaBuscarAg = setTimeout(() => { ag.buscar = e.target.value.trim().toLowerCase(); pintarAgenda(); }, 150);
+});
+$("#ag-imprimir").addEventListener("click", () => window.print());
+$("#ag-exportar").addEventListener("click", exportarCitas);
+$$("[data-ag-pestana]").forEach((b) => b.addEventListener("click", () => abrirPestanaAgenda(b.dataset.agPestana)));
+
+function moverRango(n) {
+  if (ag.modo === "mes") {
+    const d = fechaDe(estado.dia);
+    estado.dia = isoDe(new Date(d.getFullYear(), d.getMonth() + n, 1, 12));
+  } else {
+    estado.dia = sumarDias(estado.dia, n * (ag.modo === "semana" ? 7 : 1));
+  }
+  cargarAgenda();
+}
+
+// --- Carga ------------------------------------------------------------------------------
+
+async function cargarAgenda() {
+  if (ag.pestana !== "agenda") return abrirPestanaAgenda(ag.pestana);
+  $("#dia").value = estado.dia;
+  $("#ag-titulo").textContent = tituloRango();
+  $$("[data-ag-modo]").forEach((b) => b.classList.toggle("activa", b.dataset.agModo === ag.modo));
+  $$("[data-ag-agrupar]").forEach((b) => b.classList.toggle("activa", ag.modo === "dia" && b.dataset.agAgrupar === estado.agrupar));
+  const rejilla = $("#agenda");
+  const [desde, hasta] = rango();
+  const pedidos = [api(`/citas?desde=${desde}&hasta=${hasta}`)];
+  if (ag.modo !== "mes" && estado.agrupar !== "recurso") pedidos.push(horariosDe(desde));
+  if (estado.agrupar === "recurso" && !estado.recursos) pedidos.push(api("/recursos").then((r) => { estado.recursos = r; }).catch(() => { estado.recursos = []; }));
+  try {
+    [ag.citas] = await Promise.all(pedidos);
+  } catch (err) {
+    rejilla.innerHTML = `<p class="error">${esc(err.message)}</p>`;
+    return;
+  }
+  pintarAgenda();
+  pintarIngresos(desde, hasta);
+  pintarAlarmasDeHoy();
+}
+
+async function horariosDe(iso) {
+  const lunes = lunesDe(iso);
+  if (!ag.horarios[lunes]) {
+    try { ag.horarios[lunes] = await api(`/horarios/semana?fecha=${lunes}`); } catch { ag.horarios[lunes] = null; }
+  }
+  return ag.horarios[lunes];
+}
+
+async function pintarIngresos(desde, hasta) {
+  const caja = $("#ag-ingresos");
+  caja.hidden = !esAdminAg();
+  if (caja.hidden) return;
+  try {
+    const r = await api(`/agenda/ingresos?desde=${desde}&hasta=${hasta}`);
+    caja.innerHTML = `<span class="ingreso hecho">✓ Ingresos realizados: <b>${euros(r.realizados)}</b></span>
+      <span class="ingreso pendiente">⚠ Ingresos pendientes: <b>${euros(r.pendientes)}</b></span>`;
+  } catch { caja.hidden = true; }
+}
+
+// --- Pintar -----------------------------------------------------------------------------
+
+function citasVisibles() {
+  return ag.citas.filter((c) => (!ag.ocultarAnuladas || !ANULADA.test(c.estado || "")) &&
+    (!ag.buscar || `${c.clienta || ""} ${c.clienta_movil || ""} ${c.titulo || ""} ${c.servicios.join(" ")} ${c.profesional || ""} ${c.recursos.join(" ")}`
+      .toLowerCase().includes(ag.buscar)));
+}
+
+function pintarAgenda() {
+  $("#ag-anuladas").classList.toggle("activa", ag.ocultarAnuladas);
+  $("#ag-anuladas").title = ag.ocultarAnuladas ? "Mostrar anuladas y perdidas" : "Ocultar anuladas y perdidas";
+  $("#ag-ancho").classList.toggle("activa", ag.ancho);
+  $("#agenda").classList.toggle("ancha", ag.ancho);
+  $("#agenda").classList.toggle("mes", ag.modo === "mes");
+  if (ag.modo === "mes") return pintarMes();
+  if (ag.modo === "semana") return pintarSemana();
+  pintarDia();
+}
+
+// Reparte las citas que se pisan en carriles, para que no se tapen unas a otras
+function carriles(lista) {
+  const orden = lista.filter((c) => c.hora_inicio).map((c) => {
+    const ini = Math.max(minutos(c.hora_inicio), HORA_INICIO * 60);
+    return { c, ini, fin: Math.max(c.hora_fin ? minutos(c.hora_fin) : ini + 30, ini + 5) };
+  }).sort((a, b) => a.ini - b.ini || b.fin - a.fin);
+  let grupo = [], finGrupo = -1;
+  const cerrar = () => { const n = Math.max(...grupo.map((x) => x.carril)) + 1; grupo.forEach((x) => { x.de = n; }); };
+  for (const x of orden) {
+    if (x.ini >= finGrupo && grupo.length) { cerrar(); grupo = []; }
+    const ocupados = new Set(grupo.filter((y) => y.fin > x.ini).map((y) => y.carril));
+    let k = 0;
+    while (ocupados.has(k)) k++;
+    x.carril = k;
+    grupo.push(x);
+    finGrupo = Math.max(finGrupo, x.fin);
+  }
+  if (grupo.length) cerrar();
+  return orden;
+}
+
+function iconos(c) {
+  const a = c.avisos;
+  return (a?.recursos_ocupados?.length ? "⛔ " : "") + (a?.consentimientos_pendientes?.length ? "✍ " : "") +
+    (c.observaciones ? "≡ " : "") + (/online|web|widget|app/i.test(c.origen || "") ? "@ " : "");
+}
+
+function bloqueCita(x, otra) {
+  const c = x.c;
+  const top = ((x.ini - HORA_INICIO * 60) / 60) * PX_HORA;
+  const h = Math.max(((x.fin - x.ini) / 60) * PX_HORA - 2, 18);
+  const anulada = ANULADA.test(c.estado || "");
+  const a = c.avisos;
+  const clase = a?.recursos_ocupados?.length ? "recurso-ocupado" : a?.consentimientos_pendientes?.length ? "sin-firma" : "";
+  const avisoTexto = a ? [a.recursos_ocupados?.length ? "Ocupado a la vez por otra cita: " + a.recursos_ocupados.join(", ") : "",
+    a.consentimientos_pendientes?.length ? "Sin firmar: " + a.consentimientos_pendientes.join(", ") : ""].filter(Boolean).join(" · ") : "";
+  // Color de la familia del servicio, como en Koibox; los avisos ⛔/✍ mandan sobre el color
+  const color = !clase && /^#[0-9a-f]{6}$/i.test(c.color || "") ? `;background:${c.color}` : "";
+  const ancho = 100 / (x.de || 1);
+  const quien = c.clienta ? `[${c.clienta}${c.clienta_movil ? ` - ${c.clienta_movil}` : ""}]` : "";
+  return `<div class="cita-bloque ${anulada ? "anulada" : ""} ${clase}" data-cita="${c.id}"
+      style="top:${top}px;height:${h}px;left:calc(${x.carril * ancho}% + 3px);width:calc(${ancho}% - 6px);right:auto${color}"
+      title="${esc(`${c.hora_inicio}–${c.hora_fin || ""} ${c.clienta || ""} · ${c.servicios.join(", ")}${c.recursos.length ? " · " + c.recursos.join(", ") : ""} · ${c.profesional || ""} · ${c.estado || ""}${avisoTexto ? " · " + avisoTexto : ""}`)}">
+      <b>${iconos(c)}${c.hora_inicio} - ${c.hora_fin || ""}</b>${esc(quien)}${quien ? ": " : ""}${esc(c.servicios.join(", ") || c.titulo || "")}${otra ? `<small>${esc(otra)}</small>` : ""}</div>`;
+}
+
+function reglaHoras(alto) {
+  return Array.from({ length: HORA_FIN - HORA_INICIO }, (_, i) =>
+    `<div class="hora-linea" style="top:${i * PX_HORA}px">${String(HORA_INICIO + i).padStart(2, "0")}:00</div>`).join("") +
+    `<div class="hora-cuarto" style="height:${alto}px;background-size:100% ${PX_HORA / 4}px"></div>`;
+}
+
+function lineaAhora(iso) {
+  if (iso !== hoyISO()) return "";
+  const d = new Date();
+  const m = d.getHours() * 60 + d.getMinutes();
+  if (m < HORA_INICIO * 60 || m > HORA_FIN * 60) return "";
+  return `<div class="linea-ahora" style="top:${((m - HORA_INICIO * 60) / 60) * PX_HORA}px"></div>`;
+}
+
+// Fuera de turno en gris, como en Koibox
+function sombraTurno(tramos) {
+  if (!tramos) return "";
+  const partes = [];
+  let desde = HORA_INICIO * 60;
+  for (const [a, b] of [...tramos].sort()) {
+    const ini = minutos(a), fin = minutos(b);
+    if (ini > desde) partes.push([desde, ini]);
+    desde = Math.max(desde, fin);
+  }
+  if (desde < HORA_FIN * 60) partes.push([desde, HORA_FIN * 60]);
+  return partes.map(([a, b]) => `<div class="fuera-turno" style="top:${((a - HORA_INICIO * 60) / 60) * PX_HORA}px;height:${((b - a) / 60) * PX_HORA}px"></div>`).join("");
+}
+
+function tramosDe(nombre, iso) {
+  const sem = ag.horarios[lunesDe(iso)];
+  const fila = sem?.profesionales?.find((p) => p.profesional === nombre);
+  if (!fila || fila.sin_horario) return null;
+  return fila.dias.find((d) => d.fecha === iso)?.tramos || [];
+}
+
+function pintarDia() {
+  const rejilla = $("#agenda");
+  const citas = citasVisibles();
+  const columnas = new Map();
+  if (estado.agrupar === "recurso") {
+    for (const r of (estado.recursos || []).filter((x) => x.activo)) columnas.set(r.nombre, []);
+    for (const c of citas) {
+      for (const clave of (c.recursos.length ? c.recursos : ["Sin cabina"])) {
+        if (!columnas.has(clave)) columnas.set(clave, []);
+        columnas.get(clave).push(c);
+      }
+    }
+  } else {
+    for (const p of estado.profesionales.filter((x) => x.activa)) columnas.set(p.nombre, []);
+    for (const c of citas) {
+      const clave = c.profesional || "Sin asignar";
+      if (!columnas.has(clave)) columnas.set(clave, []);
+      columnas.get(clave).push(c);
+    }
+  }
+  const lista = [...columnas.entries()].filter(([, l]) => l.length || estado.agrupar !== "recurso");
+  if (!lista.length || !citas.length && ag.buscar) {
+    rejilla.innerHTML = `<p class="vacio">${ag.buscar ? "Ninguna cita con esa búsqueda." : "No hay citas este día."}</p>`;
+    return;
+  }
+  const alto = (HORA_FIN - HORA_INICIO) * PX_HORA;
+  rejilla.innerHTML = lista.map(([nombre, l]) => `
+    <div class="columna"><h3>${esc(nombre)} <small class="nota">${l.length}</small></h3>
+      <div class="columna-cuerpo" style="height:${alto}px">${reglaHoras(alto)}
+        ${estado.agrupar === "recurso" ? "" : sombraTurno(tramosDe(nombre, estado.dia))}
+        ${carriles(l).map((x) => bloqueCita(x, estado.agrupar === "recurso" ? (x.c.profesional || "") : x.c.recursos.join(", "))).join("")}
+        ${lineaAhora(estado.dia)}
+      </div></div>`).join("");
+  enlazarCitas();
+}
+
+function pintarSemana() {
+  const rejilla = $("#agenda");
+  const citas = citasVisibles();
+  const [desde] = rango();
+  const alto = (HORA_FIN - HORA_INICIO) * PX_HORA;
+  rejilla.innerHTML = Array.from({ length: 7 }, (_, i) => {
+    const iso = sumarDias(desde, i);
+    const l = citas.filter((c) => c.fecha === iso);
+    return `<div class="columna ${iso === hoyISO() ? "es-hoy" : ""}"><h3><button class="enlace" data-ir-dia="${iso}">${esc(fechaLarga(iso))}</button> <small class="nota">${l.length}</small></h3>
+      <div class="columna-cuerpo" style="height:${alto}px">${reglaHoras(alto)}
+        ${carriles(l).map((x) => bloqueCita(x, x.c.profesional || "")).join("")}
+        ${lineaAhora(iso)}
+      </div></div>`;
+  }).join("");
+  enlazarCitas();
+}
+
+function pintarMes() {
+  const rejilla = $("#agenda");
+  const citas = citasVisibles();
+  const [desde, hasta] = rango();
+  const mes = fechaDe(estado.dia).getMonth();
+  const dias = [];
+  for (let iso = desde; iso <= hasta; iso = sumarDias(iso, 1)) dias.push(iso);
+  rejilla.innerHTML = DIAS_CORTOS.map((d) => `<div class="mes-cabecera">${d}</div>`).join("") + dias.map((iso) => {
+    const l = citas.filter((c) => c.fecha === iso);
+    const fuera = fechaDe(iso).getMonth() !== mes;
+    return `<div class="mes-dia ${fuera ? "fuera" : ""} ${iso === hoyISO() ? "es-hoy" : ""}">
+      <button class="enlace mes-numero" data-ir-dia="${iso}">${fechaDe(iso).getDate()}</button>
+      ${l.slice(0, 10).map((c) => `<div class="mes-cita ${ANULADA.test(c.estado || "") ? "anulada" : ""}" data-cita="${c.id}"
+          style="${/^#[0-9a-f]{6}$/i.test(c.color || "") ? `background:${c.color}` : ""}">${c.hora_inicio || ""} ${esc(c.clienta || c.titulo || "")}</div>`).join("")}
+      ${l.length > 10 ? `<button class="enlace" data-ir-dia="${iso}">Ver todas (${l.length})</button>` : ""}
+    </div>`;
+  }).join("");
+  enlazarCitas();
+}
+
+function enlazarCitas() {
+  $$("#agenda [data-cita]").forEach((b) => b.addEventListener("click", () => abrirCita(Number(b.dataset.cita))));
+  $$("#agenda [data-ir-dia]").forEach((b) => b.addEventListener("click", () => {
+    estado.dia = b.dataset.irDia;
+    ag.modo = "dia";
+    localStorage.setItem("olivia-ag-modo", ag.modo);
+    cargarAgenda();
+  }));
+}
+
+// --- Ventana de la cita (solo ver; cambiar, anular y cobrar siguen en Koibox) ----------------
+
+function abrirCita(id) {
+  const c = ag.citas.find((x) => x.id === id);
+  if (!c) return;
+  ag.citaAbierta = c;
+  const caja = $("#ag-cita");
+  const fila = (t, v) => v ? `<div><span class="nota">${t}</span><div>${v}</div></div>` : "";
+  const a = c.avisos;
+  caja.innerHTML = `
+    <div class="ag-cita-tarjeta tarjeta" role="dialog" aria-label="Cita">
+      <header><h3>Cita</h3><button class="enlace" id="ag-cerrar-cita" aria-label="Cerrar">✕</button></header>
+      <div class="ag-cita-datos">
+        ${fila("Clienta", esc(c.clienta || "—") + (c.clienta_movil ? ` · ${esc(c.clienta_movil)}` : ""))}
+        ${fila("Profesional", esc(c.profesional || "Sin asignar"))}
+        ${fila("Servicios", c.servicios.map((s) => `<span class="chip" ${/^#[0-9a-f]{6}$/i.test(c.color || "") ? `style="background:${c.color}"` : ""}>${esc(s)}</span>`).join(" "))}
+        ${fila("Cabina o equipo", esc(c.recursos.join(", ")))}
+        ${fila("Fecha", `${esc(fechaLarga(c.fecha))} · ${esc(c.hora_inicio || "")} – ${esc(c.hora_fin || "")}`)}
+        ${fila("Título", esc(c.titulo))}
+        ${fila("Observaciones", esc(c.observaciones))}
+        ${fila("Estado", esc(c.estado || ""))}
+        ${fila("Importe", c.precio != null ? euros(c.precio) : "")}
+        ${fila("Avisos", a ? esc([a.recursos_ocupados?.length ? "⛔ Ocupado a la vez: " + a.recursos_ocupados.join(", ") : "",
+          a.consentimientos_pendientes?.length ? "✍ Sin firmar: " + a.consentimientos_pendientes.join(", ") : ""].filter(Boolean).join(" · ")) : "")}
+      </div>
+      <p class="nota">Para cambiarla, anularla o cobrarla: en Koibox, hasta que la agenda y la caja sean de OlivIA.</p>
+      <footer>
+        <details class="ag-acciones"><summary class="boton secundario">··· Acciones</summary>
+          <div class="menu">
+            ${c.clienta_id ? `<button class="enlace" id="ag-ficha">Ficha de la clienta</button>` : ""}
+            <button class="enlace" id="ag-imprimir-cita">Imprimir</button>
+            <button class="enlace" id="ag-a-espera">Apuntar en lista de espera</button>
+          </div>
+        </details>
+        <button id="ag-cerrar-cita-2" class="secundario">Cerrar</button>
+      </footer>
+    </div>`;
+  caja.hidden = false;
+  const cerrar = () => { caja.hidden = true; ag.citaAbierta = null; };
+  $("#ag-cerrar-cita").addEventListener("click", cerrar);
+  $("#ag-cerrar-cita-2").addEventListener("click", cerrar);
+  caja.onclick = (e) => { if (e.target === caja) cerrar(); };
+  $("#ag-ficha")?.addEventListener("click", () => {
+    cerrar();
+    cambiarVista("clientas");
+    cargarFicha(c.clienta_id, $("#ficha-clientas"));
+  });
+  $("#ag-imprimir-cita").addEventListener("click", () => {
+    document.body.classList.add("imprime-cita");
+    window.print();
+    document.body.classList.remove("imprime-cita");
+  });
+  $("#ag-a-espera").addEventListener("click", () => {
+    cerrar();
+    abrirPestanaAgenda("espera", { clienta_id: c.clienta_id, nombre: c.clienta || "", telefono: c.clienta_movil || "",
+      servicios: c.servicios.join(", "), profesional_id: c.profesional_id });
+  });
+}
+
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#ag-cita").hidden) $("#ag-cerrar-cita")?.click(); });
+
+// --- Exportar las citas que se ven (archivo CSV para Excel) -------------------------------
+
+function exportarCitas() {
+  const filas = [["Fecha", "Inicio", "Fin", "Clienta", "Móvil", "Profesional", "Servicios", "Cabina o equipo", "Estado", "Importe", "Observaciones"]];
+  for (const c of citasVisibles()) {
+    filas.push([c.fecha, c.hora_inicio || "", c.hora_fin || "", c.clienta || c.titulo || "", c.clienta_movil || "", c.profesional || "",
+      c.servicios.join(", "), c.recursos.join(", "), c.estado || "", c.precio != null ? String(c.precio).replace(".", ",") : "", c.observaciones || ""]);
+  }
+  const csv = "\ufeff" + filas.map((f) => f.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(";")).join("\r\n");
+  const enlace = document.createElement("a");
+  enlace.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const [desde, hasta] = rango();
+  enlace.download = `agenda-${desde}${hasta !== desde ? "-a-" + hasta : ""}.csv`;
+  enlace.click();
+  setTimeout(() => URL.revokeObjectURL(enlace.href), 1000);
+}
+
+// --- Pestañas: Clientas en el centro, Lista de espera, Alarmas, Notas -----------------------
+
+function abrirPestanaAgenda(p, relleno = null) {
+  ag.pestana = p;
+  $$("[data-ag-pestana]").forEach((b) => b.classList.toggle("activa", b.dataset.agPestana === p));
+  $$(".ag-panel").forEach((x) => { x.hidden = x.id !== `ag-panel-${p}`; });
+  if (p === "agenda") return cargarAgenda();
+  if (p === "centro") return cargarCentro();
+  if (p === "espera") return cargarEspera(relleno);
+  if (p === "alarmas") return cargarAlarmas();
+  if (p === "notas") return cargarNotas();
+}
+
+async function cargarCentro() {
+  const caja = $("#ag-panel-centro");
+  caja.innerHTML = `<p class="nota">Clientas con la cita de hoy en curso ahora mismo (hasta que fichemos la llegada en OlivIA).</p><div class="tabla-caja">Cargando…</div>`;
+  try {
+    const l = await api("/agenda/en-el-centro");
+    $(".tabla-caja", caja).innerHTML = l.length ? `<table class="tabla"><thead><tr><th>Clienta</th><th>Cita</th><th>Tiempo en el centro</th><th>Profesional</th><th>Servicios</th><th>Cabina o equipo</th></tr></thead><tbody>
+      ${l.map((c) => `<tr data-cita-centro="${c.clienta_id ?? ""}"><td>${esc(c.clienta || c.titulo || "")}</td><td>${esc(c.hora_inicio)} – ${esc(c.hora_fin || "")}</td>
+        <td>${c.minutos_en_centro} min</td><td>${esc(c.profesional || "")}</td><td>${esc(c.servicios.join(", "))}</td><td>${esc(c.recursos.join(", "))}</td></tr>`).join("")}
+      </tbody></table>` : `<p class="vacio">No hay datos: ahora mismo no hay ninguna cita en curso.</p>`;
+    $$("[data-cita-centro]", caja).forEach((f) => f.addEventListener("click", () => {
+      if (!f.dataset.citaCentro) return;
+      cambiarVista("clientas");
+      cargarFicha(Number(f.dataset.citaCentro), $("#ficha-clientas"));
+    }));
+  } catch (err) { $(".tabla-caja", caja).innerHTML = `<p class="error">${esc(err.message)}</p>`; }
+}
+
+function opcionesProfesionales(sel) {
+  return `<option value="">Cualquiera</option>` + estado.profesionales.filter((p) => p.activa)
+    .map((p) => `<option value="${p.id}" ${String(p.id) === String(sel ?? "") ? "selected" : ""}>${esc(p.nombre)}</option>`).join("");
+}
+
+async function cargarEspera(relleno = null) {
+  const caja = $("#ag-panel-espera");
+  const r = relleno || {};
+  caja.innerHTML = `
+    <form class="tarjeta form-modulo ag-form" id="form-espera">
+      <h3>Añadir clienta a la lista de espera</h3>
+      <input type="hidden" name="clienta_id" value="${esc(r.clienta_id ?? "")}">
+      <label>Clienta <input name="nombre" maxlength="200" value="${esc(r.nombre || "")}" required></label>
+      <label>Teléfono <input name="telefono" maxlength="30" value="${esc(r.telefono || "")}"></label>
+      <label>Servicios <input name="servicios" maxlength="300" value="${esc(r.servicios || "")}"></label>
+      <label>Profesional <select name="profesional_id">${opcionesProfesionales(r.profesional_id)}</select></label>
+      <label>Día <input name="fecha" type="date"></label>
+      <label>Franja <select name="franja"><option value="">Cualquiera</option><option value="mañana">Mañana</option><option value="mediodía">Mediodía</option><option value="tarde">Tarde</option></select></label>
+      <label>Duración (min) <input name="duracion_min" type="number" min="0" max="600"></label>
+      <label class="ancho">Notas <input name="notas" maxlength="2000"></label>
+      <button type="submit">Añadir</button> <span class="error" role="alert"></span>
+    </form>
+    <label class="casilla nota"><input type="checkbox" id="espera-todas"> Ver también las ya atendidas</label>
+    <div class="tabla-caja">Cargando…</div>`;
+  $("#form-espera").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const cuerpo = Object.fromEntries([...f.entries()].filter(([, v]) => v !== ""));
+    for (const k of ["clienta_id", "profesional_id", "duracion_min"]) if (cuerpo[k]) cuerpo[k] = Number(cuerpo[k]);
+    try {
+      await api("/agenda/espera", { method: "POST", body: JSON.stringify(cuerpo) });
+      cargarEspera();
+    } catch (err) { $(".error", e.target).textContent = err.message; }
+  });
+  $("#espera-todas").addEventListener("change", pintarListaEspera);
+  pintarListaEspera();
+}
+
+async function pintarListaEspera() {
+  const caja = $("#ag-panel-espera .tabla-caja");
+  try {
+    const l = await api(`/agenda/espera${$("#espera-todas").checked ? "?todas=true" : ""}`);
+    caja.innerHTML = l.length ? `<table class="tabla"><thead><tr><th>Día</th><th>Franja</th><th>Profesional</th><th>Servicios</th><th>Duración</th><th>Clienta</th><th>Contacto</th><th>Notas</th><th></th></tr></thead><tbody>
+      ${l.map((e) => `<tr class="${e.atendida ? "atendida" : ""}"><td>${e.fecha ? esc(fechaLarga(e.fecha)) : "Cualquiera"}</td><td>${esc(e.franja || "Cualquiera")}</td>
+        <td>${esc(e.profesional || "Cualquiera")}</td><td>${esc(e.servicios)}</td><td>${e.duracion_min ? e.duracion_min + " min" : ""}</td>
+        <td>${esc(e.nombre)}</td><td>${esc(e.telefono)}</td><td>${esc(e.notas)}<br><small class="nota">${esc(e.creada_por)}</small></td>
+        <td class="acciones-fila">${e.atendida ? "" : `<button class="secundario" data-espera-ok="${e.id}">Atendida</button>`}
+          <button class="enlace" data-espera-quitar="${e.id}">Quitar</button></td></tr>`).join("")}
+      </tbody></table>` : `<p class="vacio">No hay nadie en la lista de espera.</p>`;
+    $$("[data-espera-ok]", caja).forEach((b) => b.addEventListener("click", async () => {
+      await api(`/agenda/espera/${b.dataset.esperaOk}`, { method: "PATCH", body: JSON.stringify({ atendida: true }) });
+      pintarListaEspera();
+    }));
+    $$("[data-espera-quitar]", caja).forEach((b) => b.addEventListener("click", async () => {
+      await api(`/agenda/espera/${b.dataset.esperaQuitar}`, { method: "DELETE" });
+      pintarListaEspera();
+    }));
+  } catch (err) { caja.innerHTML = `<p class="error">${esc(err.message)}</p>`; }
+}
+
+const REPETIR = { no: "No", dia: "Cada día", semana: "Cada semana", mes: "Cada mes" };
+
+async function cargarAlarmas() {
+  const caja = $("#ag-panel-alarmas");
+  caja.innerHTML = `
+    <form class="tarjeta form-modulo ag-form" id="form-alarma">
+      <h3>Crear alarma</h3>
+      <label>Título <input name="titulo" maxlength="200" required></label>
+      <label>Día <input name="fecha" type="date" value="${esc(estado.dia)}" required></label>
+      <label>Hora <input name="hora" type="time"></label>
+      <label>Repetir <select name="repetir">${Object.entries(REPETIR).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label>
+      <label>Para <input name="para" maxlength="300" placeholder="Todo el equipo" list="ag-nombres"></label>
+      <label class="ancho">Detalle <input name="detalle" maxlength="2000"></label>
+      <datalist id="ag-nombres">${estado.profesionales.filter((p) => p.activa).map((p) => `<option value="${esc(p.nombre)}">`).join("")}</datalist>
+      <button type="submit">Crear alarma</button> <span class="error" role="alert"></span>
+    </form>
+    <div class="tabla-caja">Cargando…</div>`;
+  $("#form-alarma").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const cuerpo = Object.fromEntries([...new FormData(e.target).entries()].filter(([, v]) => v !== ""));
+    try {
+      await api("/agenda/alarmas", { method: "POST", body: JSON.stringify(cuerpo) });
+      cargarAlarmas();
+      pintarAlarmasDeHoy();
+    } catch (err) { $(".error", e.target).textContent = err.message; }
+  });
+  const tabla = $(".tabla-caja", caja);
+  try {
+    const l = await api("/agenda/alarmas");
+    tabla.innerHTML = l.length ? `<table class="tabla"><thead><tr><th>Título</th><th>Detalle</th><th>Para</th><th>Creada por</th><th>Fecha</th><th>Repetir</th><th>Confirmada</th><th></th></tr></thead><tbody>
+      ${l.map((a) => `<tr><td>${esc(a.titulo)}</td><td>${esc(a.detalle)}</td><td>${esc(a.para || "Todo el equipo")}</td><td>${esc(a.creada_por)}</td>
+        <td>${esc(fechaLarga(a.fecha))}${a.hora ? " · " + esc(a.hora) : ""}</td><td>${REPETIR[a.repetir] || ""}</td><td>${a.confirmada ? "Sí" : "No"}</td>
+        <td class="acciones-fila"><button class="secundario" data-alarma-ok="${a.id}" data-valor="${a.confirmada ? "0" : "1"}">${a.confirmada ? "Reabrir" : "Confirmar"}</button>
+          <button class="enlace" data-alarma-borrar="${a.id}">Borrar</button></td></tr>`).join("")}
+      </tbody></table>` : `<p class="vacio">No hay alarmas.</p>`;
+    $$("[data-alarma-ok]", tabla).forEach((b) => b.addEventListener("click", async () => {
+      await api(`/agenda/alarmas/${b.dataset.alarmaOk}`, { method: "PATCH", body: JSON.stringify({ confirmada: b.dataset.valor === "1" }) });
+      cargarAlarmas();
+      pintarAlarmasDeHoy();
+    }));
+    $$("[data-alarma-borrar]", tabla).forEach((b) => b.addEventListener("click", async () => {
+      await api(`/agenda/alarmas/${b.dataset.alarmaBorrar}`, { method: "DELETE" });
+      cargarAlarmas();
+      pintarAlarmasDeHoy();
+    }));
+  } catch (err) { tabla.innerHTML = `<p class="error">${esc(err.message)}</p>`; }
+}
+
+// Las alarmas de hoy salen encima de la agenda hasta que alguien las confirma
+async function pintarAlarmasDeHoy() {
+  const caja = $("#ag-avisos");
+  let l = [];
+  try { l = await api(`/agenda/alarmas?dia=${hoyISO()}`); } catch { /* sin alarmas */ }
+  const n = $("#ag-n-alarmas");
+  n.hidden = !l.length;
+  n.textContent = l.length;
+  caja.innerHTML = l.map((a) => `<div class="ag-alarma">⏰ <b>${a.hora ? esc(a.hora) + " · " : ""}${esc(a.titulo)}</b>
+    ${a.detalle ? ` · ${esc(a.detalle)}` : ""} <small class="nota">${esc(a.para || "Todo el equipo")}</small>
+    ${a.repetir === "no" ? `<button class="enlace" data-alarma-hecha="${a.id}">Hecho</button>` : ""}</div>`).join("");
+  $$("[data-alarma-hecha]", caja).forEach((b) => b.addEventListener("click", async () => {
+    await api(`/agenda/alarmas/${b.dataset.alarmaHecha}`, { method: "PATCH", body: JSON.stringify({ confirmada: true }) });
+    pintarAlarmasDeHoy();
+  }));
+}
+
+async function cargarNotas() {
+  const caja = $("#ag-panel-notas");
+  caja.innerHTML = `
+    <form class="tarjeta form-modulo ag-form" id="form-nota">
+      <h3>Crear una nota</h3>
+      <input type="hidden" name="id">
+      <label>Título <input name="titulo" maxlength="200" required></label>
+      <label class="ancho">Observaciones <textarea name="observaciones" maxlength="5000" rows="3"></textarea></label>
+      <button type="submit">Guardar nota</button> <span class="error" role="alert"></span>
+    </form>
+    <div class="tabla-caja">Cargando…</div>`;
+  const form = $("#form-nota");
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(form);
+    const id = f.get("id");
+    try {
+      await api(id ? `/agenda/notas/${id}` : "/agenda/notas", { method: id ? "PATCH" : "POST",
+        body: JSON.stringify({ titulo: f.get("titulo"), observaciones: f.get("observaciones") }) });
+      cargarNotas();
+    } catch (err) { $(".error", form).textContent = err.message; }
+  });
+  const tabla = $(".tabla-caja", caja);
+  try {
+    const l = await api("/agenda/notas");
+    tabla.innerHTML = l.length ? `<table class="tabla"><thead><tr><th>Título</th><th>Observaciones</th><th>Propietaria</th><th>Fecha de creación</th><th></th></tr></thead><tbody>
+      ${l.map((x) => `<tr><td>${esc(x.titulo)}</td><td class="pre">${esc(x.observaciones)}</td><td>${esc(x.propietaria)}</td>
+        <td>${new Date(x.creada_en).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })}</td>
+        <td class="acciones-fila"><button class="secundario" data-nota-editar="${x.id}">Editar</button> <button class="enlace" data-nota-borrar="${x.id}">Borrar</button></td></tr>`).join("")}
+      </tbody></table>` : `<p class="vacio">No hay notas.</p>`;
+    $$("[data-nota-editar]", tabla).forEach((b) => b.addEventListener("click", () => {
+      const x = l.find((y) => String(y.id) === b.dataset.notaEditar);
+      form.id.value = x.id;
+      form.titulo.value = x.titulo;
+      form.observaciones.value = x.observaciones;
+      form.querySelector("h3").textContent = "Editar nota";
+      form.titulo.focus();
+    }));
+    $$("[data-nota-borrar]", tabla).forEach((b) => b.addEventListener("click", async () => {
+      try { await api(`/agenda/notas/${b.dataset.notaBorrar}`, { method: "DELETE" }); cargarNotas(); } catch (err) { alert(err.message); }
+    }));
+  } catch (err) { tabla.innerHTML = `<p class="error">${esc(err.message)}</p>`; }
+}
+
+// La línea de la hora actual se mueve sola
+setInterval(() => {
+  if (!$("#vista-agenda").hidden && ag.pestana === "agenda" && ag.modo !== "mes" && !document.hidden) pintarAgenda();
+}, 60000);

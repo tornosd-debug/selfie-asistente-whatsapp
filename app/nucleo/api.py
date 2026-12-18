@@ -87,6 +87,8 @@ def _cita(c: Cita) -> dict:
         "hora_fin": _hhmm(c.hora_fin), "profesional": c.profesional.nombre if c.profesional else None,
         "profesional_id": c.profesional_id, "clienta_id": c.clienta_id,
         "clienta": c.clienta.nombre_completo if c.clienta else None,
+        "clienta_movil": c.clienta.movil if c.clienta else "",
+        "observaciones": c.observaciones or "", "notas": c.notas or "", "origen": c.origen or "",
         "estado": c.estado.nombre if c.estado else None, "titulo": c.titulo,
         "servicios": [s.nombre for s in c.servicios], "recursos": [r.nombre for r in c.recursos],
         # Color de la familia del primer servicio que la tenga (como la agenda de Koibox)
