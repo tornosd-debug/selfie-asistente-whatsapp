@@ -25,6 +25,7 @@ from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .api import Quien, quien, sesion, solo_admin
+from .estadisticas import UVA, es_uva
 from .modelos import CierreCaja, Clienta, LineaVenta, MovimientoCaja, Venta
 
 router = APIRouter(prefix="/api/v1", tags=["caja"])
@@ -198,7 +199,7 @@ def resumen_dia(fecha: date, s: Session = Depends(sesion), _: Quien = Depends(qu
     for v in ventas:
         estimado = estimado or v.origen in ESTIMADOS
         for l in v.lineas:
-            nombre = l.realizada_por.nombre if l.realizada_por else "Sin empleado"
+            nombre = UVA if es_uva(l) else (l.realizada_por.nombre if l.realizada_por else "Sin empleado")
             e = empleados.setdefault(nombre, {"empleado": nombre, "ventas": CERO, "conceptos": 0})
             e["ventas"] += l.total or CERO
             e["conceptos"] += 1
