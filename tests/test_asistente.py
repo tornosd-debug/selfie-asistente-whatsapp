@@ -895,3 +895,19 @@ def test_al_devolverle_el_chat_olivia_sabe_que_vuelve_a_ser_suyo(entorno):
     assert "Ya NO está con ninguna compañera" in enviado and "Ya pasaste" not in enviado
     roles = [m["role"] for m in claude.llamadas[-1]]
     assert all(x != y for x, y in zip(roles, roles[1:]))
+
+
+def test_si_tiene_ficha_no_le_pide_nombre_ni_apellidos(entorno):
+    fk, koibox, settings, store = entorno
+
+    class Fichas:
+        def fichas_de_telefono(self, tel):
+            return {"elegida": None, "fichas": [{"koibox_id": 7, "nombre": "DAVID", "nombre_pila": "DAVID",
+                                                 "nombre_completo": "DAVID GARCÍA LÓPEZ"}]}
+
+    a = Asistente(settings, koibox, store, claude=FakeClaude([]), fichas=Fichas())
+    nota = a._nota_nombre("34600111222")
+    assert "llámala David" in nota and "David García López" in nota and "no le pidas nombre ni apellidos" in nota
+    a.agenda.citas_de_cliente = lambda cid, desde: []
+    r = a._mis_citas("34600111222")
+    assert r["tiene_ficha"] is True and "Tiene ficha" in r["nota"]

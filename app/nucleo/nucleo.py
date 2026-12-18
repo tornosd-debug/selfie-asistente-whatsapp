@@ -131,9 +131,15 @@ class Nucleo:
         Solo fichas que existen en Koibox: el asistente reserva allí."""
         with self.sesiones() as s:
             conv = conversacion(s, "whatsapp", telefono)
+            clientas = [c for c in clientas_por_telefono(s, telefono) if c.koibox_id]
+            # La ficha que el equipo unió a mano en el Chat cuenta aunque su móvil sea otro
+            if conv.clienta and conv.clienta.koibox_id and conv.clienta not in clientas:
+                clientas.insert(0, conv.clienta)
             fichas = [{"koibox_id": c.koibox_id, "nombre": " ".join(x for x in (c.nombre, c.apellido1) if x),
-                       "nombre_pila": (c.nombre or "").strip()}
-                      for c in clientas_por_telefono(s, telefono) if c.koibox_id]
+                       "nombre_pila": (c.nombre or "").strip(),
+                       "nombre_completo": " ".join(x.strip() for x in (c.nombre, c.apellido1, c.apellido2)
+                                                   if x and x.strip())}
+                      for c in clientas]
             elegida = conv.clienta.koibox_id if conv.clienta_confirmada and conv.clienta else None
             s.commit()
         return {"elegida": elegida, "fichas": fichas}
