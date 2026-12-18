@@ -26,7 +26,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from .cifrado import Cifrador
-from .modelos import (Bloqueo, Categoria, Cita, Clienta, EstadoCita, Horario, PasoCombinado, Producto,
+from .modelos import (Bloqueo, Categoria, color_de_familia, Cita, Clienta, EstadoCita, Horario, PasoCombinado, Producto,
                       Profesional, Recurso, Servicio, ServicioCombinado, Sincronizacion, ahora)
 
 log = logging.getLogger("selfie.nucleo.sync")
@@ -318,6 +318,8 @@ class Sincronizador:
                                  activa=bool(cat.get("is_active", True)))
         elif _id(cat) is not None:
             categoria = _por_koibox(sesion, Categoria, _id(cat))
+        if categoria is not None and not categoria.color:
+            categoria.color = color_de_familia(categoria.nombre)
         fila = _obtener(
             sesion, Servicio, int(s["id"]), nombre=_txt(s.get("nombre")), detalle=_txt(s.get("detalle")),
             precio=_dinero(s.get("precio")) or Decimal("0"), duracion_min=_minutos(s.get("duracion")),

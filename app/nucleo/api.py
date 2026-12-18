@@ -89,6 +89,8 @@ def _cita(c: Cita) -> dict:
         "clienta": c.clienta.nombre_completo if c.clienta else None,
         "estado": c.estado.nombre if c.estado else None, "titulo": c.titulo,
         "servicios": [s.nombre for s in c.servicios], "recursos": [r.nombre for r in c.recursos],
+        # Color de la familia del primer servicio que la tenga (como la agenda de Koibox)
+        "color": next((s.categoria.color for s in c.servicios if s.categoria and s.categoria.color), ""),
         "recurso_ids": [r.id for r in c.recursos], "precio": float(c.precio) if c.precio is not None else None,
         "borrada_en_koibox": c.borrada_en_koibox,
     }
@@ -154,7 +156,8 @@ def servicios(online: bool | None = None, s: Session = Depends(sesion)) -> list[
 
 def _consulta_citas():
     return select(Cita).options(selectinload(Cita.profesional), selectinload(Cita.clienta),
-                                selectinload(Cita.estado), selectinload(Cita.servicios), selectinload(Cita.recursos))
+                                selectinload(Cita.estado), selectinload(Cita.servicios).selectinload(Servicio.categoria),
+                                selectinload(Cita.recursos))
 
 
 @router.get("/citas")

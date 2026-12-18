@@ -614,7 +614,9 @@ async function cargarAgenda() {
           const avisoTexto = a ? [a.recursos_ocupados?.length ? "Ocupado a la vez por otra cita: " + a.recursos_ocupados.join(", ") : "",
             a.consentimientos_pendientes?.length ? "Sin firmar: " + a.consentimientos_pendientes.join(", ") : ""].filter(Boolean).join(" · ") : "";
           const otra = estado.agrupar === "recurso" ? (c.profesional || "") : c.recursos.join(", ");
-          return `<div class="cita-bloque ${anulada ? "anulada" : ""} ${clase}" style="top:${top}px;height:${h}px"
+          // Color de la familia del servicio (Catálogo → color); los avisos ⛔/✍ mandan sobre el color
+          const color = !clase && /^#[0-9a-f]{6}$/i.test(c.color || "") ? `;background:${c.color};border-left-color:#0003` : "";
+          return `<div class="cita-bloque ${anulada ? "anulada" : ""} ${clase}" style="top:${top}px;height:${h}px${color}"
               data-clienta="${c.clienta_id ?? ""}" title="${esc(`${c.hora_inicio}–${c.hora_fin || ""} ${c.clienta || ""} · ${c.servicios.join(", ")}${c.recursos.length ? " · " + c.recursos.join(", ") : ""} · ${c.profesional || ""} · ${c.estado || ""}${avisoTexto ? " · " + avisoTexto : ""}`)}">
               <b>${marca}${c.hora_inicio} ${esc(c.clienta || c.titulo || "")}</b>${esc(c.servicios.join(", "))}${otra ? `<small>${esc(otra)}</small>` : ""}</div>`;
         }).join("")}

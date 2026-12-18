@@ -32,12 +32,38 @@ class Profesional(Base):
     activa: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+# Colores de cada familia tal como están en Koibox (Configuración → Categorías, vistos el 18-dic-2026).
+# Se ponen solo si la familia aún no tiene color en OlivIA; luego se cambian en Catálogo.
+COLORES_FAMILIA = {
+    "faciales": "#d4a8fa",
+    "corporales": "#ff5423",
+    "cera mujer": "#6acbf0",
+    "cera hombre": "#6acbf0",
+    "laser mujer": "#f9952f",
+    "laser hombre": "#f9952f",
+    "manos": "#eed5f1",
+    "pies": "#eed5f1",
+    "mirada & hilo": "#26ffea",
+    "color peluquería": "#dad866",
+    "s. técnicos peluquería": "#dad866",
+    "tratamientos peluquería": "#dad866",
+    "bronceado": "#ecde48",
+    "-": "#afadf0",
+}
+
+
+def color_de_familia(nombre: str) -> str:
+    return COLORES_FAMILIA.get((nombre or "").strip().lower(), "")
+
+
 class Categoria(Base):
     __tablename__ = "categorias"
     id: Mapped[int] = mapped_column(primary_key=True)
     koibox_id: Mapped[int | None] = mapped_column(Integer, unique=True)
     nombre: Mapped[str] = mapped_column(String(160))
     activa: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Color de la familia en la agenda (#rrggbb). Koibox no lo da por API: se pone en OlivIA
+    color: Mapped[str] = mapped_column(String(20), default="")
 
 
 servicio_profesionales = Table(

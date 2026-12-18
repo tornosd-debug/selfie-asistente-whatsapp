@@ -9,13 +9,15 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+import re
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .api import Quien, quien, sesion, solo_admin
-from .modelos import MovimientoStock, Producto, Servicio, ServicioCombinado
+from .modelos import Categoria, MovimientoStock, Producto, Servicio, ServicioCombinado
 
 router = APIRouter(prefix="/api/v1", tags=["catalogo"])
 TIPOS_MOVIMIENTO = ("entrada", "salida", "recuento")
@@ -30,6 +32,8 @@ def _num(v) -> float | None:
 def _servicio(s: Servicio) -> dict:
     return {"id": s.id, "koibox_id": s.koibox_id, "nombre": s.nombre, "detalle": s.detalle,
             "categoria": s.categoria.nombre if s.categoria else "Sin categoría",
+            "categoria_id": s.categoria_id,
+            "color": s.categoria.color if s.categoria else "",
             "precio": float(s.precio or 0), "duracion_min": s.duracion_min, "activo": s.activo,
             "online": s.online, "descuento_online": s.descuento_online,
             "profesionales": sorted(p.nombre for p in s.profesionales if p.activa),
@@ -56,8 +60,46 @@ def servicios(activos: bool = True, s: Session = Depends(sesion)) -> dict:
         combinados.append({"id": c.id, "nombre": c.nombre, "activo": c.activo, "online": c.online, "pasos": [
             {"tipo": p.tipo, "servicio": nombres.get(p.servicio_id) if p.servicio_id else None,
              "duracion_min": p.duracion_min} for p in c.pasos]})
-    return {"categorias": [{"nombre": k, "servicios": v} for k, v in sorted(por_categoria.items())],
+    return {"categorias": [{"nombre": k, "id": v[0]["categoria_id"], "color": v[0]["color"], "servicios": v}
+                           for k, v in sorted(por_categoria.items())],
             "combinados": combinados}
+
+
+# --- Familias (categorías) y su color en la agenda -----------------------------------
+
+COLOR = re.compile(r"^(#[0-9a-fA-F]{6})?$")
+
+
+def _categoria(c: Categoria, n: int = 0) -> dict:
+    return {"id": c.id, "koibox_id": c.koibox_id, "nombre": c.nombre, "activa": c.activa, "color": c.color,
+            "servicios": n}
+
+
+@router.get("/categorias")
+def categorias(s: Session = Depends(sesion)) -> list[dict]:
+    cuentas: dict[int, int] = {}
+    for sid in s.scalars(select(Servicio.categoria_id).where(Servicio.activo.is_(True))):
+        if sid:
+            cuentas[sid] = cuentas.get(sid, 0) + 1
+    return [_categoria(c, cuentas.get(c.id, 0)) for c in s.scalars(select(Categoria).order_by(Categoria.nombre))]
+
+
+class DatosCategoria(BaseModel):
+    color: str = Field(max_length=20)
+
+
+@router.patch("/categorias/{categoria_id}")
+def cambiar_categoria(categoria_id: int, d: DatosCategoria, _: Quien = Depends(solo_admin),
+                      s: Session = Depends(sesion)) -> dict:
+    """El color de la familia, con el que se pintan sus citas en la agenda. La copia de Koibox no lo toca."""
+    c = s.get(Categoria, categoria_id)
+    if c is None:
+        raise HTTPException(404, "No existe")
+    if not COLOR.match(d.color.strip()):
+        raise HTTPException(400, "Color no válido (usa #rrggbb)")
+    c.color = d.color.strip().lower()
+    s.commit()
+    return _categoria(c)
 
 
 # --- Productos ---------------------------------------------------------------

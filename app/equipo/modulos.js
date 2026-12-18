@@ -220,7 +220,8 @@ function pintarCatalogo() {
     const bloques = mod.servicios.categorias.map((c) => ({ ...c, servicios: c.servicios.filter(filtra) })).filter((c) => c.servicios.length);
     caja.innerHTML = bloques.map((c) => `
       <details class="familia" ${t || bloques.length < 4 ? "open" : ""}>
-        <summary><b>${esc(c.nombre)}</b> <small class="nota">${c.servicios.length}</small></summary>
+        <summary><span class="muestra" style="background:${esc(c.color || "#ffffff")}"></span><b>${esc(c.nombre)}</b> <small class="nota">${c.servicios.length}</small>
+          ${esAdmin() && c.id ? `<label class="color-familia" title="Color de sus citas en la agenda">color agenda <input type="color" data-familia="${c.id}" value="${esc(c.color || "#ffffff")}"></label>` : ""}</summary>
         <table class="tabla">
           <thead><tr><th>Servicio</th><th>Duración</th><th>Precio</th><th>Quién lo hace</th><th>Cabina o equipo</th><th>Online</th></tr></thead>
           <tbody>${c.servicios.map((s) => `
@@ -237,6 +238,17 @@ function pintarCatalogo() {
           <td>${c.pasos.map((p) => p.tipo === "espera" ? `<i>espera ${duracion(p.duracion_min)}</i>` : esc(p.servicio || "?")).join(" → ")}</td>
           <td>${c.online ? "Sí" : ""}</td></tr>`).join("")}</tbody></table></details>` : "")
       || `<p class="vacio">No hay servicios${t ? " con esa búsqueda" : ". Llegan con la copia de Koibox"}.</p>`;
+    $$("[data-familia]", caja).forEach((i) => {
+      i.addEventListener("click", (e) => e.stopPropagation());
+      i.addEventListener("change", async () => {
+        try {
+          await api(`/categorias/${i.dataset.familia}`, { method: "PATCH", body: JSON.stringify({ color: i.value }) });
+          const c = mod.servicios.categorias.find((x) => String(x.id) === i.dataset.familia);
+          if (c) c.color = i.value;
+          i.closest("summary").querySelector(".muestra").style.background = i.value;
+        } catch (err) { alert(err.message); }
+      });
+    });
     return;
   }
   const solo = $("#solo-bajo-minimo").checked;
