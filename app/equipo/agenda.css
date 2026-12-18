@@ -2,7 +2,14 @@
 
 .agenda-acciones { display: flex; align-items: center; gap: .5rem; padding: .5rem 1rem; background: var(--papel); border-bottom: 1px solid var(--linea); flex-wrap: wrap; }
 .agenda-pestanas { padding: .5rem 1rem; background: var(--papel); border-bottom: 1px solid var(--linea); flex-wrap: wrap; }
-.agenda-pestanas .contador { background: var(--error); }
+.ag-secciones { position: relative; }
+.ag-secciones summary { list-style: none; cursor: pointer; padding: .45rem .9rem; border-radius: 8px; border: 1px solid var(--linea); user-select: none; }
+.ag-secciones summary::-webkit-details-marker { display: none; }
+.ag-secciones .contador { background: var(--error); }
+.ag-secciones .menu { position: absolute; top: calc(100% + 4px); left: 0; background: var(--papel); border: 1px solid var(--linea); border-radius: 8px;
+  box-shadow: 0 6px 20px #0002; display: flex; flex-direction: column; gap: 2px; padding: .3rem; min-width: 14rem; z-index: 20; }
+.ag-secciones .menu button { text-align: left; padding: .45rem .7rem; border: 0; }
+.ag-secciones .menu button.activa { font-weight: 600; }
 .ag-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .ag-panel-lista { overflow: auto; padding: 1rem; gap: 1rem; }
 .agenda-cabecera .espacio { flex: 1; }

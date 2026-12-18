@@ -30,9 +30,12 @@ def _ahora_local() -> datetime:
 
 
 def _importe(c: Cita) -> Decimal:
-    if c.precio is not None:
-        return Decimal(c.precio)
-    return sum((Decimal(s.precio or 0) for s in c.servicios), Decimal("0"))
+    """Lo que vale la cita: el precio de sus servicios, como hace Koibox en «Ingresos pendientes».
+    El campo «precio» de la cita en la API de Koibox no es el importe (sale a 0 en muchas), así que
+    solo se usa si la cita no tiene servicios."""
+    if c.servicios:
+        return sum((Decimal(s.precio or 0) for s in c.servicios), Decimal("0"))
+    return Decimal(c.precio or 0)
 
 
 # --- Ingresos del día (realizados / pendientes), solo administración --------------------------
@@ -43,17 +46,18 @@ def ingresos(desde: date, hasta: date | None = None, _: Quien = Depends(solo_adm
     hasta = hasta or desde
     if (hasta - desde).days > 62:
         raise HTTPException(400, "Como mucho dos meses por consulta")
-    realizados = pendientes = Decimal("0")
+    # «Ingresos realizados» de Koibox = lo cobrado esos días: la suma de los tickets (la columna «Caja»),
+    # no el precio de las citas realizadas. «Pendientes» = precio de los servicios de las citas aún sin hacer.
+    from .caja import _ventas_por_dia  # aquí para no crear un ciclo de imports
+    realizados = sum(_ventas_por_dia(s, desde, hasta).values(), Decimal("0"))
+    pendientes = Decimal("0")
     for c in s.scalars(select(Cita).options(selectinload(Cita.estado), selectinload(Cita.servicios))
                        .where(Cita.fecha >= desde, Cita.fecha <= hasta, Cita.borrada_en_koibox.is_(False),
                               func.coalesce(Cita.origen, "") != "olivia")):
         nombre = c.estado.nombre if c.estado else ""
-        if NO_CUENTA.search(nombre):
+        if NO_CUENTA.search(nombre) or REALIZADA.search(nombre):
             continue
-        if REALIZADA.search(nombre):
-            realizados += _importe(c)
-        else:
-            pendientes += _importe(c)
+        pendientes += _importe(c)
     return {"realizados": float(realizados), "pendientes": float(pendientes)}
 
 

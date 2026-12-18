@@ -2,7 +2,7 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from app.nucleo import agenda as ag
-from app.nucleo.modelos import AlarmaAgenda, Cita, EstadoCita
+from app.nucleo.modelos import AlarmaAgenda, Cita, EstadoCita, Servicio, Venta
 from tests.test_equipo import ADMIN, crear, entrar
 from tests.test_nucleo import HOY, FakeKoibox, cliente_api, entorno  # noqa: F401
 
@@ -19,8 +19,16 @@ def test_ingresos_y_clientas_en_el_centro(cliente_api, monkeypatch):
             Cita(fecha=hoy, hora_inicio=time(12), hora_fin=time(13), estado=anul, precio=Decimal("99")),
         ])
         s.commit()
+        # Lo cobrado ese día (tickets), que es lo que Koibox llama «Ingresos realizados»
+        s.add_all([Venta(fecha=datetime(2026, 12, 18, 10, 30), total=Decimal("47.5"), ticket="T1"),
+                   Venta(fecha=datetime(2026, 12, 18, 11, 0), total=Decimal("9"), ticket="OLIVIA-000001", origen="olivia"),
+                   Venta(fecha=datetime(2026, 12, 17, 18, 0), total=Decimal("30"), ticket="T0")])
+        # Pendiente con servicios: cuenta el precio de los servicios, no el «precio» de la cita (que en Koibox sale a 0)
+        lavado = Servicio(nombre="Lavado", precio=Decimal("8.9"))
+        s.add(Cita(fecha=hoy, hora_inicio=time(16), hora_fin=time(17), estado=pend, precio=Decimal("0"), servicios=[lavado]))
+        s.commit()
     r = c.get(f"/api/v1/agenda/ingresos?desde={hoy}", headers=ADMIN).json()
-    assert r == {"realizados": 40.0, "pendientes": 25.5}
+    assert r == {"realizados": 47.5, "pendientes": 34.4}
     crear(c, "ana")
     empleada = entrar(c, "ana")
     assert c.get(f"/api/v1/agenda/ingresos?desde={hoy}", headers=empleada).status_code == 403
