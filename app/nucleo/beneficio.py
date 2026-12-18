@@ -179,7 +179,7 @@ def _bonos(s: Session, ventas: list[Venta], desde: date, hasta: date) -> tuple[D
     vendido = CERO
     for v in ventas:
         for l in v.lineas:
-            if _es_bono(l.categoria) or _es_bono(l.concepto):
+            if l.tipo == "bono" or (not l.tipo and (_es_bono(l.categoria) or _es_bono(l.concepto))):
                 vendido += (l.total or CERO) * CIEN / (CIEN + (l.impuesto_pct if l.impuesto_pct is not None else IVA_GENERAL))
     servido, n = CERO, 0
     citas = s.scalars(select(Cita).join(EstadoCita, Cita.estado_id == EstadoCita.id)

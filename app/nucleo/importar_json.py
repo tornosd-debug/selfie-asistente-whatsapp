@@ -278,7 +278,7 @@ class ImportadorJSON:
         quien = profesional(l.get("assigned_to"))
         sv = l.get("servicio") if isinstance(l.get("servicio"), dict) else None
         servicio = servicios.get(_id(sv)) if sv else None
-        concepto, categoria, precio = "", "", Decimal("0")
+        concepto, categoria, precio, tipo, item = "", "", Decimal("0"), "", None
         for campo in ("servicio", "producto", "bono", "bono_vendido", "pack", "tarjeta_regalo",
                       "tarjeta_fidelidad_vendida", "suscripcion", "sesion"):
             o = l.get(campo)
@@ -287,13 +287,14 @@ class ImportadorJSON:
                 cat = o.get("categoria")
                 categoria = _txt(cat.get("nombre") or cat.get("text")) if isinstance(cat, dict) else ""
                 precio = _dinero(o.get("precio")) or Decimal("0")
+                tipo, item = campo, _id(o)
                 break
         imp = l.get("impuesto")
         pct = _dinero(imp.get("text")) if isinstance(imp, dict) else None
         linea = LineaVenta(concepto=(concepto or "Otro")[:300], categoria=categoria[:120],
                            servicio_id=servicio.id if servicio else None,
                            realizada_por_id=quien.id if quien else None, cantidad=Decimal("1"),
-                           impuesto_pct=pct)
+                           impuesto_pct=pct, tipo=tipo, item_koibox_id=item, precio_catalogo=precio or None)
         linea._precio = precio  # type: ignore[attr-defined]  # solo para repartir
         return linea
 
