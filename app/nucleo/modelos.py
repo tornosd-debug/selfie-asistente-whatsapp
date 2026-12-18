@@ -569,6 +569,31 @@ class CierreCaja(Base):
         return (self.efectivo_real or 0) - (self.efectivo_teorico or 0)
 
 
+class GastoNegocio(Base):
+    """Gastos del mes del negocio para el beneficio real de Caja (solo administración): fijos (alquiler, luz...),
+    personal (nóminas + S.S.) y marketing. Se reparten entre los días que abre el centro."""
+    __tablename__ = "gastos_negocio"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    concepto: Mapped[str] = mapped_column(String(120))
+    # Misma lista de categorías que usará la fase de gastos (facturas y extracto del banco): cuando haya gastos
+    # reales de un mes, sustituyen a estas cifras mensuales puestas a mano, categoría a categoría.
+    categoria: Mapped[str] = mapped_column(String(40), default="otros")
+    tipo: Mapped[str] = mapped_column(String(20), default="fijo")  # fijo | personal | marketing (sale de la categoría)
+    importe_mensual: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    orden: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class AjustesBeneficio(Base):
+    """Una sola fila (id 1): % de producto y de comisiones sobre lo cobrado sin IVA, días que se abre
+    (0 = lunes) y, si se quiere, el mes normal escrito a mano."""
+    __tablename__ = "ajustes_beneficio"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pct_producto: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=0)
+    pct_comisiones: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=0)
+    dias_abiertos: Mapped[list] = mapped_column(JSON, default=lambda: [0, 1, 2, 3, 4, 5])
+    mes_normal: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+
+
 class LineaVenta(Base):
     __tablename__ = "lineas_venta"
     id: Mapped[int] = mapped_column(primary_key=True)
