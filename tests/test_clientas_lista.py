@@ -158,3 +158,21 @@ def test_clienta_nueva_menos_de_3_meses(cliente_api):
     citas = c.get(f"/api/v1/clientas/{ana}/citas", headers=ADMIN).json()["citas"]
     assert citas[0]["clienta_nueva"] is True
     assert c.get(f"/api/v1/clientas/{ana}", headers=ADMIN).json()["clienta"]["nueva"] is True
+
+
+def test_activos_segun_regla_de_david(cliente_api):
+    _, n, c = cliente_api
+    _sembrar(n)
+    with n.sesiones() as s:
+        s.add_all([
+            Clienta(nombre="SinFecha"),  # sin última visita → no activa
+            Clienta(nombre="Vieja", fecha_ultima_cita="2022-05-01", importe_ventas=Decimal("80")),  # ≤2023 y <100 €
+            Clienta(nombre="ViejaGasta", fecha_ultima_cita="2022-05-01", importe_ventas=Decimal("250")),  # ≤2023 pero ≥100 €
+            Clienta(nombre="Reciente", fecha_ultima_cita="2025-02-01", importe_ventas=Decimal("10")),
+        ])
+        s.commit()
+    assert _nombres(c, "&activa=si") == ["Ana", "Eva", "Reciente", "ViejaGasta"]
+    assert _nombres(c, "&activa=no") == ["Baja", "SinFecha", "Vieja"]
+    assert len(_nombres(c, "&activa=todas")) == 7
+    filas = c.get("/api/v1/clientas-lista?orden=nombre&activa=todas", headers=ADMIN).json()["clientas"]
+    assert {x["nombre"]: x["activa"] for x in filas}["Vieja"] is False
