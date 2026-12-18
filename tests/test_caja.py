@@ -100,11 +100,12 @@ def test_ingresos_extracciones_y_cierre_de_olivia_no_tocan_koibox(cliente_api):
     assert c.delete(f"/api/v1/caja/movimientos/{de_koibox}", headers=ADMIN).status_code == 409
     assert c.delete(f"/api/v1/caja/movimientos/{m.json()['id']}", headers=ADMIN).status_code == 204
     teorico = antes["arqueo"]["efectivo_teorico"]
-    r = c.put(f"/api/v1/caja/cierre/{D}", json={"efectivo_real": teorico - 0.5, "tarjeta_real": 60,
-                                                 "siguiente_jornada": 150, "recuento": {"50": 2, "0.5": 1},
+    r = c.put(f"/api/v1/caja/cierre/{D}", json={"tarjeta_real": 60, "siguiente_jornada": 150,
+                                                 "recuento": {"50": 2, "0.5": 1}, "retirada": teorico - 100.5 - 0.5,
                                                  "observaciones": "falta medio euro"}, headers=ADMIN)
     assert r.status_code == 200 and r.json()["descuadre"] == -0.5
-    assert c.put(f"/api/v1/caja/cierre/{D}", json={"efectivo_real": 1, "tarjeta_real": 0, "siguiente_jornada": 0,
+    assert r.json()["efectivo_real"] == round(teorico - 0.5, 2) and r.json()["retirada"] == round(teorico - 101, 2)
+    assert c.put(f"/api/v1/caja/cierre/{D}", json={"tarjeta_real": 0, "siguiente_jornada": 0,
                                                    "recuento": {"3": 1}}, headers=ADMIN).status_code == 422
     assert c.get("/api/v1/caja/dias", headers=ADMIN).json()["dias"][0]["descuadre"] == -0.5
     assert all(r.method == "GET" for r in fk.peticiones)
@@ -141,14 +142,14 @@ def test_sin_apertura_de_koibox_la_caja_inicial_sale_del_cierre_anterior_o_a_man
     sin = c.get(f"/api/v1/caja/dia/{D}", headers=ADMIN).json()["arqueo"]
     assert sin["caja_inicial"] == 0 and sin["caja_inicial_origen"] == "sin dato"
     ayer = (HOY - timedelta(days=1)).isoformat()
-    assert c.put(f"/api/v1/caja/cierre/{ayer}", json={"efectivo_real": 0, "tarjeta_real": 0,
+    assert c.put(f"/api/v1/caja/cierre/{ayer}", json={"tarjeta_real": 0,
                                                        "siguiente_jornada": 168.79}, headers=ADMIN).status_code == 200
     a = c.get(f"/api/v1/caja/dia/{D}", headers=ADMIN).json()["arqueo"]
     assert a["caja_inicial"] == 168.79 and a["caja_inicial_origen"] == "cierre anterior"
     assert round(a["efectivo_teorico"] - sin["efectivo_teorico"], 2) == 168.79
     dia = next(x for x in c.get("/api/v1/caja/dias", headers=ADMIN).json()["dias"] if x["fecha"] == D)
     assert dia["apertura"] == 168.79 and dia["apertura_origen"] == "cierre anterior"
-    r = c.put(f"/api/v1/caja/cierre/{D}", json={"efectivo_real": 0, "tarjeta_real": 0, "siguiente_jornada": 0,
+    r = c.put(f"/api/v1/caja/cierre/{D}", json={"tarjeta_real": 0, "siguiente_jornada": 0,
                                                  "caja_inicial": 100}, headers=ADMIN).json()
     assert r["caja_inicial"] == 100 and round(r["efectivo_teorico"] - sin["efectivo_teorico"], 2) == 100
     a = c.get(f"/api/v1/caja/dia/{D}", headers=ADMIN).json()["arqueo"]
