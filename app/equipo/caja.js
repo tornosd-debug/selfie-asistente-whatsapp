@@ -254,9 +254,10 @@ async function abrirCierreCaja(fecha) {
   const recuento = { ...(c?.recuento || {}) };
   $(".cj-cuerpo", caja).innerHTML = `
     <p class="nota">En el arqueo/cierre de caja cuentan todos los movimientos de caja en efectivo: ventas, abonos de deudas, apertura de caja, ingresos y extracciones (los de Koibox).</p>
+    ${a.caja_inicial_origen === "koibox" ? "" : `<p class="nota">Koibox no da la caja inicial a otros programas: OlivIA usa la «caja siguiente jornada» del último cierre hecho aquí, o la que escribas en «Caja inicial».</p>`}
     <p class="nota"><span class="marca-olivia">OlivIA</span> El cierre se guarda solo en OlivIA; mientras se cobre en Koibox, ciérrala también allí.${c ? ` Último guardado por ${esc(c.hecho_por)}.` : ""}</p>
     <div class="cj-cifras">
-      <div class="tarjeta"><span class="nota">Cantidad teórica</span><b>${euros(a.efectivo_teorico)}</b></div>
+      <div class="tarjeta"><span class="nota">Cantidad teórica</span><b class="cj-teorico-valor">${euros(a.efectivo_teorico)}</b></div>
       <div class="tarjeta"><span class="nota cj-descuadre-titulo">Descuadre</span><b class="cj-descuadre-valor"></b></div>
     </div>
     <form id="cj-form-cierre" class="cj-dos">
@@ -278,18 +279,23 @@ async function abrirCierreCaja(fecha) {
         <h4>Ventas en efectivo</h4>
         <table class="tabla"><tr><td>Importe tickets</td><td class="num">${euros(a.importe_tickets)}</td></tr><tr><td>Importe abonos</td><td class="num">${euros(a.importe_abonos)}</td></tr></table>
         <h4>Movimientos no asociados a ventas</h4>
-        <table class="tabla"><tr><td>Caja inicial</td><td class="num">${euros(a.caja_inicial)}</td></tr><tr><td>Importe ingresos</td><td class="num">${euros(a.ingresos)}</td></tr><tr><td>Importe extracciones</td><td class="num">${euros(a.extracciones)}</td></tr></table>
+        <table class="tabla"><tr><td>Caja inicial${a.caja_inicial_origen === "cierre anterior" ? ` <span class="nota">(del cierre anterior)</span>` : ""}</td><td class="num">${a.caja_inicial_origen === "koibox" ? euros(a.caja_inicial)
+          : `<input type="number" name="caja_inicial" min="0" step="0.01" value="${a.caja_inicial}" class="cj-inicial" aria-label="Caja inicial">`}</td></tr><tr><td>Importe ingresos</td><td class="num">${euros(a.ingresos)}</td></tr><tr><td>Importe extracciones</td><td class="num">${euros(a.extracciones)}</td></tr></table>
       </div>
       <label class="cj-ancho">Observaciones <textarea name="observaciones" rows="3" maxlength="2000">${esc(c?.observaciones || "")}</textarea></label>
       <p class="error cj-ancho" role="alert"></p>
     </form>`;
   const form = $("#cj-form-cierre", caja);
+  const teorico = () => Math.round((a.efectivo_teorico - a.caja_inicial
+    + (form.caja_inicial ? Number(form.caja_inicial.value || 0) : a.caja_inicial)) * 100) / 100;
   const descuadre = () => {
-    const d = Math.round((Number(form.efectivo_real.value || 0) - a.efectivo_teorico) * 100) / 100;
+    $(".cj-teorico-valor", caja).textContent = euros(teorico());
+    const d = Math.round((Number(form.efectivo_real.value || 0) - teorico()) * 100) / 100;
     $(".cj-descuadre-valor", caja).textContent = euros(d);
     $(".cj-descuadre-valor", caja).classList.toggle("cj-descuadre", d !== 0);
   };
   form.efectivo_real.addEventListener("input", descuadre);
+  if (form.caja_inicial) form.caja_inicial.addEventListener("input", descuadre);
   descuadre();
   $(".cj-contador", caja).addEventListener("click", () => contadorBilletes(recuento, (total) => { form.efectivo_real.value = total.toFixed(2); descuadre(); }));
   form.addEventListener("submit", async (e) => {
@@ -298,7 +304,9 @@ async function abrirCierreCaja(fecha) {
     try {
       await api(`/caja/cierre/${fecha}`, { method: "PUT", body: JSON.stringify({
         efectivo_real: Number(f.get("efectivo_real")), tarjeta_real: Number(f.get("tarjeta_real")),
-        siguiente_jornada: Number(f.get("siguiente_jornada")), recuento, observaciones: f.get("observaciones") || "" }) });
+        siguiente_jornada: Number(f.get("siguiente_jornada")), recuento,
+        caja_inicial: form.caja_inicial && (a.caja_inicial_origen === "a mano" || Number(form.caja_inicial.value || 0) !== a.caja_inicial)
+          ? Number(form.caja_inicial.value || 0) : null, observaciones: f.get("observaciones") || "" }) });
       cerrarNueva();
       if (estado.vista === "caja") cargarDiasCaja();
     } catch (err) { $(".error", form).textContent = err.message; }

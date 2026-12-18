@@ -557,6 +557,8 @@ class CierreCaja(Base):
     tarjeta_teorica: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
     tarjeta_real: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
     siguiente_jornada: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    # Caja inicial escrita a mano (la API de Koibox no da la apertura); vacía = la del cierre anterior
+    caja_inicial: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     recuento: Mapped[dict] = mapped_column(JSON, default=dict)  # {"0.01": 3, "50": 2, ...}
     observaciones: Mapped[str] = mapped_column(Text, default="")
     hecho_por: Mapped[str] = mapped_column(String(120), default="")
