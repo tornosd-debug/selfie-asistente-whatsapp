@@ -1,0 +1,37 @@
+/* Marketing */
+.mk-pestanas { flex-wrap: wrap; margin-bottom: .4rem; }
+.mk-tarjetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .7rem; }
+.mk-tarjeta { display: grid; gap: .3rem; text-align: left; align-content: start; background: var(--papel); color: inherit;
+  border: 1px solid var(--linea); border-radius: var(--radio); padding: .9rem 1rem; font-weight: normal; }
+.mk-tarjeta:hover { border-color: var(--acento); }
+.mk-tarjeta b { font-size: 1.05rem; }
+.mk-tarjeta > span:last-child { color: var(--suave); font-size: .88rem; }
+.mk-estado { justify-self: start; font-size: .75rem; border-radius: 6px; padding: .1rem .45rem; background: #eee; color: var(--suave); }
+.mk-listo, .mk-t-activa { background: #e3f3ea; color: var(--ok); }
+.mk-falta, .mk-cuenta { background: #fff4e0; color: var(--aviso); }
+.mk-t-anulada, .mk-t-caducada { background: #fbe9e9; color: var(--error); }
+.mk-embudo { display: grid; gap: .45rem; margin: .5rem 0; max-width: 760px; }
+.mk-paso { display: grid; grid-template-columns: minmax(150px, 220px) 1fr 4rem 3.5rem; align-items: center; gap: .6rem; }
+.mk-paso-nombre { font-size: .9rem; }
+.mk-barra { background: var(--linea); border-radius: 6px; height: 1.1rem; overflow: hidden; }
+.mk-barra span { display: block; height: 100%; background: var(--acento); border-radius: 6px; }
+.mk-paso b { text-align: right; }
+.mk-pct { color: var(--suave); font-size: .85rem; }
+.mk-hecho { opacity: .55; }
+.mk-ajustes { margin-top: 1.2rem; max-width: 640px; }
+.mk-ajustes form, .mk-form { display: grid; gap: .6rem; margin-top: .6rem; }
+.mk-ajustes label, .mk-form label { display: grid; gap: .2rem; font-size: .85rem; color: var(--suave); }
+.mk-form { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); align-items: end; }
+.mk-form .mk-ancho { grid-column: 1 / -1; }
+.mk-linea { grid-template-columns: 140px 1fr auto auto; }
+.mk-fila { cursor: pointer; }
+.mk-fila:hover { background: var(--acento-claro); }
+.mk-detalle { margin: .8rem 0; }
+.mk-detalle h3 { margin: 0; }
+.mk-info { max-width: 720px; }
+.mk-info ul, .mk-info ol { padding-left: 1.2rem; line-height: 1.6; }
+@media (max-width: 640px) {
+  .mk-paso { grid-template-columns: 1fr 3rem 3rem; }
+  .mk-paso .mk-barra { grid-column: 1 / -1; grid-row: 2; }
+  .mk-linea { grid-template-columns: 1fr; }
+}
