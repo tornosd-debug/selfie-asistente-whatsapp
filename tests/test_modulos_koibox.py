@@ -268,3 +268,29 @@ def test_cifras_con_y_sin_iva(cliente_api):
     assert con["con_iva"] and con["facturacion"] == 181.5
     assert sin["con_iva"] is False and sin["facturacion"] == 150 and sin["ticket_medio"] == 75
     assert sin["por_familia"] == [{"nombre": "Facial", "importe": 100}]
+
+
+def test_colores_de_familia_en_la_agenda(cliente_api):
+    from tests.test_nucleo import MANANA
+    from app.nucleo.modelos import Categoria
+    _, n, c = cliente_api
+    n.sync.catalogo()
+    n.sync.citas(HOY, HOY + timedelta(days=14))
+    with n.sesiones() as s:
+        # Una familia con nombre de Koibox recibe su color al copiarse
+        n.sync.guardar_servicio(s, {"id": 999, "nombre": "Limpieza", "categoria": {"id": 77, "nombre": "Faciales"}})
+        s.commit()
+    familias = c.get("/api/v1/categorias", headers=ADMIN).json()
+    assert next(f for f in familias if f["nombre"] == "Faciales")["color"] == "#d4a8fa"
+    laser = next(f for f in familias if f["nombre"] == "Láser")
+    crear(c, "ana")
+    entrar_empleada = entrar(c, "ana")
+    assert c.patch(f"/api/v1/categorias/{laser['id']}", json={"color": "#F9952F"},
+                   headers=entrar_empleada).status_code == 403
+    assert c.patch(f"/api/v1/categorias/{laser['id']}", json={"color": "rojo"}, headers=ADMIN).status_code == 400
+    assert c.patch(f"/api/v1/categorias/{laser['id']}", json={"color": "#F9952F"},
+                   headers=ADMIN).json()["color"] == "#f9952f"
+    agenda = c.get("/api/v1/citas", params={"desde": MANANA}, headers=ADMIN).json()
+    assert any(x["color"] == "#f9952f" for x in agenda)
+    servicios = c.get("/api/v1/catalogo/servicios", headers=ADMIN).json()
+    assert next(x for x in servicios["categorias"] if x["nombre"] == "Láser")["color"] == "#f9952f"
