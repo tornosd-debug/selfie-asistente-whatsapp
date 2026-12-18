@@ -566,6 +566,8 @@ class CierreCaja(Base):
     # Caja inicial escrita a mano (la API de Koibox no da la apertura); vacía = la del cierre anterior
     caja_inicial: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     recuento: Mapped[dict] = mapped_column(JSON, default=dict)  # {"0.01": 3, "50": 2, ...}
+    # Efectivo retirado de la caja al cerrar (al banco, a la caja fuerte...). efectivo_real = billetes + monedas + retirada
+    retirada: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
     observaciones: Mapped[str] = mapped_column(Text, default="")
     hecho_por: Mapped[str] = mapped_column(String(120), default="")
     actualizado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, onupdate=ahora)

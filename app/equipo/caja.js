@@ -243,6 +243,8 @@ function imprimirCaja(nodo, titulo = "Caja") {
 
 // --- Arqueo / cierre ----------------------------------------------------------------
 
+// Billetes: de 5 € para arriba; monedas: de 2 € para abajo
+const esBillete = (b) => Number(b) >= 5;
 const BILLETES = ["0.01", "0.02", "0.05", "0.1", "0.2", "0.5", "1", "2", "5", "10", "20", "50", "100", "200", "500"];
 
 async function abrirCierreCaja(fecha) {
@@ -252,6 +254,7 @@ async function abrirCierreCaja(fecha) {
   try { r = await api(`/caja/dia/${fecha}`); } catch (err) { $(".cj-cuerpo", caja).innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
   const a = r.arqueo, c = r.cierre;
   const recuento = { ...(c?.recuento || {}) };
+  const fila = (b) => `<label class="cj-billete"><span>${b.replace(".", ",")}</span><input type="number" min="0" step="1" data-b="${b}" value="${recuento[b] || ""}" placeholder="0"></label>`;
   $(".cj-cuerpo", caja).innerHTML = `
     <p class="nota">En el arqueo/cierre de caja cuentan todos los movimientos de caja en efectivo: ventas, abonos de deudas, apertura de caja, ingresos y extracciones (los de Koibox).</p>
     ${a.caja_inicial_origen === "koibox" ? "" : `<p class="nota">Koibox no da la caja inicial a otros programas: OlivIA usa la «caja siguiente jornada» del último cierre hecho aquí, o la que escribas en «Caja inicial».</p>`}
@@ -264,9 +267,13 @@ async function abrirCierreCaja(fecha) {
       <div>
         <h4>Resumen arqueo</h4>
         <div class="tarjeta cj-form">
-          <label>Cantidad real (efectivo contado)
-            <span class="cj-con-boton"><input type="number" name="efectivo_real" min="0" step="0.01" value="${c ? c.efectivo_real : 0}" required>
-            <button type="button" class="secundario cj-contador" title="Contador de billetes y monedas">🧮</button></span></label>
+          <div class="cj-recuento">
+            <h5>Billetes</h5><div class="cj-billetes">${BILLETES.filter(esBillete).map(fila).join("")}</div>
+            <h5>Monedas</h5><div class="cj-billetes">${BILLETES.filter((b) => !esBillete(b)).map(fila).join("")}</div>
+          </div>
+          <label>Retirada (efectivo sacado de la caja) <input type="number" name="retirada" min="0" step="0.01" value="${c ? c.retirada : 0}"></label>
+          <table class="tabla cj-suma"><tr><td>Billetes</td><td class="num cj-s-billetes"></td></tr><tr><td>Monedas</td><td class="num cj-s-monedas"></td></tr>
+            <tr><td>Retirada</td><td class="num cj-s-retirada"></td></tr><tr><th>Cantidad real (suma)</th><th class="num cj-s-real"></th></tr></table>
           <label>Caja siguiente jornada <input type="number" name="siguiente_jornada" min="0" step="0.01" value="${c ? c.siguiente_jornada : 0}" required></label>
         </div>
         <h4>Ventas y abonos con tarjeta</h4>
@@ -288,51 +295,41 @@ async function abrirCierreCaja(fecha) {
   const form = $("#cj-form-cierre", caja);
   const teorico = () => Math.round((a.efectivo_teorico - a.caja_inicial
     + (form.caja_inicial ? Number(form.caja_inicial.value || 0) : a.caja_inicial)) * 100) / 100;
+  const redondeo = (n) => Math.round(n * 100) / 100;
+  const sumas = () => {
+    let bi = 0, mo = 0;
+    $$("[data-b]", form).forEach((i) => {
+      const n = Math.max(0, Math.floor(Number(i.value || 0)));
+      if (n) recuento[i.dataset.b] = n; else delete recuento[i.dataset.b];
+      if (esBillete(i.dataset.b)) bi += Number(i.dataset.b) * n; else mo += Number(i.dataset.b) * n;
+    });
+    const re = Math.max(0, Number(form.retirada.value || 0));
+    return { bi: redondeo(bi), mo: redondeo(mo), re: redondeo(re), real: redondeo(bi + mo + re) };
+  };
   const descuadre = () => {
+    const s = sumas();
+    $(".cj-s-billetes", caja).textContent = euros(s.bi); $(".cj-s-monedas", caja).textContent = euros(s.mo);
+    $(".cj-s-retirada", caja).textContent = euros(s.re); $(".cj-s-real", caja).textContent = euros(s.real);
     $(".cj-teorico-valor", caja).textContent = euros(teorico());
-    const d = Math.round((Number(form.efectivo_real.value || 0) - teorico()) * 100) / 100;
+    const d = redondeo(s.real - teorico());
     $(".cj-descuadre-valor", caja).textContent = euros(d);
     $(".cj-descuadre-valor", caja).classList.toggle("cj-descuadre", d !== 0);
   };
-  form.efectivo_real.addEventListener("input", descuadre);
+  form.addEventListener("input", (e) => { if (e.target.matches("[data-b], [name=retirada]")) descuadre(); });
   if (form.caja_inicial) form.caja_inicial.addEventListener("input", descuadre);
   descuadre();
-  $(".cj-contador", caja).addEventListener("click", () => contadorBilletes(recuento, (total) => { form.efectivo_real.value = total.toFixed(2); descuadre(); }));
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = new FormData(form);
     try {
       await api(`/caja/cierre/${fecha}`, { method: "PUT", body: JSON.stringify({
-        efectivo_real: Number(f.get("efectivo_real")), tarjeta_real: Number(f.get("tarjeta_real")),
+        retirada: sumas().re, tarjeta_real: Number(f.get("tarjeta_real")),
         siguiente_jornada: Number(f.get("siguiente_jornada")), recuento,
         caja_inicial: form.caja_inicial && (a.caja_inicial_origen === "a mano" || Number(form.caja_inicial.value || 0) !== a.caja_inicial)
           ? Number(form.caja_inicial.value || 0) : null, observaciones: f.get("observaciones") || "" }) });
       cerrarNueva();
       if (estado.vista === "caja") cargarDiasCaja();
     } catch (err) { $(".error", form).textContent = err.message; }
-  });
-}
-
-function contadorBilletes(recuento, alGuardar) {
-  const capa = document.createElement("div");
-  capa.className = "ag-cita-fondo cj-capa";
-  const fila = (b) => `<label class="cj-billete"><span>${b.replace(".", ",")}</span><input type="number" min="0" step="1" data-b="${b}" value="${recuento[b] || 0}"></label>`;
-  capa.innerHTML = `<div class="tarjeta cj-ventana cj-estrecha" role="dialog" aria-label="Contador de billetes y monedas">
-    <header><h3>Contador de billetes y monedas</h3><button type="button" class="enlace cj-cerrar-capa" aria-label="Cerrar">✕</button></header>
-    <div class="cj-cuerpo"><div class="tarjeta cj-cifras-una"><span class="nota">Total</span><b class="cj-total-billetes"></b></div>
-      <div class="cj-dos"><div>${BILLETES.slice(0, 8).map(fila).join("")}</div><div>${BILLETES.slice(8).map(fila).join("")}</div></div></div>
-    <footer><button type="button" class="secundario cj-limpiar">🧹 Limpiar contador</button><button type="button" class="cj-guardar-billetes">💾 Guardar</button></footer></div>`;
-  document.body.appendChild(capa);
-  const total = () => $$("[data-b]", capa).reduce((s, i) => s + Number(i.dataset.b) * Number(i.value || 0), 0);
-  const pintar = () => { $(".cj-total-billetes", capa).textContent = euros(Math.round(total() * 100) / 100); };
-  $$("[data-b]", capa).forEach((i) => i.addEventListener("input", pintar));
-  pintar();
-  $(".cj-cerrar-capa", capa).addEventListener("click", () => capa.remove());
-  $(".cj-limpiar", capa).addEventListener("click", () => { $$("[data-b]", capa).forEach((i) => { i.value = 0; }); pintar(); });
-  $(".cj-guardar-billetes", capa).addEventListener("click", () => {
-    $$("[data-b]", capa).forEach((i) => { const n = Math.max(0, Math.floor(Number(i.value || 0))); if (n) recuento[i.dataset.b] = n; else delete recuento[i.dataset.b]; });
-    alGuardar(Math.round(total() * 100) / 100);
-    capa.remove();
   });
 }
 

@@ -64,3 +64,9 @@ tr[data-venta] { cursor: pointer; }
 @media (max-width: 720px) {
   .cj-cifras, .cj-dos { grid-template-columns: 1fr; }
 }
+
+.cj-recuento h5 { margin: .5rem 0 .3rem; }
+.cj-billetes { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0 .8rem; }
+.cj-suma { margin: .6rem 0; }
+.cj-suma th { text-align: left; }
+.cj-suma th.num { text-align: right; }

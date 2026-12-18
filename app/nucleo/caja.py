@@ -264,7 +264,7 @@ def borrar_movimiento(mid: int, s: Session = Depends(sesion), _: Quien = Depends
 
 def _cierre(c: CierreCaja) -> dict:
     return {"fecha": c.fecha.isoformat(), "efectivo_teorico": _e(c.efectivo_teorico), "efectivo_real": _e(c.efectivo_real),
-            "descuadre": _e(c.descuadre), "tarjeta_teorica": _e(c.tarjeta_teorica), "tarjeta_real": _e(c.tarjeta_real),
+            "retirada": _e(c.retirada or 0), "descuadre": _e(c.descuadre), "tarjeta_teorica": _e(c.tarjeta_teorica), "tarjeta_real": _e(c.tarjeta_real),
             "siguiente_jornada": _e(c.siguiente_jornada),
             "caja_inicial": _e(c.caja_inicial) if c.caja_inicial is not None else None, "recuento": c.recuento or {},
             "observaciones": c.observaciones, "hecho_por": c.hecho_por,
@@ -272,7 +272,8 @@ def _cierre(c: CierreCaja) -> dict:
 
 
 class CierreDatos(BaseModel):
-    efectivo_real: Decimal = Field(ge=0, le=1000000)
+    # El efectivo real ya no se escribe: es billetes + monedas (el recuento) + la retirada de caja
+    retirada: Decimal = Field(0, ge=0, le=1000000)
     tarjeta_real: Decimal = Field(ge=0, le=1000000)
     siguiente_jornada: Decimal = Field(ge=0, le=1000000)
     caja_inicial: Decimal | None = Field(None, ge=0, le=1000000)  # solo si Koibox no trae la apertura
@@ -290,7 +291,8 @@ def guardar_cierre(fecha: date, datos: CierreDatos, s: Session = Depends(sesion)
     c = _cuentas(_movimientos(s, fecha, fecha), _inicial(fecha, anteriores + [cierre]))
     cierre.efectivo_teorico = c["efectivo_en_caja"]
     cierre.tarjeta_teorica = c["tarjeta"]
-    cierre.efectivo_real = datos.efectivo_real
+    cierre.retirada = datos.retirada
+    cierre.efectivo_real = datos.retirada + sum((Decimal(k) * v for k, v in datos.recuento.items()), CERO)
     cierre.tarjeta_real = datos.tarjeta_real
     cierre.siguiente_jornada = datos.siguiente_jornada
     cierre.recuento = {k: v for k, v in datos.recuento.items() if v}
