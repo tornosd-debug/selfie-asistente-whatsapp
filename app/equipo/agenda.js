@@ -5,7 +5,10 @@
 // Usa las utilidades de app.js (api, esc, euros, $, $$, estado, cambiarVista, hoyISO, cargarFicha).
 "use strict";
 
-const HORA_INICIO = 9, HORA_FIN = 21, PX_HORA = 64;
+const PX_HORA = 64;
+// Horas que se ven: se recortan a los turnos del día (de la primera que entra a la última que sale),
+// y se amplían si alguna cita cae fuera, para que ninguna se quede sin ver. Sin turnos: 9 a 21.
+let HORA_INICIO = 9, HORA_FIN = 21;
 const DIAS_CORTOS = ["Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do"];
 const ag = {
   modo: localStorage.getItem("olivia-ag-modo") || "dia",
@@ -18,6 +21,7 @@ const ag = {
   horarios: {},          // lunes ISO -> respuesta de /horarios/semana
   citaAbierta: null,
   verOtras: false,
+  verSinTurno: false,      // enseñar también a las empleadas que no trabajan ese día
   soloHuecos: false,       // contador «huecos libres» pulsado: resalta los huecos y apaga las citas
 };
 const HUECO_MIN = 15;      // minutos: lo que sea menos no se cuenta como hueco
@@ -121,7 +125,7 @@ async function cargarAgenda() {
   const rejilla = $("#agenda");
   const [desde, hasta] = rango();
   const pedidos = [api(`/citas?desde=${desde}&hasta=${hasta}`)];
-  if (ag.modo !== "mes" && estado.agrupar !== "recurso") pedidos.push(horariosDe(desde));
+  if (ag.modo !== "mes") pedidos.push(horariosDe(desde));
   if (estado.agrupar === "recurso" && !estado.recursos) pedidos.push(api("/recursos").then((r) => { estado.recursos = r; }).catch(() => { estado.recursos = []; }));
   try {
     [ag.citas] = await Promise.all(pedidos);
@@ -229,6 +233,48 @@ function citasVisibles() {
   return ag.citas.filter((c) => (ag.verOtras || !esDeOtra(c)) && pasaFiltros(c) &&
     (!ag.buscar || `${c.clienta || ""} ${c.clienta_movil || ""} ${c.titulo || ""} ${c.servicios.join(" ")} ${c.profesional || ""} ${c.recursos.join(" ")}`
       .toLowerCase().includes(ag.buscar)));
+}
+
+// Aviso de las empleadas que no salen porque ese día no trabajan, con «Verlas» para enseñarlas igualmente
+function avisoSinTurno(ocultas) {
+  const caja = $("#ag-sin-turno");
+  if (!caja) return;
+  const mostrar = ocultas.length || ag.verSinTurno;
+  caja.hidden = !mostrar || ag.modo !== "dia" || estado.agrupar === "recurso";
+  if (caja.hidden) return;
+  caja.innerHTML = ag.verSinTurno
+    ? `Se ven también las empleadas que hoy no trabajan. <button class="enlace" id="ag-ver-sin-turno">Ocultarlas</button>`
+    : `No trabajan este día: ${ocultas.map(esc).join(", ")}. <button class="enlace" id="ag-ver-sin-turno">Verlas</button>`;
+  $("#ag-ver-sin-turno").addEventListener("click", () => { ag.verSinTurno = !ag.verSinTurno; pintarAgenda(); });
+}
+
+// Ajusta HORA_INICIO/HORA_FIN a los turnos y citas de los días que se ven
+function ajustarHoras(dias, citas) {
+  let ini = Infinity, fin = -Infinity;
+  for (const iso of dias) {
+    const sem = ag.horarios[lunesDe(iso)];
+    for (const fila of sem?.profesionales || []) {
+      for (const [a, b] of fila.dias.find((d) => d.fecha === iso)?.tramos || []) {
+        ini = Math.min(ini, minutos(a));
+        fin = Math.max(fin, minutos(b));
+      }
+    }
+  }
+  for (const c of citas) {
+    if (!c.hora_inicio || !dias.includes(c.fecha)) continue;
+    const a = minutos(c.hora_inicio);
+    ini = Math.min(ini, a);
+    fin = Math.max(fin, c.hora_fin ? minutos(c.hora_fin) : a + 30);
+  }
+  if (!Number.isFinite(ini) || fin <= ini) { HORA_INICIO = 9; HORA_FIN = 21; return; }
+  HORA_INICIO = Math.max(0, Math.floor(ini / 60));
+  HORA_FIN = Math.min(24, Math.ceil(fin / 60));
+}
+
+// ¿Trabaja ese día? null = no tiene horario puesto en Configuración › Horarios
+function trabajaEseDia(nombre, iso) {
+  const tramos = tramosDe(nombre, iso);
+  return tramos === null ? null : tramos.length > 0;
 }
 
 function pintarAgenda() {
@@ -440,13 +486,21 @@ function pintarDia() {
     }
   } else {
     const elegidas = ag.filtros.profesionales;
-    for (const p of estado.profesionales.filter((x) => x.activa && (!elegidas.length || elegidas.includes(String(x.id))))) columnas.set(p.nombre, []);
+    const conCitas = new Set(citas.map((c) => c.profesional_id));
+    const ocultas = [];
+    for (const p of estado.profesionales.filter((x) => x.activa && (!elegidas.length || elegidas.includes(String(x.id))))) {
+      // No trabaja ese día (o no tiene horario) y no tiene citas: fuera, salvo que se pida verlas
+      if (trabajaEseDia(p.nombre, estado.dia) !== true && !conCitas.has(p.id) && !ag.verSinTurno) { ocultas.push(p.nombre); continue; }
+      columnas.set(p.nombre, []);
+    }
     for (const c of citas) {
       const clave = c.profesional || "Sin asignar";
       if (!columnas.has(clave)) columnas.set(clave, []);
       columnas.get(clave).push(c);
     }
+    avisoSinTurno(ocultas);
   }
+  ajustarHoras([estado.dia], citas);
   const lista = [...columnas.entries()].filter(([, l]) => l.length || estado.agrupar !== "recurso");
   if (!lista.length || !citas.length && ag.buscar) {
     rejilla.innerHTML = `<p class="vacio">${ag.buscar ? "Ninguna cita con esa búsqueda." : "No hay citas este día."}</p>`;
@@ -603,6 +657,8 @@ async function cambiarFotoPerfil(id) {
 function pintarSemana() {
   const rejilla = $("#agenda");
   const citas = citasVisibles();
+  avisoSinTurno([]);
+  ajustarHoras(Array.from({ length: 7 }, (_, i) => sumarDias(rango()[0], i)), citas);
   const [desde] = rango();
   const alto = (HORA_FIN - HORA_INICIO) * PX_HORA;
   rejilla.innerHTML = Array.from({ length: 7 }, (_, i) => {
@@ -619,6 +675,7 @@ function pintarSemana() {
 
 function pintarMes() {
   const rejilla = $("#agenda");
+  avisoSinTurno([]);
   const citas = citasVisibles();
   const [desde, hasta] = rango();
   const mes = fechaDe(estado.dia).getMonth();
