@@ -1,0 +1,94 @@
+/* Agenda (agenda.js) y pantalla partida */
+
+.agenda-acciones { display: flex; align-items: center; gap: .5rem; padding: .5rem 1rem; background: var(--papel); border-bottom: 1px solid var(--linea); flex-wrap: wrap; }
+.agenda-pestanas { padding: .5rem 1rem; background: var(--papel); border-bottom: 1px solid var(--linea); flex-wrap: wrap; }
+.agenda-pestanas .contador { background: var(--error); }
+.ag-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ag-panel-lista { overflow: auto; padding: 1rem; gap: 1rem; }
+.agenda-cabecera .espacio { flex: 1; }
+#ag-buscar { flex: 1; min-width: 200px; max-width: 460px; }
+.ag-titulo { font-size: 1.15rem; min-width: 14rem; }
+.ag-titulo::first-letter { text-transform: uppercase; }
+.grupo-botones { display: inline-flex; }
+.grupo-botones button { border-radius: 0; }
+.grupo-botones button:first-child { border-radius: 8px 0 0 8px; }
+.grupo-botones button:last-child { border-radius: 0 8px 8px 0; }
+.grupo-botones button.activa, .agenda-cabecera button.icono.activa { background: var(--acento); color: #fff; }
+.ag-ingresos { display: inline-flex; gap: .5rem; flex-wrap: wrap; }
+.ingreso { padding: .35rem .7rem; border-radius: 8px; font-size: .88rem; }
+.ingreso.hecho { background: #e6f4ec; color: var(--ok); }
+.ingreso.pendiente { background: #fff1e0; color: var(--aviso); }
+.ag-avisos:empty { display: none; }
+.ag-alarma { padding: .4rem 1rem; background: #fff8ec; border-bottom: 1px solid var(--linea); font-size: .88rem; }
+.ag-alarma .enlace { margin-left: .5rem; }
+
+/* Rejilla de horas: cuartos de hora marcados, fuera de turno en gris, línea de ahora en rojo */
+.hora-cuarto { position: absolute; left: 0; right: 0; top: 0; pointer-events: none;
+  background-image: linear-gradient(to bottom, transparent calc(100% - 1px), #0000000a 1px); }
+.fuera-turno { position: absolute; left: 0; right: 0; background: #d9d6d8; opacity: .55; pointer-events: none; }
+.linea-ahora { position: absolute; left: 0; right: 0; border-top: 2px solid #e53935; z-index: 2; pointer-events: none; }
+.linea-ahora::before { content: ""; position: absolute; left: -5px; top: -6px; width: 10px; height: 10px; border-radius: 50%; background: #e53935; }
+.cita-bloque { z-index: 1; color: #1c1c1e; line-height: 1.25; }
+.cita-bloque b { font-weight: 600; }
+.columna.es-hoy h3 { color: var(--acento); }
+.agenda-rejilla.ancha { grid-auto-columns: minmax(340px, 1fr); }
+.agenda-rejilla.ancha .columna { min-width: 340px; }
+
+/* Vista mes */
+.agenda-rejilla.mes { grid-auto-flow: row; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-columns: auto; grid-auto-rows: min-content; align-content: start; }
+.mes-cabecera { padding: .4rem; font-size: .8rem; color: var(--suave); text-align: center; background: var(--papel); border-bottom: 1px solid var(--linea); position: sticky; top: 0; z-index: 1; }
+.mes-dia { min-height: 120px; padding: .3rem; border-right: 1px solid var(--linea); border-bottom: 1px solid var(--linea); background: var(--papel); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mes-dia.fuera { background: var(--fondo); opacity: .6; }
+.mes-dia.es-hoy .mes-numero { background: var(--acento); color: #fff; border-radius: 50%; }
+.mes-numero { align-self: flex-start; min-width: 1.7em; padding: .1em .3em; text-align: center; }
+.mes-cita { flex-shrink: 0; font-size: .72rem; padding: 1px 4px; border-radius: 4px; background: var(--acento-claro); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.mes-cita.anulada { opacity: .45; text-decoration: line-through; }
+
+/* Ventana de la cita */
+.ag-cita-fondo { position: fixed; inset: 0; background: #0006; z-index: 20; display: grid; place-items: center; padding: 1rem; }
+.ag-cita-tarjeta { width: min(620px, 100%); max-height: 90vh; overflow: auto; display: flex; flex-direction: column; gap: .8rem; }
+.ag-cita-tarjeta header, .ag-cita-tarjeta footer { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.ag-cita-tarjeta h3 { margin: 0; }
+.ag-cita-datos { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem 1rem; }
+.ag-cita-datos > div { min-width: 0; }
+.chip { display: inline-block; padding: .15rem .55rem; border-radius: 1em; background: var(--acento-claro); font-size: .85rem; margin: 0 .2rem .2rem 0; }
+.ag-acciones { position: relative; }
+.ag-acciones summary { list-style: none; cursor: pointer; padding: .45rem .8rem; border-radius: 8px; border: 1px solid var(--linea); }
+.ag-acciones summary::-webkit-details-marker { display: none; }
+.ag-acciones .menu { position: absolute; bottom: calc(100% + 4px); left: 0; background: var(--papel); border: 1px solid var(--linea); border-radius: 8px; box-shadow: 0 6px 20px #0002; display: flex; flex-direction: column; padding: .3rem; min-width: 14rem; z-index: 2; }
+.ag-acciones .menu button { text-align: left; padding: .45rem .6rem; }
+
+/* Formularios de las pestañas */
+.ag-form { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: end; }
+.ag-form h3 { width: 100%; margin: 0; }
+.ag-form label { display: flex; flex-direction: column; gap: .2rem; font-size: .85rem; color: var(--suave); }
+.ag-form label.ancho { flex: 1 1 320px; }
+.ag-form label.ancho input, .ag-form label.ancho textarea { width: 100%; }
+.tabla tr.atendida td { color: var(--suave); text-decoration: line-through; }
+.tabla td.pre { white-space: pre-wrap; }
+.acciones-fila { white-space: nowrap; }
+#ag-panel-centro tr[data-cita-centro] { cursor: pointer; }
+
+/* Pantalla partida (pantallas anchas): un apartado a cada lado */
+.partir { display: inline-flex; align-items: center; gap: .4rem; color: #d9d2dc; font-size: .85rem; }
+.partir select { padding: .25rem .4rem; background: #ffffff1f; color: #fff; border: 1px solid #ffffff40; border-radius: 6px; }
+.partir select option { color: var(--tinta); }
+.barra nav button.a-la-derecha { box-shadow: inset 0 -2px 0 #e7a9bf; color: #fff; }
+.app.partida { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+.app.partida > .barra { grid-column: 1 / -1; }
+.app.partida > .vista { grid-row: 2; grid-column: 1; min-width: 0; overflow: auto; }
+.app.partida > .vista.lado-derecho { grid-column: 2; border-left: 3px solid var(--linea); }
+.app.partida .bandeja { grid-template-columns: 280px minmax(0, 1fr) 300px; }
+
+/* Imprimir: solo la agenda (o solo la cita abierta) */
+@media print {
+  .barra, .agenda-acciones, .agenda-pestanas, .agenda-cabecera button, .agenda-cabecera input, .agenda-cabecera select,
+  .vista:not(#vista-agenda), .ag-avisos { display: none !important; }
+  .app, .app.partida { display: block; height: auto; }
+  .agenda-rejilla { overflow: visible; }
+  #vista-agenda { display: block !important; }
+  body.imprime-cita #ag-panel-agenda { display: none !important; }
+  body.imprime-cita .ag-cita-fondo { position: static; background: none; }
+  body.imprime-cita .ag-cita-tarjeta footer { display: none; }
+  .ag-cita-fondo:not([hidden]) ~ * { display: none; }
+}

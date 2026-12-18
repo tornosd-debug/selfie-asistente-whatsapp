@@ -120,22 +120,79 @@ async function mostrarApp() {
 
 function refrescar() {
   if (document.hidden) return;
-  if (estado.vista === "bandeja") cargarBandeja(true);
+  if (estado.vista === "bandeja" || vistaDerecha() === "bandeja") cargarBandeja(true);
   else actualizarContador();
 }
 
 // --- Navegación -------------------------------------------------------------
 
-$$(".barra nav button").forEach((b) => b.addEventListener("click", () => cambiarVista(b.dataset.vista)));
+// Lo que carga cada apartado al abrirlo (modulos.js añade los suyos)
+const CARGAR_VISTA = {
+  bandeja: () => cargarBandeja(),
+  agenda: () => cargarAgenda(),
+  equipo: () => { cargarEquipo(); cargarConsentimientosAdmin(); cargarRecursosAdmin(); },
+  clientas: (izquierda) => { if (izquierda) $("#buscar").focus(); },
+};
+
+$$(".barra nav button").forEach((b) => b.addEventListener("click", () => irA(b.dataset.vista)));
+
+// Pulsar en el menú el apartado que está a la derecha los intercambia de lado
+function irA(vista) {
+  if (vista === vistaDerecha()) estado.vista2 = estado.vista;
+  cambiarVista(vista);
+}
+
+// --- Pantalla partida: en pantallas anchas, otro apartado a la derecha (p. ej. bandeja + agenda) ---
+
+const ANCHO_PARTIR = 1500;
+estado.vista2 = localStorage.getItem("olivia-vista2") || "";
+
+function vistaDerecha() {
+  const v = estado.vista2;
+  const boton = $(`.barra nav button[data-vista="${v}"]`);
+  return v && v !== estado.vista && window.innerWidth >= ANCHO_PARTIR && boton && !boton.hidden && $(`#vista-${v}`) ? v : "";
+}
+
+function opcionesPartir() {
+  const sel = $("#vista2");
+  sel.innerHTML = `<option value="">— nada —</option>` + $$(".barra nav button").filter((b) => !b.hidden)
+    .map((b) => `<option value="${b.dataset.vista}">${esc(b.firstChild.textContent.trim())}</option>`).join("");
+  sel.value = estado.vista2;
+}
+
+$("#vista2").addEventListener("focus", opcionesPartir);
+$("#vista2").addEventListener("change", (e) => {
+  estado.vista2 = e.target.value === estado.vista ? "" : e.target.value;
+  localStorage.setItem("olivia-vista2", estado.vista2);
+  cambiarVista(estado.vista);
+});
+let esperaAncho;
+window.addEventListener("resize", () => {
+  clearTimeout(esperaAncho);
+  esperaAncho = setTimeout(() => {
+    const antes = $("#app").classList.contains("partida");
+    $("#partir").hidden = window.innerWidth < ANCHO_PARTIR;
+    if (antes !== Boolean(vistaDerecha())) cambiarVista(estado.vista);
+  }, 200);
+});
 
 function cambiarVista(vista) {
   estado.vista = vista;
-  $$(".barra nav button").forEach((b) => b.classList.toggle("activa", b.dataset.vista === vista));
-  $$(".vista").forEach((v) => { v.hidden = v.id !== `vista-${vista}`; });
-  if (vista === "bandeja") cargarBandeja();
-  if (vista === "agenda") cargarAgenda();
-  if (vista === "equipo") { cargarEquipo(); cargarConsentimientosAdmin(); cargarRecursosAdmin(); }
-  if (vista === "clientas") $("#buscar").focus();
+  const derecha = vistaDerecha();
+  $("#partir").hidden = window.innerWidth < ANCHO_PARTIR;
+  if (!$("#partir").hidden) opcionesPartir();
+  $("#app").classList.toggle("partida", Boolean(derecha));
+  $$(".barra nav button").forEach((b) => {
+    b.classList.toggle("activa", b.dataset.vista === vista);
+    b.classList.toggle("a-la-derecha", b.dataset.vista === derecha);
+  });
+  $$(".vista").forEach((v) => {
+    const id = v.id.slice("vista-".length);
+    v.hidden = id !== vista && id !== derecha;
+    v.classList.toggle("lado-derecho", id === derecha);
+  });
+  CARGAR_VISTA[vista]?.(true);
+  if (derecha) CARGAR_VISTA[derecha]?.(false);
 }
 
 async function cargarProfesionales() {
@@ -533,100 +590,7 @@ async function abrirPdf(firmaId) {
   }
 }
 
-// --- Agenda -----------------------------------------------------------------
-
-const HORA_INICIO = 9, HORA_FIN = 21, PX_HORA = 64;
-
-$("#dia").addEventListener("change", (e) => { estado.dia = e.target.value || hoyISO(); cargarAgenda(); });
-$("#dia-anterior").addEventListener("click", () => moverDia(-1));
-$("#dia-siguiente").addEventListener("click", () => moverDia(1));
-$("#hoy").addEventListener("click", () => { estado.dia = hoyISO(); cargarAgenda(); });
-$("#agrupar").value = estado.agrupar;
-$("#agrupar").addEventListener("change", (e) => {
-  estado.agrupar = e.target.value;
-  localStorage.setItem("olivia-agrupar", estado.agrupar);
-  cargarAgenda();
-});
-
-function moverDia(n) {
-  const d = new Date(estado.dia + "T12:00:00");
-  d.setDate(d.getDate() + n);
-  estado.dia = d.toISOString().slice(0, 10);
-  cargarAgenda();
-}
-
-function minutos(hhmm) {
-  const [h, m] = hhmm.split(":").map(Number);
-  return h * 60 + m;
-}
-
-async function cargarAgenda() {
-  $("#dia").value = estado.dia;
-  const rejilla = $("#agenda");
-  let citas;
-  try {
-    citas = await api(`/citas?desde=${estado.dia}`);
-  } catch (err) {
-    rejilla.innerHTML = `<p class="error">${esc(err.message)}</p>`;
-    return;
-  }
-  const columnas = new Map();
-  if (estado.agrupar === "recurso") {
-    if (!estado.recursos) {
-      try { estado.recursos = await api("/recursos"); } catch { estado.recursos = []; }
-    }
-    for (const r of estado.recursos.filter((x) => x.activo)) columnas.set(r.nombre, []);
-    for (const c of citas) {
-      for (const clave of (c.recursos.length ? c.recursos : ["Sin cabina"])) {
-        if (!columnas.has(clave)) columnas.set(clave, []);
-        columnas.get(clave).push(c);
-      }
-    }
-  } else {
-    for (const p of estado.profesionales.filter((x) => x.activa)) columnas.set(p.nombre, []);
-    for (const c of citas) {
-      const clave = c.profesional || "Sin asignar";
-      if (!columnas.has(clave)) columnas.set(clave, []);
-      columnas.get(clave).push(c);
-    }
-  }
-  // Solo las columnas con citas o profesionales con agenda
-  const alto = (HORA_FIN - HORA_INICIO) * PX_HORA;
-  const horas = Array.from({ length: HORA_FIN - HORA_INICIO }, (_, i) =>
-    `<div class="hora-linea" style="top:${i * PX_HORA}px">${String(HORA_INICIO + i).padStart(2, "0")}:00</div>`).join("");
-  const conCitas = [...columnas.entries()].filter(([, lista]) => lista.length);
-  if (!conCitas.length) {
-    rejilla.innerHTML = `<p class="vacio">No hay citas este día.</p>`;
-    return;
-  }
-  rejilla.innerHTML = conCitas.map(([nombre, lista]) => `
-    <div class="columna"><h3>${esc(nombre)} <small class="nota">${lista.length}</small></h3>
-      <div class="columna-cuerpo" style="height:${alto}px">${horas}
-        ${lista.filter((c) => c.hora_inicio).map((c) => {
-          const ini = Math.max(minutos(c.hora_inicio), HORA_INICIO * 60);
-          const fin = c.hora_fin ? minutos(c.hora_fin) : ini + 30;
-          const top = ((ini - HORA_INICIO * 60) / 60) * PX_HORA;
-          const h = Math.max(((fin - ini) / 60) * PX_HORA - 2, 20);
-          const anulada = /anulad|perdid/i.test(c.estado || "");
-          const a = c.avisos;
-          const clase = a?.recursos_ocupados?.length ? "recurso-ocupado" : a?.consentimientos_pendientes?.length ? "sin-firma" : "";
-          const marca = (a?.recursos_ocupados?.length ? "⛔ " : "") + (a?.consentimientos_pendientes?.length ? "✍ " : "");
-          const avisoTexto = a ? [a.recursos_ocupados?.length ? "Ocupado a la vez por otra cita: " + a.recursos_ocupados.join(", ") : "",
-            a.consentimientos_pendientes?.length ? "Sin firmar: " + a.consentimientos_pendientes.join(", ") : ""].filter(Boolean).join(" · ") : "";
-          const otra = estado.agrupar === "recurso" ? (c.profesional || "") : c.recursos.join(", ");
-          // Color de la familia del servicio (Catálogo → color); los avisos ⛔/✍ mandan sobre el color
-          const color = !clase && /^#[0-9a-f]{6}$/i.test(c.color || "") ? `;background:${c.color};border-left-color:#0003` : "";
-          return `<div class="cita-bloque ${anulada ? "anulada" : ""} ${clase}" style="top:${top}px;height:${h}px${color}"
-              data-clienta="${c.clienta_id ?? ""}" title="${esc(`${c.hora_inicio}–${c.hora_fin || ""} ${c.clienta || ""} · ${c.servicios.join(", ")}${c.recursos.length ? " · " + c.recursos.join(", ") : ""} · ${c.profesional || ""} · ${c.estado || ""}${avisoTexto ? " · " + avisoTexto : ""}`)}">
-              <b>${marca}${c.hora_inicio} ${esc(c.clienta || c.titulo || "")}</b>${esc(c.servicios.join(", "))}${otra ? `<small>${esc(otra)}</small>` : ""}</div>`;
-        }).join("")}
-      </div></div>`).join("");
-  $$(".cita-bloque[data-clienta]").forEach((b) => b.addEventListener("click", () => {
-    if (!b.dataset.clienta) return;
-    cambiarVista("clientas");
-    cargarFicha(Number(b.dataset.clienta), $("#ficha-clientas"));
-  }));
-}
+// --- Agenda: en agenda.js -----------------------------------------------------
 
 // --- Clientas ---------------------------------------------------------------
 

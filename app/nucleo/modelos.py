@@ -584,3 +584,54 @@ class BonoVendidoServicio(Base):
     restantes: Mapped[int | None] = mapped_column(Integer)
 
     servicio: Mapped[Servicio | None] = relationship()
+
+
+# --- Agenda: lista de espera, alarmas y notas (como las pestañas de la agenda de Koibox) -------------
+
+class EsperaAgenda(Base):
+    """Clienta que quiere hueco y no lo hay: se apunta y se la llama cuando se libere."""
+    __tablename__ = "lista_espera"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    clienta_id: Mapped[int | None] = mapped_column(ForeignKey("clientas.id"), index=True)
+    nombre: Mapped[str] = mapped_column(String(200), default="")
+    telefono: Mapped[str] = mapped_column(String(30), default="")
+    profesional_id: Mapped[int | None] = mapped_column(ForeignKey("profesionales.id"))
+    servicios: Mapped[str] = mapped_column(String(300), default="")
+    fecha: Mapped[date | None] = mapped_column(Date, index=True)
+    # mañana, mediodía, tarde o vacío (cualquiera)
+    franja: Mapped[str] = mapped_column(String(20), default="")
+    duracion_min: Mapped[int | None] = mapped_column(Integer)
+    notas: Mapped[str] = mapped_column(Text, default="")
+    atendida: Mapped[bool] = mapped_column(Boolean, default=False)
+    creada_por: Mapped[str] = mapped_column(String(120), default="")
+    creada_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+    clienta: Mapped[Clienta | None] = relationship()
+    profesional: Mapped[Profesional | None] = relationship()
+
+
+class AlarmaAgenda(Base):
+    """Aviso para un día y hora (llamar a una clienta, pedido, revisión de máquina...)."""
+    __tablename__ = "alarmas_agenda"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    titulo: Mapped[str] = mapped_column(String(200))
+    detalle: Mapped[str] = mapped_column(Text, default="")
+    fecha: Mapped[date] = mapped_column(Date, index=True)
+    hora: Mapped[time | None] = mapped_column(Time)
+    # no, dia, semana, mes
+    repetir: Mapped[str] = mapped_column(String(10), default="no")
+    # Para quién: nombres separados por comas; vacío = todo el equipo
+    para: Mapped[str] = mapped_column(String(300), default="")
+    confirmada: Mapped[bool] = mapped_column(Boolean, default=False)
+    creada_por: Mapped[str] = mapped_column(String(120), default="")
+    creada_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
+class NotaAgenda(Base):
+    __tablename__ = "notas_agenda"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    titulo: Mapped[str] = mapped_column(String(200))
+    observaciones: Mapped[str] = mapped_column(Text, default="")
+    propietaria: Mapped[str] = mapped_column(String(120), default="")
+    usuaria_id: Mapped[int | None] = mapped_column(Integer)
+    creada_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
