@@ -185,7 +185,9 @@ def test_horarios_de_la_semana(cliente_api):
     assert dia["bloqueos"] == [{"inicio": "14:00", "fin": "15:00", "titulo": "Comida"}]
     assert dia["citas"] == 60 and dia["minutos_citas"] == 60 * 45
     laura = next(p for p in datos["profesionales"] if p["profesional"] == "Laura")
-    assert laura["sin_horario"] and laura["horas_semana"] == 0
+    # Laura solo tiene «Horario por defecto» (sin año ni semana): vale para todas las semanas
+    assert not laura["sin_horario"] and laura["horas_semana"] == 5
+    assert laura["dias"][3]["tramos"] == [["10:00", "15:00"]]
 
 
 def test_estadisticas_y_marketing(cliente_api):
