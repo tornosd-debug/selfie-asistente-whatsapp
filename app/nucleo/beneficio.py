@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .api import Quien, sesion, solo_admin
 from .caja import CERO, ZONA, _e, _inicio
-from .modelos import AjustesBeneficio, Cita, EstadoCita, GastoNegocio, MovimientoCaja, Venta
+from .modelos import AjustesBeneficio, Cita, DiaEspecial, EstadoCita, GastoNegocio, MovimientoCaja, Venta
 
 router = APIRouter(prefix="/api/v1", tags=["caja"])
 TIPOS_GASTO = {"fijo": "Gastos fijos", "personal": "Personal (nóminas + S.S.)", "marketing": "Marketing",
@@ -57,9 +57,32 @@ def _dias_abiertos(a: AjustesBeneficio) -> set[int]:
     return {int(d) for d in (a.dias_abiertos or [0, 1, 2, 3, 4, 5]) if 0 <= int(d) <= 6}
 
 
-def _abiertos_entre(desde: date, hasta: date, abiertos: set[int]) -> list[date]:
-    return [desde + timedelta(days=i) for i in range((hasta - desde).days + 1)
-            if (desde + timedelta(days=i)).weekday() in abiertos]
+class Calendario:
+    """Qué días abre el centro: los días de la semana de los ajustes, sin festivos; y cuáles son de media jornada."""
+
+    def __init__(self, s: Session, a: AjustesBeneficio):
+        self.semana = _dias_abiertos(a)
+        self.festivos: dict = {}
+        self.medias: dict = {}
+        for d in s.scalars(select(DiaEspecial)):
+            destino = self.festivos if d.tipo == "festivo" else self.medias
+            destino[d.fecha or d.mes_dia] = d.nombre
+
+    def _en(self, tabla: dict, d: date) -> str | None:
+        return tabla.get(d) or tabla.get(d.strftime("%m-%d"))
+
+    def festivo(self, d: date) -> str | None:
+        return self._en(self.festivos, d)
+
+    def media(self, d: date) -> str | None:
+        return self._en(self.medias, d)
+
+    def abre(self, d: date) -> bool:
+        return d.weekday() in self.semana and not self.festivo(d)
+
+
+def _abiertos_entre(desde: date, hasta: date, abiertos: Calendario) -> list[date]:
+    return [desde + timedelta(days=i) for i in range((hasta - desde).days + 1) if abiertos.abre(desde + timedelta(days=i))]
 
 
 def _mes(d: date) -> tuple[date, date]:
@@ -196,7 +219,7 @@ def _beneficio(s: Session, desde: date, hasta: date, a: AjustesBeneficio) -> dic
     """El camino del dinero, paso a paso y en este orden: lo facturado, el IVA, los bonos (lo vendido aún por
     servir sale y lo servido de bonos anteriores entra), las ventas sin IVA y, de ahí, material, comisiones,
     equipo, gastos fijos, marketing y otros gastos en efectivo, hasta lo que queda antes de impuestos."""
-    abiertos = _dias_abiertos(a)
+    abiertos = Calendario(s, a)
     ventas = list(s.scalars(select(Venta).options(selectinload(Venta.lineas))
                             .where(Venta.fecha >= _inicio(desde), Venta.fecha < _inicio(hasta + timedelta(days=1)),
                                    func.coalesce(Venta.origen, "") != "olivia")))
@@ -269,8 +292,8 @@ def _beneficio(s: Session, desde: date, hasta: date, a: AjustesBeneficio) -> dic
 
 def _punto_equilibrio(s: Session, fecha: date, a: AjustesBeneficio) -> float | None:
     """Lo que hay que cobrar (con IVA) en un día abierto para cubrir sus gastos."""
-    abiertos = _dias_abiertos(a)
-    if fecha.weekday() not in abiertos:
+    abiertos = Calendario(s, a)
+    if not abiertos.abre(fecha):
         return None
     reparto = _gastos_entre(s, fecha, fecha, abiertos)
     gastos = sum(reparto.values(), CERO)
@@ -281,36 +304,117 @@ def _punto_equilibrio(s: Session, fecha: date, a: AjustesBeneficio) -> float | N
     return _r(gastos / margen * (CIEN + IVA_GENERAL) / CIEN)
 
 
+def _pesos(s: Session, fecha: date, cal: Calendario) -> dict[int, Decimal]:
+    """Lo que factura de media cada día de la semana (últimos 6 meses, solo días normales abiertos con ventas):
+    así un sábado no cuenta como un martes. Sin historia, todos pesan 1."""
+    desde = fecha - timedelta(days=182)
+    por_dia: dict[date, Decimal] = {}
+    for v in _ventas(s, desde, fecha - timedelta(days=1)):
+        d = v.fecha.astimezone(ZONA).date() if v.fecha.tzinfo else v.fecha.date()
+        por_dia[d] = por_dia.get(d, CERO) + (v.total or CERO)
+    sumas: dict[int, list[Decimal]] = {}
+    for d, total in por_dia.items():
+        if cal.abre(d) and not cal.media(d) and total > 0:
+            sumas.setdefault(d.weekday(), []).append(total)
+    medias = {w: sum(x, CERO) / len(x) for w, x in sumas.items() if len(x) >= 3}
+    if not medias:
+        return {w: Decimal(1) for w in range(7)}
+    base = sum(medias.values(), CERO) / len(medias)
+    return {w: (medias.get(w, base) / base) for w in range(7)}
+
+
+def _peso_dia(d: date, cal: Calendario, pesos: dict[int, Decimal]) -> Decimal:
+    if not cal.abre(d):
+        return CERO
+    return pesos[d.weekday()] * (Decimal("0.5") if cal.media(d) else 1)
+
+
+def _peso_entre(desde: date, hasta: date, cal: Calendario, pesos: dict[int, Decimal]) -> Decimal:
+    return sum((_peso_dia(desde + timedelta(days=i), cal, pesos) for i in range((hasta - desde).days + 1)), CERO)
+
+
 def _marcha_mes(s: Session, fecha: date, a: AjustesBeneficio) -> dict:
-    abiertos = _dias_abiertos(a)
+    """Si sigues así: lo vendido hasta hoy entre lo que «suele» venderse hasta hoy (por día de la semana, con
+    festivos y medias jornadas), aplicado al mes entero. El mes normal se escala igual, para que los meses
+    anteriores sean comparables aunque tengan otros días."""
+    cal = Calendario(s, a)
+    pesos = _pesos(s, fecha, cal)
     inicio, fin = _mes(fecha)
     vendido = sum((v.total or CERO for v in _ventas(s, inicio, fecha)), CERO)
-    total_dias = len(_abiertos_entre(inicio, fin, abiertos))
-    transcurridos = len(_abiertos_entre(inicio, fecha, abiertos))
-    prevision = vendido / transcurridos * total_dias if transcurridos else None
-    # Mes normal: el escrito a mano o la media de los 3 meses completos anteriores que tienen ventas
+    peso_mes, peso_hecho = _peso_entre(inicio, fin, cal, pesos), _peso_entre(inicio, fecha, cal, pesos)
+    total_dias = len(_abiertos_entre(inicio, fin, cal))
+    transcurridos = len(_abiertos_entre(inicio, fecha, cal))
+    prevision = vendido / peso_hecho * peso_mes if peso_hecho else None
     origen, normal = "a mano", a.mes_normal
     if normal is None:
-        meses, d = [], inicio
+        suma, peso, n, d = CERO, CERO, 0, inicio
         for _ in range(3):
             d = (d - timedelta(days=1)).replace(day=1)
-            suma = sum((v.total or CERO for v in _ventas(s, *_mes(d))), CERO)
-            if suma:
-                meses.append(suma)
-        normal = sum(meses, CERO) / len(meses) if meses else None
-        origen = f"media de {len(meses)} {'mes' if len(meses) == 1 else 'meses'}" if meses else "sin datos"
+            ventas_mes = sum((v.total or CERO for v in _ventas(s, *_mes(d))), CERO)
+            if ventas_mes:
+                suma, peso, n = suma + ventas_mes, peso + _peso_entre(*_mes(d), cal, pesos), n + 1
+        normal = suma / peso * peso_mes if peso else None
+        origen = (f"media de {n} {'mes' if n == 1 else 'meses'}, ajustada a los días de este mes" if n else "sin datos")
     noventa = _ventas(s, fecha - timedelta(days=90), fecha)
     ticket = sum((v.total or CERO for v in noventa), CERO) / len(noventa) if noventa else None
     falta = (normal - prevision) if normal is not None and prevision is not None else None
-    restantes = total_dias - transcurridos
+    quedan = [x for x in _abiertos_entre(fecha + timedelta(days=1), fin, cal)] if fecha < fin else []
+    restantes = len(quedan)
     citas = math.ceil(falta / ticket) if falta and falta > 0 and ticket else 0
+    especiales = []
+    for i in range((fin - inicio).days + 1):
+        d = inicio + timedelta(days=i)
+        if cal.festivo(d) and d.weekday() in cal.semana:
+            especiales.append({"fecha": d.isoformat(), "tipo": "festivo", "nombre": cal.festivo(d)})
+        elif cal.media(d) and cal.abre(d):
+            especiales.append({"fecha": d.isoformat(), "tipo": "media", "nombre": cal.media(d)})
+    nombres = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
     return {"mes": inicio.isoformat(), "vendido": _r(vendido), "dias_abiertos": total_dias,
             "dia_abierto": transcurridos, "dias_restantes": restantes,
+            "medias_restantes": sum(1 for x in quedan if cal.media(x)), "dias_especiales": especiales,
+            "pesos": {nombres[w]: round(float(p), 2) for w, p in pesos.items() if w in cal.semana},
             "mes_normal": _r(normal) if normal is not None else None, "mes_normal_origen": origen,
             "prevision": _r(prevision) if prevision is not None else None,
             "diferencia": _r(-falta) if falta is not None else None,
             "ticket_medio": _r(ticket) if ticket else None, "citas_que_faltan": citas,
             "citas_al_dia": round(citas / restantes, 1) if citas and restantes else None}
+
+
+# --- Calendario del centro (festivos y medias jornadas) ---------------------------------
+
+class DiaEspecialDatos(BaseModel):
+    fecha: date | None = None
+    mes_dia: str = Field("", pattern=r"^(|(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01]))$")
+    tipo: str = Field(pattern="^(festivo|media)$")
+    nombre: str = Field("", max_length=120)
+
+
+class CalendarioDatos(BaseModel):
+    dias: list[DiaEspecialDatos] = Field(default_factory=list, max_length=300)
+
+
+def _lista_calendario(s: Session) -> dict:
+    dias = sorted(s.scalars(select(DiaEspecial)), key=lambda d: (d.fecha is not None, d.fecha or date.min, d.mes_dia))
+    return {"dias": [{"fecha": d.fecha.isoformat() if d.fecha else None, "mes_dia": d.mes_dia, "tipo": d.tipo,
+                      "nombre": d.nombre} for d in dias]}
+
+
+@router.get("/caja/calendario")
+def ver_calendario(s: Session = Depends(sesion), _: Quien = Depends(solo_admin)) -> dict:
+    return _lista_calendario(s)
+
+
+@router.put("/caja/calendario")
+def guardar_calendario(datos: CalendarioDatos, s: Session = Depends(sesion), _: Quien = Depends(solo_admin)) -> dict:
+    if any(bool(d.fecha) == bool(d.mes_dia) for d in datos.dias):
+        raise HTTPException(422, "Cada día lleva una fecha o un día del año («12-24»), no las dos cosas")
+    for d in s.scalars(select(DiaEspecial)):
+        s.delete(d)
+    s.flush()
+    for d in datos.dias:
+        s.add(DiaEspecial(fecha=d.fecha, mes_dia=d.mes_dia, tipo=d.tipo, nombre=d.nombre.strip()))
+    s.commit()
+    return _lista_calendario(s)
 
 
 @router.get("/caja/beneficio")

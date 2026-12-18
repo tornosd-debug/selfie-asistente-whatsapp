@@ -39,6 +39,7 @@ async function cargarBeneficio() {
         <div class="bf-vistas" role="group">${[["dia", "Día"], ["semana", "Semana"], ["mes", "Mes"]].map(([v, t]) =>
           `<button type="button" data-vista="${v}" class="${bf.vista === v ? "" : "secundario"}">${t}</button>`).join("")}</div>
         <button type="button" class="secundario bf-gastos">⚙ Gastos del negocio</button>
+        <button type="button" class="secundario bf-calendario">📅 Festivos y medias jornadas</button>
       </div>
     </div>
     <div class="bf-dos">
@@ -54,6 +55,7 @@ async function cargarBeneficio() {
   $(".bf-fecha", panel).addEventListener("change", (e) => { bf.fecha = e.target.value; cargarBeneficio(); });
   $$(".bf-vistas button", panel).forEach((b) => b.addEventListener("click", () => { bf.vista = b.dataset.vista; cargarBeneficio(); }));
   $(".bf-gastos", panel).addEventListener("click", abrirGastosNegocio);
+  $(".bf-calendario", panel).addEventListener("click", abrirCalendario);
 }
 
 function filasCamino(camino) {
@@ -86,13 +88,15 @@ function marchaMes(m, equilibrio, cobradoHoy) {
   const va = m.prevision != null && m.mes_normal != null ? m.prevision - m.mes_normal : null;
   return `<div class="tarjeta bf-mes">
     <h4>Cómo va ${esc(mes)}</h4>
-    <p class="nota">Día abierto ${m.dia_abierto} de ${m.dias_abiertos}</p>
+    <p class="nota">Día abierto ${m.dia_abierto} de ${m.dias_abiertos} · quedan ${m.dias_restantes}${m.medias_restantes ? ` (${m.medias_restantes} de media jornada)` : ""}</p>
+    ${m.dias_especiales.length ? `<p class="nota bf-especiales">${m.dias_especiales.map((d) => `${d.tipo === "festivo" ? "🔒" : "◐"} ${new Date(d.fecha + "T12:00:00").getDate()}: ${esc(d.nombre)}${d.tipo === "media" ? " (media jornada)" : ""}`).join(" · ")}</p>` : ""}
     <div class="bf-cifra"><span class="nota">Vendido este mes</span><b>${euros(m.vendido)}</b></div>
     <div class="bf-cifra"><span class="nota">Tu mes normal ${m.mes_normal_origen === "a mano" ? "(puesto a mano)" : m.mes_normal ? `(${esc(m.mes_normal_origen)})` : ""}</span><b>${m.mes_normal != null ? euros(m.mes_normal) : "sin datos"}</b></div>
     <div class="bf-cifra"><span class="nota">Si sigues así</span><b class="${va == null ? "" : va < 0 ? "bf-mal" : "bf-bien"}">${m.prevision != null ? "≈ " + euros(m.prevision) : "—"}</b></div>
     ${va == null ? `<p class="nota">Para comparar hace falta el mes normal: sale de los meses anteriores con ventas o lo pones en «Gastos del negocio».</p>`
       : va < 0 ? `<p class="bf-mal-caja">Cerrarías ${euros(-va)} por debajo de tu mes normal. Te faltan <b>${m.citas_que_faltan} citas</b> de ${euros(m.ticket_medio)} en ${m.dias_restantes} días${m.citas_al_dia ? ` (unas ${String(m.citas_al_dia).replace(".", ",")} al día)` : ""}.</p>`
       : `<p class="bf-bien-caja">Vas ${euros(va)} por encima de tu mes normal.</p>`}
+    <p class="nota">La previsión cuenta cada día según lo que suele facturar ese día de la semana${Object.keys(m.pesos).length ? ` (${Object.entries(m.pesos).map(([d, p]) => `${d.slice(0, 3)} ${Math.round(p * 100)} %`).join(", ")} de un día medio)` : ""}, sin festivos y con las medias jornadas a la mitad.</p>
     ${equilibrio ? `<p class="nota">Un día cubre sus gastos a partir de <b>${euros(equilibrio)}</b> facturados${cobradoHoy != null ? (cobradoHoy >= equilibrio ? ": <b class='bf-bien'>este día ya los cubre</b>." : `: a este día le faltan ${euros(equilibrio - cobradoHoy)}.`) : "."}</p>` : ""}
   </div>`;
 }
@@ -138,6 +142,42 @@ async function abrirGastosNegocio() {
       await api("/caja/gastos", { method: "PUT", body: JSON.stringify({ gastos, dias_abiertos: dias,
         pct_producto: Number(form.pct_producto.value || 0), pct_comisiones: Number(form.pct_comisiones.value || 0),
         mes_normal: form.mes_normal.value === "" ? null : Number(form.mes_normal.value) }) });
+      cerrarNueva();
+      cargarBeneficio();
+    } catch (err) { $(".error", form).textContent = err.message; }
+  });
+}
+
+async function abrirCalendario() {
+  const caja = ventanaCaja("Festivos y medias jornadas", `<p class="nota">Cargando…</p>`, `<button type="submit" form="bf-cal">💾 Guardar</button>`);
+  let r;
+  try { r = await api("/caja/calendario"); } catch (err) { $(".cj-cuerpo", caja).innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
+  const fila = (d = { fecha: "", mes_dia: "", tipo: "festivo", nombre: "" }) => `<tr>
+    <td><select name="cuando"><option value="anual" ${d.mes_dia ? "selected" : ""}>Todos los años</option><option value="fecha" ${d.mes_dia ? "" : "selected"}>Solo ese día</option></select></td>
+    <td><input type="date" name="fecha" value="${d.fecha || (d.mes_dia ? `2026-${d.mes_dia}` : "")}" required></td>
+    <td><select name="tipo"><option value="festivo" ${d.tipo === "festivo" ? "selected" : ""}>Festivo (cerrado)</option><option value="media" ${d.tipo === "media" ? "selected" : ""}>Media jornada</option></select></td>
+    <td><input name="nombre" maxlength="120" value="${esc(d.nombre)}"></td>
+    <td><button type="button" class="secundario bf-quitar" title="Quitar">✕</button></td></tr>`;
+  $(".cj-cuerpo", caja).innerHTML = `
+    <form id="bf-cal" class="bf-form">
+      <p class="nota">Los festivos se copiaron de Koibox (Configuración › Festivos). Semana Santa, Feria y Corpus cambian cada año: añade los del año que viene cuando se publiquen y marca como «media jornada» los días que abráis medio día (24 y 31 de diciembre, días de Feria o Semana Santa). Los sábados no hace falta: la previsión ya sabe lo que suele facturar un sábado.</p>
+      <table class="tabla"><thead><tr><th>Se repite</th><th>Fecha</th><th>Tipo</th><th>Nombre</th><th></th></tr></thead>
+        <tbody>${r.dias.map(fila).join("")}</tbody></table>
+      <button type="button" class="secundario bf-anadir">+ Añadir día</button>
+      <p class="error" role="alert"></p>
+    </form>`;
+  const form = $("#bf-cal", caja);
+  const cuerpo = $("tbody", form);
+  cuerpo.addEventListener("click", (e) => { if (e.target.closest(".bf-quitar")) e.target.closest("tr").remove(); });
+  $(".bf-anadir", form).addEventListener("click", () => cuerpo.insertAdjacentHTML("beforeend", fila()));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const dias = $$("tbody tr", form).map((tr) => {
+      const f = $("[name=fecha]", tr).value, anual = $("[name=cuando]", tr).value === "anual";
+      return { fecha: anual ? null : f, mes_dia: anual ? f.slice(5) : "", tipo: $("[name=tipo]", tr).value, nombre: $("[name=nombre]", tr).value.trim() };
+    });
+    try {
+      await api("/caja/calendario", { method: "PUT", body: JSON.stringify({ dias }) });
       cerrarNueva();
       cargarBeneficio();
     } catch (err) { $(".error", form).textContent = err.message; }

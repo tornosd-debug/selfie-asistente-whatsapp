@@ -583,6 +583,18 @@ class GastoNegocio(Base):
     orden: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class DiaEspecial(Base):
+    """Calendario del centro para la previsión y el reparto de gastos: festivos (cerrado) y medias jornadas
+    (24 y 31 de diciembre, días de Feria o Semana Santa que se abre). `fecha` = un día concreto; `mes_dia`
+    («12-24») = todos los años. Copia inicial de Configuración › Festivos de Koibox (su API no los da)."""
+    __tablename__ = "dias_especiales"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fecha: Mapped[date | None] = mapped_column(Date, index=True)
+    mes_dia: Mapped[str] = mapped_column(String(5), default="")
+    tipo: Mapped[str] = mapped_column(String(10), default="festivo")  # festivo | media
+    nombre: Mapped[str] = mapped_column(String(120), default="")
+
+
 class AjustesBeneficio(Base):
     """Una sola fila (id 1): % de producto y de comisiones sobre lo cobrado sin IVA, días que se abre
     (0 = lunes) y, si se quiere, el mes normal escrito a mano."""
