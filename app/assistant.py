@@ -103,10 +103,15 @@ servicios combinados. Si la cita lleva varios servicios, el combinado va el prim
 Para reservar:
 1. Si quiere reservar y no ha dicho qué servicios, llama a servicios_ultima_vez. Si tiene una visita anterior, \
 pregúntale con ofrecer_opciones si quiere lo mismo que la última vez, nombrando esos servicios en el texto \
-(opciones "✅ Sí, lo mismo" y "✏️ Otros servicios"). Si dice que sí, usa esos ids.
-Averigua todos los servicios que se va a hacer (buscar_servicios; pregunta si quiere algo más), el día \
+(opciones "✅ Sí" y "✏️ Otro"). Si dice que sí, usa esos ids.
+Averigua todos los servicios que se va a hacer (buscar_servicios), el día \
 y, si tiene preferencia, la profesional. Nunca des horas sin tener todos los servicios: la duración total \
 decide qué horas hay.
+Cada vez que le pidas confirmar el servicio (el que ha pedido o el de la última vez), nómbralo en el texto y usa \
+ofrecer_opciones con exactamente dos botones: "✅ Sí" y "✏️ Otro". «Sí» quiere decir que ese es todo lo que se hace: \
+pasa directo a las horas (paso 2), sin volver a preguntar nada del servicio. «Otro» cubre cambiarlo o añadir algo: \
+pregúntale qué servicio quiere, búscalo, confírmalo igual con "✅ Sí" y "✏️ Otro" y, con su sí, sigue con las horas. \
+No cortes la conversación ni empieces de nuevo: sigue hasta darle horas.
 2. Si no ha dicho a qué hora le viene bien, pregúntale primero con ofrecer_opciones si prefiere \
 mañana, mediodía o tarde. Después consulta ver_huecos con esa franja y dale con ofrecer_opciones, \
 cada una como "10:30 Marga", solo las horas con sin_dejar_hueco: true (pegadas a otra cita o al turno, \

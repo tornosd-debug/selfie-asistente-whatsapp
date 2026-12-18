@@ -953,3 +953,19 @@ def test_mensaje_de_cita_con_la_estructura_del_centro():
                  "✂ *Servicios*: Piernas enteras zona XL hombre\nBrazos completo\n"
                  "💰 *Precio*: 50 €\n\n"
                  "¡Te esperamos, David! 😊")
+
+
+def test_confirmar_servicio_con_botones_si_y_otro(entorno):
+    """Al confirmar el servicio van dos botones, «Sí» y «Otro», y el prompt manda seguir con las horas."""
+    fk, koibox, settings, store = entorno
+    claude = FakeClaude([
+        resp(herramienta("ofrecer_opciones", {"texto": "¿Te hago Láser piernas completas?", "opciones": ["Sí", "Otro"]}),
+             stop="tool_use"),
+    ])
+    a = Asistente(settings, koibox, store, claude=claude)
+    r = a.responder("34600111222", "Lucía", "Quiero láser de piernas")
+    assert r.opciones == ["✅ Sí", "✏️ Otro"]
+    prompt = a._prompt_negocio()
+    assert 'exactamente dos botones: "✅ Sí" y "✏️ Otro"' in prompt
+    assert "pasa directo a las horas" in prompt and "Nunca des horas sin tener todos los servicios" in prompt
+    assert "Sí, lo mismo" not in prompt and "Otros servicios" not in prompt
