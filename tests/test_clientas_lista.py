@@ -141,3 +141,19 @@ def test_codigo_desde_koibox(cliente_api):
     with n.sesiones() as s:
         fila = n.sync.guardar_clienta(s, {"value": 77, "text": "Rosa", "code": 2143, "manual_code": None}, completa=False)
         assert fila.codigo == "2143"
+
+
+def test_clienta_nueva_menos_de_3_meses(cliente_api):
+    _, n, c = cliente_api
+    eva, ana = _sembrar(n)
+    hoy = date.today()
+    with n.sesiones() as s:
+        s.get(Clienta, eva).fecha_alta = (hoy - timedelta(days=400)).isoformat()
+        s.get(Clienta, ana).fecha_alta = (hoy - timedelta(days=20)).strftime("%d/%m/%Y")
+        s.add(Cita(fecha=hoy, hora_inicio=time(9), clienta_id=ana))
+        s.commit()
+    filas = {x["nombre"]: x["nueva"] for x in c.get("/api/v1/clientas-lista", headers=ADMIN).json()["clientas"]}
+    assert filas == {"Eva": False, "Ana": True}
+    citas = c.get(f"/api/v1/clientas/{ana}/citas", headers=ADMIN).json()["citas"]
+    assert citas[0]["clienta_nueva"] is True
+    assert c.get(f"/api/v1/clientas/{ana}", headers=ADMIN).json()["clienta"]["nueva"] is True
