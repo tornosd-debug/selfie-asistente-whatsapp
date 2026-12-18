@@ -126,3 +126,26 @@ def test_buscar_ventas_y_movimientos(cliente_api):
     exp = c.get("/api/v1/caja/ventas/exportar", headers=ADMIN)
     assert exp.status_code == 200 and "2610001" in exp.text
     assert c.get("/api/v1/caja/dias").status_code == 401
+
+
+def test_sin_apertura_de_koibox_la_caja_inicial_sale_del_cierre_anterior_o_a_mano(cliente_api):
+    _, n, c = cliente_api
+    _copiar(n, FakeKoiboxCaja())
+    with n.sesiones() as s:  # la API de Koibox no da la apertura: se quita la del ejemplo
+        s.query(MovimientoCaja).filter_by(tipo="apertura").delete()
+        s.commit()
+    sin = c.get(f"/api/v1/caja/dia/{D}", headers=ADMIN).json()["arqueo"]
+    assert sin["caja_inicial"] == 0 and sin["caja_inicial_origen"] == "sin dato"
+    ayer = (HOY - timedelta(days=1)).isoformat()
+    assert c.put(f"/api/v1/caja/cierre/{ayer}", json={"efectivo_real": 0, "tarjeta_real": 0,
+                                                       "siguiente_jornada": 168.79}, headers=ADMIN).status_code == 200
+    a = c.get(f"/api/v1/caja/dia/{D}", headers=ADMIN).json()["arqueo"]
+    assert a["caja_inicial"] == 168.79 and a["caja_inicial_origen"] == "cierre anterior"
+    assert round(a["efectivo_teorico"] - sin["efectivo_teorico"], 2) == 168.79
+    dia = next(x for x in c.get("/api/v1/caja/dias", headers=ADMIN).json()["dias"] if x["fecha"] == D)
+    assert dia["apertura"] == 168.79 and dia["apertura_origen"] == "cierre anterior"
+    r = c.put(f"/api/v1/caja/cierre/{D}", json={"efectivo_real": 0, "tarjeta_real": 0, "siguiente_jornada": 0,
+                                                 "caja_inicial": 100}, headers=ADMIN).json()
+    assert r["caja_inicial"] == 100 and round(r["efectivo_teorico"] - sin["efectivo_teorico"], 2) == 100
+    a = c.get(f"/api/v1/caja/dia/{D}", headers=ADMIN).json()["arqueo"]
+    assert a["caja_inicial"] == 100 and a["caja_inicial_origen"] == "a mano"
