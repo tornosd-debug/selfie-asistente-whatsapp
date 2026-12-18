@@ -19,6 +19,8 @@ from sqlalchemy.orm import Session, selectinload
 from .api import Quien, sesion, solo_admin
 from .modelos import Cita, Clienta, Profesional, Venta
 
+YA_NO = "Ya no trabajan"
+
 router = APIRouter(prefix="/api/v1", tags=["estadisticas"])
 ZONA = ZoneInfo("Europe/Madrid")
 
@@ -64,11 +66,13 @@ def _cifras(s: Session, desde: date, hasta: date, con_iva: bool = True) -> dict:
     for v in ventas:
         por_mes[_local(v.fecha).strftime("%Y-%m")] += imp(v)
         por_pago[(v.forma_pago or "Sin indicar").strip() or "Sin indicar"] += imp(v)
-        quien = v.cobrada_por.nombre if v.cobrada_por else "Sin indicar"
+        quien = (v.cobrada_por.nombre if v.cobrada_por.activa else YA_NO) if v.cobrada_por else "Sin indicar"
         cobradas[quien]["tickets"] += 1
         cobradas[quien]["importe"] += imp(v)
 
-    profesionales = dict(s.execute(select(Profesional.id, Profesional.nombre)).all())
+    # Quien ya no trabaja en el centro va junta en «Ya no trabajan», para que los totales sigan cuadrando
+    profesionales = {pid: (nombre if activa else YA_NO)
+                     for pid, nombre, activa in s.execute(select(Profesional.id, Profesional.nombre, Profesional.activa))}
     hechas: dict[str, dict] = defaultdict(lambda: {"importe": 0.0, "servicios": 0})
     familias: dict[str, float] = defaultdict(float)
     servicios = Counter()
