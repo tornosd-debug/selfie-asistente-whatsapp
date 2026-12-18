@@ -137,7 +137,8 @@ def estado(s: Session = Depends(sesion), n: Nucleo = Depends(autorizado)) -> dic
 
 @router.get("/profesionales")
 def profesionales(s: Session = Depends(sesion)) -> list[dict]:
-    return [{"id": p.id, "koibox_id": p.koibox_id, "nombre": p.nombre, "color": p.color, "activa": p.activa}
+    return [{"id": p.id, "koibox_id": p.koibox_id, "nombre": p.nombre, "color": p.color, "activa": p.activa,
+             "foto": p.foto or ""}
             for p in s.scalars(select(Profesional).order_by(Profesional.nombre))]
 
 

@@ -361,13 +361,45 @@ function pintarDia() {
   }
   const alto = (HORA_FIN - HORA_INICIO) * PX_HORA;
   rejilla.innerHTML = lista.map(([nombre, l]) => `
-    <div class="columna"><h3>${esc(nombre)} <small class="nota">${l.length}</small></h3>
+    <div class="columna"><h3>${estado.agrupar === "recurso" ? esc(nombre) : cabeceraProfesional(nombre)}</h3>
       <div class="columna-cuerpo" style="height:${alto}px">${reglaHoras(alto)}
         ${estado.agrupar === "recurso" ? "" : sombraTurno(tramosDe(nombre, estado.dia))}
         ${carriles(l).map((x) => bloqueCita(x, estado.agrupar === "recurso" ? (x.c.profesional || "") : x.c.recursos.join(", "))).join("")}
         ${lineaAhora(estado.dia)}
       </div></div>`).join("");
+  $$("[data-foto-de]", rejilla).forEach((b) => b.addEventListener("click", () => cambiarFotoPerfil(Number(b.dataset.fotoDe))));
   enlazarCitas();
+}
+
+// Recuadro con la foto del perfil (o la inicial mientras no la tenga); ella o administración la cambian pulsándolo
+function cabeceraProfesional(nombre) {
+  const p = (estado.profesionales || []).find((x) => x.nombre === nombre);
+  const puede = p && (estado.yo?.rol === "admin" || estado.yo?.profesional_id === p.id);
+  const foto = p?.foto ? `<img src="${esc(p.foto)}" alt="">` : `<span>${esc((nombre || "?").trim().charAt(0).toUpperCase())}</span>`;
+  return `<span class="foto-perfil ${puede ? "editable" : ""}" ${puede ? `data-foto-de="${p.id}" title="Cambiar la foto"` : ""}>${foto}</span>${esc(nombre)}`;
+}
+
+async function cambiarFotoPerfil(id) {
+  const entrada = document.createElement("input");
+  entrada.type = "file";
+  entrada.accept = "image/*";
+  entrada.addEventListener("change", async () => {
+    const archivo = entrada.files[0];
+    if (!archivo) return;
+    try {
+      const img = await createImageBitmap(archivo);
+      const lado = Math.min(img.width, img.height);
+      const lienzo = document.createElement("canvas");
+      lienzo.width = lienzo.height = 160;
+      lienzo.getContext("2d").drawImage(img, (img.width - lado) / 2, (img.height - lado) / 2, lado, lado, 0, 0, 160, 160);
+      const foto = lienzo.toDataURL("image/jpeg", 0.85);
+      await api(`/profesionales/${id}/foto`, { method: "PUT", body: JSON.stringify({ foto }) });
+      const p = estado.profesionales.find((x) => x.id === id);
+      if (p) p.foto = foto;
+      pintarAgenda();
+    } catch (err) { alert(`No se pudo poner la foto: ${err.message}`); }
+  });
+  entrada.click();
 }
 
 function pintarSemana() {

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -89,8 +90,38 @@ def entrar(datos: Entrada, n: Nucleo = Depends(nucleo_actual)) -> dict:
 
 @router.get("/yo")
 def yo(q: Quien = Depends(quien), n: Nucleo = Depends(nucleo_actual)) -> dict:
+    profesional_id = None
+    if q.usuaria_id:
+        with n.sesiones() as s:
+            u = s.get(Usuaria, q.usuaria_id)
+            profesional_id = u.profesional_id if u else None
     return {"id": q.usuaria_id, "nombre": q.nombre, "rol": q.rol, "ve_salud": q.ve_salud,
-            "whatsapp_listo": n.enviar_whatsapp is not None}
+            "profesional_id": profesional_id, "whatsapp_listo": n.enviar_whatsapp is not None}
+
+
+class FotoPerfil(BaseModel):
+    foto: str = Field("", max_length=300_000)  # data URL de una imagen pequeña; vacío = quitarla
+
+
+FOTO_VALIDA = re.compile(r"^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$")
+
+
+@router.put("/profesionales/{profesional_id}/foto")
+def poner_foto(profesional_id: int, datos: FotoPerfil, q: Quien = Depends(quien),
+               s: Session = Depends(sesion)) -> dict:
+    """La foto del perfil: la cambia ella misma (su cuenta lleva esa agenda) o administración."""
+    p = s.get(Profesional, profesional_id)
+    if p is None:
+        raise HTTPException(404, "No existe")
+    if q.rol != "admin":
+        u = s.get(Usuaria, q.usuaria_id) if q.usuaria_id else None
+        if not u or u.profesional_id != profesional_id:
+            raise HTTPException(403, "Solo puedes cambiar tu propia foto")
+    if datos.foto and not FOTO_VALIDA.match(datos.foto):
+        raise HTTPException(400, "La foto debe ser una imagen JPEG, PNG o WebP")
+    p.foto = datos.foto or None
+    s.commit()
+    return {"id": p.id, "foto": p.foto or ""}
 
 
 # --- Usuarias (solo administración) ---------------------------------------
