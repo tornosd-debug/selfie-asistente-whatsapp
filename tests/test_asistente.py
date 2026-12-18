@@ -981,3 +981,13 @@ def test_orden_en_cita_mechas_tras_color_y_resto_tras_lavado():
     color = Servicio(3, "Color raíz + lavado", 40.0, 90, "Servicios combinados")
     orden = sorted([corte, mechas, color], key=_orden_en_cita)
     assert [s.id for s in orden] == [3, 2, 1]
+
+
+def test_cita_sola_con_parent_igual_a_su_id_si_se_puede_cambiar():
+    # Koibox devuelve parent == id en las citas que no están enlazadas (el 80 % de las reales)
+    ag = AgendaCambios([_cita(2, 5, parent=2), _cita(3, 6, parent=3), _cita(4, 7, parent=3)])
+    a = _asistente_cambios(ag)
+    estados = {c["cita_id"]: c["se_puede_cambiar"] for c in a._mis_citas("34600111222")["citas"]}
+    assert estados == {2: True, 3: False, 4: False}
+    a._anular("34600111222", {"cita_id": 2, "confirmado_por_clienta": True})
+    assert ag.parches and ag.parches[0][0] == 2

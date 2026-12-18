@@ -698,7 +698,10 @@ class Asistente:
 
     def _motivo_no_cambiable(self, cita: dict, todas: list[dict]) -> str | None:
         # Citas partidas (servicios combinados u otras con cita padre/hija): las mueve recepción.
-        if cita.get("parent") or any(c.get("parent") == cita.get("id") for c in todas):
+        # Koibox pone en "parent" el id de la propia cita cuando está sola: solo cuenta si apunta a otra.
+        mia = cita.get("id")
+        if cita.get("parent") not in (None, 0, mia) or any(
+                c.get("parent") == mia and c.get("id") != mia for c in todas):
             return "es una cita de varios servicios enlazados; la cambia recepción"
         inicio = _inicio_cita(cita, self.tz)
         if inicio is None:
