@@ -8,6 +8,7 @@ reglas de comisiones de david (venta frente a producción, sesiones de bono…),
 
 from __future__ import annotations
 
+import re
 from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -21,6 +22,14 @@ from .modelos import Cita, Clienta, Profesional, Venta
 from .nuevas import es_de_olivia
 
 YA_NO = "Ya no trabajan"
+UVA = "UVA"  # decisión de david (2026-12-18): UVA no cuenta como venta ni producción de ninguna empleada
+_RE_UVA = re.compile(r"\buva\b", re.IGNORECASE)
+
+
+def es_uva(linea) -> bool:
+    """Línea de UVA (servicio, bono o sesión de bono). Koibox la deja unas veces en la empleada y otras
+    en Mostrador, así que se reconoce por su nombre/categoría y va aparte, sin empleada."""
+    return bool(_RE_UVA.search(f"{linea.concepto or ''} {linea.categoria or ''}"))
 
 router = APIRouter(prefix="/api/v1", tags=["estadisticas"])
 ZONA = ZoneInfo("Europe/Madrid")
@@ -80,7 +89,7 @@ def _cifras(s: Session, desde: date, hasta: date, con_iva: bool = True) -> dict:
     importe_servicio: dict[str, float] = defaultdict(float)
     for v in ventas:
         for linea in v.lineas:
-            quien = profesionales.get(linea.realizada_por_id, "Sin indicar")
+            quien = UVA if es_uva(linea) else profesionales.get(linea.realizada_por_id, "Sin indicar")
             hechas[quien]["importe"] += imp_linea(linea)
             familias[linea.categoria or "Sin categoría"] += imp_linea(linea)
             if linea.servicio_id:
