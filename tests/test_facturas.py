@@ -198,3 +198,34 @@ def test_factura_de_gasto_no_toca_el_inventario_y_sustituye_la_categoria_en_caja
         # Noviembre: suministros real (104,94) + alquiler a mano (1000); diciembre sigue con las cifras a mano
         assert round(_gastos_entre(s, date(2026, 11, 1), date(2026, 11, 30), cal)["fijo"], 2) == Decimal("1104.94")
         assert round(_gastos_entre(s, date(2026, 12, 1), date(2026, 12, 31), cal)["fijo"]) == 1500
+
+
+def test_error_de_la_ia_dice_el_motivo_y_prueba_el_modelo_de_respaldo(cliente_api):
+    import anthropic
+    import httpx
+    _, n, c = cliente_api
+
+    def error(clase, estado, msg):
+        req = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+        return clase(msg, response=httpx.Response(estado, request=req), body={"error": {"message": msg}})
+
+    class Roto:
+        def __init__(self, fallos):
+            self.fallos, self.modelos, self.messages = list(fallos), [], self
+
+        def create(self, **kw):
+            self.modelos.append(kw["model"])
+            if self.fallos:
+                raise self.fallos.pop(0)
+            return SimpleNamespace(content=[Bloque(type="tool_use", input=FACTURA)])
+
+    def subir_con(fake):
+        app.dependency_overrides[cliente_claude] = lambda: fake
+        return c.post("/api/v1/facturas-proveedor/leer", headers=ADMIN, files=[("archivos", ("f.pdf", b"%PDF-1.4", "application/pdf"))])
+
+    # Modelo no disponible → prueba con el de respaldo y funciona
+    fake = Roto([error(anthropic.NotFoundError, 404, "model: claude-sonnet-5-5")])
+    assert subir_con(fake).status_code == 201 and len(set(fake.modelos)) == 2
+    # Si fallan los dos modelos → no se esconde: el mensaje trae el código y el motivo
+    r = subir_con(Roto([error(anthropic.BadRequestError, 400, "tools.0.custom.input_schema: no válido")] * 2))
+    assert r.status_code == 502 and "400" in r.json()["detail"] and "input_schema" in r.json()["detail"]
