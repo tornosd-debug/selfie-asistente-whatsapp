@@ -635,8 +635,12 @@ class Asistente:
         if hasattr(self, "_huecos_turno"):
             self._huecos_turno.setdefault(telefono, []).extend(
                 (h["hora"], self.s.empleadas.get(str(h["user"]), "")) for h in huecos)
+        aviso = getattr(self.agenda, "aviso_dia", None)
+        aviso = aviso(fecha) if aviso else ""
         return {
             "fecha": fecha,
+            **({"aviso_del_centro": aviso + (". Si no hay horas, explícaselo a la clienta y ofrece otro día"
+                                              if not huecos else ". Díselo a la clienta")} if aviso else {}),
             "duracion_total_min": duracion,
             "siguiente_paso": "Dale las horas con ofrecer_opciones (botones), no en texto.",
             "huecos": [{"hora": h["hora"], "empleada_id": h["user"],

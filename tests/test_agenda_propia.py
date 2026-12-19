@@ -204,3 +204,16 @@ def test_habilidades_filtran_huecos_y_cambios(ag):
                         cliente_id=cli["id"], titulo="Láser")
     with pytest.raises(KoiboxError):
         a.actualizar_cita(cita["id"], {"user": ids["p"]})
+
+
+def test_media_jornada_recorta_huecos_y_avisa(ag):
+    from app.nucleo.modelos import DiaEspecial
+    a, n, ids = ag
+    antes = horas(a, ids, ["corte"])
+    assert any(h >= "10:00" for h in antes)
+    with n.sesiones() as s:
+        s.add(DiaEspecial(fecha=DIA, tipo="media", nombre="Nochebuena", hora_cierre="10:00"))
+        s.commit()
+    despues = horas(a, ids, ["corte"])
+    assert despues and all(h < "10:00" for h in despues)
+    assert a.aviso_dia(F) == "Nochebuena: el centro cierra a las 10:00"

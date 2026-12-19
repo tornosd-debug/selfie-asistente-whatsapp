@@ -23,9 +23,9 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..koibox import KoiboxError, Servicio as ServicioAgenda
 from .comunicacion import clientas_por_telefono, reenlazar_conversaciones
-from .horarios import DIAS, _horario_de_semana, _min
+from .horarios import DIAS, _horario_de_semana, _min, dia_del_centro
 from .nuevas import aptas_para, esperas_de, tramos_de_trabajo
-from .modelos import (Bloqueo, Cita, Clienta, DiaEspecial, EstadoCita, Horario, Profesional, Recurso, Servicio,
+from .modelos import (Bloqueo, Cita, Clienta, EstadoCita, Horario, Profesional, Recurso, Servicio,
                       servicio_profesionales)
 from .sync import normalizar_movil
 
@@ -163,14 +163,15 @@ class AgendaOlivia:
             return None
         return [encontrados[i] for i in ids]
 
-    def _cerrado(self, s: Session, dia: date) -> bool:
-        return s.scalar(select(DiaEspecial.id).where(
-            DiaEspecial.tipo == "festivo",
-            (DiaEspecial.fecha == dia) | (DiaEspecial.mes_dia == dia.strftime("%m-%d"))).limit(1)) is not None
+    def aviso_dia(self, fecha: str) -> str:
+        """Festivo o horario reducido del centro ese día, para que OlivIA lo explique a la clienta."""
+        with self._sesiones() as s:
+            return dia_del_centro(s, date.fromisoformat(fecha)).texto()
 
     def _huecos(self, s: Session, dia: date, servicio_ids: list[int], empleada_id: int | None) -> list[dict]:
         servicios = self._servicios_orm(s, servicio_ids)
-        if not servicios or self._cerrado(s, dia):
+        centro = dia_del_centro(s, dia)
+        if not servicios or centro.cerrado:
             return []
         trabajo, total = fases_de(servicios)
         if not trabajo:
@@ -215,6 +216,7 @@ class AgendaOlivia:
             for t in ((h.tramos or {}).get(DIAS[dia.weekday()]) or []) if h else []:
                 if t and len(t) == 2 and _min(t[0]) is not None and _min(t[1]) is not None:
                     tramos.append((_min(t[0]), _min(t[1])))
+            tramos = centro.recortar(tramos)
             if not tramos:
                 continue
             libres_no = ocupada.get(p.id, []) + bloqueos.get(p.id, []) + bloqueos.get(None, [])

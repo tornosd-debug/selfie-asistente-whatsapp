@@ -152,16 +152,17 @@ async function abrirCalendario() {
   const caja = ventanaCaja("Festivos y medias jornadas", `<p class="nota">Cargando…</p>`, `<button type="submit" form="bf-cal">💾 Guardar</button>`);
   let r;
   try { r = await api("/caja/calendario"); } catch (err) { $(".cj-cuerpo", caja).innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
-  const fila = (d = { fecha: "", mes_dia: "", tipo: "festivo", nombre: "" }) => `<tr>
+  const fila = (d = { fecha: "", mes_dia: "", tipo: "festivo", nombre: "", hora_apertura: "", hora_cierre: "" }) => `<tr>
     <td><select name="cuando"><option value="anual" ${d.mes_dia ? "selected" : ""}>Todos los años</option><option value="fecha" ${d.mes_dia ? "" : "selected"}>Solo ese día</option></select></td>
     <td><input type="date" name="fecha" value="${d.fecha || (d.mes_dia ? `2026-${d.mes_dia}` : "")}" required></td>
     <td><select name="tipo"><option value="festivo" ${d.tipo === "festivo" ? "selected" : ""}>Festivo (cerrado)</option><option value="media" ${d.tipo === "media" ? "selected" : ""}>Media jornada</option></select></td>
     <td><input name="nombre" maxlength="120" value="${esc(d.nombre)}"></td>
+    <td><input type="time" name="hora_apertura" value="${esc(d.hora_apertura || "")}" title="Abre a las (vacío = hora normal)"> – <input type="time" name="hora_cierre" value="${esc(d.hora_cierre || "")}" title="Cierra a las (vacío = hora normal)"></td>
     <td><button type="button" class="secundario bf-quitar" title="Quitar">✕</button></td></tr>`;
   $(".cj-cuerpo", caja).innerHTML = `
     <form id="bf-cal" class="bf-form">
-      <p class="nota">Los festivos se copiaron de Koibox (Configuración › Festivos). Semana Santa, Feria y Corpus cambian cada año: añade los del año que viene cuando se publiquen y marca como «media jornada» los días que abráis medio día (24 y 31 de diciembre, días de Feria o Semana Santa). Los sábados no hace falta: la previsión ya sabe lo que suele facturar un sábado.</p>
-      <table class="tabla"><thead><tr><th>Se repite</th><th>Fecha</th><th>Tipo</th><th>Nombre</th><th></th></tr></thead>
+      <p class="nota">Los festivos se copiaron de Koibox (Configuración › Festivos). Semana Santa, Feria y Corpus cambian cada año: añade los del año que viene cuando se publiquen y marca como «media jornada» los días que abráis menos horas (24 y 31 de diciembre, días de Feria o Semana Santa) y pon la hora de cierre (o de apertura): esa hora recorta los turnos de todo el equipo, los huecos que ofrece OlivIA y la agenda. Los sábados no hace falta: la previsión ya sabe lo que suele facturar un sábado.</p>
+      <table class="tabla"><thead><tr><th>Se repite</th><th>Fecha</th><th>Tipo</th><th>Nombre</th><th>Horario (solo media jornada)</th><th></th></tr></thead>
         <tbody>${r.dias.map(fila).join("")}</tbody></table>
       <button type="button" class="secundario bf-anadir">+ Añadir día</button>
       <p class="error" role="alert"></p>
@@ -174,7 +175,7 @@ async function abrirCalendario() {
     e.preventDefault();
     const dias = $$("tbody tr", form).map((tr) => {
       const f = $("[name=fecha]", tr).value, anual = $("[name=cuando]", tr).value === "anual";
-      return { fecha: anual ? null : f, mes_dia: anual ? f.slice(5) : "", tipo: $("[name=tipo]", tr).value, nombre: $("[name=nombre]", tr).value.trim() };
+      return { fecha: anual ? null : f, mes_dia: anual ? f.slice(5) : "", tipo: $("[name=tipo]", tr).value, nombre: $("[name=nombre]", tr).value.trim(), hora_apertura: $("[name=hora_apertura]", tr).value, hora_cierre: $("[name=hora_cierre]", tr).value };
     });
     try {
       await api("/caja/calendario", { method: "PUT", body: JSON.stringify({ dias }) });

@@ -108,11 +108,17 @@ def test_camino_bonos_y_extracciones(cliente_api):
 def test_calendario_editable(cliente_api):
     _, n, c = cliente_api
     dias = c.get("/api/v1/caja/calendario", headers=ADMIN).json()["dias"]
-    assert {"fecha": None, "mes_dia": "12-25", "tipo": "festivo", "nombre": "Navidad"} in dias
+    assert {"fecha": None, "mes_dia": "12-25", "tipo": "festivo", "nombre": "Navidad",
+            "hora_apertura": "", "hora_cierre": ""} in dias
+    assert {"fecha": None, "mes_dia": "12-24", "tipo": "media", "nombre": "Nochebuena",
+            "hora_apertura": "", "hora_cierre": "15:00"} in dias
+    assert any(d["fecha"] == "2027-03-01" and d["tipo"] == "festivo" for d in dias)
     assert any(d["fecha"] == "2026-04-22" for d in dias)
     nuevo = dias + [{"fecha": "2027-04-14", "mes_dia": "", "tipo": "media", "nombre": "Feria"}]
     r = c.put("/api/v1/caja/calendario", json={"dias": nuevo}, headers=ADMIN)
     assert r.status_code == 200 and len(r.json()["dias"]) == len(dias) + 1
+    al_reves = {"dias": [{"fecha": "2027-04-14", "tipo": "media", "hora_apertura": "16:00", "hora_cierre": "15:00"}]}
+    assert c.put("/api/v1/caja/calendario", json=al_reves, headers=ADMIN).status_code == 422
     malo = {"dias": [{"fecha": "2027-04-14", "mes_dia": "04-14", "tipo": "media"}]}
     assert c.put("/api/v1/caja/calendario", json=malo, headers=ADMIN).status_code == 422
     assert c.get("/api/v1/caja/calendario").status_code in (401, 403)

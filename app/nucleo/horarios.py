@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from .api import Quien, sesion, solo_admin
-from .modelos import Bloqueo, Cita, Horario, Profesional
+from .modelos import Bloqueo, Cita, DiaEspecial, Horario, Profesional
 
 router = APIRouter(prefix="/api/v1", tags=["horarios"])
 DIAS = ("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")
@@ -33,6 +33,53 @@ def _min(hhmm: str) -> int | None:
 
 def _min_t(t) -> int:
     return t.hour * 60 + t.minute
+
+
+class DiaCentro:
+    """Cómo abre el centro un día concreto: cerrado (festivo) o con horario reducido (media jornada)."""
+
+    def __init__(self, tipo: str = "", nombre: str = "", apertura: int | None = None, cierre: int | None = None):
+        self.tipo, self.nombre, self.apertura, self.cierre = tipo, nombre, apertura, cierre
+
+    @property
+    def cerrado(self) -> bool:
+        return self.tipo == "festivo"
+
+    def recortar(self, tramos: list[tuple[int, int]]) -> list[tuple[int, int]]:
+        """Los turnos (minutos) dentro del horario del centro ese día."""
+        if self.cerrado:
+            return []
+        ap = self.apertura if self.apertura is not None else 0
+        ci = self.cierre if self.cierre is not None else 24 * 60
+        return [(max(a, ap), min(b, ci)) for a, b in tramos if max(a, ap) < min(b, ci)]
+
+    def texto(self) -> str:
+        """Frase para el equipo y para OlivIA («Nochebuena: el centro cierra a las 15:00»)."""
+        n = f"{self.nombre}: " if self.nombre else ""
+        if self.cerrado:
+            return f"{n}el centro está cerrado"
+        partes = []
+        if self.apertura is not None:
+            partes.append(f"abre a las {_hhmm_min(self.apertura)}")
+        if self.cierre is not None:
+            partes.append(f"cierra a las {_hhmm_min(self.cierre)}")
+        return f"{n}el centro " + " y ".join(partes) if partes else ""
+
+
+def _hhmm_min(m: int) -> str:
+    return f"{m // 60:02d}:{m % 60:02d}"
+
+
+def dia_del_centro(s: Session, dia: date) -> DiaCentro:
+    """El día especial de esa fecha (la fecha concreta gana al «todos los años»; un festivo gana a una media)."""
+    filas = list(s.scalars(select(DiaEspecial).where(
+        (DiaEspecial.fecha == dia) | (DiaEspecial.mes_dia == dia.strftime("%m-%d")))))
+    if not filas:
+        return DiaCentro()
+    filas.sort(key=lambda d: (d.tipo != "festivo", d.fecha is None))
+    d = filas[0]
+    return DiaCentro(d.tipo, d.nombre or "", _min(d.hora_apertura) if d.hora_apertura else None,
+                     _min(d.hora_cierre) if d.hora_cierre else None)
 
 
 def _horario_de_semana(horarios: list[Horario], anio: int, semana: int) -> Horario | None:
@@ -52,6 +99,7 @@ def semana(fecha: date | None = None, s: Session = Depends(sesion)) -> dict:
     lunes = fecha - timedelta(days=fecha.weekday())
     dias = [lunes + timedelta(days=i) for i in range(7)]
     anio, num_semana, _ = lunes.isocalendar()
+    centro = {d: dia_del_centro(s, d) for d in dias}
     profesionales = list(s.scalars(select(Profesional).where(Profesional.activa.is_(True)).order_by(Profesional.orden.is_(None), Profesional.orden, Profesional.nombre)))
     horarios: dict[int, list[Horario]] = {}
     for h in s.scalars(select(Horario).order_by(Horario.id)):
@@ -79,6 +127,9 @@ def semana(fecha: date | None = None, s: Session = Depends(sesion)) -> dict:
         celdas, total_turno, total_ocupado = [], 0, 0
         for i, d in enumerate(dias):
             tramos = [t for t in ((h.tramos or {}).get(DIAS[i]) or []) if t and len(t) == 2] if h else []
+            if centro[d].tipo:
+                tramos = [[_hhmm_min(a), _hhmm_min(b)] for a, b in centro[d].recortar(
+                    [(_min(x[0]), _min(x[1])) for x in tramos if _min(x[0]) is not None and _min(x[1]) is not None])]
             minutos = sum(max((_min(b) or 0) - (_min(a) or 0), 0) for a, b in tramos)
             bl = bloqueos.get((p.id, d), [])
             min_bloqueo = sum(max(_min_t(b.hora_fin) - _min_t(b.hora_inicio), 0)
@@ -89,6 +140,7 @@ def semana(fecha: date | None = None, s: Session = Depends(sesion)) -> dict:
             total_ocupado += oc
             celdas.append({
                 "fecha": d.isoformat(), "tramos": tramos, "trabaja": bool(tramos),
+                "centro": centro[d].texto() or None, "centro_cerrado": centro[d].cerrado,
                 "bloqueos": [{"inicio": b.hora_inicio.strftime("%H:%M") if b.hora_inicio else None,
                               "fin": b.hora_fin.strftime("%H:%M") if b.hora_fin else None, "titulo": b.titulo}
                              for b in bl],

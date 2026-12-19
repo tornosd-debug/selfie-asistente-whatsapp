@@ -392,11 +392,16 @@ def _marcha_mes(s: Session, fecha: date, a: AjustesBeneficio) -> dict:
 
 # --- Calendario del centro (festivos y medias jornadas) ---------------------------------
 
+HORA_RE = r"^(|([01][0-9]|2[0-3]):[0-5][0-9])$"
+
+
 class DiaEspecialDatos(BaseModel):
     fecha: date | None = None
     mes_dia: str = Field("", pattern=r"^(|(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01]))$")
     tipo: str = Field(pattern="^(festivo|media)$")
     nombre: str = Field("", max_length=120)
+    hora_apertura: str = Field("", pattern=HORA_RE)
+    hora_cierre: str = Field("", pattern=HORA_RE)
 
 
 class CalendarioDatos(BaseModel):
@@ -406,7 +411,8 @@ class CalendarioDatos(BaseModel):
 def _lista_calendario(s: Session) -> dict:
     dias = sorted(s.scalars(select(DiaEspecial)), key=lambda d: (d.fecha is not None, d.fecha or date.min, d.mes_dia))
     return {"dias": [{"fecha": d.fecha.isoformat() if d.fecha else None, "mes_dia": d.mes_dia, "tipo": d.tipo,
-                      "nombre": d.nombre} for d in dias]}
+                      "nombre": d.nombre,
+                      "hora_apertura": d.hora_apertura or "", "hora_cierre": d.hora_cierre or ""} for d in dias]}
 
 
 @router.get("/caja/calendario")
@@ -422,7 +428,11 @@ def guardar_calendario(datos: CalendarioDatos, s: Session = Depends(sesion), _: 
         s.delete(d)
     s.flush()
     for d in datos.dias:
-        s.add(DiaEspecial(fecha=d.fecha, mes_dia=d.mes_dia, tipo=d.tipo, nombre=d.nombre.strip()))
+        if d.hora_apertura and d.hora_cierre and d.hora_apertura >= d.hora_cierre:
+            raise HTTPException(422, "La hora de cierre tiene que ser posterior a la de apertura")
+        s.add(DiaEspecial(fecha=d.fecha, mes_dia=d.mes_dia, tipo=d.tipo, nombre=d.nombre.strip(),
+                          hora_apertura=d.hora_apertura if d.tipo == "media" else "",
+                          hora_cierre=d.hora_cierre if d.tipo == "media" else ""))
     s.commit()
     return _lista_calendario(s)
 
