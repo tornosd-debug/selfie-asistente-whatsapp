@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
 
-from sqlalchemy import (JSON, Boolean, Column, Date, DateTime, ForeignKey, Integer, Numeric, String,
+from sqlalchemy import (JSON, false, Boolean, Column, Date, DateTime, ForeignKey, Integer, Numeric, String,
                         Table, Text, Time, UniqueConstraint)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -137,6 +137,10 @@ class Recurso(Base):
     capacidad: Mapped[int] = mapped_column(Integer, default=1)
     color: Mapped[str] = mapped_column(String(20), default="")
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Un recurso de Koibox que se ha editado o borrado en OlivIA: la copia de Koibox ya no lo renombra
+    # ni le cambia los servicios, y si se borró no lo vuelve a crear.
+    gestion_local: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    eliminado: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
     servicios: Mapped[list["Servicio"]] = relationship(secondary=servicio_recursos, back_populates="recursos")
 

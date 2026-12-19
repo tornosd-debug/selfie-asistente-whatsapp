@@ -12,11 +12,11 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from .api import Quien, sesion, solo_admin
-from .modelos import Cita, Recurso, Servicio
+from .modelos import Cita, PlantillaConsentimiento, Recurso, Servicio, cita_recursos, plantilla_recursos
 
 router = APIRouter(prefix="/api/v1", tags=["recursos"])
 COLOR = re.compile(r"^(#[0-9a-fA-F]{3,8})?$")
@@ -25,7 +25,7 @@ NO_OCUPA = re.compile(r"anulad|perdid|eliminad", re.I)
 
 def _recurso(r: Recurso) -> dict:
     return {"id": r.id, "koibox_id": r.koibox_id, "nombre": r.nombre, "capacidad": r.capacidad, "color": r.color,
-            "activo": r.activo, "de_koibox": r.koibox_id is not None,
+            "activo": r.activo, "de_koibox": r.koibox_id is not None, "gestion_local": r.gestion_local,
             "servicios": [{"id": x.id, "nombre": x.nombre} for x in sorted(r.servicios, key=lambda x: x.nombre)]}
 
 
@@ -58,7 +58,8 @@ def _aplicar(s: Session, r: Recurso, d: DatosRecurso) -> None:
 
 @router.get("/recursos")
 def listar(s: Session = Depends(sesion)) -> list[dict]:
-    q = select(Recurso).options(selectinload(Recurso.servicios)).order_by(Recurso.activo.desc(), Recurso.nombre)
+    q = (select(Recurso).options(selectinload(Recurso.servicios)).where(Recurso.eliminado.is_(False))
+         .order_by(Recurso.activo.desc(), Recurso.nombre))
     return [_recurso(r) for r in s.scalars(q)]
 
 
@@ -76,14 +77,53 @@ def crear(d: DatosRecurso, _: Quien = Depends(solo_admin), s: Session = Depends(
 @router.patch("/recursos/{recurso_id}")
 def cambiar(recurso_id: int, d: DatosRecurso, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
     r = s.get(Recurso, recurso_id)
-    if r is None:
+    if r is None or r.eliminado:
         raise HTTPException(404, "No existe")
-    if r.koibox_id is not None:
-        raise HTTPException(409, "Este recurso viene de Koibox: mientras sigamos con Koibox se cambia allí "
-                                 "y aquí se copia solo.")
     _aplicar(s, r, d)
+    if r.koibox_id is not None:
+        r.gestion_local = True  # desde ahora la copia de Koibox no lo renombra ni le cambia los servicios
     s.commit()
     return _recurso(r)
+
+
+def _uso(s: Session, r: Recurso) -> dict:
+    """Qué se va a ver afectado si se borra el equipo: consentimientos asignados y citas de hoy en adelante."""
+    consentimientos = [p.nombre for p in s.scalars(
+        select(PlantillaConsentimiento).join(plantilla_recursos).where(plantilla_recursos.c.recurso_id == r.id)
+        .order_by(PlantillaConsentimiento.nombre))]
+    citas = s.scalar(select(func.count(Cita.id)).join(cita_recursos).where(
+        cita_recursos.c.recurso_id == r.id, Cita.fecha >= date.today(), Cita.borrada_en_koibox.is_(False))) or 0
+    return {"consentimientos": consentimientos, "citas_futuras": int(citas),
+            "servicios": len(r.servicios)}
+
+
+@router.get("/recursos/{recurso_id}/uso")
+def uso(recurso_id: int, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+    r = s.scalar(select(Recurso).options(selectinload(Recurso.servicios)).where(Recurso.id == recurso_id))
+    if r is None or r.eliminado:
+        raise HTTPException(404, "No existe")
+    return _uso(s, r)
+
+
+@router.delete("/recursos/{recurso_id}")
+def borrar(recurso_id: int, confirmar: bool = False, _: Quien = Depends(solo_admin),
+           s: Session = Depends(sesion)) -> dict:
+    """Lo oculta y le quita servicios y consentimientos. Las citas ya hechas conservan su historial.
+    Un equipo de Koibox borrado aquí no lo vuelve a crear la copia."""
+    r = s.scalar(select(Recurso).options(selectinload(Recurso.servicios)).where(Recurso.id == recurso_id))
+    if r is None or r.eliminado:
+        raise HTTPException(404, "No existe")
+    uso_ = _uso(s, r)
+    if (uso_["consentimientos"] or uso_["citas_futuras"]) and not confirmar:
+        raise HTTPException(409, "Este equipo tiene consentimientos asignados o citas próximas: confirma el borrado.")
+    s.execute(delete(plantilla_recursos).where(plantilla_recursos.c.recurso_id == r.id))
+    r.servicios = []
+    r.eliminado = True
+    r.activo = False
+    if r.koibox_id is not None:
+        r.gestion_local = True
+    s.commit()
+    return {"ok": True, **uso_}
 
 
 # --- Ocupación ---------------------------------------------------------------------

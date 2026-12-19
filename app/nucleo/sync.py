@@ -252,7 +252,7 @@ def _recurso(sesion: Session, ref) -> Recurso | None:
     nombre = _txt(ref.get("nombre") or ref.get("text")) if isinstance(ref, dict) else ""
     fila = _por_koibox(sesion, Recurso, kid)
     if fila is None and nombre:
-        fila = sesion.scalar(select(Recurso).where(Recurso.koibox_id.is_(None),
+        fila = sesion.scalar(select(Recurso).where(Recurso.koibox_id.is_(None), Recurso.eliminado.is_(False),
                                                    func.lower(Recurso.nombre) == nombre.lower()).limit(1))
         if fila is not None:
             fila.koibox_id = kid
@@ -260,8 +260,8 @@ def _recurso(sesion: Session, ref) -> Recurso | None:
         fila = Recurso(koibox_id=kid, nombre=nombre or f"Recurso {kid}")
         sesion.add(fila)
         sesion.flush()
-    elif nombre:
-        fila.nombre = nombre
+    elif nombre and not fila.gestion_local:
+        fila.nombre = nombre  # si se renombró o borró en OlivIA, manda OlivIA
     return fila
 
 
@@ -356,7 +356,9 @@ class Sincronizador:
             fila.profesionales = [p for p in (self._profesional(sesion, u) for u in usuarios) if p]
         if isinstance(s.get("recursos"), list):
             # Los recursos propios (sin koibox_id) que se le pusieron en OlivIA se mantienen
-            fila.recursos = _recursos(sesion, s["recursos"]) + [r for r in fila.recursos if r.koibox_id is None]
+            # Los recursos que se gestionan en OlivIA (propios, o de Koibox editados/borrados aquí) se mantienen tal cual
+            locales = [r for r in fila.recursos if r.koibox_id is None or r.gestion_local]
+            fila.recursos = [r for r in _recursos(sesion, s["recursos"]) if not r.gestion_local] + locales
         return fila
 
     def catalogo(self) -> int:
@@ -379,6 +381,9 @@ class Sincronizador:
             n = 0
             for r in self.lector.lista("recursos"):
                 fila = _recurso(sesion, {"id": r["id"], "nombre": r.get("nombre")})
+                if fila.gestion_local:  # editado o borrado en OlivIA: manda OlivIA
+                    n += 1
+                    continue
                 fila.capacidad = int(r.get("capacidad") or 1)
                 fila.color = _txt(r.get("color"))[:20]
                 fila.activo = bool(r.get("is_active", True))
