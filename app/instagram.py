@@ -8,6 +8,8 @@ como `ig:<id de Instagram>` para no mezclarse con los teléfonos de WhatsApp.
 from __future__ import annotations
 
 import logging
+import re
+import unicodedata
 
 import httpx
 
@@ -66,6 +68,41 @@ def extraer_directos(payload: dict, cuenta_id: str = "") -> tuple[list[dict], li
     return entrantes, ecos
 
 
+def extraer_comentarios(payload: dict, cuenta_id: str = "") -> list[dict]:
+    """Comentarios nuevos en publicaciones del salón: [{id, igsid, usuario, texto, media_id}].
+
+    Se ignoran los del propio salón y las respuestas a otros comentarios (para no contestar en cadena).
+    """
+    if payload.get("object") != "instagram":
+        return []
+    salida = []
+    for entry in payload.get("entry", []):
+        if cuenta_id and str(entry.get("id", "")) != cuenta_id:
+            continue
+        for cambio in entry.get("changes", []) or []:
+            if cambio.get("field") != "comments":
+                continue
+            v = cambio.get("value") or {}
+            autor = v.get("from") or {}
+            igsid = str(autor.get("id", ""))
+            if not v.get("id") or not igsid or igsid == str(entry.get("id", "")) or v.get("parent_id"):
+                continue
+            salida.append({"id": str(v["id"]), "igsid": igsid, "usuario": autor.get("username", ""),
+                           "texto": v.get("text") or "", "media_id": str((v.get("media") or {}).get("id", ""))})
+    return salida
+
+
+def _normal(texto: str) -> str:
+    sin_tildes = "".join(c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn")
+    return re.sub(r"\s+", " ", sin_tildes.lower()).strip()
+
+
+def coincide(palabra: str, texto: str) -> bool:
+    """La palabra clave aparece como palabra entera, sin importar mayúsculas ni tildes («laser» = «LÁSER!»)."""
+    p = _normal(palabra)
+    return bool(p) and re.search(rf"(?<!\w){re.escape(p)}(?!\w)", _normal(texto)) is not None
+
+
 class InstagramClient:
     def __init__(self, token: str, version: str = "v25.0", http: httpx.Client | None = None,
                  envio_id: str = "me", host: str = "graph.facebook.com"):
@@ -102,3 +139,33 @@ class InstagramClient:
         """Pide a Meta que mande a esta app los mensajes de la página (idempotente)."""
         return self._http.post(f"{self._base}/{pagina_id}/subscribed_apps", headers=self._headers,
                                params={"subscribed_fields": "messages,messaging_postbacks"})
+
+    def responder_comentario(self, comentario_id: str, texto: str) -> dict:
+        """Respuesta pública bajo un comentario."""
+        resp = self._http.post(f"{self._base}/{comentario_id}/replies", headers=self._headers,
+                               data={"message": texto[:2000]})
+        if resp.is_error:
+            log.error("Instagram rechazó la respuesta al comentario (%s): %s", resp.status_code, resp.text[:500])
+        resp.raise_for_status()
+        return resp.json()
+
+    def respuesta_privada(self, comentario_id: str, texto: str) -> dict:
+        """Mensaje privado a quien comentó. Instagram solo deja uno por comentario y en los 7 días siguientes."""
+        resp = self._http.post(f"{self._base}/{self._envio}/messages", headers=self._headers, json={
+            "recipient": {"comment_id": comentario_id}, "message": {"text": texto[:1000]}})
+        if resp.is_error:
+            log.error("Instagram rechazó la respuesta privada (%s): %s", resp.status_code, resp.text[:500])
+        resp.raise_for_status()
+        return resp.json()
+
+    def perfil(self) -> dict:
+        r = self._http.get(f"{self._base}/{self._envio}", headers=self._headers, params={
+            "fields": "username,followers_count,follows_count,media_count"})
+        r.raise_for_status()
+        return r.json()
+
+    def publicaciones(self, limite: int = 12) -> list[dict]:
+        r = self._http.get(f"{self._base}/{self._envio}/media", headers=self._headers, params={
+            "fields": "id,caption,media_type,permalink,timestamp,like_count,comments_count", "limit": limite})
+        r.raise_for_status()
+        return r.json().get("data", [])

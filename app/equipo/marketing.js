@@ -286,23 +286,81 @@ function verTarjeta(t) {
 // --- Lo que necesita cuentas o va más adelante ------------------------------------------------------
 
 async function mkInstagram(caja) {
-  if (!mk.resumen) { try { mk.resumen = await api("/marketing/resumen"); } catch { /* sin datos: se ve como no conectado */ } }
-  const n = mk.resumen?.conversaciones?.instagram || 0;
-  caja.innerHTML = `<div class="tarjeta mk-info">
-    <p><span class="mk-estado mk-${n ? "listo" : "cuenta"}">${n ? "Conectado" : "Necesita tu cuenta"}</span></p>
-    <h3>Qué hará, como Pulpia</h3>
-    <ul>
-      <li>Los mensajes privados de Instagram entran en el <b>Chat</b>, junto a WhatsApp, y OlivIA contesta dudas, precios y horarios. Las citas por Instagram las pasa a una compañera (no hay teléfono con el que identificar la ficha).</li>
-      <li>(Más adelante) Reels con palabra clave: quien comenta «LÁSER» recibe la información por privado sola.</li>
-      <li>En el Embudo se ve cuántos vienen de Instagram.</li>
-    </ul>
-    <h3>Lo que hace falta de ti</h3>
-    <ol>
-      <li>Que la cuenta de Instagram del salón sea profesional y esté unida a la página de Facebook.</li>
-      <li>Conectarla a la app de Meta que ya usamos para WhatsApp. Te guío paso a paso.</li>
-    </ol>
-    <p class="nota">Límite de Instagram: no deja escribir a quien no te ha escrito antes, solo contestar en 24 horas (o 7 días a un comentario).</p>
-  </div>`;
+  const admin = esAdminMk();
+  let reglas, coment, est;
+  try {
+    [reglas, coment, est] = await Promise.all([
+      api("/marketing/instagram/reglas"), api("/marketing/instagram/comentarios"),
+      api("/marketing/instagram/estadisticas").catch(() => ({ conectado: false })),
+    ]);
+  } catch (err) { return error(caja, err); }
+  const num = (v) => (v == null ? "–" : Number(v).toLocaleString("es-ES"));
+  const ESTADO = { respondido: "Contestado", parcial: "A medias", error: "Falló", sin_regla: "Sin palabra clave" };
+  caja.innerHTML = `
+    <div class="tarjeta mk-info">
+      <p><span class="mk-estado mk-${est.conectado ? "listo" : "cuenta"}">${est.conectado ? "Conectado" : "Sin conexión con Instagram"}</span>
+      ${est.conectado ? `<b>@${esc(est.usuario)}</b>` : ""}</p>
+      ${est.error ? `<p class="nota">${esc(est.error)}</p>` : ""}
+      ${est.conectado ? `<div class="mk-cifras">
+        <div><b>${num(est.seguidores)}</b><span>seguidores</span></div>
+        <div><b>${num(est.siguiendo)}</b><span>siguiendo</span></div>
+        <div><b>${num(est.publicaciones)}</b><span>publicaciones</span></div></div>
+        <h3>Últimas publicaciones</h3>
+        <ul>${(est.ultimas || []).map((p) => `<li><a href="${esc(p.enlace || "#")}" target="_blank" rel="noopener">${esc(p.texto || "(sin texto)")}</a>
+          · ♥ ${num(p.me_gusta)} · 💬 ${num(p.comentarios)}</li>`).join("") || "<li>Sin publicaciones.</li>"}</ul>` : ""}
+      <p class="nota">Los mensajes privados de Instagram entran en el <b>Chat</b> y OlivIA contesta dudas, precios y horarios.
+      Las citas las pasa a una compañera (no hay teléfono para identificar la ficha).</p>
+    </div>
+    <div class="tarjeta mk-info">
+      <h3>Palabras clave en comentarios</h3>
+      <p class="nota">Quien comenta una de estas palabras en una publicación recibe una respuesta pública y un mensaje privado.
+      Se ignoran mayúsculas y tildes. Instagram solo deja un privado por comentario, durante 7 días.</p>
+      <div id="ig-reglas">${reglas.reglas.map((r) => `
+        <div class="ig-regla" data-id="${r.id}">
+          <label><b>${esc(r.palabra)}</b> <input type="checkbox" class="ig-activa" ${r.activa ? "checked" : ""} ${admin ? "" : "disabled"}> activa
+            <span class="nota">· ${r.comentarios} comentarios</span></label>
+          <label>Respuesta pública<textarea class="ig-publica" rows="2" ${admin ? "" : "disabled"}>${esc(r.respuesta_publica)}</textarea></label>
+          <label>Mensaje privado<textarea class="ig-privado" rows="3" ${admin ? "" : "disabled"}>${esc(r.mensaje_privado)}</textarea></label>
+          ${admin ? `<div class="ig-fila"><button class="ig-guardar">Guardar</button> <button class="secundario ig-borrar">Borrar</button></div>` : ""}
+        </div>`).join("")}</div>
+      ${admin ? `<div class="ig-fila"><input id="ig-nueva" placeholder="Nueva palabra, p. ej. MASAJE" maxlength="40"><button id="ig-anadir">Añadir</button></div>` : ""}
+      <p class="error" id="ig-error"></p>
+    </div>
+    <div class="tarjeta mk-info">
+      <h3>Comentarios recientes</h3>
+      <ul>${coment.comentarios.map((c) => `<li><b>${esc(c.usuario)}</b>: ${esc(c.texto)}
+        <span class="mk-estado">${esc(c.palabra ? c.palabra + " · " : "")}${ESTADO[c.estado] || c.estado}</span>
+        ${c.detalle ? `<span class="nota">${esc(c.detalle)}</span>` : ""}</li>`).join("") || "<li>Aún no ha llegado ninguno.</li>"}</ul>
+      <p class="nota">Publicar desde aquí necesita la revisión de la app por Meta; va más adelante.</p>
+    </div>`;
+  const fallo = (e) => { $("#ig-error").textContent = e.message; };
+  $$("#ig-reglas .ig-regla").forEach((fila) => {
+    const id = fila.dataset.id;
+    const palabra = fila.querySelector("b").textContent;
+    fila.querySelector(".ig-guardar")?.addEventListener("click", async () => {
+      try {
+        await api(`/marketing/instagram/reglas/${id}`, { method: "PUT", body: JSON.stringify({
+          palabra, activa: fila.querySelector(".ig-activa").checked,
+          respuesta_publica: fila.querySelector(".ig-publica").value, mensaje_privado: fila.querySelector(".ig-privado").value }) });
+        $("#ig-error").textContent = "";
+        fila.querySelector(".ig-guardar").textContent = "Guardado ✓";
+      } catch (e) { fallo(e); }
+    });
+    fila.querySelector(".ig-borrar")?.addEventListener("click", async () => {
+      if (!confirm(`¿Borrar la palabra ${palabra}?`)) return;
+      try { await api(`/marketing/instagram/reglas/${id}`, { method: "DELETE" }); mkInstagram(caja); } catch (e) { fallo(e); }
+    });
+  });
+  $("#ig-anadir")?.addEventListener("click", async () => {
+    const p = $("#ig-nueva").value.trim();
+    if (!p) return;
+    try {
+      await api("/marketing/instagram/reglas", { method: "POST", body: JSON.stringify({
+        palabra: p, respuesta_publica: "¡Hola! Te acabamos de escribir por privado 💛",
+        mensaje_privado: "¡Hola! Gracias por tu interés. Cuéntanos qué necesitas y te contestamos por aquí. Si prefieres llamar: 954 42 48 13." }) });
+      mkInstagram(caja);
+    } catch (e) { fallo(e); }
+  });
 }
 
 function mkWeb(caja) {

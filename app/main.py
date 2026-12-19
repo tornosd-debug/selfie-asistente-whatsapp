@@ -44,12 +44,13 @@ from .nucleo.nuevas import router as router_nuevas
 from .nucleo.tickets import router as router_tickets
 from .nucleo.caja import router as router_caja
 from .nucleo.marketing import router as router_marketing
+from .nucleo.instagram_marketing import atender_comentario, router as router_instagram_mk
 from .nucleo.beneficio import router as router_beneficio
 from .nucleo.recursos import router as router_recursos
 from .nucleo.salud import router as router_salud
 from .nucleo.nucleo import nucleo_global
 from .nucleo.planificador import bucle as bucle_nucleo
-from .instagram import InstagramClient, clave as clave_ig, es_clave as es_ig, extraer_directos, sin_prefijo
+from .instagram import InstagramClient, clave as clave_ig, es_clave as es_ig, extraer_comentarios, extraer_directos, sin_prefijo
 from .store import Store
 from .whatsapp import WhatsAppClient, extraer_mensajes, firma_valida
 
@@ -68,7 +69,7 @@ app.include_router(router_buscador)
 app.include_router(router_consultas)
 # Módulos copiados de Koibox (catálogo y stock, bonos, horarios, estadísticas)
 for _r in (router_catalogo, router_facturas, router_bonos, router_horarios, router_estadisticas, router_agenda, router_clientas_lista,
-           router_nuevas, router_tickets, router_caja, router_beneficio, router_marketing, router_duplicados,
+           router_nuevas, router_tickets, router_caja, router_beneficio, router_marketing, router_instagram_mk, router_duplicados,
            router_flowww, router_personal, router_banco, router_buzon):
     app.include_router(_r)
 
@@ -218,6 +219,7 @@ def conectar_whatsapp_a_bandeja(n) -> None:
         def enviar_ig(igsid: str, texto: str) -> str | None:
             return ig.enviar_texto(igsid, texto).get("message_id")
         n.enviar_instagram = enviar_ig
+        n.instagram = ig
     if not (os.environ.get("WA_TOKEN", "").strip() and os.environ.get("WA_PHONE_NUMBER_ID", "").strip()):
         return
 
@@ -460,12 +462,30 @@ def recibir_instagram(payload: dict, store: Store, tareas: BackgroundTasks) -> d
         log.warning("Llegó un aviso de Instagram pero falta IG_TOKEN: se ignora")
         return {"ok": True}
     entrantes, ecos = extraer_directos(payload, os.environ.get("IG_CUENTA_ID", "").strip())
+    for com in extraer_comentarios(payload, os.environ.get("IG_CUENTA_ID", "").strip()):
+        tareas.add_task(procesar_comentario_instagram, com)
     for eco in ecos:
         tareas.add_task(procesar_eco_instagram, eco)
     for m in entrantes:
         if m["id"] and store.marcar_procesado(m["id"]):
             tareas.add_task(procesar_instagram, m)
     return {"ok": True}
+
+
+def procesar_comentario_instagram(c: dict) -> None:
+    """Palabra clave en un comentario: respuesta pública y mensaje privado (ver nucleo/instagram_marketing.py)."""
+    n, ig = nucleo_global(), instagram_cliente()
+    if n is None or ig is None:
+        return
+    try:
+        with n.sesiones() as s:
+            privado = atender_comentario(s, c, ig)
+            s.commit()
+        if privado:  # queda en el Chat, para que OlivIA tenga el contexto cuando la persona conteste
+            guardar_en_bandeja(telefono=clave_ig(privado["igsid"]), sentido="saliente", autor="asistente",
+                               texto=privado["texto"], nombre=privado["usuario"])
+    except Exception:
+        log.exception("Error procesando el comentario de Instagram %s", c.get("id"))
 
 
 def procesar_eco_instagram(eco: dict, espera: float = 5.0) -> None:
