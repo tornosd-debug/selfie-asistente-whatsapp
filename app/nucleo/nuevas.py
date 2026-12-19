@@ -194,6 +194,11 @@ def borrar_cita(cita_id: int, s: Session = Depends(sesion)) -> Response:
 
 # --- Ventas (registro interno, no es ticket) -------------------------------------------------
 
+class BonoServicioNuevo(BaseModel):
+    servicio_id: int
+    sesiones: int = Field(..., ge=1, le=200)
+
+
 class LineaNueva(BaseModel):
     servicio_id: int | None = None
     producto_id: int | None = None
@@ -202,6 +207,10 @@ class LineaNueva(BaseModel):
     precio: Decimal = Field(..., ge=0, le=100000)  # precio unidad con IVA
     descuento_pct: Decimal = Field(Decimal(0), ge=0, le=100)
     profesional_id: int | None = None  # quien hizo el servicio (producción)
+    tipo: str = Field("", max_length=30)  # servicio | producto | bono | pack | tarjeta_regalo | libre (vacío = según el id)
+    # Solo para tipo «bono»: qué sesiones incluye (se crea el bono de la clienta al cobrar)
+    bono_servicios: list["BonoServicioNuevo"] = Field(default_factory=list, max_length=30)
+    bono_caducidad: date | None = None
 
 
 class VentaNueva(BaseModel):
@@ -220,8 +229,9 @@ def _centimos(x: Decimal) -> Decimal:
     return x.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-@router.post("/ventas-olivia", status_code=201)
-def nueva_venta(datos: VentaNueva, q: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
+def crear_venta(s: Session, datos: VentaNueva, origen: str = ORIGEN) -> Venta:
+    """Calcula y guarda la venta (sin confirmar la transacción). Con origen «olivia» es un registro interno; los
+    tickets propios la crean con otro origen para que cuenten en Caja y Cifras (ver tickets.py)."""
     if datos.clienta_id and s.get(Clienta, datos.clienta_id) is None:
         raise HTTPException(400, "Ese cliente no existe")
     lineas, bruto = [], Decimal(0)
@@ -253,13 +263,14 @@ def nueva_venta(datos: VentaNueva, q: Quien = Depends(quien), s: Session = Depen
     fecha = datetime.combine(datos.fecha, datetime.now(ZONA).time(), ZONA) if datos.fecha else datetime.now(ZONA)
     venta = Venta(ticket=f"OLIVIA-tmp-{datetime.now().timestamp()}", fecha=fecha, clienta_id=datos.clienta_id,
                   nombre_clienta=s.get(Clienta, datos.clienta_id).nombre_completo if datos.clienta_id else "",
-                  cobrada_por_id=datos.vendedora_id, forma_pago=datos.forma_pago, origen=ORIGEN)
+                  cobrada_por_id=datos.vendedora_id, forma_pago=datos.forma_pago, origen=origen)
     subtotal_venta = impuestos_venta = total_venta = Decimal(0)
     for l, concepto, categoria, iva, total in lineas:
         total = _centimos(total * factor)
         base = _centimos(total / (1 + iva / 100))
         venta.lineas.append(LineaVenta(concepto=concepto, categoria=categoria, servicio_id=l.servicio_id,
                                        realizada_por_id=l.profesional_id or datos.vendedora_id, cantidad=l.cantidad,
+                                       tipo=l.tipo or ("servicio" if l.servicio_id else "producto" if l.producto_id else ""),
                                        subtotal=base, impuesto_pct=iva, cuota=total - base,
                                        descuento=_centimos(l.precio * l.cantidad) - total, total=total))
         subtotal_venta += base
@@ -276,6 +287,12 @@ def nueva_venta(datos: VentaNueva, q: Quien = Depends(quien), s: Session = Depen
             realizada = s.scalar(select(EstadoCita).where(func.lower(EstadoCita.nombre) == "realizada"))
             if realizada:
                 cita.estado_id = realizada.id
+    return venta
+
+
+@router.post("/ventas-olivia", status_code=201)
+def nueva_venta(datos: VentaNueva, q: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
+    venta = crear_venta(s, datos)
     s.commit()
     return {"id": venta.id, "ticket": venta.ticket, "total": float(venta.total), "base": float(venta.subtotal),
             "impuestos": float(venta.impuestos), "descuento": float(venta.descuento), "forma_pago": venta.forma_pago,

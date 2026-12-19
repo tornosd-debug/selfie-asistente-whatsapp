@@ -35,6 +35,9 @@ CERO = Decimal("0")
 FORMAS = ("Efectivo", "Transferencia", "Financiera", "Tarjeta", "Paypal", "Vales", "Bizum", "Online")
 BILLETES = ("0.01", "0.02", "0.05", "0.1", "0.2", "0.5", "1", "2", "5", "10", "20", "50", "100", "200", "500")
 ESTIMADOS = ("koibox_json", "koibox_api")
+# Ventas y movimientos de tickets propios de OlivIA (tickets.py): a diferencia de los «olivia» (registro interno),
+# estos SÍ cuentan en Caja, Estadísticas e ingresos, porque son el cobro real.
+ORIGEN_TICKET = "olivia-ticket"
 
 
 def _inicio(d: date) -> datetime:
@@ -72,7 +75,7 @@ def _cuentas(movs: list[MovimientoCaja], inicial: tuple[Decimal, str] | None = N
     c = {"apertura": CERO, "ventas": CERO, "ventas_por_forma": defaultdict(lambda: CERO),
          "abonos": CERO, "abonos_por_forma": defaultdict(lambda: CERO), "ingresos": CERO, "extracciones": CERO}
     for m in movs:
-        if m.origen != "koibox":
+        if m.origen not in ("koibox", ORIGEN_TICKET):
             continue
         imp, forma = m.importe or CERO, _forma(m.forma_pago)
         if m.tipo == "apertura":
@@ -299,6 +302,9 @@ def guardar_cierre(fecha: date, datos: CierreDatos, s: Session = Depends(sesion)
     cierre.observaciones = datos.observaciones.strip()
     cierre.hecho_por = q.nombre[:120]
     s.add(cierre)
+    from .tickets import evento_si_activo  # registro de eventos del sistema de facturación (solo si está encendido)
+    evento_si_activo(s, "cierre_caja", f"Cierre del {fecha}: efectivo teórico {cierre.efectivo_teorico}, real {cierre.efectivo_real}, "
+                                       f"descuadre {cierre.descuadre}", q.nombre)
     s.commit()
     return _cierre(cierre)
 
@@ -381,7 +387,8 @@ def _venta(v: Venta) -> dict:
             "empleado": v.cobrada_por.nombre if v.cobrada_por else "", "forma_pago": v.forma_pago,
             "pagado": not (v.deuda and v.deuda > 0), "descuento": _e(v.descuento), "total": _e(v.total),
             "devolucion": v.ticket.startswith("R") or (v.total or 0) < 0,
-            "de_olivia": v.origen == "olivia", "importes_estimados": v.origen in ESTIMADOS}
+            "de_olivia": v.origen == "olivia", "ticket_propio": v.origen == ORIGEN_TICKET,
+            "importes_estimados": v.origen in ESTIMADOS}
 
 
 ORDENES = {"ticket": Venta.ticket, "fecha": Venta.fecha, "total": Venta.total, "descuento": Venta.descuento,
