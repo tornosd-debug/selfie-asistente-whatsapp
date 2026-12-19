@@ -122,3 +122,8 @@ footer ul{list-style:none;padding:0;margin:0;display:grid;gap:8px}
 .wah span{opacity:.8;font-size:12.5px}
 .links{display:flex}
 @media(max-width:920px){.links{display:none}.links.open{display:flex}}
+
+.band img{max-width:100%;height:auto;border-radius:16px;display:block;margin:0 0 1.25rem}
+.galeria img{width:100%}
+.galeria.dos{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin:1.5rem 0}
+.galeria.dos img{aspect-ratio:4/3;object-fit:cover;margin:0}

@@ -243,9 +243,11 @@ def regalo():
 
 def centro():
     cuerpo = f"""<section class="band"><div class="in narrow">{migas(("/", "Inicio"), ("", "Centro"))}<h1>Más de 20 años cuidando de ti en Nervión</h1>
+<div class="galeria">{imagen("centro-fachada", "(min-width: 900px) 880px, 100vw", eager=True)}</div>
 <p>Selfie Beauty es un centro de estética y peluquería de barrio, con un equipo de cinco profesionales y clientas que vienen desde hace años. Aquí te puedes hacer las uñas, el color y el láser en la misma tarde.</p>
 <h2>Nuestra historia</h2>
 <ul class="list"><li><b>2001.</b> Abrimos en Nervión, en otro local, con estética básica.</li><li><b>2003.</b> Nos mudamos al local actual de la calle Luis Montoto.</li><li><b>2008.</b> Reformamos el centro por completo para añadir la peluquería.</li><li><b>2019.</b> Dejamos la franquicia con la que trabajábamos y pasamos a la estética avanzada, para ofrecer lo que nos pedían las clientas.</li><li><b>2020.</b> Nace nuestra propia identidad: Selfie Beauty.</li></ul>
+<div class="galeria dos">{imagen("centro-sala", "(min-width: 900px) 430px, 50vw")}{imagen("centro-recepcion", "(min-width: 900px) 430px, 50vw")}</div>
 <h2>Cómo trabajamos</h2>
 <p>Investigación, tecnología y calidad en el servicio. Empezamos con una valoración personalizada y te aconsejamos el tratamiento que mejor te va, con una idea de la belleza natural y armoniosa. El equipo se forma de forma continua y trabaja con aparatología moderna y los más altos estándares de seguridad.</p></div></section>{visita()}"""
     pagina("/centro/", "El centro y cómo llegar | Selfie Beauty Sevilla", "Selfie Beauty está en la calle Luis Montoto 24, en Nervión (Sevilla), desde 2003. Conoce nuestra historia, el horario de lunes a sábado y cómo llegar.", cuerpo, SCHEMA_SALON)
