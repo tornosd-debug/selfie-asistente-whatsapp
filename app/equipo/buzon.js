@@ -141,8 +141,9 @@
       ${Object.keys(trimestres).length ? Object.entries(trimestres).map(([tri, cs]) => {
         const [anio, t] = tri.split("/");
         return `<details class="tarjeta" ${tri === Object.keys(trimestres)[0] ? "open" : ""}><summary><b>${anio} · ${t.replace("T", "Trimestre ")}</b></summary>
+          <p class="bz-gasto" data-gasto="${anio}/${t.slice(1)}"></p>
           <p><button class="secundario" data-zip="${anio}/${t.slice(1)}">Descargar ZIP para la gestoría</button>
-          <small class="nota">sin nóminas ni bajas</small></p>
+          <small class="nota">sin nóminas ni bajas; las facturas de producto también van en Gastos</small></p>
           ${Object.entries(cs).map(([carpeta, ds]) => `<h4>${esc(carpeta)} <small>(${ds.length})</small></h4><ul class="bz-ul">${ds.map(fila).join("")}</ul>`).join("")}</details>`;
       }).join("") : `<p class="vacio">Todavía no hay documentos archivados.</p>`}`;
     enlazar(caja);
@@ -186,6 +187,13 @@
       const d = bz.docs.find((x) => x.id === Number(s.closest("[data-doc]").dataset.doc));
       if (d) { d.tipo = s.value; lista(); }
     }));
+    $$("[data-gasto]", caja).forEach(async (p) => {
+      try {
+        const [a, tr] = p.dataset.gasto.split("/");
+        const g = await api(`/buzon/gastos/${a}/${tr}`);
+        p.innerHTML = g.total ? `Gastos del trimestre (sin IVA, productos incluidos): <b>${euros(g.total)}</b> · productos ${euros(g.productos)}` : "";
+      } catch { p.textContent = ""; }
+    });
     $$("[data-zip]", caja).forEach((b) => b.addEventListener("click", async () => {
       const [a, t] = b.dataset.zip.split("/");
       const r = await fetch(`${API}/buzon/trimestre/${a}/${t}.zip`, { headers: pase() });

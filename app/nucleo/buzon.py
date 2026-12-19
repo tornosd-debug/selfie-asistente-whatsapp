@@ -26,7 +26,7 @@ import anthropic
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from . import facturas as fac
 from .api import Quien, nucleo_actual, sesion, solo_admin
@@ -425,6 +425,29 @@ def listar(estado: str = "", ruta: str = "", s: Session = Depends(sesion), _: Qu
     return [d for d in salida if not estado or d["estado"] == estado]
 
 
+def _rango_trimestre(anio: int, trimestre: int) -> tuple[date, date]:
+    if trimestre not in (1, 2, 3, 4):
+        raise HTTPException(400, "Trimestre de 1 a 4")
+    ini = date(anio, 3 * trimestre - 2, 1)
+    fin = date(anio + (trimestre == 4), 1 if trimestre == 4 else 3 * trimestre + 1, 1)
+    return ini, fin
+
+
+@router.get("/gastos/{anio}/{trimestre}")
+def gastos_trimestre(anio: int, trimestre: int, s: Session = Depends(sesion), _: Quien = Depends(solo_admin)) -> dict:
+    """Gasto del trimestre según las facturas confirmadas (base sin IVA), con el producto incluido, por categoría."""
+    ini, fin = _rango_trimestre(anio, trimestre)
+    por_cat: dict[str, float] = {}
+    facturas = s.scalars(select(FacturaProveedor).where(FacturaProveedor.estado == "confirmada", FacturaProveedor.fecha >= ini,
+                                                        FacturaProveedor.fecha < fin).options(selectinload(FacturaProveedor.lineas)))
+    for f in facturas:
+        base = f.base if f.base is not None else sum((l.importe or 0 for l in f.lineas), 0)
+        por_cat[f.categoria] = por_cat.get(f.categoria, 0) + float(base)
+    nombres = {k: v[0] for k, v in fac.CATEGORIAS.items()}
+    return {"total": round(sum(por_cat.values()), 2), "productos": round(por_cat.get("producto", 0), 2),
+            "categorias": [{"categoria": nombres.get(k, k), "importe": round(v, 2)} for k, v in sorted(por_cat.items(), key=lambda x: -x[1])]}
+
+
 @router.get("/trimestre/{anio}/{trimestre}.zip")
 def trimestre_zip(anio: int, trimestre: int, incluir_personal: bool = Query(default=False), s: Session = Depends(sesion),
                   n: Nucleo = Depends(nucleo_actual), _: Quien = Depends(solo_admin)) -> Response:
@@ -438,7 +461,10 @@ def trimestre_zip(anio: int, trimestre: int, incluir_personal: bool = Query(defa
     memoria = io.BytesIO()
     with zipfile.ZipFile(memoria, "w", zipfile.ZIP_DEFLATED) as z:
         for d in docs:
-            z.writestr(f"{d.ruta}/{d.nombre_final}", _leer_bytes(n, d))
+            contenido = _leer_bytes(n, d)
+            z.writestr(f"{d.ruta}/{d.nombre_final}", contenido)
+            if d.tipo == "factura_proveedor":  # las compras de producto también son gasto del trimestre
+                z.writestr(f"{anio}/T{trimestre}/Gastos/{d.nombre_final}", contenido)
     return Response(memoria.getvalue(), media_type="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="documentos-{anio}-T{trimestre}.zip"'})
 

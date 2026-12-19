@@ -202,3 +202,19 @@ def test_pdf_con_separacion_incoherente_se_trata_como_uno(cliente_api):
     app.dependency_overrides[cliente_claude] = lambda: ia
     r = c.post("/api/v1/buzon/subir", headers=ADMIN, files={"archivo": ("raro.pdf", _pdf(3), "application/pdf")}).json()
     assert "documentos" not in r and r["tipo"] == "otro"
+
+
+def test_gastos_del_trimestre_incluyen_producto_y_el_zip_lo_copia_en_gastos(cliente_api):
+    _, n, c = cliente_api
+    con_clave(n)
+    f = subir(c, {"tipo": "factura_proveedor"}, FACTURA).json()
+    c.post(f"/api/v1/facturas-proveedor/{f['factura_id']}/confirmar", headers=ADMIN, json={})
+    subir(c, {"tipo": "factura_gasto"}, GASTO, contenido=PDF + b"g")
+    g = c.get("/api/v1/buzon/gastos/2026/4", headers=ADMIN).json()
+    assert g["productos"] == 150.0 and g["total"] == 250.0
+    assert {x["categoria"] for x in g["categorias"]} == {"Productos y consumibles", "Luz, agua, teléfono e internet"}
+    assert c.get("/api/v1/buzon/gastos/2026/5", headers=ADMIN).status_code == 400
+    import io, zipfile
+    nombres = zipfile.ZipFile(io.BytesIO(c.get("/api/v1/buzon/trimestre/2026/4.zip", headers=ADMIN).content)).namelist()
+    assert any(x.startswith("2026/T4/Productos/") for x in nombres)
+    assert any(x.startswith("2026/T4/Gastos/") and "Cosmética" in x for x in nombres)
