@@ -48,3 +48,25 @@ def test_repasa_un_suelto_duplicado_que_quedo_sin_dar_de_baja(cliente_api):
         s.commit()
         assert not suelto.activo and unificado.activo and otro.activo
         assert unificar_combinados(s)["dados_de_baja"] == []
+
+
+def test_combinado_de_koibox_oculta_sus_duplicados_sueltos(cliente_api):
+    from app.nucleo.modelos import FaseServicio
+    _, n, _ = cliente_api
+    with n.sesiones() as s:
+        color = Categoria(nombre="Color Peluquería")
+        comb = Servicio(nombre="Color HD Completo", precio=Decimal(40), duracion_min=65, categoria=color, activo=True,
+                        online=True, combinado_koibox_id=7, fases=[
+            FaseServicio(orden=0, tipo="trabajo", nombre="Color HD Organic, Completo", duracion_min=15),
+            FaseServicio(orden=1, tipo="espera", nombre="Espera", duracion_min=35),
+            FaseServicio(orden=2, tipo="trabajo", nombre="Lavado", duracion_min=15)])
+        igual = Servicio(nombre="Color HD Completo", precio=Decimal(40), duracion_min=15, categoria=color, activo=True, online=True)
+        suelto = Servicio(nombre="Color HD Organic, Completo", precio=Decimal(40), duracion_min=15, categoria=color,
+                          activo=True, online=True)
+        matiz = Servicio(nombre="Matiz", precio=Decimal(16), duracion_min=15, categoria=color, activo=True, online=True)
+        s.add_all([comb, igual, suelto, matiz])
+        s.commit()
+        assert sorted(unificar_combinados(s)["dados_de_baja"]) == ["Color HD Completo", "Color HD Organic, Completo"]
+        s.commit()
+        assert comb.online and not igual.activo and suelto.activo and not suelto.online and matiz.online
+        assert unificar_combinados(s)["dados_de_baja"] == []
