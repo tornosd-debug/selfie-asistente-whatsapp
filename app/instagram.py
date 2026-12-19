@@ -67,14 +67,18 @@ def extraer_directos(payload: dict, cuenta_id: str = "") -> tuple[list[dict], li
 
 
 class InstagramClient:
-    def __init__(self, token: str, version: str = "v25.0", http: httpx.Client | None = None):
+    def __init__(self, token: str, version: str = "v25.0", http: httpx.Client | None = None,
+                 envio_id: str = "me"):
         self._http = http or httpx.Client(timeout=20.0)
         self._base = f"https://graph.facebook.com/{version}"
+        # Con token de página basta «me». Con el token de usuario del sistema (inicio de sesión unificado)
+        # se envía desde el id de la cuenta de Instagram.
+        self._envio = envio_id or "me"
         self._headers = {"Authorization": f"Bearer {token}"}
 
     def enviar_texto(self, igsid: str, texto: str) -> dict:
         """Solo se puede contestar a quien escribió en las últimas 24 h (regla de Instagram)."""
-        resp = self._http.post(f"{self._base}/me/messages", headers=self._headers, json={
+        resp = self._http.post(f"{self._base}/{self._envio}/messages", headers=self._headers, json={
             "recipient": {"id": igsid}, "message": {"text": texto[:1000]}, "messaging_type": "RESPONSE"})
         if resp.is_error:
             log.error("Instagram rechazó el envío (%s): %s", resp.status_code, resp.text[:500])

@@ -185,7 +185,8 @@ def instagram_cliente() -> InstagramClient | None:
     token = os.environ.get("IG_TOKEN", "").strip()
     if not token:
         return None
-    return InstagramClient(token, os.environ.get("GRAPH_API_VERSION", Settings.graph_api_version))
+    return InstagramClient(token, os.environ.get("GRAPH_API_VERSION", Settings.graph_api_version),
+                           envio_id=os.environ.get("IG_ENVIO_ID", "").strip() or "me")
 
 
 @app.on_event("startup")
