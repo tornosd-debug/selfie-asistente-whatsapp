@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import condiciones_pago
 from .api import Quien, nucleo_actual, quien, sesion
 from .modelos import Clienta, PagoRedsys
 
@@ -190,12 +191,34 @@ def pagar(token: str, n=Depends(nucleo_actual)) -> HTMLResponse:
             return _pagina("Pago", "<h2>Este pago ya está hecho</h2><p>¡Gracias!</p>")
         if p.entorno != cfg.entorno:
             return _pagina("Pago", "<h2>Este enlace ya no es válido</h2><p>Pídenos uno nuevo por WhatsApp.</p>", 410)
+        euros = f"{p.importe_cent / 100:.2f}".replace(".", ",")
+        puntos = "".join(f"<li>{html.escape(x)}</li>" for x in condiciones_pago.clausula(p.tipo))
+        return _pagina("Pago seguro", f"<h2>Selfie Beauty</h2><p>{html.escape(p.concepto)}: <b>{euros} €</b></p>"
+                       "<div style='text-align:left;font-size:.9rem;background:#f6f6f6;padding:.8rem 1rem;border-radius:.5rem'>"
+                       f"<b>Devoluciones de pagos por adelantado</b><ul>{puntos}</ul></div>"
+                       f"<form method=post action='/pagar/{html.escape(token)}'>"
+                       "<p><label><input type=checkbox name=acepto value=1 required> He leído y acepto las condiciones de devolución</label></p>"
+                       "<button style='font-size:1.1rem;padding:.7rem 1.5rem'>Continuar al pago con tarjeta</button></form>"
+                       "<p style='font-size:.8rem;color:#666'>Después serás dirigida a la pasarela segura de Banco Santander.</p>")
+
+
+@router.post("/pagar/{token}", include_in_schema=False)
+async def pagar_aceptando(token: str, request: Request, n=Depends(nucleo_actual)) -> HTMLResponse:
+    """Registra que aceptó las condiciones y la envía a la pasarela del banco."""
+    cfg = Config()
+    f = await request.form()
+    s, p = _pago_por_token(n, token)
+    with s:
+        if p is None or not cfg.lista or p.entorno != cfg.entorno or p.estado == "pagado":
+            return _pagina("Pago", "<h2>Este enlace de pago no está disponible</h2>", 404)
+        if not f.get("acepto"):
+            return _pagina("Pago", f"<h2>Debes aceptar las condiciones</h2><p><a href='/pagar/{html.escape(token)}'>Volver</a></p>", 400)
+        p.condiciones_version, p.condiciones_aceptadas = condiciones_pago.VERSION, datetime.now(timezone.utc)
+        s.commit()
         campos = formulario_pago(cfg, p)
         entradas = "".join(f"<input type=hidden name={k} value='{html.escape(v, quote=True)}'>" for k, v in campos.items())
-        euros = f"{p.importe_cent / 100:.2f}".replace(".", ",")
-        return _pagina("Pago seguro", f"<h2>Selfie Beauty</h2><p>{html.escape(p.concepto)}: <b>{euros} €</b></p>"
-                       f"<form method=post action='{URLS[cfg.entorno]}'>{entradas}<button style='font-size:1.1rem;padding:.7rem 1.5rem'>"
-                       "Pagar con tarjeta</button></form><p style='font-size:.8rem;color:#666'>Serás dirigida a la pasarela segura de Banco Santander.</p>")
+        return _pagina("Pago seguro", f"<form id=f method=post action='{URLS[cfg.entorno]}'>{entradas}"
+                       "<button>Ir al pago seguro</button></form><script>document.getElementById('f').submit()</script>")
 
 
 @router.get("/pagar/{token}/resultado", include_in_schema=False)
@@ -233,3 +256,14 @@ async def notificacion(request: Request, n=Depends(nucleo_actual)) -> dict:
                 p.estado = "denegado"
             s.commit()
     return {"ok": True}
+
+
+@router.get("/condiciones-pago", include_in_schema=False)
+def pagina_condiciones() -> HTMLResponse:
+    """Página pública con la cláusula completa: para enlazarla desde /reservar/ y la web."""
+    nombres = {"senal": "Señales de reserva", "bono": "Bonos", "tarjeta_regalo": "Tarjetas regalo"}
+    cuerpo = "<h2>Devoluciones de pagos por adelantado</h2>"
+    for t, nom in nombres.items():
+        cuerpo += f"<h3>{nom}</h3><ul style='text-align:left'>" + "".join(f"<li>{html.escape(x)}</li>" for x in condiciones_pago.POR_TIPO[t]) + "</ul>"
+    cuerpo += "<h3>En todos los casos</h3><ul style='text-align:left'>" + "".join(f"<li>{html.escape(x)}</li>" for x in condiciones_pago.COMUNES) + "</ul>"
+    return _pagina("Condiciones de devolución", cuerpo)

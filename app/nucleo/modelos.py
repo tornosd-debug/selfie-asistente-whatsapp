@@ -1317,3 +1317,5 @@ class PagoRedsys(Base):
     creado_por: Mapped[str] = mapped_column(String(80), default="")
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
     pagado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    condiciones_version: Mapped[str] = mapped_column(String(20), default="")
+    condiciones_aceptadas: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

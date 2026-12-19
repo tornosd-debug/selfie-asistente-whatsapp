@@ -30,6 +30,8 @@ def upgrade() -> None:
         sa.Column('creado_por', sa.String(80), nullable=False),
         sa.Column('creado', sa.DateTime(timezone=True), nullable=False),
         sa.Column('pagado_en', sa.DateTime(timezone=True)),
+        sa.Column('condiciones_version', sa.String(20), nullable=False, server_default=''),
+        sa.Column('condiciones_aceptadas', sa.DateTime(timezone=True)),
     )
     op.create_index('ix_pagos_redsys_clienta_id', 'pagos_redsys', ['clienta_id'])
 

@@ -51,7 +51,11 @@ def test_crear_enlace_pagina_y_notificacion(tpv):
     assert p["estado"] == "pendiente" and p["enlace"].endswith(p["enlace"].split("/")[-1])
     token = p["enlace"].rsplit("/", 1)[1]
     pag = c.get(f"/pagar/{token}")
-    assert pag.status_code == 200 and "sis-t.redsys.es" in pag.text and "15,50" in pag.text
+    assert pag.status_code == 200 and "Devoluciones" in pag.text and "24 horas" in pag.text and "15,50" in pag.text
+    assert "sis-t.redsys.es" not in pag.text  # antes de aceptar no se envía al banco
+    assert c.post(f"/pagar/{token}", data={}).status_code == 400
+    ir = c.post(f"/pagar/{token}", data={"acepto": "1"})
+    assert ir.status_code == 200 and "sis-t.redsys.es" in ir.text and "Ds_Signature" in ir.text
     pedido = f"{p['id']:012d}"
     # Firma falsa → rechazada y sigue pendiente
     mala = aviso(pedido, 1550, clave=base64.b64encode(bytes(range(1, 25))).decode())
@@ -80,3 +84,9 @@ def test_la_pagina_de_vuelta_no_marca_pagado(tpv):
 def test_api_pide_token(tpv):
     _, _, c = tpv
     assert c.post("/api/v1/pagos", json={"importe": 5, "concepto": "Prueba"}).status_code == 401
+
+
+def test_pagina_publica_de_condiciones(cliente_api):
+    _, _, c = cliente_api
+    r = c.get("/condiciones-pago")
+    assert r.status_code == 200 and "Bonos" in r.text and "Tarjetas regalo" in r.text

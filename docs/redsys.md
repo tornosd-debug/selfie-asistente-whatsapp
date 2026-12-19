@@ -8,4 +8,5 @@ Variables en Railway (las pone david; nunca van al repositorio): `REDSYS_FUC`, `
 - El banco avisa a `POST /api/v1/pagos/redsys/notificacion` (firma HMAC_SHA256_V1 comprobada, importe y código 0000–0099).
   Solo ese aviso marca «pagado»; la página de vuelta nunca lo hace.
 - En el panel de Redsys la URL de notificación debe apuntar a esa dirección, o bien el terminal debe aceptar la URL enviada en la petición.
+- Antes de pagar se muestra la cláusula de devoluciones (app/nucleo/condiciones_pago.py, BORRADOR pendiente de revisión legal) con casilla obligatoria; se guarda versión y hora. Página pública `/condiciones-pago`.
 - Los enlaces creados en `pruebas` dejan de valer si se pasa a `real`.
