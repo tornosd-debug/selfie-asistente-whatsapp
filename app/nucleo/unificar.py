@@ -124,3 +124,27 @@ def unificar_combinados(s: Session) -> dict:
         log.info("Servicios combinados unificados: %s; dados de baja: %s; sin familia: %s",
                  resultado["convertidos"], resultado["dados_de_baja"], resultado["sin_familia"])
     return resultado
+
+
+def reparar_ocultados_de_mas(s: Session) -> int:
+    """Una sola vez: el PR 101 ocultó por internet el servicio de la primera fase de cualquier combinado, no solo
+    el color suelto. Aquí se devuelven los que no son de la familia Color (activos, ocultos y sin fases)."""
+    from .modelos import Sincronizacion
+
+    if s.scalar(select(Sincronizacion.id).where(Sincronizacion.tipo == "reparar_unificar_101").limit(1)):
+        return 0
+    todos = list(s.scalars(select(Servicio).options(selectinload(Servicio.categoria), selectinload(Servicio.fases))))
+    n = 0
+    for x in todos:
+        trabajo = [f for f in x.fases if f.tipo == "trabajo"]
+        if not x.combinado_koibox_id or not trabajo or not x.activo:
+            continue
+        for b in todos:
+            if (b is not x and b.activo and not b.online and b.gestion_local and not b.fases and not b.combinado_koibox_id
+                    and _clave(b.nombre) == _clave(trabajo[0].nombre) and b.categoria_id == x.categoria_id
+                    and b.duracion_min == trabajo[0].duracion_min
+                    and not (b.categoria is not None and "color" in _clave(b.categoria.nombre))):
+                b.online, b.gestion_local = True, False
+                n += 1
+    s.add(Sincronizacion(tipo="reparar_unificar_101", ok=True, elementos=n))
+    return n
