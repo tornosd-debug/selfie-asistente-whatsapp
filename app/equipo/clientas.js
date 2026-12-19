@@ -207,6 +207,7 @@ function pestanaClienta(nombre) {
   $$("#cl-ficha .cl-panel").forEach((p) => { p.hidden = p.dataset.panel !== nombre; });
   if (nombre === "citas") cargarCitasClienta();
   if (nombre === "ventas") cargarVentasClienta();
+  if (nombre === "vinculos") cargarVinculos();
 }
 
 async function cargarCitasClienta(pagina = 1) {

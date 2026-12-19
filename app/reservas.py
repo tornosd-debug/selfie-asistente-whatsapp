@@ -60,7 +60,7 @@ def _hash(telefono: str, codigo: str, sal: str) -> str:
     return hashlib.sha256(f"{sal}:{telefono}:{codigo}".encode()).hexdigest()
 
 
-def _comprobar_codigo(telefono: str, codigo: str) -> None:
+def comprobar_codigo(telefono: str, codigo: str) -> None:
     """Valida el código (sin consumirlo: se consume al reservar). 400 si no vale."""
     c = _codigos.get(telefono)
     if not c or time.monotonic() > c["caduca"]:
@@ -157,19 +157,14 @@ def huecos(request: Request, servicios: str, fecha: str, empleada: int | None = 
             "precio": sum(s.precio for s in lista), "horas": list(por_hora.values())}
 
 
-@router.get("/dias")
-def dias_con_hueco(request: Request, servicios: str, desde: str, dias: int = 14, empleada: int | None = None,
-                   a: Asistente = Depends(get_asistente)) -> dict:
+def dias_libres(a: Asistente, ids: list[int], desde: str, dias: int, empleada: int | None) -> dict:
     """Qué días de una quincena tienen algún hueco (para pintar el calendario)."""
-    _limitar("d:" + _ip(request), (40, 3600))
-    try:
-        ids = [int(x) for x in servicios.split(",") if x]
-    except ValueError:
-        raise HTTPException(400, "servicios mal indicados") from None
-    _servicios_ok(a, ids)
-    inicio = max(date.fromisoformat(desde), datetime.now(a.tz).date()) if re.match(r"^\d{4}-\d\d-\d\d$", desde) else None
-    if inicio is None:
+    if not re.match(r"^\d{4}-\d\d-\d\d$", desde):
         raise HTTPException(400, "fecha con formato incorrecto")
+    try:
+        inicio = max(date.fromisoformat(desde), datetime.now(a.tz).date())
+    except ValueError:
+        raise HTTPException(400, "fecha con formato incorrecto") from None
     salida = []
     for n in range(max(1, min(dias, 14))):
         dia = inicio + timedelta(days=n)
@@ -178,6 +173,18 @@ def dias_con_hueco(request: Request, servicios: str, desde: str, dias: int = 14,
         if _huecos(a, dia.isoformat(), ids, empleada):
             salida.append(dia.isoformat())
     return {"dias": salida}
+
+
+@router.get("/dias")
+def dias_con_hueco(request: Request, servicios: str, desde: str, dias: int = 14, empleada: int | None = None,
+                   a: Asistente = Depends(get_asistente)) -> dict:
+    _limitar("d:" + _ip(request), (40, 3600))
+    try:
+        ids = [int(x) for x in servicios.split(",") if x]
+    except ValueError:
+        raise HTTPException(400, "servicios mal indicados") from None
+    _servicios_ok(a, ids)
+    return dias_libres(a, ids, desde, dias, empleada)
 
 
 class Reserva(BaseModel):
@@ -196,7 +203,7 @@ class Reserva(BaseModel):
     web: str = ""  # trampa para robots: una persona no lo rellena
 
 
-def _movil(texto: str) -> str:
+def normalizar_movil(texto: str) -> str:
     digitos = re.sub(r"\D", "", texto)
     if digitos.startswith("0034"):
         digitos = digitos[2:]
@@ -212,13 +219,8 @@ class PedirCodigo(BaseModel):
     web: str = ""
 
 
-@router.post("/codigo")
-def pedir_codigo(p: PedirCodigo, request: Request, wa: WhatsAppClient = Depends(get_whatsapp)) -> dict:
-    """Manda por WhatsApp un código de 6 cifras al móvil de quien reserva, para comprobar que es suyo."""
-    if p.web:
-        return {"ok": True, "vale_s": CODIGO_VALE_S}
-    _limitar("k:" + _ip(request), (10, 3600))
-    tel = _movil(p.telefono)
+def mandar_codigo(tel: str, wa: WhatsAppClient) -> None:
+    """Manda un código de 6 cifras por WhatsApp al móvil `tel` (ya normalizado), con sus límites."""
     ahora = time.monotonic()
     previo = _codigos.get(tel)
     if previo and ahora - previo["enviado"] < CODIGO_ESPERA_S:
@@ -235,6 +237,15 @@ def pedir_codigo(p: PedirCodigo, request: Request, wa: WhatsAppClient = Depends(
         raise HTTPException(503, "No hemos podido enviarte el código por WhatsApp; llámanos al 954 42 48 13") from None
     _codigos[tel] = {"hash": _hash(tel, codigo, sal), "sal": sal, "caduca": ahora + CODIGO_VALE_S,
                      "fallos": 0, "enviado": ahora, "envios": envios + [ahora]}
+
+
+@router.post("/codigo")
+def pedir_codigo(p: PedirCodigo, request: Request, wa: WhatsAppClient = Depends(get_whatsapp)) -> dict:
+    """Manda por WhatsApp un código de 6 cifras al móvil de quien reserva, para comprobar que es suyo."""
+    if p.web:
+        return {"ok": True, "vale_s": CODIGO_VALE_S}
+    _limitar("k:" + _ip(request), (10, 3600))
+    mandar_codigo(normalizar_movil(p.telefono), wa)
     return {"ok": True, "vale_s": CODIGO_VALE_S}
 
 
@@ -253,8 +264,8 @@ def reservar(r: Reserva, request: Request, a: Asistente = Depends(get_asistente)
     _limitar("r:" + _ip(request), LIMITE_IP)
     if not r.acepta_privacidad:
         raise HTTPException(400, "Hay que aceptar la política de privacidad")
-    digitos = _movil(r.telefono)
-    _comprobar_codigo(digitos, r.codigo)
+    digitos = normalizar_movil(r.telefono)
+    comprobar_codigo(digitos, r.codigo)
     servicios = _servicios_ok(a, r.servicio_ids)
     _fecha_ok(a, r.fecha)
     ids = sorted(r.servicio_ids, key=lambda i: _orden_en_cita(a.agenda.servicio(i)))

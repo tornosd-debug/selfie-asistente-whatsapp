@@ -164,7 +164,7 @@ def buscar_clientes(s: Session, texto: str) -> list[dict]:
         condiciones.append(or_(*(_plano(col).like(p) for col in
                                  (Clienta.nombre, Clienta.apellido1, Clienta.apellido2, Clienta.email))))
     numero = normalizar_movil(texto)
-    q = select(Clienta)
+    q = select(Clienta).where(Clienta.unida_a_id.is_(None))
     if len(numero) >= 6:
         q = q.where(Clienta.movil_normalizado.contains(numero))
     else:

@@ -189,6 +189,10 @@ class KoiboxClient:
                 return data["results"][:maximo]
         return []
 
+    def actualizar_cliente(self, cliente_id: int, cambios: dict) -> dict:
+        """PATCH /api/clientes/{id}/: solo los campos que se mandan."""
+        return self._request("PATCH", f"clientes/{int(cliente_id)}/", json=cambios)
+
     def crear_cliente(self, *, telefono: str, nombre: str, apellido1: str = "", apellido2: str = "",
                       email: str = "", fecha_nacimiento: str = "", sexo: str = "",
                       origen: str = "WhatsApp") -> dict:
