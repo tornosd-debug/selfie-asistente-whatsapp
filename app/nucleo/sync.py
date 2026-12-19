@@ -26,6 +26,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from .cifrado import Cifrador
+from .unificar import unificar_combinados
 from .modelos import (Bloqueo, Categoria, color_de_familia, Cita, Clienta, EstadoCita, Horario, FaseServicio, PasoCombinado, Producto,
                       MovimientoCaja, Profesional, Recurso, Servicio, ServicioCombinado, Sincronizacion, Venta,
                       ahora)
@@ -404,8 +405,11 @@ class Sincronizador:
                 n += 1
             return n
 
-        partes = (("catalogo", servicios), ("combinados", combinados), ("recursos", recursos),
-                  ("productos", productos))
+        def unificar(sesion: Session) -> int:
+            return len(unificar_combinados(sesion)["convertidos"])
+
+        partes = (("catalogo", servicios), ("combinados", combinados), ("unificar", unificar),
+                  ("recursos", recursos), ("productos", productos))
         total, fallos = 0, []
         for tipo, trabajo in partes:
             try:
