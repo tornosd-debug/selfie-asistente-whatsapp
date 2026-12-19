@@ -1,0 +1,269 @@
+"""TPV virtual Redsys (Santander): enlaces de pago por «Redirección» con firma HMAC SHA-256.
+
+Flujo: el equipo crea un enlace (POST /api/v1/pagos) → la clienta abre /pagar/{token}, que la lleva a la pasarela del
+banco → el banco avisa a /api/v1/pagos/redsys/notificacion con una firma que se comprueba aquí; solo esa notificación
+marca un pago como «pagado» (nunca la página a la que vuelve la clienta). Sin claves en el servidor no hace nada.
+
+Variables de entorno (las pone david en Railway; este código nunca las muestra ni las guarda en la base de datos):
+  REDSYS_FUC        código de comercio (9 cifras)
+  REDSYS_TERMINAL   número de terminal (por defecto 1)
+  REDSYS_CLAVE      clave SHA-256 del comercio (base64)
+  REDSYS_ENTORNO    «pruebas» (por defecto) o «real»
+  REDSYS_URL_PUBLICA  dirección pública del servidor (por defecto, la de Railway)
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import html
+import json
+import os
+import secrets
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from . import condiciones_pago
+from .api import Quien, nucleo_actual, quien, sesion
+from .modelos import Clienta, PagoRedsys
+
+try:  # cryptography ≥ 43 movió 3DES a «decrepit»
+    from cryptography.hazmat.decrepit.ciphers.algorithms import TripleDES
+except ImportError:  # pragma: no cover
+    from cryptography.hazmat.primitives.ciphers.algorithms import TripleDES
+from cryptography.hazmat.primitives.ciphers import Cipher, modes
+
+router = APIRouter(tags=["pagos"])
+
+URLS = {"pruebas": "https://sis-t.redsys.es:25443/sis/realizarPago", "real": "https://sis.redsys.es/sis/realizarPago"}
+URL_PUBLICA = "https://selfie-asistente-whatsapp-production.up.railway.app"
+TIPOS = ("senal", "bono", "tarjeta_regalo", "otro")
+MAX_CENT = 200_000
+
+
+class Config:
+    def __init__(self) -> None:
+        e = os.environ
+        self.fuc = e.get("REDSYS_FUC", "").strip()
+        self.terminal = e.get("REDSYS_TERMINAL", "1").strip() or "1"
+        self.clave = e.get("REDSYS_CLAVE", "").strip()
+        self.entorno = "real" if e.get("REDSYS_ENTORNO", "pruebas").strip().lower() == "real" else "pruebas"
+        self.url_publica = (e.get("REDSYS_URL_PUBLICA", "").strip() or URL_PUBLICA).rstrip("/")
+
+    @property
+    def lista(self) -> bool:
+        return bool(self.fuc and self.clave)
+
+
+# --- Firma ------------------------------------------------------------------------------
+
+def _clave_pedido(clave_b64: str, pedido: str) -> bytes:
+    """Clave del pedido: la del comercio cifrada con 3DES-CBC (IV a ceros) sobre el número de pedido rellenado con ceros."""
+    clave = base64.b64decode(clave_b64)
+    datos = pedido.encode()
+    datos += b"\0" * (-len(datos) % 8)
+    c = Cipher(TripleDES(clave), modes.CBC(b"\0" * 8)).encryptor()
+    return c.update(datos) + c.finalize()
+
+
+def firmar(clave_b64: str, pedido: str, parametros_b64: str) -> str:
+    return base64.b64encode(hmac.new(_clave_pedido(clave_b64, pedido), parametros_b64.encode(), hashlib.sha256).digest()).decode()
+
+
+def _b64_seguro(t: str) -> str:
+    return t.replace("-", "+").replace("_", "/") + "=" * (-len(t) % 4)
+
+
+def parametros_de(b64: str) -> dict:
+    return json.loads(base64.b64decode(_b64_seguro(b64)).decode())
+
+
+def comprobar_notificacion(clave_b64: str, parametros_b64: str, firma: str) -> dict | None:
+    """Devuelve los parámetros si la firma del banco es válida; None si no."""
+    try:
+        datos = parametros_de(parametros_b64)
+        pedido = datos.get("Ds_Order") or datos.get("DS_ORDER") or ""
+        esperada = firmar(clave_b64, pedido, parametros_b64)
+    except Exception:
+        return None
+    # La firma de vuelta viene en base64 «seguro para URL»: se compara normalizada
+    ok = hmac.compare_digest(_b64_seguro(firma).rstrip("="), esperada.rstrip("="))
+    return datos if ok else None
+
+
+def formulario_pago(cfg: Config, pago: PagoRedsys) -> dict:
+    params = {
+        "DS_MERCHANT_AMOUNT": str(pago.importe_cent),
+        "DS_MERCHANT_ORDER": pago.pedido,
+        "DS_MERCHANT_MERCHANTCODE": cfg.fuc,
+        "DS_MERCHANT_CURRENCY": "978",
+        "DS_MERCHANT_TRANSACTIONTYPE": "0",
+        "DS_MERCHANT_TERMINAL": cfg.terminal,
+        "DS_MERCHANT_MERCHANTURL": f"{cfg.url_publica}/api/v1/pagos/redsys/notificacion",
+        "DS_MERCHANT_URLOK": f"{cfg.url_publica}/pagar/{pago.token}/resultado",
+        "DS_MERCHANT_URLKO": f"{cfg.url_publica}/pagar/{pago.token}/resultado",
+        "DS_MERCHANT_PRODUCTDESCRIPTION": pago.concepto[:125],
+        "DS_MERCHANT_CONSUMERLANGUAGE": "001",
+    }
+    b64 = base64.b64encode(json.dumps(params, separators=(",", ":")).encode()).decode()
+    return {"Ds_SignatureVersion": "HMAC_SHA256_V1", "Ds_MerchantParameters": b64, "Ds_Signature": firmar(cfg.clave, pago.pedido, b64)}
+
+
+# --- API del equipo ------------------------------------------------------------------------
+
+class PagoIn(BaseModel):
+    importe: float = Field(gt=0, le=MAX_CENT / 100)
+    concepto: str = Field(min_length=3, max_length=120)
+    tipo: str = "otro"
+    clienta_id: int | None = None
+
+
+def _ver(p: PagoRedsys, cfg: Config) -> dict:
+    return {"id": p.id, "importe": p.importe_cent / 100, "concepto": p.concepto, "tipo": p.tipo, "estado": p.estado,
+            "clienta_id": p.clienta_id, "entorno": p.entorno, "creado": p.creado.isoformat(),
+            "pagado_en": p.pagado_en.isoformat() if p.pagado_en else None, "enlace": f"{cfg.url_publica}/pagar/{p.token}"}
+
+
+@router.get("/api/v1/pagos/estado")
+def estado(_: Quien = Depends(quien)) -> dict:
+    c = Config()
+    return {"configurado": c.lista, "entorno": c.entorno, "terminal": c.terminal}
+
+
+@router.post("/api/v1/pagos", status_code=201)
+def crear(datos: PagoIn, q: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
+    cfg = Config()
+    if not cfg.lista:
+        raise HTTPException(503, "El TPV virtual aún no está configurado en el servidor (faltan REDSYS_FUC y REDSYS_CLAVE)")
+    if datos.tipo not in TIPOS:
+        raise HTTPException(422, f"Tipo no válido: {', '.join(TIPOS)}")
+    if datos.clienta_id is not None and s.get(Clienta, datos.clienta_id) is None:
+        raise HTTPException(404, "No existe esa clienta")
+    p = PagoRedsys(token=secrets.token_urlsafe(24), pedido=f"tmp{secrets.token_hex(4)}"[:12],
+                   importe_cent=round(datos.importe * 100), concepto=datos.concepto.strip(), tipo=datos.tipo,
+                   clienta_id=datos.clienta_id, entorno=cfg.entorno, creado_por=q.nombre)
+    s.add(p)
+    s.flush()
+    # Pedido: 4 cifras + resto (el banco exige que empiece por 4 dígitos); único por pago
+    p.pedido = f"{p.id:012d}"
+    s.commit()
+    return _ver(p, cfg)
+
+
+@router.get("/api/v1/pagos")
+def listar(_: Quien = Depends(quien), s: Session = Depends(sesion), clienta_id: int | None = None) -> list[dict]:
+    cfg = Config()
+    consulta = select(PagoRedsys).order_by(PagoRedsys.id.desc()).limit(200)
+    if clienta_id:
+        consulta = consulta.where(PagoRedsys.clienta_id == clienta_id)
+    return [_ver(p, cfg) for p in s.scalars(consulta)]
+
+
+# --- Páginas públicas ----------------------------------------------------------------------
+
+def _pagina(titulo: str, cuerpo: str, status: int = 200) -> HTMLResponse:
+    return HTMLResponse(
+        f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+        f"<meta name=robots content=noindex><title>{html.escape(titulo)}</title>"
+        "<body style='font-family:system-ui;max-width:28rem;margin:4rem auto;padding:0 1rem;text-align:center'>"
+        f"{cuerpo}</body>", status_code=status, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+
+def _pago_por_token(n, token: str) -> tuple[Session, PagoRedsys | None]:
+    s = n.sesiones()
+    return s, s.scalar(select(PagoRedsys).where(PagoRedsys.token == token))
+
+
+@router.get("/pagar/{token}", include_in_schema=False)
+def pagar(token: str, n=Depends(nucleo_actual)) -> HTMLResponse:
+    cfg = Config()
+    s, p = _pago_por_token(n, token)
+    with s:
+        if p is None or not cfg.lista:
+            return _pagina("Pago", "<h2>Este enlace de pago no está disponible</h2><p>Escríbenos por WhatsApp y te ayudamos.</p>", 404)
+        if p.estado == "pagado":
+            return _pagina("Pago", "<h2>Este pago ya está hecho</h2><p>¡Gracias!</p>")
+        if p.entorno != cfg.entorno:
+            return _pagina("Pago", "<h2>Este enlace ya no es válido</h2><p>Pídenos uno nuevo por WhatsApp.</p>", 410)
+        euros = f"{p.importe_cent / 100:.2f}".replace(".", ",")
+        puntos = "".join(f"<li>{html.escape(x)}</li>" for x in condiciones_pago.clausula(p.tipo))
+        return _pagina("Pago seguro", f"<h2>Selfie Beauty</h2><p>{html.escape(p.concepto)}: <b>{euros} €</b></p>"
+                       "<div style='text-align:left;font-size:.9rem;background:#f6f6f6;padding:.8rem 1rem;border-radius:.5rem'>"
+                       f"<b>Devoluciones de pagos por adelantado</b><ul>{puntos}</ul></div>"
+                       f"<form method=post action='/pagar/{html.escape(token)}'>"
+                       "<p><label><input type=checkbox name=acepto value=1 required> He leído y acepto las condiciones de devolución</label></p>"
+                       "<button style='font-size:1.1rem;padding:.7rem 1.5rem'>Continuar al pago con tarjeta</button></form>"
+                       "<p style='font-size:.8rem;color:#666'>Después serás dirigida a la pasarela segura de Banco Santander.</p>")
+
+
+@router.post("/pagar/{token}", include_in_schema=False)
+async def pagar_aceptando(token: str, request: Request, n=Depends(nucleo_actual)) -> HTMLResponse:
+    """Registra que aceptó las condiciones y la envía a la pasarela del banco."""
+    cfg = Config()
+    f = await request.form()
+    s, p = _pago_por_token(n, token)
+    with s:
+        if p is None or not cfg.lista or p.entorno != cfg.entorno or p.estado == "pagado":
+            return _pagina("Pago", "<h2>Este enlace de pago no está disponible</h2>", 404)
+        if not f.get("acepto"):
+            return _pagina("Pago", f"<h2>Debes aceptar las condiciones</h2><p><a href='/pagar/{html.escape(token)}'>Volver</a></p>", 400)
+        p.condiciones_version, p.condiciones_aceptadas = condiciones_pago.VERSION, datetime.now(timezone.utc)
+        s.commit()
+        campos = formulario_pago(cfg, p)
+        entradas = "".join(f"<input type=hidden name={k} value='{html.escape(v, quote=True)}'>" for k, v in campos.items())
+        return _pagina("Pago seguro", f"<form id=f method=post action='{URLS[cfg.entorno]}'>{entradas}"
+                       "<button>Ir al pago seguro</button></form><script>document.getElementById('f').submit()</script>")
+
+
+@router.get("/pagar/{token}/resultado", include_in_schema=False)
+def resultado(token: str, n=Depends(nucleo_actual)) -> HTMLResponse:
+    s, p = _pago_por_token(n, token)
+    with s:
+        if p is not None and p.estado == "pagado":
+            return _pagina("Pago", "<h2>Pago recibido</h2><p>¡Gracias! Te lo confirmamos por WhatsApp.</p>")
+        return _pagina("Pago", "<h2>No hemos recibido el pago</h2><p>Si lo has hecho y el banco te ha cobrado, "
+                       "escríbenos por WhatsApp y lo comprobamos enseguida.</p>")
+
+
+@router.post("/api/v1/pagos/redsys/notificacion", include_in_schema=False)
+async def notificacion(request: Request, n=Depends(nucleo_actual)) -> dict:
+    cfg = Config()
+    if not cfg.lista:
+        raise HTTPException(503, "TPV sin configurar")
+    f = await request.form()
+    datos = comprobar_notificacion(cfg.clave, str(f.get("Ds_MerchantParameters", "")), str(f.get("Ds_Signature", "")))
+    if datos is None:
+        raise HTTPException(400, "Firma no válida")
+    pedido = datos.get("Ds_Order") or datos.get("DS_ORDER") or ""
+    with n.sesiones() as s:
+        p = s.scalar(select(PagoRedsys).where(PagoRedsys.pedido == pedido))
+        if p is None:
+            raise HTTPException(404, "Pedido desconocido")
+        cod = str(datos.get("Ds_Response", ""))
+        autorizado = cod.isdigit() and int(cod) <= 99 and str(datos.get("Ds_Amount", "")) == str(p.importe_cent)
+        if p.estado != "pagado":  # un pago confirmado no se vuelve a tocar
+            p.codigo_respuesta = cod[:10]
+            p.autorizacion = str(datos.get("Ds_AuthorisationCode", ""))[:20]
+            if autorizado:
+                p.estado, p.pagado_en = "pagado", datetime.now(timezone.utc)
+            else:
+                p.estado = "denegado"
+            s.commit()
+    return {"ok": True}
+
+
+@router.get("/condiciones-pago", include_in_schema=False)
+def pagina_condiciones() -> HTMLResponse:
+    """Página pública con la cláusula completa: para enlazarla desde /reservar/ y la web."""
+    nombres = {"senal": "Señales de reserva", "bono": "Bonos", "tarjeta_regalo": "Tarjetas regalo"}
+    cuerpo = "<h2>Devoluciones de pagos por adelantado</h2>"
+    for t, nom in nombres.items():
+        cuerpo += f"<h3>{nom}</h3><ul style='text-align:left'>" + "".join(f"<li>{html.escape(x)}</li>" for x in condiciones_pago.POR_TIPO[t]) + "</ul>"
+    cuerpo += "<h3>En todos los casos</h3><ul style='text-align:left'>" + "".join(f"<li>{html.escape(x)}</li>" for x in condiciones_pago.COMUNES) + "</ul>"
+    return _pagina("Condiciones de devolución", cuerpo)
