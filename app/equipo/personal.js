@@ -4,7 +4,7 @@
   "use strict";
   const TIPOS_DOC = { baja: "Parte de baja", alta: "Parte de alta", justificante: "Justificante", nomina: "Nómina", contrato: "Contrato", otro: "Otro" };
   const TIPOS_AUS = { vacaciones: "Vacaciones", asuntos: "Asuntos propios", baja: "Baja", otro: "Ausente" };
-  const per = { id: null, anio: new Date().getFullYear() };
+  const per = { id: null, anio: null };
   const admin = () => estado.yo && estado.yo.rol === "admin";
   const dia = (iso) => (iso ? new Date(iso + "T12:00:00").toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" }) : "");
   const kb = (b) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
@@ -43,7 +43,7 @@
         <div id="pers-imp-res"></div><p class="error" id="pers-imp-error" role="alert"></p></details>
       <div class="pers-lista">${filas.map((f) => `
         <button type="button" class="tarjeta pers-tarjeta" data-prof="${f.profesional_id}">
-          <b>${esc(f.nombre)}</b>
+          <b>${esc(f.nombre)}</b>${f.puesto ? `<em>${esc(f.puesto)}</em>` : ""}
           <span>Vacaciones: ${f.vacaciones_usadas} de ${f.dias_vacaciones} días</span>
           <span>Asuntos propios: ${f.asuntos_usados} de ${f.dias_asuntos}</span>
           ${f.baja ? `<span class="pers-baja">Baja este año: ${f.baja} días</span>` : ""}
@@ -82,7 +82,7 @@
   async function perfil() {
     const caja = $("#personal-caja");
     let p;
-    try { p = await api(`/personal/${per.id}?anio=${per.anio}`); } catch (err) { caja.innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
+    try { p = await api(`/personal/${per.id}${per.anio ? `?anio=${per.anio}` : ""}`); } catch (err) { caja.innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
     const d = p.datos || {};
     const campo = (k, nombre, tipo = "text") => `<label>${nombre} <input name="${k}" type="${tipo}" value="${esc(d[k] || "")}" ${p.es_admin ? "" : "readonly"} maxlength="120"></label>`;
     caja.innerHTML = `
@@ -116,10 +116,29 @@
         <label>Tipo <select name="tipo">${Object.entries(TIPOS_DOC).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></label>
         <label>Título <input name="titulo" maxlength="200" placeholder="opcional"></label>
         <label>Fecha <input type="date" name="fecha"></label>
+        <label>Mes (nóminas) <input type="month" name="mes"></label>
         <label>Archivo (PDF o foto, hasta 15 MB) <input type="file" name="archivo" accept="application/pdf,image/jpeg,image/png,image/webp" required></label>
         <button type="submit">Subir</button>
         <p class="error" id="pers-doc-error" role="alert"></p>
       </form>` : `<p class="error">Falta NUCLEO_CLAVE_CIFRADO en el servidor: sin ella no se pueden guardar documentos ni datos personales.</p>`) : ""}
+
+      <h3>Nóminas e informe mensual</h3>
+      <ul class="pers-ul">${p.nominas.map((x) => `<li><span><b>${esc(mesTexto(x.mes))}</b>${p.es_admin ? (x.publicado ? ` <small class="nota">· publicado</small>` : ` <small class="nota">· sin publicar</small>`) : ""}</span>
+        <span>${x.documento_id ? `<button type="button" class="secundario pequeno" data-abrir="${x.documento_id}">Nómina</button>` : ""}
+        <button type="button" class="secundario pequeno" data-informe="${esc(x.mes)}">Ver informe</button>
+        ${p.es_admin ? `<button type="button" class="secundario pequeno" data-coste="${esc(x.mes)}">Costes</button>` : ""}</span></li>`).join("") || `<li class="nota">${p.es_admin ? "Aún no hay nóminas. Sube una con el tipo «Nómina» y su mes." : "Todavía no hay nóminas publicadas."}</li>`}</ul>
+      ${p.es_admin ? `<form id="pers-coste" class="pers-form">
+        <label>Mes <input type="month" name="mes" required></label>
+        <label>Salario bruto <input type="number" step="0.01" min="0" name="bruto"></label>
+        <label>SS empresa <input type="number" step="0.01" min="0" name="ss_empresa"></label>
+        <label>Su parte de gastos del centro <input type="number" step="0.01" min="0" name="gastos_centro"></label>
+        <label>Comisión <input type="number" step="0.01" min="0" name="comision"></label>
+        <label>Jornada (h) <input type="number" min="1" max="60" name="jornada_horas" value="40"></label>
+        <label class="casilla"><input type="checkbox" name="publicado"> Publicado (ella lo ve)</label>
+        <button type="submit">Guardar mes</button>
+        <p class="error" id="pers-coste-error" role="alert"></p>
+      </form>` : ""}
+      <div id="pers-informe"></div>
 
       <h3>Datos y derechos</h3>
       <form id="pers-datos" class="pers-form">
@@ -137,12 +156,51 @@
     ligar(p);
   }
 
+  const eur = (n) => (n == null ? "—" : n.toLocaleString("es-ES", { style: "currency", currency: "EUR" }));
+  const pct = (n) => (n == null ? "—" : `${n > 0 ? "+" : ""}${n.toLocaleString("es-ES")} %`);
+  const tabla = (titulo, filas, total) => `<div class="tarjeta"><h4>${esc(titulo)} <span>${eur(total)}</span></h4>${filas.length ? `<table class="tabla"><tbody>${filas.map((f) => `<tr><td>${f.uds}</td><td>${esc(f.concepto)}</td><td class="der">${eur(f.importe)}</td></tr>`).join("")}</tbody></table>` : `<p class="nota">Nada este mes.</p>`}</div>`;
+
+  async function informe(p, mes) {
+    const caja = $("#pers-informe");
+    let r;
+    try { r = await api(`/personal/${p.profesional_id}/informe?mes=${mes}`); } catch (e) { caja.innerHTML = `<p class="error">${esc(e.message)}</p>`; return; }
+    const re = r.rentabilidad;
+    caja.innerHTML = `<div class="pers-informe">
+      <h3>Informe de ${esc(mesTexto(r.mes))}</h3>
+      <div class="pers-cifras">
+        <div class="tarjeta"><span class="nota">Producción (con IVA)</span><b>${eur(r.produccion)}</b></div>
+        <div class="tarjeta"><span class="nota">Vs mes anterior</span><b>${pct(r.vs_anterior)}</b><small class="nota">${eur(r.anterior)}</small></div>
+        <div class="tarjeta"><span class="nota">Vs su media (6 meses)</span><b>${pct(r.vs_media)}</b><small class="nota">media ${eur(r.media_6m)}</small></div>
+        <div class="tarjeta"><span class="nota">Peso en el centro</span><b>${r.peso_centro == null ? "—" : r.peso_centro.toLocaleString("es-ES") + " %"}</b><small class="nota">de ${eur(r.centro)} · reparto equitativo ${r.peso_equitativo ?? "—"} %</small></div>
+      </div>
+      ${re ? `<div class="tarjeta"><h4>Balance de rentabilidad <span class="${re.margen >= 0 ? "pers-ok" : "pers-mal"}">${eur(re.margen)}</span></h4>
+        <table class="tabla"><tbody>
+          <tr><td>Producción sin IVA</td><td class="der">${eur(r.sin_iva)}</td></tr>
+          <tr><td>Salario bruto</td><td class="der">− ${eur(re.bruto)}</td></tr>
+          <tr><td>Seguridad Social de la empresa</td><td class="der">− ${eur(re.ss_empresa)}</td></tr>
+          <tr><td>Parte de gastos del centro (${re.jornada_horas} h)</td><td class="der">− ${eur(re.gastos_centro)}</td></tr>
+          ${re.comision ? `<tr><td>Comisión</td><td class="der">− ${eur(re.comision)}</td></tr>` : ""}
+          <tr><td><b>Coste total para la empresa</b></td><td class="der"><b>${eur(re.coste)}</b></td></tr>
+        </tbody></table>
+        <p class="nota">${re.margen >= 0 ? "Aporta beneficio" : "No cubre su coste"} · retorno ${re.roi == null ? "—" : re.roi.toLocaleString("es-ES") + "×"}</p></div>`
+        : `<p class="nota">Faltan los costes de la nómina de este mes para calcular la rentabilidad.</p>`}
+      ${r.producto_pct != null ? `<p class="nota">Producto: ${r.producto_pct.toLocaleString("es-ES")} % de sus ventas (lo saludable es un 8–12 %).</p>` : ""}
+      ${tabla("Servicios trabajados (por familia)", r.familias, r.tot.familias)}
+      ${tabla("Productos vendidos", r.productos, r.tot.productos)}
+      ${tabla("Bonos vendidos", r.bonos, r.tot.bonos)}
+      ${tabla("Sesiones de bono trabajadas", r.sesiones, r.tot.sesiones)}
+      <p class="nota">Producción = servicios + productos + sesiones de bono. Sin IVA (21 %). Sin objetivos ni comisiones por ahora. Documento interno y confidencial.</p></div>`;
+    caja.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function mesTexto(m) { return new Date(m + "-15T12:00:00").toLocaleDateString("es-ES", { month: "long", year: "numeric" }); }
+
   function ligar(p) {
     const caja = $("#personal-caja");
     const volver = $("#pers-volver");
     if (volver) volver.addEventListener("click", lista);
-    $("#pers-ant").addEventListener("click", () => { per.anio--; perfil(); });
-    $("#pers-sig").addEventListener("click", () => { per.anio++; perfil(); });
+    $("#pers-ant").addEventListener("click", () => { per.anio = p.anio - 1; perfil(); });
+    $("#pers-sig").addEventListener("click", () => { per.anio = p.anio + 1; perfil(); });
     $$("[data-abrir]", caja).forEach((b) => b.addEventListener("click", async () => {
       b.disabled = true;
       try {
@@ -162,6 +220,28 @@
     $$("[data-quitar-aus]", caja).forEach((b) => b.addEventListener("click", async () => {
       try { await api(`/ausencias/${b.dataset.quitarAus}`, { method: "DELETE" }); perfil(); } catch (err) { alert(err.message); }
     }));
+    $$("[data-informe]", caja).forEach((b) => b.addEventListener("click", () => informe(p, b.dataset.informe)));
+    const cf = $("#pers-coste");
+    if (cf) {
+      $$("[data-coste]", caja).forEach((b) => b.addEventListener("click", () => {
+        const x = p.nominas.find((n) => n.mes === b.dataset.coste) || {};
+        cf.mes.value = b.dataset.coste;
+        ["bruto", "ss_empresa", "gastos_centro", "comision"].forEach((k) => { cf[k].value = x[k] ?? ""; });
+        cf.jornada_horas.value = x.jornada_horas || 40;
+        cf.publicado.checked = !!x.publicado;
+        cf.scrollIntoView({ behavior: "smooth", block: "center" });
+      }));
+      cf.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const num = (k) => +cf[k].value || 0;
+        try {
+          await api(`/personal/${p.profesional_id}/nominas/${cf.mes.value}`, { method: "PUT", body: JSON.stringify({
+            bruto: num("bruto"), ss_empresa: num("ss_empresa"), gastos_centro: num("gastos_centro"), comision: num("comision"),
+            jornada_horas: num("jornada_horas") || 40, publicado: cf.publicado.checked }) });
+          perfil();
+        } catch (e) { $("#pers-coste-error").textContent = e.message; }
+      });
+    }
     const fa = $("#pers-aus");
     if (fa) {
       const desde = $("[name=desde]", fa), hasta = $("[name=hasta]", fa);

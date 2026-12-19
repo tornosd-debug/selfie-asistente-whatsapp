@@ -110,3 +110,55 @@ def test_importar_excel_empareja_y_cifra(cliente_api):
     from app.nucleo.modelos import PerfilPersonal
     with n.sesiones() as s:
         assert "00000000T" not in s.scalar(select(PerfilPersonal.datos_cifrados))
+
+
+def test_nomina_informe_y_publicacion(cliente_api):
+    _, n, c = cliente_api
+    a, b = _dos(n)
+    crear(c, "ana")
+    with n.sesiones() as s:
+        from app.nucleo.modelos import Usuaria
+        s.scalar(select(Usuaria).where(Usuaria.usuario == "ana")).profesional_id = a
+        s.commit()
+    h = entrar(c, "ana")
+    assert c.put(f"/api/v1/personal/{a}/nominas/2026-09", headers=ADMIN, json={
+        "bruto": 1886.5, "ss_empresa": 620.66, "gastos_centro": 1940.34, "publicado": False}).status_code == 200
+    assert c.put(f"/api/v1/personal/{a}/nominas/2026-13", headers=ADMIN, json={}).status_code == 400
+    r = c.post(f"/api/v1/personal/{a}/documentos", headers=ADMIN, data={"tipo": "nomina", "mes": "2026-09"},
+               files={"archivo": ("n.pdf", PDF, "application/pdf")})
+    assert r.status_code == 200 and r.json()["mes"] == "2026-09"
+    doc = r.json()["id"]
+    inf = c.get(f"/api/v1/personal/{a}/informe?mes=2026-09", headers=ADMIN).json()
+    assert inf["rentabilidad"]["coste"] == 4447.5 and inf["produccion"] == 0
+    # Sin publicar, ella no ve ni el informe ni la nómina
+    assert c.get(f"/api/v1/personal/{a}/informe?mes=2026-09", headers=h).status_code == 403
+    assert c.get(f"/api/v1/personal/{a}/documentos/{doc}", headers=h).status_code == 403
+    assert c.get(f"/api/v1/personal/{a}", headers=h).json()["nominas"] == []
+    c.put(f"/api/v1/personal/{a}/nominas/2026-09", headers=ADMIN, json={"bruto": 1886.5, "publicado": True})
+    assert c.get(f"/api/v1/personal/{a}/informe?mes=2026-09", headers=h).status_code == 200
+    assert c.get(f"/api/v1/personal/{a}/documentos/{doc}", headers=h).content == PDF
+    ver = c.get(f"/api/v1/personal/{a}", headers=h).json()
+    assert [x["mes"] for x in ver["nominas"]] == ["2026-09"] and "bruto" not in ver["nominas"][0]
+
+
+def test_informe_cuenta_produccion_por_familia(cliente_api):
+    from datetime import datetime, timezone
+    from decimal import Decimal
+    from app.nucleo.modelos import LineaVenta, Venta
+    _, n, c = cliente_api
+    a, b = _dos(n)
+    f = datetime(2026, 9, 10, 10, 0, tzinfo=timezone.utc)
+    with n.sesiones() as s:
+        v = Venta(ticket="T1", fecha=f, total=Decimal("121"), cobrada_por_id=a)
+        v.lineas = [LineaVenta(concepto="Cera piernas", categoria="Cera Mujer", realizada_por_id=a, total=Decimal("100"), tipo="servicio"),
+                    LineaVenta(concepto="Champú", realizada_por_id=a, total=Decimal("21"), tipo="producto")]
+        w = Venta(ticket="T2", fecha=f, total=Decimal("100"), cobrada_por_id=b)
+        w.lineas = [LineaVenta(concepto="Manicura", categoria="Manos", realizada_por_id=b, total=Decimal("100"), tipo="servicio"),
+                    LineaVenta(concepto="Bono presoterapia", realizada_por_id=b, total=Decimal("120"), tipo="bono")]
+        s.add_all([v, w])
+        s.commit()
+    r = c.get(f"/api/v1/personal/{a}/informe?mes=2026-09", headers=ADMIN).json()
+    assert r["produccion"] == 121 and r["sin_iva"] == 100 and r["familias"][0]["concepto"] == "Cera Mujer"
+    assert r["centro"] == 221 and r["peso_centro"] == 54.8 and r["producto_pct"] == 17.4
+    rb = c.get(f"/api/v1/personal/{b}/informe?mes=2026-09", headers=ADMIN).json()
+    assert rb["produccion"] == 100 and rb["ventas"] == 220 and rb["bonos"][0]["importe"] == 120

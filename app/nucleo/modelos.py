@@ -233,12 +233,29 @@ class DocumentoPersonal(Base):
     titulo: Mapped[str] = mapped_column(String(200), default="")
     fecha: Mapped[date | None] = mapped_column(Date)
     ausencia_id: Mapped[int | None] = mapped_column(ForeignKey("ausencias.id", ondelete="SET NULL"))
+    mes: Mapped[str | None] = mapped_column(String(7))  # «2026-09»: a qué mes pertenece (nóminas)
     nombre_archivo: Mapped[str] = mapped_column(String(200), default="")
     tipo_mime: Mapped[str] = mapped_column(String(80), default="")
     bytes_originales: Mapped[int] = mapped_column(Integer, default=0)
     datos_cifrados: Mapped[bytes] = mapped_column(LargeBinary)
     subido_por: Mapped[str] = mapped_column(String(80), default="")
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
+class NominaMes(Base):
+    """Lo que cuesta una trabajadora un mes (según su nómina) y si ya puede ver su informe mensual. Las cifras
+    de producción salen de las ventas; esto es lo único que se escribe a mano."""
+    __tablename__ = "nominas_mes"
+    __table_args__ = (UniqueConstraint("profesional_id", "mes"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profesional_id: Mapped[int] = mapped_column(ForeignKey("profesionales.id"), index=True)
+    mes: Mapped[str] = mapped_column(String(7))
+    bruto: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    ss_empresa: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    gastos_centro: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)  # su parte de los gastos del centro
+    comision: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    jornada_horas: Mapped[int] = mapped_column(Integer, default=40)
+    publicado: Mapped[bool] = mapped_column(Boolean, default=False)  # ella ve el informe cuando administración lo publica
 
 
 class AccesoPersonal(Base):

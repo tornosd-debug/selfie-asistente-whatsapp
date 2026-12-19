@@ -1,6 +1,6 @@
 .personal { padding: 1rem; max-width: 62rem; }
 .pers-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .8rem; }
-.pers-tarjeta { text-align: left; display: flex; flex-direction: column; gap: .25rem; cursor: pointer; }
+.pers-tarjeta { color: var(--texto, #2b2b2b); background: #fff; font: inherit; text-align: left; display: flex; flex-direction: column; gap: .25rem; cursor: pointer; }
 .pers-baja { color: #a15c00; }
 .pers-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .8rem; margin: .6rem 0 1rem; }
 .pers-cifras .tarjeta { display: flex; gap: .7rem; align-items: center; }
@@ -10,3 +10,8 @@
 .pers-form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; margin: .5rem 0 1rem; }
 .pers-form label { display: flex; flex-direction: column; gap: .15rem; font-size: .85rem; }
 .pers-anio { margin: .3rem 0; display: flex; gap: .6rem; align-items: center; }
+.pers-tarjeta em { font-style: normal; color: #7a6a5c; }
+.pers-informe h4 { display: flex; justify-content: space-between; margin: 0 0 .4rem; }
+.pers-informe .tarjeta { margin: .6rem 0; }
+.pers-informe td.der { text-align: right; white-space: nowrap; }
+.pers-ok { color: #2f7d4f; } .pers-mal { color: #b3392f; }
