@@ -121,9 +121,10 @@ def registrar_mensaje(sesion: Session, *, canal: str, contacto: str, sentido: st
     return mensaje
 
 
-def marcar_pasada(sesion: Session, telefono: str, cuando: datetime | None = None) -> Conversacion:
+def marcar_pasada(sesion: Session, telefono: str, cuando: datetime | None = None,
+                  canal: str = "whatsapp") -> Conversacion:
     """OlivIA pasó el chat al equipo: queda abierta y parpadeando hasta que una compañera la abra."""
-    conv = conversacion(sesion, "whatsapp", telefono)
+    conv = conversacion(sesion, canal, telefono)
     conv.pasada_al_equipo_en = cuando or ahora()
     conv.pasada_vista_en = None
     conv.estado = "abierta"

@@ -292,8 +292,8 @@ async function mkInstagram(caja) {
     <p><span class="mk-estado mk-${n ? "listo" : "cuenta"}">${n ? "Conectado" : "Necesita tu cuenta"}</span></p>
     <h3>Qué hará, como Pulpia</h3>
     <ul>
-      <li>Los mensajes privados de Instagram entran en el <b>Chat</b>, junto a WhatsApp, y OlivIA contesta y da citas igual.</li>
-      <li>Reels con palabra clave: quien comenta «LÁSER» recibe la información por privado sola.</li>
+      <li>Los mensajes privados de Instagram entran en el <b>Chat</b>, junto a WhatsApp, y OlivIA contesta dudas, precios y horarios. Las citas por Instagram las pasa a una compañera (no hay teléfono con el que identificar la ficha).</li>
+      <li>(Más adelante) Reels con palabra clave: quien comenta «LÁSER» recibe la información por privado sola.</li>
       <li>En el Embudo se ve cuántos vienen de Instagram.</li>
     </ul>
     <h3>Lo que hace falta de ti</h3>

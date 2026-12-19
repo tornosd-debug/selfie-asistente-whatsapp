@@ -18,7 +18,7 @@ from .api import Quien, nucleo_actual, quien, sesion, solo_admin
 from .comunicacion import clientas_por_telefono, confirmar_clienta, enlazar_clienta, registrar_mensaje
 from .modelos import (ROLES, AccesoDatos, Clienta, Conversacion, Llamada, Mensaje, Profesional, Tarea, Usuaria,
                       ahora)
-from .nucleo import Nucleo
+from .nucleo import Nucleo, clave_de
 
 log = logging.getLogger("selfie.nucleo.equipo")
 router = APIRouter(prefix="/api/v1", tags=["equipo"])
@@ -97,7 +97,8 @@ def yo(q: Quien = Depends(quien), n: Nucleo = Depends(nucleo_actual)) -> dict:
             u = s.get(Usuaria, q.usuaria_id)
             profesional_id = u.profesional_id if u else None
     return {"id": q.usuaria_id, "nombre": q.nombre, "rol": q.rol, "ve_salud": q.ve_salud,
-            "profesional_id": profesional_id, "whatsapp_listo": n.enviar_whatsapp is not None}
+            "profesional_id": profesional_id, "whatsapp_listo": n.enviar_whatsapp is not None,
+            "instagram_listo": n.enviar_instagram is not None}
 
 
 class FotoPerfil(BaseModel):
@@ -252,30 +253,34 @@ def responder(conversacion_id: int, datos: Respuesta, q: Quien = Depends(quien),
     v = s.get(Conversacion, conversacion_id)
     if v is None:
         raise HTTPException(404, "No existe")
-    if v.canal != "whatsapp":
+    if v.canal not in ("whatsapp", "instagram"):
         raise HTTPException(400, f"Desde la app aún no se puede contestar por {v.canal}")
-    if n.enviar_whatsapp is None:
-        raise HTTPException(503, "WhatsApp no está conectado todavía (faltan las claves de Meta)")
+    ig = v.canal == "instagram"
+    enviar = n.enviar_instagram if ig else n.enviar_whatsapp
+    nombre_canal = "Instagram" if ig else "WhatsApp"
+    if enviar is None:
+        raise HTTPException(503, f"{nombre_canal} no está conectado todavía (faltan las claves de Meta)")
     ultimo = s.scalar(select(Mensaje.creado).where(Mensaje.conversacion_id == v.id, Mensaje.sentido == "entrante")
                       .order_by(Mensaje.id.desc()).limit(1))
     if ultimo is not None and ultimo.tzinfo is None:
         ultimo = ultimo.replace(tzinfo=ahora().tzinfo)
     if ultimo is None or ahora() - ultimo > timedelta(hours=24):
-        raise HTTPException(409, "Han pasado más de 24 h desde su último mensaje: WhatsApp solo deja "
-                                 "escribir con una plantilla aprobada.")
+        raise HTTPException(409, "Han pasado más de 24 h desde su último mensaje: " + (
+            "Instagram solo deja contestar dentro de ese plazo." if ig else
+            "WhatsApp solo deja escribir con una plantilla aprobada."))
     texto = datos.texto.strip()
     try:
-        wamid = n.enviar_whatsapp(v.contacto, texto)
+        wamid = enviar(v.contacto, texto)
     except Exception as e:  # noqa: BLE001
-        log.exception("No se pudo mandar el WhatsApp desde la bandeja")
-        raise HTTPException(502, "WhatsApp no aceptó el mensaje. Prueba otra vez o contesta desde el móvil.") from e
-    m = registrar_mensaje(s, canal="whatsapp", contacto=v.contacto, sentido="saliente", autor="equipo",
+        log.exception("No se pudo mandar el mensaje de %s desde la bandeja", nombre_canal)
+        raise HTTPException(502, f"{nombre_canal} no aceptó el mensaje. Prueba otra vez o contesta desde el móvil.") from e
+    m = registrar_mensaje(s, canal=v.canal, contacto=v.contacto, sentido="saliente", autor="equipo",
                           texto=texto, id_externo=wamid or None)
     if m is not None:
         m.usuaria = q.nombre
     if n.pausar_asistente:
         try:
-            n.pausar_asistente(v.contacto)
+            n.pausar_asistente(clave_de(v.canal, v.contacto))
         except Exception:  # noqa: BLE001
             log.exception("No se pudo pausar el asistente")
     s.commit()
@@ -289,10 +294,10 @@ class CambioAsistente(BaseModel):
 
 
 def _estado_asistente(n: Nucleo, v: Conversacion) -> dict:
-    if v.canal != "whatsapp" or n.estado_asistente is None:
+    if v.canal not in ("whatsapp", "instagram") or n.estado_asistente is None:
         return {"disponible": False, "pausa": None, "hasta": None}
     try:
-        por, hasta = n.estado_asistente(v.contacto)
+        por, hasta = n.estado_asistente(clave_de(v.canal, v.contacto))
     except Exception:  # noqa: BLE001
         log.exception("No se pudo leer el estado del asistente")
         return {"disponible": False, "pausa": None, "hasta": None}
@@ -316,9 +321,9 @@ def cambiar_asistente(conversacion_id: int, datos: CambioAsistente, q: Quien = D
     v = s.get(Conversacion, conversacion_id)
     if v is None:
         raise HTTPException(404, "No existe")
-    if v.canal != "whatsapp" or n.pausar_asistente is None or n.reanudar_asistente is None:
+    if v.canal not in ("whatsapp", "instagram") or n.pausar_asistente is None or n.reanudar_asistente is None:
         raise HTTPException(503, "OlivIA no está conectada a este chat")
-    (n.reanudar_asistente if datos.activo else n.pausar_asistente)(v.contacto)
+    (n.reanudar_asistente if datos.activo else n.pausar_asistente)(clave_de(v.canal, v.contacto))
     if datos.activo:
         v.pasada_al_equipo_en = v.pasada_vista_en = None
         s.commit()
@@ -336,9 +341,9 @@ def borrar_conversacion(conversacion_id: int, q: Quien = Depends(solo_admin), n:
     if v is None:
         raise HTTPException(404, "No existe")
     asistente = False
-    if v.canal == "whatsapp" and n.olvidar_asistente is not None:
+    if v.canal in ("whatsapp", "instagram") and n.olvidar_asistente is not None:
         try:
-            n.olvidar_asistente(v.contacto)
+            n.olvidar_asistente(clave_de(v.canal, v.contacto))
             asistente = True
         except Exception as e:  # noqa: BLE001
             log.exception("No se pudo borrar la memoria del asistente")
