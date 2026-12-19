@@ -111,10 +111,17 @@ def _gastos_mes(s: Session) -> dict[str, Decimal]:
 
 def _gastos_entre(s: Session, desde: date, hasta: date, abiertos: set[int]) -> dict[str, Decimal]:
     """Gastos del mes repartidos entre los días que se abre: cada día abierto del tramo suma su parte."""
-    mensual = _gastos_mes(s)
+    from .facturas import gasto_producto_del_mes  # aquí para no cargar la IA al arrancar Caja
+    base = _gastos_mes(s)
     total = {t: CERO for t in TIPOS_GASTO}
+    por_mes: dict[tuple[int, int], dict[str, Decimal]] = {}
     for d in _abiertos_entre(desde, hasta, abiertos):
         n = len(_abiertos_entre(*_mes(d), abiertos)) or 1
+        if (d.year, d.month) not in por_mes:
+            # Con facturas de proveedores confirmadas en el mes, su base sustituye al «Producto» puesto a mano
+            real = gasto_producto_del_mes(s, *_mes(d))
+            por_mes[(d.year, d.month)] = {**base, **({"producto": real} if real is not None else {})}
+        mensual = por_mes[(d.year, d.month)]
         for t in total:
             total[t] += mensual[t] / n
     return total
