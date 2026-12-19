@@ -58,6 +58,7 @@ function error(caja, err) {
         <input type="search" id="buscar-catalogo" placeholder="Buscar…" autocomplete="off">
         <label class="casilla nota" id="caja-bajo-minimo" hidden><input type="checkbox" id="solo-bajo-minimo"> Solo bajo mínimo</label>
         <button id="nuevo-producto" class="secundario" hidden>Nuevo producto</button>
+        <button id="nuevo-servicio" class="secundario" hidden>Nuevo servicio</button>
       </div>
       <p class="nota">Lo que viene de Koibox se cambia en Koibox mientras lo sigamos usando; aquí se copia cada noche.</p>
       <form id="form-producto" class="tarjeta form-modulo" hidden>
@@ -75,6 +76,7 @@ function error(caja, err) {
         <div><button type="submit">Guardar</button> <button type="button" class="secundario" id="cancelar-producto">Cancelar</button></div>
         <p class="error" role="alert"></p>
       </form>
+      <div id="editor-servicio" hidden></div>
       <div id="catalogo-resumen" class="cifras-fila"></div>
       <div id="catalogo" class="modulo-cuerpo"></div>
     </section>
@@ -173,6 +175,7 @@ function enlazar() {
     cargarCatalogo();
   }));
   let espera;
+  $("#nuevo-servicio").addEventListener("click", () => abrirEditorServicio(null));
   $("#buscar-catalogo").addEventListener("input", () => { clearTimeout(espera); espera = setTimeout(pintarCatalogo, 200); });
   $("#solo-bajo-minimo").addEventListener("change", pintarCatalogo);
   $("#nuevo-producto").addEventListener("click", () => { $("#form-producto").hidden = false; });
@@ -210,6 +213,8 @@ async function cargarCatalogo() {
   const productos = mod.pestana === "productos";
   $("#caja-bajo-minimo").hidden = !productos;
   $("#nuevo-producto").hidden = !productos || !esAdmin();
+  $("#nuevo-servicio").hidden = mod.pestana !== "servicios" || !esAdmin();
+  if (mod.pestana !== "servicios") $("#editor-servicio").hidden = true;
   if (!productos) $("#form-producto").hidden = true;
   const caja = $("#catalogo");
   try {
@@ -235,7 +240,7 @@ async function cargarCatalogo() {
       $("#catalogo-resumen").innerHTML = `
         <div class="cifra"><b>${numero(n)}</b><span>servicios activos</span></div>
         <div class="cifra"><b>${numero(mod.servicios.categorias.length)}</b><span>familias</span></div>
-        <div class="cifra"><b>${numero(mod.servicios.combinados.length)}</b><span>combinados</span></div>`;
+        <div class="cifra"><b>${numero(mod.servicios.categorias.reduce((t, c) => t + c.servicios.filter((s) => s.con_fases).length, 0))}</b><span>con tiempos de espera</span></div>`;
     }
   } catch (err) { return error(caja, err); }
   pintarCatalogo();
@@ -268,21 +273,18 @@ function pintarCatalogo() {
         <summary><span class="muestra" style="background:${esc(c.color || "#ffffff")}"></span><b>${esc(c.nombre)}</b> <small class="nota">${c.servicios.length}</small>
           ${esAdmin() && c.id ? `<label class="color-familia" title="Color de sus citas en la agenda">color agenda <input type="color" data-familia="${c.id}" value="${esc(c.color || "#ffffff")}"></label>` : ""}</summary>
         <table class="tabla">
-          <thead><tr><th>Servicio</th><th>Duración</th><th>Precio</th><th>Quién lo hace</th><th>Cabina o equipo</th><th>Online</th></tr></thead>
+          <thead><tr><th>Servicio</th><th>Duración</th><th>Precio</th><th>Coste · margen</th><th>Quién lo hace</th><th>Cabina o equipo</th><th>Online</th></tr></thead>
           <tbody>${c.servicios.map((s) => `
-            <tr><td>${esc(s.nombre)}${s.detalle ? `<br><small class="nota">${esc(s.detalle)}</small>` : ""}</td>
+            <tr class="editable" data-servicio="${s.id}"><td>${esc(s.nombre)}${s.con_fases ? ` <small class="nota">· con espera</small>` : ""}${s.detalle ? `<br><small class="nota">${esc(s.detalle)}</small>` : ""}</td>
               <td>${duracion(s.duracion_min)}</td><td>${euros(s.precio)}</td>
+              <td>${s.coste == null ? "" : `${euros(s.coste)}${s.margen_pct == null ? "" : ` · ${numero(s.margen_pct, 1)} %`}`}</td>
               <td>${esc(s.profesionales.join(", "))}</td><td>${esc(s.recursos.join(", "))}</td>
               <td>${s.online ? `Sí${s.descuento_online ? ` (−${s.descuento_online} %)` : ""}` : ""}</td></tr>`).join("")}
           </tbody>
         </table>
-      </details>`).join("") + (mod.servicios.combinados.length && !t ? `
-      <details class="familia"><summary><b>Servicios combinados</b> <small class="nota">${mod.servicios.combinados.length}</small></summary>
-        <table class="tabla"><thead><tr><th>Combinado</th><th>Pasos</th><th>Online</th></tr></thead><tbody>
-        ${mod.servicios.combinados.map((c) => `<tr><td>${esc(c.nombre)}</td>
-          <td>${c.pasos.map((p) => p.tipo === "espera" ? `<i>espera ${duracion(p.duracion_min)}</i>` : esc(p.servicio || "?")).join(" → ")}</td>
-          <td>${c.online ? "Sí" : ""}</td></tr>`).join("")}</tbody></table></details>` : "")
+      </details>`).join("")
       || `<p class="vacio">No hay servicios${t ? " con esa búsqueda" : ". Llegan con la copia de Koibox"}.</p>`;
+    $$("[data-servicio]", caja).forEach((tr) => tr.addEventListener("click", () => abrirEditorServicio(Number(tr.dataset.servicio))));
     $$("[data-familia]", caja).forEach((i) => {
       i.addEventListener("click", (e) => e.stopPropagation());
       i.addEventListener("change", async () => {

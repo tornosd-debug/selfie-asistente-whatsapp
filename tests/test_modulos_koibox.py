@@ -90,12 +90,55 @@ def test_catalogo_de_servicios_por_categoria(cliente_api):
     _, n, c = cliente_api
     n.sync.catalogo()
     datos = c.get("/api/v1/catalogo/servicios", headers=ADMIN).json()
-    laser = next(x for x in datos["categorias"] if x["nombre"] == "Láser")["servicios"][0]
+    laser = next(s for s in next(x for x in datos["categorias"] if x["nombre"] == "Láser")["servicios"]
+                 if s["nombre"] == "Láser piernas")
     assert laser["nombre"] == "Láser piernas" and laser["duracion_min"] == 45 and laser["online"]
     assert laser["profesionales"] == ["Laura", "Marga"]
-    combinado = datos["combinados"][0]
-    assert combinado["nombre"] == "Color y corte" and combinado["pasos"][0]["servicio"] == "Láser piernas"
-    assert combinado["pasos"][1] == {"tipo": "espera", "servicio": None, "duracion_min": 20}
+    assert "combinados" not in datos
+    # El combinado de Koibox es un servicio más, con fases de trabajo y de espera
+    combinado = next(s for f in datos["categorias"] for s in f["servicios"] if s["nombre"] == "Color y corte")
+    assert combinado["con_fases"] and combinado["duracion_min"] == 65 and combinado["precio"] == 60
+    ficha = c.get(f"/api/v1/catalogo/servicios/{combinado['id']}", headers=ADMIN).json()
+    assert ficha["fases"] == [{"tipo": "trabajo", "nombre": "Láser piernas", "duracion_min": 45},
+                              {"tipo": "espera", "nombre": "Espera", "duracion_min": 20}]
+    assert ficha["minutos_trabajo"] == 45 and ficha["de_koibox"]
+
+
+def test_servicio_con_fases_texto_web_y_escandallo(cliente_api):
+    fk, n, c = cliente_api
+    con_productos_y_bonos(fk, n)
+    n.sync.catalogo()
+    nuevo = c.post("/api/v1/catalogo/servicios", headers=ADMIN, json={
+        "nombre": "Color raíz", "precio": 55, "texto_web": "Tinte y lavado.",
+        "fases": [{"tipo": "trabajo", "nombre": "Aplicar color", "duracion_min": 15},
+                  {"tipo": "espera", "duracion_min": 45},
+                  {"tipo": "trabajo", "nombre": "Lavado", "duracion_min": 20}]})
+    assert nuevo.status_code == 201, nuevo.text
+    d = nuevo.json()
+    assert d["duracion_min"] == 80 and d["minutos_trabajo"] == 35 and d["con_fases"] and not d["de_koibox"]
+    # La espera no puede ir al principio ni al final, y hace falta algo de trabajo
+    for fases in ([{"tipo": "espera", "duracion_min": 5}, {"tipo": "trabajo", "duracion_min": 5}],
+                  [{"tipo": "trabajo", "duracion_min": 5}, {"tipo": "espera", "duracion_min": 5}],
+                  [{"tipo": "espera", "duracion_min": 5}]):
+        assert c.patch(f"/api/v1/catalogo/servicios/{d['id']}", headers=ADMIN, json={"fases": fases}).status_code == 400
+    champu = next(p for p in c.get("/api/v1/productos", headers=ADMIN).json() if p["nombre"] == "Champú reparador")
+    r = c.patch(f"/api/v1/catalogo/servicios/{d['id']}", headers=ADMIN,
+                json={"escandallo": [{"producto_id": champu["id"], "cantidad": 0.5}]})
+    assert r.json()["coste"] == 3.7 and r.json()["margen_pct"] == 93.3
+    assert c.patch(f"/api/v1/catalogo/servicios/{d['id']}", headers=ADMIN, json={"escandallo": [
+        {"producto_id": champu["id"], "cantidad": 1}, {"producto_id": champu["id"], "cantidad": 1}]}).status_code == 400
+    # Un servicio de Koibox: texto de la web y escandallo sí; tiempos y precio no, y la copia no los pisa
+    laser = next(s for f in c.get("/api/v1/catalogo/servicios", headers=ADMIN).json()["categorias"]
+                 for s in f["servicios"] if s["nombre"] == "Láser piernas")
+    assert c.patch(f"/api/v1/catalogo/servicios/{laser['id']}", headers=ADMIN, json={"precio": 1}).status_code == 409
+    assert c.patch(f"/api/v1/catalogo/servicios/{laser['id']}", headers=ADMIN,
+                   json={"texto_web": "Depilación láser."}).status_code == 200
+    n.sync.catalogo()
+    assert c.get(f"/api/v1/catalogo/servicios/{laser['id']}", headers=ADMIN).json()["texto_web"] == "Depilación láser."
+    # Solo la administración edita el catálogo
+    crear(c)
+    marga = entrar(c)
+    assert c.patch(f"/api/v1/catalogo/servicios/{d['id']}", headers=marga, json={"activo": False}).status_code == 403
 
 
 def test_bonos_de_una_clienta_desde_koibox(cliente_api):
@@ -244,7 +287,8 @@ def test_dar_de_baja_a_una_profesional(cliente_api):
     # Desaparece del catálogo y de los horarios, y la copia de Koibox no la reactiva
     n.sync.profesionales()
     n.sync.catalogo()
-    laser = c.get("/api/v1/catalogo/servicios", headers=ADMIN).json()["categorias"][0]["servicios"][0]
+    laser = next(s for f in c.get("/api/v1/catalogo/servicios", headers=ADMIN).json()["categorias"]
+                 for s in f["servicios"] if s["nombre"] == "Láser piernas")
     assert laser["profesionales"] == ["Marga"]
     nombres = [p["profesional"] for p in c.get("/api/v1/horarios/semana", headers=ADMIN).json()["profesionales"]]
     assert "Laura" not in nombres

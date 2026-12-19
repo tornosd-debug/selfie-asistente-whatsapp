@@ -17,7 +17,8 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .api import Quien, quien, sesion, solo_admin
-from .modelos import Categoria, MovimientoStock, Producto, Servicio, ServicioCombinado
+from .modelos import (Categoria, EscandalloServicio, FaseServicio, MovimientoStock, Producto, Profesional, Recurso,
+                      Servicio)
 
 router = APIRouter(prefix="/api/v1", tags=["catalogo"])
 TIPOS_MOVIMIENTO = ("entrada", "salida", "recuento")
@@ -29,40 +30,163 @@ def _num(v) -> float | None:
 
 # --- Servicios ---------------------------------------------------------------
 
+def _coste(s: Servicio) -> float | None:
+    """Coste del escandallo: cantidad × precio de coste de cada producto (None si no hay escandallo)."""
+    if not s.escandallo:
+        return None
+    return round(sum(float(e.cantidad or 0) * float(e.producto.precio_coste or 0) for e in s.escandallo), 2)
+
+
 def _servicio(s: Servicio) -> dict:
+    coste = _coste(s)
+    precio = float(s.precio or 0)
     return {"id": s.id, "koibox_id": s.koibox_id, "nombre": s.nombre, "detalle": s.detalle,
             "categoria": s.categoria.nombre if s.categoria else "Sin categoría",
             "categoria_id": s.categoria_id,
             "color": s.categoria.color if s.categoria else "",
-            "precio": float(s.precio or 0), "duracion_min": s.duracion_min, "activo": s.activo,
+            "precio": precio, "duracion_min": s.duracion_min, "activo": s.activo,
             "online": s.online, "descuento_online": s.descuento_online,
             "profesionales": sorted(p.nombre for p in s.profesionales if p.activa),
-            "recursos": sorted(r.nombre for r in s.recursos)}
+            "recursos": sorted(r.nombre for r in s.recursos),
+            "con_fases": any(f.tipo == "espera" for f in s.fases),
+            "coste": coste, "margen_pct": round((precio - coste) / precio * 100, 1) if coste is not None and precio else None}
+
+
+def _de_koibox(s: Servicio) -> bool:
+    return s.koibox_id is not None or s.combinado_koibox_id is not None
+
+
+def _ficha(s: Servicio) -> dict:
+    """Todo lo editable de un servicio: fases (trabajo y espera), texto de la web y escandallo."""
+    d = _servicio(s)
+    d.update({
+        "texto_web": s.texto_web, "de_koibox": _de_koibox(s),
+        "profesional_ids": sorted(p.id for p in s.profesionales), "recurso_ids": sorted(r.id for r in s.recursos),
+        "fases": [{"tipo": f.tipo, "nombre": f.nombre, "duracion_min": f.duracion_min} for f in s.fases],
+        "minutos_trabajo": sum(f.duracion_min for f in s.fases if f.tipo == "trabajo") if s.fases else s.duracion_min,
+        "escandallo": [{"producto_id": e.producto_id, "producto": e.producto.nombre, "cantidad": float(e.cantidad),
+                        "precio_coste": _num(e.producto.precio_coste),
+                        "coste": round(float(e.cantidad) * float(e.producto.precio_coste or 0), 2)}
+                       for e in s.escandallo]})
+    return d
+
+
+_CARGAS = (selectinload(Servicio.categoria), selectinload(Servicio.profesionales), selectinload(Servicio.recursos),
+           selectinload(Servicio.fases), selectinload(Servicio.escandallo).selectinload(EscandalloServicio.producto))
 
 
 @router.get("/catalogo/servicios")
 def servicios(activos: bool = True, s: Session = Depends(sesion)) -> dict:
-    """Servicios por categoría (como la pantalla de servicios de Koibox) y los combinados con sus pasos."""
-    q = select(Servicio).options(selectinload(Servicio.categoria), selectinload(Servicio.profesionales),
-                                 selectinload(Servicio.recursos)).order_by(Servicio.nombre)
+    """Servicios por categoría. Los antiguos «combinados» son servicios con fases (con_fases)."""
+    q = select(Servicio).options(*_CARGAS).order_by(Servicio.nombre)
     if activos:
         q = q.where(Servicio.activo.is_(True))
     por_categoria: dict[str, list[dict]] = {}
     for x in s.scalars(q):
         d = _servicio(x)
         por_categoria.setdefault(d["categoria"], []).append(d)
-    nombres = {x.id: x.nombre for x in s.scalars(select(Servicio))}
-    combinados = []
-    for c in s.scalars(select(ServicioCombinado).options(selectinload(ServicioCombinado.pasos))
-                       .order_by(ServicioCombinado.nombre)):
-        if activos and not c.activo:
-            continue
-        combinados.append({"id": c.id, "nombre": c.nombre, "activo": c.activo, "online": c.online, "pasos": [
-            {"tipo": p.tipo, "servicio": nombres.get(p.servicio_id) if p.servicio_id else None,
-             "duracion_min": p.duracion_min} for p in c.pasos]})
     return {"categorias": [{"nombre": k, "id": v[0]["categoria_id"], "color": v[0]["color"], "servicios": v}
-                           for k, v in sorted(por_categoria.items())],
-            "combinados": combinados}
+                           for k, v in sorted(por_categoria.items())]}
+
+
+@router.get("/catalogo/servicios/{servicio_id}")
+def ficha_servicio(servicio_id: int, s: Session = Depends(sesion)) -> dict:
+    x = s.scalar(select(Servicio).options(*_CARGAS).where(Servicio.id == servicio_id))
+    if x is None:
+        raise HTTPException(404, "No existe")
+    return _ficha(x)
+
+
+class DatosFase(BaseModel):
+    tipo: str = Field(pattern="^(trabajo|espera)$")
+    nombre: str = Field(default="", max_length=200)
+    duracion_min: int = Field(ge=1, le=600)
+
+
+class DatosEscandallo(BaseModel):
+    producto_id: int
+    cantidad: float = Field(gt=0, le=100000)
+
+
+class DatosServicio(BaseModel):
+    # Solo servicios propios de OlivIA (los de Koibox se cambian allí):
+    nombre: str | None = Field(default=None, min_length=1, max_length=200)
+    detalle: str | None = Field(default=None, max_length=5000)
+    categoria_id: int | None = None
+    precio: float | None = Field(default=None, ge=0)
+    activo: bool | None = None
+    online: bool | None = None
+    descuento_online: int | None = Field(default=None, ge=0, le=100)
+    fases: list[DatosFase] | None = Field(default=None, max_length=30)
+    profesional_ids: list[int] | None = None
+    recurso_ids: list[int] | None = None
+    # También en los de Koibox (no los pisa la copia):
+    texto_web: str | None = Field(default=None, max_length=10000)
+    escandallo: list[DatosEscandallo] | None = Field(default=None, max_length=50)
+
+
+def _aplicar_servicio(s: Session, x: Servicio, d: DatosServicio) -> None:
+    cambios = d.model_dump(exclude_unset=True)
+    propios = {"nombre", "detalle", "categoria_id", "precio", "activo", "online", "descuento_online", "fases",
+               "profesional_ids", "recurso_ids"}
+    if _de_koibox(x) and propios & cambios.keys():
+        raise HTTPException(409, "Este servicio viene de Koibox: sus datos, tiempos y fases se cambian allí. "
+                                 "Aquí solo se edita el texto de la web y el escandallo.")
+    if "texto_web" in cambios:
+        x.texto_web = (d.texto_web or "").strip()
+    for campo in ("nombre", "detalle", "activo", "online", "descuento_online"):
+        if campo in cambios and cambios[campo] is not None:
+            setattr(x, campo, cambios[campo].strip() if isinstance(cambios[campo], str) else cambios[campo])
+    if "precio" in cambios and d.precio is not None:
+        x.precio = Decimal(str(d.precio))
+    if "categoria_id" in cambios:
+        if d.categoria_id is not None and s.get(Categoria, d.categoria_id) is None:
+            raise HTTPException(400, "La familia no existe")
+        x.categoria_id = d.categoria_id
+    if d.fases is not None:
+        if not any(f.tipo == "trabajo" for f in d.fases):
+            raise HTTPException(400, "El servicio necesita al menos una fase de trabajo")
+        if d.fases[0].tipo == "espera" or d.fases[-1].tipo == "espera":
+            raise HTTPException(400, "La espera va entre dos fases de trabajo, no al principio ni al final")
+        x.fases = [FaseServicio(orden=i, tipo=f.tipo, nombre=(f.nombre.strip() or ("Espera" if f.tipo == "espera" else x.nombre)),
+                                duracion_min=f.duracion_min) for i, f in enumerate(d.fases)]
+        x.duracion_min = sum(f.duracion_min for f in d.fases)
+    if d.profesional_ids is not None:
+        x.profesionales = list(s.scalars(select(Profesional).where(Profesional.id.in_(d.profesional_ids))))
+    if d.recurso_ids is not None:
+        x.recursos = list(s.scalars(select(Recurso).where(Recurso.id.in_(d.recurso_ids))))
+    if d.escandallo is not None:
+        ids = [e.producto_id for e in d.escandallo]
+        if len(set(ids)) != len(ids):
+            raise HTTPException(400, "Un producto solo puede salir una vez en el escandallo")
+        existen = set(s.scalars(select(Producto.id).where(Producto.id.in_(ids))))
+        if existen != set(ids):
+            raise HTTPException(400, "Hay un producto que no existe")
+        x.escandallo = [EscandalloServicio(producto_id=e.producto_id, cantidad=Decimal(str(e.cantidad)))
+                        for e in d.escandallo]
+
+
+@router.post("/catalogo/servicios", status_code=201)
+def crear_servicio(d: DatosServicio, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+    """Servicio nuevo, propio de OlivIA. Sin fases es de un solo tramo de `duracion` (pon al menos una fase)."""
+    if not d.nombre or not d.fases:
+        raise HTTPException(400, "Falta el nombre y al menos una fase")
+    x = Servicio(nombre=d.nombre.strip(), activo=True, online=False, precio=0, duracion_min=0)
+    s.add(x)
+    _aplicar_servicio(s, x, d)
+    s.commit()
+    return ficha_servicio(x.id, s)
+
+
+@router.patch("/catalogo/servicios/{servicio_id}")
+def cambiar_servicio(servicio_id: int, d: DatosServicio, _: Quien = Depends(solo_admin),
+                     s: Session = Depends(sesion)) -> dict:
+    x = s.get(Servicio, servicio_id)
+    if x is None:
+        raise HTTPException(404, "No existe")
+    _aplicar_servicio(s, x, d)
+    s.commit()
+    return ficha_servicio(servicio_id, s)
 
 
 # --- Familias (categorías) y su color en la agenda -----------------------------------

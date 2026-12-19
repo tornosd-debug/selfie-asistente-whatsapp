@@ -91,10 +91,40 @@ class Servicio(Base):
     descuento_online: Mapped[int] = mapped_column(Integer, default=0)
     # Propio del programa (no viene de Koibox): claves de CONDICIONES_SALUD que lo contraindican
     contraindicaciones: Mapped[list | None] = mapped_column(JSON)
+    # Texto que se enseña en la web al reservar (propio de OlivIA; Koibox no lo da)
+    texto_web: Mapped[str] = mapped_column(Text, default="")
+    # Servicio con fases que en Koibox es un «servicio combinado»: id de ese combinado, para escribir la cita allí
+    combinado_koibox_id: Mapped[int | None] = mapped_column(Integer, unique=True)
 
     categoria: Mapped[Categoria | None] = relationship()
     profesionales: Mapped[list[Profesional]] = relationship(secondary=servicio_profesionales)
     recursos: Mapped[list["Recurso"]] = relationship(secondary="servicio_recursos", back_populates="servicios")
+    fases: Mapped[list["FaseServicio"]] = relationship(
+        cascade="all, delete-orphan", order_by="FaseServicio.orden")
+    escandallo: Mapped[list["EscandalloServicio"]] = relationship(cascade="all, delete-orphan")
+
+
+class FaseServicio(Base):
+    """Tramo de un servicio: «trabajo» (la profesional está con la clienta) o «espera» (la clienta espera y
+    la profesional queda libre para otra). Un servicio sin fases es un único tramo de trabajo."""
+    __tablename__ = "fases_servicio"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    servicio_id: Mapped[int] = mapped_column(ForeignKey("servicios.id", ondelete="CASCADE"), index=True)
+    orden: Mapped[int] = mapped_column(Integer, default=0)
+    tipo: Mapped[str] = mapped_column(String(10), default="trabajo")  # "trabajo" | "espera"
+    nombre: Mapped[str] = mapped_column(String(200), default="")
+    duracion_min: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class EscandalloServicio(Base):
+    """Producto que gasta un servicio y en qué cantidad (la cantidad es en las unidades del producto)."""
+    __tablename__ = "escandallo_servicio"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    servicio_id: Mapped[int] = mapped_column(ForeignKey("servicios.id", ondelete="CASCADE"), index=True)
+    producto_id: Mapped[int] = mapped_column(ForeignKey("productos.id"))
+    cantidad: Mapped[Decimal] = mapped_column(Numeric(10, 3), default=1)
+
+    producto: Mapped["Producto"] = relationship()
 
 
 class ServicioCombinado(Base):

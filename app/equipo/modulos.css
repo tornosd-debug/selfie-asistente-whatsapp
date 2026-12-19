@@ -61,3 +61,15 @@
 
 .config-pestanas { margin-bottom: 1rem; }
 .config-volver { margin: 0 0 .6rem; }
+
+/* Editor de servicios */
+.editable { cursor: pointer; }
+.editable:hover td { background: var(--acento-claro); }
+.form-servicio { display: grid; gap: .6rem; max-width: 720px; margin: .6rem 0; }
+.form-servicio fieldset { border: 1px solid var(--borde, #ddd); border-radius: 8px; padding: .5rem .7rem; }
+.form-servicio .fase { display: flex; gap: .4rem; align-items: center; margin: .25rem 0; }
+.form-servicio .fase input[data-campo=nombre], .form-servicio .fase select { flex: 1; min-width: 0; }
+.form-servicio .fase input[type=number] { width: 5.5rem; }
+.form-servicio .fase-espera { background: var(--acento-claro); border-radius: 6px; padding: .2rem .4rem; }
+.form-servicio .casillas { display: flex; flex-wrap: wrap; gap: .2rem .9rem; }
+.form-servicio textarea { width: 100%; }
