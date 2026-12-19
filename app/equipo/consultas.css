@@ -1,0 +1,12 @@
+/* Consultas con IA en Estadísticas */
+.con-caja { margin: 0 0 1rem; padding: .7rem 1rem; }
+.con-caja > summary { cursor: pointer; font-weight: 600; }
+.con-conversacion { display: flex; flex-direction: column; gap: .6rem; max-height: 60vh; overflow-y: auto; margin: .6rem 0; }
+.con-conversacion:empty { display: none; }
+.con-form { display: flex; gap: .5rem; flex-wrap: wrap; }
+.con-form input { flex: 1 1 18rem; min-width: 0; }
+.con-tabla { margin-top: .5rem; border: 1px solid var(--linea, #e4dde6); border-radius: 10px; padding: .5rem .7rem; background: #fff; }
+.con-tabla-cab { display: flex; gap: .7rem; align-items: center; flex-wrap: wrap; margin-bottom: .4rem; }
+.con-tabla-cab button { margin-left: auto; }
+.con-scroll { overflow-x: auto; }
+.con-notas { margin: .4rem 0 0; padding-left: 1.1rem; font-size: .85rem; color: var(--suave); }
