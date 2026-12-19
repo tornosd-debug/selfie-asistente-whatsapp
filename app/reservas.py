@@ -125,14 +125,24 @@ def _huecos(a: Asistente, fecha: str, ids: list[int], empleada: int | None) -> l
             and (permitidas is None or str(h["user"]) in permitidas)]
 
 
+CATEGORIA_OTROS = "Otros servicios"
+
+
+def _nombre_categoria(nombre: str | None) -> str:
+    """Koibox tiene una categoría llamada «---»: de cara a las clientas sale como «Otros servicios»."""
+    limpio = (nombre or "").strip()
+    return limpio if re.search(r"\w", limpio) else CATEGORIA_OTROS
+
+
 @router.get("/catalogo")
 def catalogo(a: Asistente = Depends(get_asistente)) -> dict:
     por_categoria: dict[str, list[dict]] = {}
     for s in a.agenda.servicios():
-        por_categoria.setdefault(s.categoria or "Otros", []).append(
+        por_categoria.setdefault(_nombre_categoria(s.categoria), []).append(
             {"id": s.id, "nombre": s.nombre, "precio": s.precio, "duracion_min": s.duracion_min})
+    # «Otros servicios» (los sin categoría real) va al final
     categorias = [{"nombre": n, "servicios": sorted(v, key=lambda x: x["nombre"])}
-                  for n, v in sorted(por_categoria.items())]
+                  for n, v in sorted(por_categoria.items(), key=lambda kv: (kv[0] == CATEGORIA_OTROS, kv[0]))]
     equipo = [{"id": int(i), "nombre": n} for i, n in a.s.empleadas.items()]
     return {"negocio": a.s.nombre_negocio, "categorias": categorias, "profesionales": equipo,
             "dias_adelante": DIAS_ADELANTE, "horas_minimas_cambio": a.s.horas_minimas_cambio}
