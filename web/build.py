@@ -132,7 +132,6 @@ SCHEMA_SALON = f"""<script type="application/ld+json">{json.dumps({
         {"@type": "OpeningHoursSpecification", "dayOfWeek": "Saturday", "opens": "09:00", "closes": "14:30"}],
     "sameAs": [IG, FB], "priceRange": "€€"}, ensure_ascii=False)}</script>"""
 
-HERO_ART = (AQUI / "hero.svg").read_text(encoding="utf-8")
 
 
 def visita():
@@ -156,7 +155,7 @@ def inicio():
 <p>Depilación láser, estética facial y corporal, peluquería, mirada y uñas, en un mismo sitio y con más de 20 años de experiencia.</p>
 <div class="row"><a class="btn" href="{RESERVAR}">Reservar cita</a><a class="btn wa" href="{wa('Hola, quería información')}">Escríbenos por WhatsApp</a></div>
 <div class="facts"><div><b>2001</b><span>abrimos en Nervión</span></div><div><b>+700</b><span>reseñas en Google</span></div><div><b>6</b><span>áreas de tratamiento</span></div></div></div>
-<div>{HERO_ART}</div></div></section>
+<div class="hero-foto">{imagen("centro-fachada", "(min-width: 900px) 560px, 100vw", eager=True)}</div></div></section>
 <section class="band"><div class="in"><h2>Qué hacemos</h2><p class="muted">Elige un área para ver tratamientos, precios y preguntas frecuentes.</p><div class="grid">{tarjetas()}</div><p class="mt"><a href="/tarifas/">Ver todas las tarifas 2026 →</a></p></div></section>
 <section class="band blush"><div class="in split"><div><h2>Pregunta y reserva por WhatsApp</h2>
 <p>Escríbenos al {TEL_HUMANO}. Te contesta el asistente de Selfie Beauty: te dice precios y huecos libres y te deja la cita hecha. Si hace falta, te pasa con el equipo.</p>
@@ -199,7 +198,7 @@ def tecnologias():
     items = "".join(f"<details><summary>{e(n)}</summary><p>{e(t)}</p></details>" for n, t in T["tecnologias"])
     cuerpo = f'''<section class="band"><div class="in">{migas(("/", "Inicio"), ("", "Tecnología"))}<h1>Tecnología que usamos</h1>
 <p class="muted">Combinamos aparatología y manos. Te explicamos qué es cada equipo y para qué sirve, y te proponemos el que encaja con tu caso tras valorarte.</p>
-<div class="mt">{items}</div>
+<div class="galeria dos">{imagen("depilacion-laser", "(min-width: 900px) 430px, 50vw")}{imagen("estetica-corporal", "(min-width: 900px) 430px, 50vw")}</div><div class="mt">{items}</div>
 <p class="note">Los resultados varían de una persona a otra. Esta información no sustituye una consulta médica.</p>
 <div class="row mt"><a class="btn" href="{RESERVAR}">Reservar cita</a><a class="btn wa" href="{wa('Hola, quería información sobre vuestra tecnología')}">Preguntar por WhatsApp</a></div></div></section>{visita()}'''
     pagina("/tecnologia/", "Tecnología de estética en Sevilla | Selfie Beauty",
@@ -209,7 +208,7 @@ def tecnologias():
 def nutricion():
     cuerpo = f"""<section class="band blush"><div class="in narrow">{migas(("/", "Inicio"), ("", "Nutrición"))}<h1>Nutrición en Nervión</h1>
 <p>Consulta de nutrición con Efrén Bergmann, dietista y farmacéutico. Una relación más sana con la comida, sin dietas milagro.</p>
-<div class="row"><a class="btn wa" href="{wa('Hola, quería pedir cita de nutrición')}">Pedir cita por WhatsApp</a></div></div></section>
+<div class="row"><a class="btn wa" href="{wa('Hola, quería pedir cita de nutrición')}">Pedir cita por WhatsApp</a></div></div><div class="galeria">{imagen("centro-sala", "(min-width: 900px) 880px, 100vw")}</div></div></section>
 <section class="band"><div class="in narrow"><h2>Cómo trabajamos</h2>
 <p>Buscamos el equilibrio entre lo que te apetece comer y lo que tu cuerpo necesita. Todos los nutrientes cuentan, y la clave está en la proporción y en los hábitos.</p>
 <p>No es solo bajar de peso. También acompañamos a quien quiere comer mejor con colesterol, azúcar o tensión altos, o con alergias e intolerancias. En estos casos el cambio de alimentación complementa siempre el seguimiento de tu médico.</p>
@@ -237,7 +236,7 @@ def regalo():
 <div class="row" id="gamt" role="group" aria-label="Importe">{''.join(f'<button class="chip" data-g="{v}" aria-pressed="{str(v == 50).lower()}">{v} €</button>' for v in (25, 50, 75, 100))}</div>
 <div class="buscar"><label for="gto">Para quién es (opcional)</label><input id="gto" placeholder="Nombre de quien la recibe"></div>
 <div class="row"><a class="btn wa" id="gbtn" href="{wa('Hola, quiero una tarjeta regalo de 50 €')}">Pedirla por WhatsApp</a></div><p class="note">El pago se hace en el centro.</p></div>
-<div class="gift"><div>Selfie Beauty</div><div><div class="small" id="gname">Tarjeta regalo</div><b id="gval">50 €</b></div></div></div></section>"""
+<div><div class="gift"><img src="/marca/logo-blanco.png" width="120" height="65" alt="Selfie Beauty"><div><div class="small" id="gname">Tarjeta regalo</div><b id="gval">50 €</b></div></div>{imagen("centro-salon", "(min-width: 900px) 560px, 100vw")}</div></div></section>"""
     pagina("/tarjeta-regalo/", "Tarjeta regalo | Selfie Beauty Sevilla", "Regala una tarjeta regalo de Selfie Beauty, centro de estética y peluquería en Nervión (Sevilla). Pídela por WhatsApp o en el centro.", cuerpo)
 
 
@@ -284,7 +283,7 @@ def legales():
 
 
 def tecnicos():
-    for f in ("style.css", "app.js", "favicon.svg", "og.png"):
+    for f in ("style.css", "app.js", "og.png"):
         shutil.copy(AQUI / "assets" / f, SALIDA / f)
     shutil.copytree(AQUI / "assets" / "marca", SALIDA / "marca")
     rutas = ["/", "/tratamientos/", "/tecnologia/", "/nutricion/", "/tarifas/", "/tarjeta-regalo/", "/centro/", "/privacidad/", "/aviso-legal/", "/cookies/"] + [f"/tratamientos/{s}/" for s in SLUG.values()]
