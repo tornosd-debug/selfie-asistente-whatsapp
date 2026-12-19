@@ -23,18 +23,22 @@ import logging
 import re
 import threading
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
-from sqlalchemy import delete, func, insert, select
+import difflib
+import unicodedata
+
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.orm import Session
 
 from .api import Quien, nucleo_actual, quien, sesion, solo_admin
 from .duplicados import _email, _telefono, comparar
-from .modelos import (Clienta, FacturacionFamilia, FacturacionMensual, FlowwwClienta, FlowwwLinea, FlowwwPago,
-                      Sincronizacion, ahora)
+from .modelos import (Categoria, Clienta, FacturacionFamilia, FacturacionMensual, FlowwwClienta, FlowwwEquivalencia,
+                      FlowwwLinea, FlowwwPago, LineaVenta, Profesional, Servicio, Sincronizacion, Venta, ahora)
 from .nucleo import Nucleo
 from .sync import normalizar_movil
 
@@ -61,6 +65,18 @@ def normalizar_equipo(texto: str | None) -> str:
 
 def _dec(v) -> Decimal | None:
     return None if v is None else Decimal(str(v)).quantize(Decimal("0.01"))
+
+
+def clave_ticket(anio, ticket) -> str:
+    """El nº de ticket de Flowww se repite cada año (1T/773 en 2022 y en 2023): el año forma parte de la clave."""
+    return f"{int(anio)}-{ticket}" if anio else str(ticket)
+
+
+def _hora(v) -> time | None:
+    try:
+        return time.fromisoformat(str(v)[:8]) if v else None
+    except ValueError:
+        return None
 
 
 def _fecha(v) -> date | None:
@@ -98,8 +114,8 @@ def cargar(s: Session, paquete: dict) -> dict:
     lineas = []
     for r in paquete.get("lineas", []):
         lineas.append(dict(
-            ticket=str(r["ticket"]), fecha=_fecha(r.get("fecha")), id_flowww=r.get("cliente"),
-            familia=(r.get("familia") or "").strip(), producto=(r.get("producto") or "").strip(),
+            ticket=clave_ticket(r.get("anio"), r["ticket"]), fecha=_fecha(r.get("fecha")), hora=_hora(r.get("hora")),
+            id_flowww=r.get("cliente"), familia=(r.get("familia") or "").strip(), producto=(r.get("producto") or "").strip(),
             tipo=(r.get("tipo") or "").strip(), unidades=_dec(r.get("unidades")), total=_dec(r.get("total")) or 0,
             base=_dec(r.get("base")), iva=_dec(r.get("iva")),
             vendedor=normalizar_equipo(r.get("vendedor")), profesional=normalizar_equipo(r.get("profesional")),
@@ -107,7 +123,7 @@ def cargar(s: Session, paquete: dict) -> dict:
             sesion=r.get("sesion"), rectificada=bool(r.get("rect"))))
     _por_tandas(s, FlowwwLinea, lineas)
 
-    pagos = [dict(ticket=str(r["ticket"]), fecha=_fecha(r.get("fecha")), id_flowww=r.get("cliente"),
+    pagos = [dict(ticket=clave_ticket(r.get("anio"), r["ticket"]), fecha=_fecha(r.get("fecha")), id_flowww=r.get("cliente"),
                   forma_pago=(r.get("forma") or "").strip(), total=_dec(r.get("total")) or 0)
              for r in paquete.get("pagos", [])]
     _por_tandas(s, FlowwwPago, pagos)
@@ -120,8 +136,9 @@ def cargar(s: Session, paquete: dict) -> dict:
     s.flush()
     cifras = emparejar(s, manuales)
     s.commit()
+    ventas = materializar(s)
     return {"clientas": len(clientas), "lineas": len(lineas), "pagos": len(pagos), "meses_serie": len(serie),
-            **cifras}
+            **cifras, **ventas}
 
 
 # --- Emparejado --------------------------------------------------------------------------------
@@ -204,6 +221,176 @@ def emparejar(s: Session, manuales: dict | None = None) -> dict:
             f.estado, f.motivo = "sin_vincular", "sin coincidencia"
         cuenta[f.estado] += 1
     return {"vinculadas": cuenta["vinculada"], "dudosas": cuenta["dudosa"], "sin_vincular": cuenta["sin_vincular"]}
+
+
+# --- Ventas normales: Flowww como si fuera Koibox ------------------------------------------------
+# Cada ticket de Flowww pasa a ser una Venta con sus LineaVenta (origen «flowww»), con la clienta, la
+# profesional y el servicio de OlivIA cuando se saben. Así estadísticas, caja, informes y la ficha del cliente
+# no distinguen de dónde viene. Lo que no se sabe con seguridad se queda con su texto original.
+
+MADRID = ZoneInfo("Europe/Madrid")
+PREFIJO = "FW-"
+FAMILIAS = {"color": "Color Peluquería", "servicios tecnicos": "S. Técnicos Peluquería",
+            "tratamientos": "Tratamientos Peluquería"}
+TIPOS = {"servicio sin parametros": "servicio", "servicio con parametros": "servicio", "producto a la venta": "producto",
+         "bono de servicio": "bono", "paquete": "pack", "cheque regalo": "tarjeta_regalo",
+         "suscripciones": "suscripcion", "anticipos": "anticipo"}
+# Quien no es una persona del equipo
+NO_PERSONAS = {"CAJA 2", "EXTRA", "8 EXTRA"}
+# Nombres con tilde que Flowww escribe sin ella
+BONITOS = {"ROCIO": "Rocío", "LUCIA": "Lucía", "MARIA": "María"}
+
+
+def _sin(t: str | None) -> str:
+    t = unicodedata.normalize("NFD", (t or "").lower())
+    t = "".join(c for c in t if unicodedata.category(c) != "Mn")
+    return " ".join(re.sub(r"[^a-z0-9 ]+", " ", t).split())
+
+
+def _nombre_servicio(t: str | None) -> str:
+    return " ".join(re.sub(r"\b(m|h)\b", " ", _sin(re.sub(r"\(\*\)|\(m\)|\(h\)", " ", (t or "").lower()))).split())
+
+
+def familia_olivia(familia: str | None) -> str:
+    """'09. Servicios Tecnicos' → 'S. Técnicos Peluquería'; '02. Cera Mujer' → 'Cera Mujer'."""
+    limpia = re.sub(r"^\s*\d+\.?\s*", "", (familia or "").strip()).strip()
+    return FAMILIAS.get(_sin(limpia), limpia)
+
+
+def _persona(texto: str | None) -> str:
+    """Primera persona de «2 DAVID,4 MAITE» sin el número; vacío si no es una persona del equipo."""
+    n = normalizar_equipo(texto).split(",")[0].strip()
+    return "" if not n or n in NO_PERSONAS else n
+
+
+def _profesionales(s: Session, nombres: set[str]) -> dict[str, int]:
+    """Nombre de Flowww → Profesional. Se une por nombre exacto (sin tildes); el resto se crea como antigua (inactiva).
+    DAVID de Flowww es el peluquero: nunca se une a una ficha «David» del propietario."""
+    existentes = {_sin(p.nombre): p for p in s.scalars(select(Profesional))}
+    mapa = {}
+    for n in sorted(nombres):
+        if n == "DAVID":
+            nombre, clave = "David (peluquero Flowww)", _sin("David (peluquero Flowww)")
+        else:
+            nombre, clave = BONITOS.get(n, n.title()), _sin(n)
+        p = existentes.get(clave)
+        if p is None:
+            p = Profesional(nombre=nombre, activa=False)
+            s.add(p)
+            s.flush()
+            existentes[clave] = p
+        mapa[n] = p.id
+    return mapa
+
+
+def proponer_equivalencias(s: Session) -> dict:
+    """Rellena flowww_equivalencias: exacto, similar (a confirmar) o ninguno. Las manuales no se tocan."""
+    servicios = list(s.scalars(select(Servicio)))
+    categorias = {c.id: c.nombre for c in s.scalars(select(Categoria))}
+    por_nombre: dict[str, list[Servicio]] = defaultdict(list)
+    for sv in servicios:
+        por_nombre[_nombre_servicio(sv.nombre)].append(sv)
+    por_categoria: dict[str, list[Servicio]] = defaultdict(list)
+    for sv in servicios:
+        por_categoria[_sin(categorias.get(sv.categoria_id, ""))].append(sv)
+    previas = {(e.producto, e.familia): e for e in s.scalars(select(FlowwwEquivalencia))}
+    pares = s.execute(select(FlowwwLinea.producto, FlowwwLinea.familia).where(
+        func.lower(FlowwwLinea.tipo).like("servicio%")).distinct()).all()
+    cuenta = defaultdict(int)
+    for producto, familia in pares:
+        e = previas.get((producto, familia))
+        if e is not None and (e.confirmada or e.metodo == "manual"):
+            cuenta[e.metodo] += 1
+            continue
+        cat = _sin(familia_olivia(familia))
+        n = _nombre_servicio(producto)
+        elegido, metodo = None, "ninguno"
+        candidatos = por_nombre.get(n, [])
+        if candidatos:
+            elegido = next((c for c in candidatos if _sin(categorias.get(c.categoria_id, "")) == cat), None)
+            if elegido is not None:
+                metodo = "exacto"
+            else:  # mismo nombre en otra familia: se propone, pero lo confirma una persona
+                elegido, metodo = candidatos[0], "similar"
+        else:
+            propias = {_nombre_servicio(c.nombre): c for c in por_categoria.get(cat, [])}
+            parecidos = difflib.get_close_matches(n, list(propias), 1, 0.55) if n else []
+            if parecidos:
+                elegido, metodo = propias[parecidos[0]], "similar"
+        if e is None:
+            e = FlowwwEquivalencia(producto=producto, familia=familia)
+            s.add(e)
+        e.servicio_id, e.metodo, e.confirmada = (elegido.id if elegido else None), metodo, False
+        cuenta[metodo] += 1
+    s.flush()
+    return dict(cuenta)
+
+
+def _forma_pago(formas: list[str]) -> str:
+    def una(f: str) -> str:
+        f = _sin(f)
+        return "Tarjeta" if "tarjeta" in f or "visa" in f else "Efectivo" if "efectivo" in f else "Otros"
+    return " + ".join(dict.fromkeys(una(f) for f in formas)) or ""
+
+
+def materializar(s: Session) -> dict:
+    """(Re)crea las ventas de origen «flowww» a partir de las líneas importadas. No toca nada de Koibox."""
+    s.execute(delete(LineaVenta).where(LineaVenta.venta_id.in_(select(Venta.id).where(Venta.origen == "flowww"))))
+    s.execute(delete(Venta).where(Venta.origen == "flowww"))
+    equiv = proponer_equivalencias(s)
+    servicio_de = {(e.producto, e.familia): e.servicio_id for e in s.scalars(select(FlowwwEquivalencia))
+                   if e.metodo in ("exacto", "manual") or e.confirmada}
+    lineas = list(s.scalars(select(FlowwwLinea).order_by(FlowwwLinea.ticket, FlowwwLinea.id)))
+    nombres = {n for ln in lineas for n in (_persona(ln.vendedor), _persona(ln.profesional)) if n}
+    prof = _profesionales(s, nombres)
+    clientas = {f.id_flowww: f for f in s.scalars(select(FlowwwClienta))}
+    formas: dict[str, list[str]] = defaultdict(list)
+    for t, forma in s.execute(select(FlowwwPago.ticket, FlowwwPago.forma_pago)):
+        formas[t].append(forma)
+    por_ticket: dict[str, list[FlowwwLinea]] = defaultdict(list)
+    for ln in lineas:
+        por_ticket[ln.ticket].append(ln)
+    hechas = 0
+    for ticket, ls in por_ticket.items():
+        primera = min(ls, key=lambda x: (x.fecha or date.max, x.hora or time.min))
+        if primera.fecha is None:
+            continue
+        f = clientas.get(primera.id_flowww) if primera.id_flowww else None
+        total = sum((Decimal(x.total) for x in ls), Decimal(0))
+        base = sum((Decimal(x.base if x.base is not None else x.total) for x in ls), Decimal(0))
+        rect = all(x.rectificada for x in ls)
+        v = Venta(
+            ticket=("R-" if rect else "") + PREFIJO + ticket,
+            fecha=datetime.combine(primera.fecha, primera.hora or time(12, 0), tzinfo=MADRID),
+            clienta_id=f.clienta_id if f is not None and f.estado == "vinculada" else None,
+            nombre_clienta=(" ".join(p for p in (f.nombre, f.apellido1, f.apellido2) if p) if f else "")[:200],
+            cobrada_por_id=prof.get(_persona(primera.vendedor)), forma_pago=_forma_pago(formas.get(ticket, [])),
+            subtotal=base, impuestos=total - base, descuento=0, total=total, deuda=0, origen="flowww",
+            observaciones="Importada de Flowww (programa anterior a Koibox)")
+        for x in ls:
+            v.lineas.append(LineaVenta(
+                concepto=x.producto[:300], categoria=familia_olivia(x.familia)[:120],
+                servicio_id=servicio_de.get((x.producto, x.familia)), realizada_por_id=prof.get(_persona(x.profesional)),
+                cantidad=x.unidades if x.unidades is not None else 1,
+                subtotal=x.base if x.base is not None else x.total, cuota=x.iva or 0, descuento=0, total=x.total,
+                impuesto_pct=21 if x.iva else None, tipo=TIPOS.get(_sin(x.tipo), "")))
+        s.add(v)
+        hechas += 1
+        if hechas % 500 == 0:
+            s.flush()
+    s.commit()
+    return {"ventas_creadas": hechas, "profesionales_antiguas": len(prof), **{f"servicios_{k}": v for k, v in equiv.items()}}
+
+
+def enlazar_ventas(s: Session, id_flowww: int) -> None:
+    """Tras confirmar o descartar una vinculación: las ventas de esa clienta de Flowww siguen su decisión."""
+    f = s.get(FlowwwClienta, id_flowww)
+    tickets = {t for (t,) in s.execute(select(FlowwwLinea.ticket).where(FlowwwLinea.id_flowww == id_flowww))}
+    if f is None or not tickets:
+        return
+    destino = f.clienta_id if f.estado == "vinculada" else None
+    nombres = [PREFIJO + t for t in tickets] + ["R-" + PREFIJO + t for t in tickets]
+    s.execute(update(Venta).where(Venta.origen == "flowww", Venta.ticket.in_(nombres)).values(clienta_id=destino))
 
 
 # --- Totales -----------------------------------------------------------------------------------
@@ -419,6 +606,8 @@ def decidir(id_flowww: int, d: Decision, s: Session = Depends(sesion), q: Quien 
     else:
         raise HTTPException(400, "Acción desconocida")
     f.candidata_id, f.manual, f.revisada_por, f.revisada_en = None, True, q.nombre, ahora()
+    s.flush()
+    enlazar_ventas(s, id_flowww)
     s.commit()
     return {"ok": True, "estado": f.estado}
 
@@ -426,3 +615,50 @@ def decidir(id_flowww: int, d: Decision, s: Session = Depends(sesion), q: Quien 
 @router.get("/flowww/clientas/{clienta_id}/historial")
 def historial(clienta_id: int, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     return historial_de(s, clienta_id)
+
+
+# --- Equivalencias de servicios (las dudosas las confirma una persona) -------------------------------
+
+@router.get("/flowww/equivalencias")
+def equivalencias(solo: str = "pendientes", s: Session = Depends(sesion), _: Quien = Depends(quien)) -> list[dict]:
+    """Servicios de Flowww con la propuesta de equivalencia, los más usados primero."""
+    usos = {(p, f): (n, float(t or 0)) for p, f, n, t in s.execute(
+        select(FlowwwLinea.producto, FlowwwLinea.familia, func.count(), func.sum(FlowwwLinea.total))
+        .group_by(FlowwwLinea.producto, FlowwwLinea.familia))}
+    q = select(FlowwwEquivalencia)
+    if solo == "pendientes":
+        q = q.where(FlowwwEquivalencia.confirmada.is_(False), FlowwwEquivalencia.metodo.in_(("similar", "ninguno")))
+    categorias = {c.id: c.nombre for c in s.scalars(select(Categoria))}
+    salida = []
+    for e in s.scalars(q):
+        sv = s.get(Servicio, e.servicio_id) if e.servicio_id else None
+        n, t = usos.get((e.producto, e.familia), (0, 0.0))
+        salida.append({"id": e.id, "producto": e.producto, "familia": familia_olivia(e.familia), "lineas": n, "total": t,
+                       "metodo": e.metodo, "confirmada": e.confirmada,
+                       "propuesta": {"id": sv.id, "nombre": sv.nombre, "familia": categorias.get(sv.categoria_id, "")} if sv else None})
+    return sorted(salida, key=lambda x: -x["lineas"])[:200]
+
+
+class Equivalencia(BaseModel):
+    servicio_id: int | None = None  # None = ninguno de los servicios actuales
+
+
+@router.post("/flowww/equivalencias/{eid}")
+def decidir_equivalencia(eid: int, d: Equivalencia, s: Session = Depends(sesion), q: Quien = Depends(quien)) -> dict:
+    e = s.get(FlowwwEquivalencia, eid)
+    if e is None:
+        raise HTTPException(404, "No existe")
+    if d.servicio_id is not None and s.get(Servicio, d.servicio_id) is None:
+        raise HTTPException(404, "Ese servicio no existe")
+    e.servicio_id, e.metodo, e.confirmada, e.por = d.servicio_id, "manual", True, q.nombre
+    s.execute(update(LineaVenta).where(
+        LineaVenta.concepto == e.producto[:300], LineaVenta.categoria == familia_olivia(e.familia)[:120],
+        LineaVenta.venta_id.in_(select(Venta.id).where(Venta.origen == "flowww"))).values(servicio_id=d.servicio_id))
+    s.commit()
+    return {"ok": True}
+
+
+@router.post("/flowww/ventas/recalcular")
+def recalcular_ventas(_: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+    """Vuelve a crear las ventas de Flowww desde las líneas ya importadas (p. ej. tras fusionar fichas)."""
+    return materializar(s)

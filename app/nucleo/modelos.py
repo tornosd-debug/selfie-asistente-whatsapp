@@ -1226,6 +1226,7 @@ class FlowwwLinea(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     ticket: Mapped[str] = mapped_column(String(30), index=True)
     fecha: Mapped[date | None] = mapped_column(Date, index=True)
+    hora: Mapped[time | None] = mapped_column(Time)
     id_flowww: Mapped[int | None] = mapped_column(Integer, index=True)
     familia: Mapped[str] = mapped_column(String(80), default="")
     producto: Mapped[str] = mapped_column(String(200), default="")
@@ -1319,3 +1320,17 @@ class PagoRedsys(Base):
     pagado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     condiciones_version: Mapped[str] = mapped_column(String(20), default="")
     condiciones_aceptadas: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class FlowwwEquivalencia(Base):
+    """A qué servicio de OlivIA corresponde cada servicio de Flowww. `metodo`: exacto | similar (propuesta, pide
+    confirmación) | manual (decidida por una persona; una nueva importación no la toca) | ninguno."""
+    __tablename__ = "flowww_equivalencias"
+    __table_args__ = (UniqueConstraint("producto", "familia"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    producto: Mapped[str] = mapped_column(String(200))
+    familia: Mapped[str] = mapped_column(String(80), default="")
+    servicio_id: Mapped[int | None] = mapped_column(ForeignKey("servicios.id"))
+    metodo: Mapped[str] = mapped_column(String(12), default="ninguno", index=True)
+    confirmada: Mapped[bool] = mapped_column(Boolean, default=False)
+    por: Mapped[str] = mapped_column(String(120), default="")

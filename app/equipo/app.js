@@ -956,6 +956,14 @@ async function pintarFlowww() {
   const c = r.clientas || {};
   caja.innerHTML = `<b>Clientas de Flowww:</b> ${c.vinculada || 0} enlazadas · ${c.dudosa || 0} por revisar · ${c.sin_vincular || 0} sin enlazar.
     <table><thead><tr><th>Año</th><th>Serie mensual</th><th>Tickets Flowww</th><th>Nº tickets</th><th>Diferencia</th></tr></thead><tbody>${filas}</tbody></table>`;
+  let eq = [];
+  try { eq = await api("/flowww/equivalencias"); } catch { /* sin permiso */ }
+  $("#flowww-equivalencias").innerHTML = eq.length ? `<h3>Servicios de Flowww por confirmar (${eq.length})</h3>` +
+    eq.slice(0, 25).map((x) => `<div class="tarjeta" data-eq="${x.id}">
+    <b>${esc(x.producto)}</b> <span class="nota">(${esc(x.familia)} · ${x.lineas} líneas · ${euros(x.total)})</span><br>
+    ${x.propuesta ? `¿Es <b>${esc(x.propuesta.nombre)}</b> (${esc(x.propuesta.familia)})?
+      <button data-servicio="${x.propuesta.id}">Sí, es esa</button>` : "Sin propuesta."}
+    <button class="secundario" data-servicio="">Ninguna de las actuales</button></div>`).join("") : "";
   let items = [];
   try { items = await api("/flowww/revision"); } catch { /* sin permiso o sin conexión */ }
   cola.innerHTML = items.slice(0, 40).map((x) => `<div class="tarjeta" data-id="${x.id_flowww}">
@@ -964,6 +972,16 @@ async function pintarFlowww() {
     <div class="nota">${esc(x.motivo)}</div>
     <button data-accion="vincular">Es la misma</button> <button class="secundario" data-accion="no_es_la_misma">No es la misma</button></div>`).join("");
 }
+$("#flowww-equivalencias").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-servicio]");
+  if (!b) return;
+  const id = b.closest("[data-eq]").dataset.eq;
+  try {
+    await api(`/flowww/equivalencias/${id}`, { method: "POST",
+      body: JSON.stringify({ servicio_id: b.dataset.servicio ? Number(b.dataset.servicio) : null }) });
+    pintarFlowww();
+  } catch (err) { alert(err.message); }
+});
 $("#flowww-revision").addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-accion]");
   if (!b) return;
