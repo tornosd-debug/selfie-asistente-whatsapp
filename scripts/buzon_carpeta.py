@@ -79,7 +79,8 @@ def main() -> int:
             if final.exists():
                 final = destino / f"{p.stem}-{uuid.uuid4().hex[:6]}{p.suffix}"
             shutil.move(str(p), final)
-            print(f"{p.name} → {r.get('tipo_nombre')} ({'por revisar' if r.get('estado') != 'hecho' else 'archivado'}) {r.get('nota', '')}")
+            for parte in r.get("documentos") or [r]:
+                print(f"{p.name} → {parte.get('tipo_nombre')} ({'por revisar' if parte.get('estado') != 'hecho' else 'archivado'}) {parte.get('nota', '')}")
         time.sleep(VUELTA)
 
 
