@@ -114,10 +114,16 @@ class InstagramClient:
         # se envía desde el id de la cuenta de Instagram.
         self._envio = envio_id or "me"
         self._headers = {"Authorization": f"Bearer {token}"}
+        # graph.instagram.com documenta el token como parámetro (access_token); se manda así además de la cabecera.
+        self._token_en_url = host == "graph.instagram.com"
+        self._token = token
+
+    def _p(self, extra: dict | None = None) -> dict:
+        return {**(extra or {}), **({"access_token": self._token} if self._token_en_url else {})}
 
     def enviar_texto(self, igsid: str, texto: str) -> dict:
         """Solo se puede contestar a quien escribió en las últimas 24 h (regla de Instagram)."""
-        resp = self._http.post(f"{self._base}/{self._envio}/messages", headers=self._headers, json={
+        resp = self._http.post(f"{self._base}/{self._envio}/messages", headers=self._headers, params=self._p(), json={
             "recipient": {"id": igsid}, "message": {"text": texto[:1000]}, "messaging_type": "RESPONSE"})
         if resp.is_error:
             log.error("Instagram rechazó el envío (%s): %s", resp.status_code, resp.text[:500])
@@ -127,7 +133,7 @@ class InstagramClient:
     def usuario(self, igsid: str) -> str:
         """Nombre de usuario (o nombre) de quien escribe. Si falla, cadena vacía."""
         try:
-            r = self._http.get(f"{self._base}/{igsid}", headers=self._headers, params={"fields": "username,name"})
+            r = self._http.get(f"{self._base}/{igsid}", headers=self._headers, params=self._p({"fields": "username,name"}))
             if r.is_error:
                 return ""
             d = r.json()
@@ -138,12 +144,12 @@ class InstagramClient:
     def suscribir_pagina(self, pagina_id: str) -> httpx.Response:
         """Pide a Meta que mande a esta app los mensajes de la página (idempotente)."""
         return self._http.post(f"{self._base}/{pagina_id}/subscribed_apps", headers=self._headers,
-                               params={"subscribed_fields": "messages,messaging_postbacks"})
+                               params=self._p({"subscribed_fields": "messages,messaging_postbacks"}))
 
     def responder_comentario(self, comentario_id: str, texto: str) -> dict:
         """Respuesta pública bajo un comentario."""
         resp = self._http.post(f"{self._base}/{comentario_id}/replies", headers=self._headers,
-                               data={"message": texto[:2000]})
+                               params=self._p(), data={"message": texto[:2000]})
         if resp.is_error:
             log.error("Instagram rechazó la respuesta al comentario (%s): %s", resp.status_code, resp.text[:500])
         resp.raise_for_status()
@@ -151,7 +157,7 @@ class InstagramClient:
 
     def respuesta_privada(self, comentario_id: str, texto: str) -> dict:
         """Mensaje privado a quien comentó. Instagram solo deja uno por comentario y en los 7 días siguientes."""
-        resp = self._http.post(f"{self._base}/{self._envio}/messages", headers=self._headers, json={
+        resp = self._http.post(f"{self._base}/{self._envio}/messages", headers=self._headers, params=self._p(), json={
             "recipient": {"comment_id": comentario_id}, "message": {"text": texto[:1000]}})
         if resp.is_error:
             log.error("Instagram rechazó la respuesta privada (%s): %s", resp.status_code, resp.text[:500])
@@ -159,13 +165,13 @@ class InstagramClient:
         return resp.json()
 
     def perfil(self) -> dict:
-        r = self._http.get(f"{self._base}/{self._envio}", headers=self._headers, params={
-            "fields": "username,followers_count,follows_count,media_count"})
+        r = self._http.get(f"{self._base}/{self._envio}", headers=self._headers, params=self._p({
+            "fields": "username,followers_count,follows_count,media_count"}))
         r.raise_for_status()
         return r.json()
 
     def publicaciones(self, limite: int = 12) -> list[dict]:
-        r = self._http.get(f"{self._base}/{self._envio}/media", headers=self._headers, params={
-            "fields": "id,caption,media_type,permalink,timestamp,like_count,comments_count", "limit": limite})
+        r = self._http.get(f"{self._base}/{self._envio}/media", headers=self._headers, params=self._p({
+            "fields": "id,caption,media_type,permalink,timestamp,like_count,comments_count", "limit": limite}))
         r.raise_for_status()
         return r.json().get("data", [])
