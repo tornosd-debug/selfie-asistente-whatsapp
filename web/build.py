@@ -145,7 +145,7 @@ def visita():
 
 def tarjetas():
     return "".join(
-        f'<a class="card" href="/tratamientos/{SLUG[c["id"]]}/"><div class="ic">{ICON[c["id"]]}</div><h3>{c["name"]}</h3><p class="muted small">{c["short"]}</p><div class="from">Desde {eur(minimo(c))}</div></a>' for c in C)
+        f'<a class="card" href="/tratamientos/{SLUG[c["id"]]}/">{imagen(SLUG[c["id"]], "(min-width: 900px) 280px, 90vw") or f'<div class="ic">{ICON[c["id"]]}</div>'}<h3>{c["name"]}</h3><p class="muted small">{c["short"]}</p><div class="from">Desde {eur(minimo(c))}</div></a>' for c in C)
 
 
 def inicio():
