@@ -22,6 +22,25 @@
   $("#app").insertAdjacentHTML("beforeend", `<section id="vista-buzon" class="vista modulo buzon" hidden><div id="buzon-caja"></div></section>`);
   CARGAR_VISTA.buzon = () => pintar();
 
+  // Llegan archivos desde «Compartir» del móvil: se entra al Buzón en cuanto hay sesión y se suben
+  if (new URLSearchParams(location.search).get("compartido")) {
+    bz.compartido = true;
+    history.replaceState(null, "", location.pathname);
+    const espera = setInterval(() => { if (admin()) { clearInterval(espera); irA("buzon"); } }, 300);
+    setTimeout(() => clearInterval(espera), 20000);
+  }
+  async function recogerCompartidos() {
+    bz.compartido = false;
+    const c = await caches.open("olivia-compartido");
+    const archivos = [];
+    for (const k of await c.keys()) {
+      const r = await c.match(k);
+      archivos.push(new File([await r.blob()], decodeURIComponent(r.headers.get("X-Nombre") || "documento"), { type: r.headers.get("Content-Type") || "" }));
+      await c.delete(k);
+    }
+    if (archivos.length) subir(archivos);
+  }
+
   const pase = () => { const p = localStorage.getItem("pase"); return p ? { Authorization: `Bearer ${p}` } : {}; };
 
   async function pintar() {
@@ -35,17 +54,23 @@
           <b>Arrastra los archivos aquí</b><span>o pulsa para elegirlos (se pueden subir varios a la vez)</span>
           <input type="file" id="bz-archivos" accept="application/pdf,image/*" multiple hidden>
         </label>
+        <label class="bz-foto secundario boton">📷 Hacer foto con el móvil
+          <input type="file" id="bz-camara" accept="image/*" capture="environment" hidden>
+        </label>
         <ul id="bz-progreso" class="bz-progreso"></ul>
         <div id="bz-lista"></div>
         <details class="tarjeta"><summary>Carpeta del ordenador que se sube sola</summary>
           <p class="nota">Si prefieres una carpeta tipo Dropbox en tu ordenador: el script <code>scripts/buzon_carpeta.py</code> del repositorio vigila una carpeta y sube cada archivo nuevo aquí. Se ejecuta con Python 3 y no necesita instalar nada. Instrucciones en <code>docs/buzon.md</code>.</p></details>`;
       const zona = $("#bz-zona"), entrada = $("#bz-archivos");
       entrada.addEventListener("change", () => { subir([...entrada.files]); entrada.value = ""; });
+      const camara = $("#bz-camara");
+      camara.addEventListener("change", () => { subir([...camara.files]); camara.value = ""; });
       zona.addEventListener("dragover", (e) => { e.preventDefault(); zona.classList.add("sobre"); });
       zona.addEventListener("dragleave", () => zona.classList.remove("sobre"));
       zona.addEventListener("drop", (e) => { e.preventDefault(); zona.classList.remove("sobre"); subir([...e.dataTransfer.files]); });
     }
     await recargar();
+    if (bz.compartido) recogerCompartidos();
   }
 
   async function recargar() {

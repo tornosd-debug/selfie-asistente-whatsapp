@@ -83,6 +83,12 @@ def reservar_sin_barra() -> RedirectResponse:
     return RedirectResponse("/reservar/")
 
 
+@app.post("/equipo/compartir", include_in_schema=False)
+def compartir_sin_sw() -> RedirectResponse:
+    """«Compartir» desde el móvil lo recoge el service worker; si aún no está instalado, se abre la app sin más."""
+    return RedirectResponse("/equipo/", status_code=303)
+
+
 @app.get("/equipo", include_in_schema=False)
 def equipo_sin_barra() -> RedirectResponse:
     return RedirectResponse("/equipo/")
