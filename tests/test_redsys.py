@@ -107,3 +107,13 @@ def test_senal_segun_duracion(cliente_api):
     r = c.get("/api/v1/pagos/senal", params={"servicio_id": ids[0]}, headers=H).json()
     assert r["senal"] == 40.0 and r["regla"]["porcentaje"] == 50
     assert c.get("/api/v1/pagos/senal", params={"servicio_id": ids[1]}, headers=H).json()["senal"] == 0
+
+
+def test_excepcion_manual_solo_sobre_pagos_cobrados(tpv):
+    _, _, c = tpv
+    p = c.post("/api/v1/pagos", json={"importe": 40, "concepto": "Señal corporal", "tipo": "senal"}, headers=H).json()
+    assert c.post(f"/api/v1/pagos/{p['id']}/excepcion", json={"accion": "devolver", "motivo": "Enfermedad"}, headers=H).status_code == 409
+    c.post("/api/v1/pagos/redsys/notificacion", data=aviso(f"{p['id']:012d}", 4000))
+    r = c.post(f"/api/v1/pagos/{p['id']}/excepcion", json={"accion": "devolver", "motivo": "Enfermedad con justificante"}, headers=H)
+    assert r.status_code == 200 and r.json()["excepcion"] == "devolver" and r.json()["excepcion_motivo"].startswith("Enfermedad")
+    assert c.post(f"/api/v1/pagos/{p['id']}/excepcion", json={"accion": "otra", "motivo": "xxx"}, headers=H).status_code == 422

@@ -8,7 +8,7 @@ texto aquí y sube VERSION: la versión aceptada se guarda con cada pago.
 import os
 from decimal import ROUND_HALF_UP, Decimal
 
-VERSION = "borrador-2"
+VERSION = "borrador-3"
 
 
 def reglas() -> dict:
@@ -34,9 +34,11 @@ COMUNES = [
 
 POR_TIPO = {
     "senal": [
-        "La señal se descuenta del precio del servicio el día de tu cita.",
+        "La señal es una cantidad que pagas por adelantado para reservar tu hueco y se descuenta del precio del servicio el día de tu cita.",
         f"Si anulas o cambias la cita con al menos {reglas()['horas']} horas de antelación, te devolvemos la señal completa o la pasamos a la nueva fecha.",
-        f"Si anulas con menos de {reglas()['horas']} horas o no te presentas, la señal no se devuelve.",
+        f"Si anulas con menos de {reglas()['horas']} horas o no te presentas, pierdes la señal: es lo que cuesta mantener reservado tu tiempo y el de la profesional, que ya no podemos ofrecer a otra clienta. No se te cobra nada más.",
+        "Si somos nosotras quienes anulamos la cita y no te ofrecemos otra fecha que te venga bien, te devolvemos la señal y además otra cantidad igual.",
+        "Si una causa justificada te impide venir (enfermedad, urgencia familiar…), escríbenos: estudiamos tu caso y podemos mantener la señal para otra fecha.",
     ],
     "bono": [
         "Tienes 14 días naturales desde la compra para desistir y recibir el importe íntegro, siempre que no hayas usado ninguna sesión.",
