@@ -1,0 +1,178 @@
+"""Histórico de Flowww: importación, emparejado prudente, totales y cadena única de migraciones."""
+from __future__ import annotations
+
+import gzip
+import io
+import json
+import re
+import time
+from datetime import date
+from pathlib import Path
+
+from sqlalchemy import select
+
+from app.nucleo.flowww import _leer_paquete, cargar, historial_de, normalizar_equipo, repartir_enero_2022, resumen
+from app.nucleo.modelos import Clienta, FlowwwClienta, FlowwwLinea
+from tests.test_equipo import ADMIN
+from tests.test_nucleo import FakeKoibox, cliente_api, entorno  # noqa: F401
+
+
+def L(ticket, fecha, cliente, producto="Axilas (M)", total=10.0, **extra):
+    return dict(ticket=ticket, fecha=fecha, cliente=cliente, familia="02. Cera Mujer", producto=producto,
+                tipo="Servicio sin parámetros", unidades=1, total=total, base=total / 1.21, iva=total - total / 1.21,
+                vendedor="4 MAITE", profesional="3 ROCIO", sesion=1, rect=False, **extra)
+
+
+def paquete():
+    clientas = [
+        dict(id=1, nombre="Elvira", apellido1="Sanchez", email="elvira@x.es", movil="600000001", en_listado=True),
+        dict(id=2, nombre="Lucy", apellido1="Gil", email="", movil="600000002", nacimiento="1990-01-01", en_listado=True),
+        dict(id=3, nombre="Marta", apellido1="Sanz", email="", movil="600000003", nacimiento="1975-05-05", en_listado=True),
+        dict(id=4, nombre="Ana", apellido1="Mora", email="", movil="", en_listado=False),
+        dict(id=5, nombre="Pepa", apellido1="Nueva", email="", movil="", en_listado=False),
+        dict(id=6, nombre="Rosa", apellido1="Unica", email="", movil="600000006", en_listado=True),
+    ]
+    lineas = [L("1T/1", "2022-02-01", 1), L("1T/1", "2022-02-01", 1, "Cejas", 5.0), L("1T/2", "2023-03-01", 1, total=20.0),
+              L("ESVA01SR/1", "2022-03-02", 1, "erroneo", -5.0), L("1T/3", "2022-02-02", 2), L("1T/4", "2022-02-03", 6)]
+    serie = [dict(anio=2022, mes=m, importe=1000.0 + m) for m in range(1, 13)] + \
+            [dict(anio=2023, mes=m, importe=999.0, fiscal=True) for m in range(1, 13)] + \
+            [dict(anio=2020, mes=4, importe=None, nota="covip")]
+    return dict(formato="flowww-1", clientas=clientas, lineas=lineas, pagos=[], serie=serie, familias=[])
+
+
+def fichas(n):
+    with n.sesiones() as s:
+        filas = [
+            Clienta(nombre="Elvira", apellido1="Sanchez", email="ELVIRA@x.es", movil_normalizado="34600000099"),
+            Clienta(nombre="Lucía", apellido1="Gil", fecha_nacimiento=date(1990, 1, 1), movil_normalizado="34600000002"),
+            Clienta(nombre="Marta", apellido1="Sanz", fecha_nacimiento=date(1975, 5, 5), movil_normalizado="34600000003"),
+            Clienta(nombre="Lola", apellido1="Sanz", fecha_nacimiento=date(2003, 2, 2), movil_normalizado="34600000003"),
+            Clienta(nombre="Ana", apellido1="Mora"), Clienta(nombre="Rosa", apellido1="Unica",
+                                                              movil_normalizado="34600000006")]
+        s.add_all(filas)
+        s.commit()
+        return [f.id for f in filas]
+
+
+def test_alias_de_equipo():
+    assert normalizar_equipo("3 ROCIO") == normalizar_equipo("RRRROCIO") == "ROCIO"
+    assert normalizar_equipo("5 LUCIA") != normalizar_equipo("9 LUCY")
+    assert normalizar_equipo("2 DAVID,4 MAITE") == "DAVID, MAITE"
+    assert normalizar_equipo(None) == ""
+
+
+def test_lee_paquete_gz_y_rechaza_otros():
+    crudo = json.dumps(paquete()).encode()
+    assert _leer_paquete(gzip.compress(crudo))["formato"] == "flowww-1"
+    try:
+        _leer_paquete(b"{}")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("debía rechazar un JSON que no es de Flowww")
+
+
+def test_emparejado_prudente(cliente_api):
+    _, n, _ = cliente_api
+    elvira, lucia, marta, lola, ana, rosa = fichas(n)
+    with n.sesiones() as s:
+        cifras = cargar(s, paquete())
+    assert cifras["clientas"] == 6 and cifras["lineas"] == 6
+    with n.sesiones() as s:
+        f = {x.id_flowww: x for x in s.scalars(select(FlowwwClienta))}
+    # Email (sin mayúsculas) y mismo nombre: segura, aunque el móvil sea otro
+    assert f[1].estado == "vinculada" and f[1].clienta_id == elvira
+    # Lucy no es Lucía, aunque compartan apellido, nacimiento y teléfono: no se une
+    assert f[2].estado != "vinculada" and f[2].clienta_id is None
+    # Teléfono compartido por una madre y una hija: la fecha de nacimiento decide
+    assert f[3].estado == "vinculada" and f[3].clienta_id == marta
+    # Solo el nombre no une, aunque sea el único: no hay vinculación segura
+    assert f[4].estado != "vinculada" and f[4].clienta_id is None
+    assert f[5].estado == "sin_vincular" and f[5].motivo == "sin coincidencia"
+    # Teléfono único a cada lado y mismo nombre y primer apellido: es ella
+    assert f[6].estado == "vinculada" and f[6].clienta_id == rosa
+
+
+def test_reimportar_respeta_la_decision_manual_y_no_duplica(cliente_api):
+    _, n, _ = cliente_api
+    *_, ana, _ = fichas(n)
+    with n.sesiones() as s:
+        cargar(s, paquete())
+    with n.sesiones() as s:
+        f = s.get(FlowwwClienta, 4)
+        f.clienta_id, f.estado, f.manual, f.revisada_por = ana, "vinculada", True, "Carmen"
+        s.commit()
+    with n.sesiones() as s:
+        cargar(s, paquete())
+        assert s.scalar(select(FlowwwClienta).where(FlowwwClienta.id_flowww == 4)).clienta_id == ana
+        assert len(list(s.scalars(select(FlowwwLinea)))) == 6
+        assert historial_de(s, ana)["vinculada"] is True and historial_de(s, ana)["por_anio"] == []
+
+
+def test_totales_tickets_unicos_y_serie_sin_fiscal(cliente_api):
+    _, n, _ = cliente_api
+    fichas(n)
+    with n.sesiones() as s:
+        cargar(s, paquete())
+        r = {a["anio"]: a for a in resumen(s)["anios"]}
+        # 2022: 5 líneas, 4 tickets (1T/1 tiene dos líneas; la rectificativa cuenta por su número) → importe = suma de líneas
+        assert r[2022]["tickets"] == 4 and r[2022]["tickets_importe"] == 30.0
+        assert r[2022]["serie"] == sum(1000 + m for m in range(1, 13))
+        # 2023: la serie «fiscal» no se usa para la serie de ventas
+        assert r[2023]["serie"] is None and r[2023]["solo_fiscal"] is True and r[2023]["tickets_importe"] == 20.0
+        assert 2020 not in r  # abril de 2020 («covip») queda sin importe
+        h = historial_de(s, [x.clienta_id for x in s.scalars(select(FlowwwClienta)) if x.id_flowww == 1][0])
+        assert h["por_anio"][0]["tickets"] == 2 and h["por_anio"][0]["total"] == 10.0 + 5.0 - 5.0
+
+
+def test_enero_2022_conserva_el_total_al_centimo(cliente_api):
+    _, n, _ = cliente_api
+    fichas(n)
+    p = paquete()
+    p["serie"][0]["importe"] = 15470.0
+    with n.sesiones() as s:
+        cargar(s, p)
+        dias = repartir_enero_2022(s)
+    assert dias and round(sum(d["importe"] for d in dias), 2) == 15470.0
+    assert all(date.fromisoformat(d["fecha"]).month == 1 for d in dias)
+
+
+def test_api_importar_revisar_y_historial(cliente_api):
+    _, n, c = cliente_api
+    elvira, *_ = fichas(n)
+    assert c.get("/api/v1/flowww/resumen").status_code == 401
+    datos = gzip.compress(json.dumps(paquete()).encode())
+    r = c.post("/api/v1/importar/flowww", headers=ADMIN, files={"archivo": ("flowww.json.gz", io.BytesIO(datos))})
+    assert r.status_code == 202, r.text
+    for _ in range(100):
+        estado = c.get("/api/v1/importar/flowww", headers=ADMIN).json()
+        if estado and estado[0]["fin"]:
+            break
+        time.sleep(0.1)
+    assert estado[0]["ok"] is True, estado
+    assert c.get("/api/v1/flowww/resumen", headers=ADMIN).json()["clientas"]["vinculada"] >= 2
+    h = c.get(f"/api/v1/flowww/clientas/{elvira}/historial", headers=ADMIN).json()
+    assert h["vinculada"] is True and h["ultima_visita"] == "2023-03-01"
+    cola = c.get("/api/v1/flowww/revision", headers=ADMIN).json()
+    assert cola, "Lucy/Lucía y la ficha sin móvil deben quedar para revisión o como posible familiar"
+    d = c.post(f"/api/v1/flowww/revision/{cola[0]['id_flowww']}", headers=ADMIN, json={"accion": "no_es_la_misma"})
+    assert d.json()["estado"] == "sin_vincular"
+    assert c.get("/api/v1/flowww/enero-2022", headers=ADMIN).status_code == 200
+
+
+def test_migraciones_forman_una_sola_cadena():
+    """Dos migraciones con el mismo número o con el mismo padre tumbaron producción: aquí se vigila."""
+    carpeta = Path(__file__).resolve().parent.parent / "app/nucleo/migraciones/versions"
+    revs: dict[str, str | None] = {}
+    for f in carpeta.glob("*.py"):
+        texto = f.read_text()
+        rev = re.search(r"^revision = '(\w+)'", texto, re.M).group(1)
+        down = re.search(r"^down_revision = (?:'(\w+)'|None)", texto, re.M).group(1)
+        assert rev not in revs, f"revisión repetida: {rev}"
+        revs[rev] = down
+    hijos = [d for d in revs.values() if d]
+    assert len(hijos) == len(set(hijos)), "dos migraciones cuelgan de la misma"
+    cabezas = set(revs) - set(hijos)
+    assert len(cabezas) == 1, f"hay varias cabezas: {cabezas}"
+    assert sum(1 for d in revs.values() if d is None) == 1
+    assert all(d in revs for d in revs.values() if d)

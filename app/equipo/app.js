@@ -620,6 +620,7 @@ async function abrirPdf(firmaId) {
 // --- Equipo (administración) -----------------------------------------------
 
 async function cargarEquipo() {
+  pintarFlowww();
   const select = $("#sel-profesional");
   select.innerHTML = `<option value="">Ninguna</option>` +
     estado.profesionales.filter((p) => p.activa).map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join("");
@@ -934,6 +935,67 @@ $("#form-importar-json").addEventListener("submit", async (e) => {
     salida.textContent = `Subido (${d.mb} MB). Importando…`;
     await seguirImportacionJson(salida);
     e.target.reset();
+  } catch (err) {
+    salida.innerHTML = `<span class="error">${esc(err.message)}</span>`;
+  } finally {
+    boton.disabled = false;
+  }
+});
+
+// Histórico de Flowww: subida del paquete, totales por año y cola de revisión
+async function pintarFlowww() {
+  const caja = $("#flowww-resumen");
+  const cola = $("#flowww-revision");
+  let r;
+  try { r = await api("/flowww/resumen"); } catch { return; }
+  if (!r.anios.some((a) => a.tickets)) { caja.textContent = ""; cola.innerHTML = ""; return; }
+  const euros = (v) => (v == null ? "—" : Number(v).toLocaleString("es-ES", { maximumFractionDigits: 0 }) + " €");
+  const filas = r.anios.filter((a) => a.anio >= 2020).map((a) => `<tr><td>${a.anio}</td><td>${euros(a.serie)}</td>
+    <td>${euros(a.tickets_importe)}</td><td>${a.tickets ?? "—"}</td><td>${a.diferencia == null ? "—" : euros(a.diferencia)}</td></tr>`).join("");
+  const c = r.clientas || {};
+  caja.innerHTML = `<b>Clientas de Flowww:</b> ${c.vinculada || 0} enlazadas · ${c.dudosa || 0} por revisar · ${c.sin_vincular || 0} sin enlazar.
+    <table><thead><tr><th>Año</th><th>Serie mensual</th><th>Tickets Flowww</th><th>Nº tickets</th><th>Diferencia</th></tr></thead><tbody>${filas}</tbody></table>`;
+  let items = [];
+  try { items = await api("/flowww/revision"); } catch { /* sin permiso o sin conexión */ }
+  cola.innerHTML = items.slice(0, 40).map((x) => `<div class="tarjeta" data-id="${x.id_flowww}">
+    <b>${esc(x.flowww.nombre)}</b> (Flowww${x.flowww.nacimiento ? ", nac. " + esc(x.flowww.nacimiento) : ""}) ↔
+    <b>${esc(x.olivia.nombre)}</b> (OlivIA${x.olivia.nacimiento ? ", nac. " + esc(x.olivia.nacimiento) : ""})
+    <div class="nota">${esc(x.motivo)}</div>
+    <button data-accion="vincular">Es la misma</button> <button class="secundario" data-accion="no_es_la_misma">No es la misma</button></div>`).join("");
+}
+$("#flowww-revision").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-accion]");
+  if (!b) return;
+  const id = b.closest("[data-id]").dataset.id;
+  try {
+    await api(`/flowww/revision/${id}`, { method: "POST", body: JSON.stringify({ accion: b.dataset.accion }) });
+    pintarFlowww();
+  } catch (err) { alert(err.message); }
+});
+$("#form-importar-flowww").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const salida = $(".resultado", e.target);
+  const boton = $("button", e.target);
+  boton.disabled = true;
+  salida.textContent = "Subiendo el paquete…";
+  try {
+    const r = await fetch(`${API}/importar/flowww`, { method: "POST", body: new FormData(e.target),
+      headers: { Authorization: `Bearer ${localStorage.getItem("pase")}` } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : `Error ${r.status}`);
+    salida.textContent = "Subido. Importando…";
+    for (;;) {
+      await new Promise((ok) => setTimeout(ok, 3000));
+      const lista = await api("/importar/flowww");
+      const u = lista[0];
+      if (u && u.fin) {
+        salida.innerHTML = u.error ? `<span class="error">Falló: ${esc(u.error)}</span>`
+          : `<b>Hecho.</b> ${Object.entries(u.resumen).map(([k, v]) => `${esc(k.replaceAll("_", " "))}: ${Number(v).toLocaleString("es-ES")}`).join(" · ")}`;
+        break;
+      }
+    }
+    e.target.reset();
+    pintarFlowww();
   } catch (err) {
     salida.innerHTML = `<span class="error">${esc(err.message)}</span>`;
   } finally {
