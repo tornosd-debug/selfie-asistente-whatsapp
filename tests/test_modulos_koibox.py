@@ -54,10 +54,13 @@ def test_copia_productos_y_stock(cliente_api):
     assert [p["nombre"] for p in c.get("/api/v1/productos?bajo_minimo=true", headers=ADMIN).json()] == ["Champú reparador"]
     resumen = c.get("/api/v1/catalogo/resumen", headers=ADMIN).json()
     assert resumen["total_bajo_minimo"] == 1 and resumen["valor_stock_coste"] == 14.8
-    # Lo de Koibox no se cambia aquí
-    assert c.patch(f"/api/v1/productos/{champu['id']}", headers=ADMIN, json={"precio": 20}).status_code == 409
+    # Lo de Koibox se puede cambiar en OlivIA y desde entonces la copia nocturna no lo pisa
+    assert c.patch(f"/api/v1/productos/{champu['id']}", headers=ADMIN, json={"precio": 20}).status_code == 200
     assert c.post(f"/api/v1/productos/{champu['id']}/movimientos", headers=ADMIN,
-                  json={"tipo": "entrada", "cantidad": 5}).status_code == 409
+                  json={"tipo": "entrada", "cantidad": 5}).status_code == 201
+    n.sync.catalogo()
+    champu = next(p for p in c.get("/api/v1/productos", headers=ADMIN).json() if p["nombre"] == "Champú reparador")
+    assert champu["existencias"] == 7 and champu["precio"] == 20.0 and champu["gestion_local"]
 
 
 def test_producto_propio_con_movimientos(cliente_api):

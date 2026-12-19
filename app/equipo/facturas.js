@@ -119,16 +119,14 @@ function filaLinea(l, i, solo) {
   const prop = l.propuesta_precio;
   const valorPrecio = l.precio_venta ?? prop;
   const marcado = l.precio_venta != null ? l.aplicar_precio : prop != null;
-  const koibox = l.producto?.de_koibox;
   return `<tr class="${l.dudosa ? "fa-dudosa" : ""}" data-i="${i}">
     <td><input name="descripcion" value="${esc(l.descripcion)}" ${dis}><br><input name="referencia" class="fa-ref" placeholder="referencia" value="${esc(l.referencia)}" ${dis}>
       ${l.dudosa ? `<small class="fa-aviso">Revisa esta línea</small>` : ""}</td>
     <td><input name="unidades" type="number" min="0" step="1" value="${l.unidades ?? ""}" ${dis}></td>
     <td><input name="coste_unitario" type="number" min="0" step="0.0001" value="${l.coste_unitario ?? ""}" ${dis}><small class="nota"> sin IVA</small></td>
     <td><select name="destino" ${dis}>${opcionesProducto(l)}</select>
-      ${koibox ? `<small class="fa-aviso">Su stock lo lleva Koibox: no se tocará.</small>` : ""}
-      ${l.producto && !koibox ? `<small class="nota">Coste ${l.producto.precio_coste == null ? "—" : euros(l.producto.precio_coste)} → <b>${l.coste_resultante == null ? "—" : euros(l.coste_resultante)}</b>${l.subida_coste_pct ? ` (${l.subida_coste_pct > 0 ? "+" : ""}${numero(l.subida_coste_pct, 1)} %)` : ""} · stock ${l.producto.existencias ?? 0}</small>` : ""}</td>
-    <td class="fa-precio">${l.producto && !koibox && l.accion === "stock" ? `${euros(l.producto.precio)} →
+      ${l.producto ? `<small class="nota">Coste ${l.producto.precio_coste == null ? "—" : euros(l.producto.precio_coste)} → <b>${l.coste_resultante == null ? "—" : euros(l.coste_resultante)}</b>${l.subida_coste_pct ? ` (${l.subida_coste_pct > 0 ? "+" : ""}${numero(l.subida_coste_pct, 1)} %)` : ""} · stock ${l.producto.existencias ?? 0}</small>` : ""}</td>
+    <td class="fa-precio">${l.producto && l.accion === "stock" ? `${euros(l.producto.precio)} →
       <input name="precio_venta" type="number" min="0" step="0.01" value="${valorPrecio ?? ""}" ${dis} data-propuesta="${prop ?? ""}">
       <label class="casilla nota"><input type="checkbox" name="aplicar_precio" ${marcado ? "checked" : ""} ${dis}> aplicar</label>
       ${prop != null ? `<small class="nota">Propuesta: mismo % de subida (${euros(prop)})</small>` : ""}` : l.accion === "crear" ? `<input name="precio_venta" type="number" min="0" step="0.01" value="${l.precio_venta ?? ""}" placeholder="precio de venta" ${dis}>
@@ -258,6 +256,6 @@ async function confirmarFactura(e) {
     fa.f = r.factura;
     pintarRevision();
     $("#fa-error").className = "nota";
-    $("#fa-error").textContent = `Hecho: ${s.entradas} entradas de stock, ${s.creados} productos nuevos, ${s.costes_cambiados} costes y ${s.precios_cambiados} precios de venta actualizados.${s.omitidas.length ? " No se tocaron: " + s.omitidas.join("; ") + "." : ""}`;
+    $("#fa-error").textContent = `Hecho: ${s.entradas} entradas de stock, ${s.creados} productos nuevos, ${s.costes_cambiados} costes y ${s.precios_cambiados} precios de venta actualizados.`;
   } catch (x) { err.textContent = x.message; }
 }

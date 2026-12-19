@@ -127,3 +127,25 @@ def test_permisos_y_archivos_no_validos(cliente_api):
     assert subir(c, headers=h).status_code == 403
     assert subir(c, nombre="x.docx", mime="application/msword").status_code == 400
     assert subir(c, {"es_factura": False, "lineas": []}).status_code == 422
+
+
+def test_producto_de_koibox_recibe_stock_y_la_copia_no_lo_pisa(cliente_api):
+    _, n, c = cliente_api
+    productos(n)
+    with n.sesiones() as s:
+        p = s.get(Producto, 1)
+        p.koibox_id = 501
+        s.commit()
+    f = subir(c).json()
+    assert f["lineas"][0]["producto_id"] == 1
+    r = c.post(f"/api/v1/facturas-proveedor/{f['id']}/confirmar", headers=ADMIN, json={})
+    assert r.status_code == 200, r.text
+    with n.sesiones() as s:
+        p = s.get(Producto, 1)
+        assert (p.existencias, p.precio_coste, p.gestion_local) == (20, Decimal("10.0000"), True)
+    # La copia nocturna de Koibox trae el stock y el coste antiguos: no los pisa
+    with n.sesiones() as s:
+        n.sync.guardar_producto(s, {"id": 501, "nombre": "Gel", "precio_coste": 8.0, "stock": {"existencias": 3}})
+        s.commit()
+        p = s.get(Producto, 1)
+        assert (p.existencias, p.precio_coste) == (20, Decimal("10.0000"))

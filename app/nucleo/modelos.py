@@ -715,6 +715,8 @@ class Producto(Base):
     uso_interno: Mapped[bool] = mapped_column(Boolean, default=False)
     existencias: Mapped[int | None] = mapped_column(Integer)
     stock_minimo: Mapped[int | None] = mapped_column(Integer)
+    # Editado o con stock movido en OlivIA (p. ej. por una factura): manda OlivIA y la copia de Koibox no lo pisa
+    gestion_local: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     actualizado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, onupdate=ahora)
 
 
