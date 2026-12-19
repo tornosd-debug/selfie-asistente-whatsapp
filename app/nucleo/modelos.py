@@ -1005,6 +1005,31 @@ class AjustesMarketing(Base):
     texto_cumple: Mapped[str] = mapped_column(Text, default="")
 
 
+class ReglaInstagram(Base):
+    """Palabra clave de comentarios de Instagram («LÁSER») y lo que se contesta, editable desde Marketing."""
+    __tablename__ = "reglas_instagram"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    palabra: Mapped[str] = mapped_column(String(40), unique=True)
+    respuesta_publica: Mapped[str] = mapped_column(Text, default="")
+    mensaje_privado: Mapped[str] = mapped_column(Text, default="")
+    activa: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class ComentarioInstagram(Base):
+    """Comentarios que llegaron por el webhook (uno por id, para no contestar dos veces)."""
+    __tablename__ = "comentarios_instagram"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    comentario_id: Mapped[str] = mapped_column(String(100), unique=True)
+    igsid: Mapped[str] = mapped_column(String(60), default="")
+    usuario: Mapped[str] = mapped_column(String(100), default="")
+    texto: Mapped[str] = mapped_column(Text, default="")
+    regla_id: Mapped[int | None] = mapped_column(ForeignKey("reglas_instagram.id", ondelete="SET NULL"))
+    palabra: Mapped[str] = mapped_column(String(40), default="")
+    estado: Mapped[str] = mapped_column(String(20), default="sin_regla")  # respondido | parcial | error | sin_regla
+    detalle: Mapped[str] = mapped_column(Text, default="")
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, index=True)
+
+
 class ResenaPedida(Base):
     """A quién se le pidió reseña por WhatsApp (para no pedírsela otra vez en unos meses)."""
     __tablename__ = "resenas_pedidas"

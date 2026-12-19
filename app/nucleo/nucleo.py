@@ -71,6 +71,7 @@ class Nucleo:
         # Los pone el servidor del asistente (main.py) cuando WhatsApp está configurado
         self.enviar_whatsapp: Callable[[str, str], str | None] | None = None
         self.enviar_instagram: Callable[[str, str], str | None] | None = None
+        self.instagram = None  # cliente de Instagram (comentarios y estadísticas), lo pone main.py
         self.pausar_asistente: Callable[[str], None] | None = None
         # (quién pausó: "equipo" | "asistente" | None, hasta: epoch | None)
         self.estado_asistente: Callable[[str], tuple[str | None, float | None]] | None = None

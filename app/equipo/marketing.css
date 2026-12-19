@@ -35,3 +35,12 @@
   .mk-paso .mk-barra { grid-column: 1 / -1; grid-row: 2; }
   .mk-linea { grid-template-columns: 1fr; }
 }
+
+/* Instagram: cifras y reglas de palabras clave */
+.mk-cifras { display: flex; gap: 1.5rem; margin: .5rem 0; }
+.mk-cifras div { display: grid; text-align: center; }
+.mk-cifras b { font-size: 1.4rem; }
+.mk-cifras span { font-size: .75rem; color: var(--suave); }
+.ig-regla { display: grid; gap: .4rem; padding: .7rem 0; border-top: 1px solid #eee; }
+.ig-regla textarea { width: 100%; }
+.ig-fila { display: flex; gap: .5rem; align-items: center; }
