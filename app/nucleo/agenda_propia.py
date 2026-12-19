@@ -1,0 +1,417 @@
+"""«Modo OlivIA»: la agenda del asistente (WhatsApp y web de reservas) sin escribir nada en Koibox.
+
+Decisión de david (19-dic-2026): que OlivIA trabaje solo en su sistema para no depender de Koibox.
+Esta clase cumple el mismo contrato que KoiboxClient (app/agenda.py), pero lee y escribe en la base de
+datos del núcleo. Las citas reales de Koibox siguen entrando con la copia, así que los huecos son realistas;
+las que crea el asistente llevan origen «olivia» (la copia de Koibox nunca las toca) y se ven en la agenda
+del equipo.
+
+Todos los ids que ve el asistente son los de OlivIA (clientas.id, servicios.id, profesionales.id, citas.id),
+no los de Koibox. Servicios con espera (tinte…): la profesional solo está ocupada en las fases de trabajo.
+"""
+from __future__ import annotations
+
+import logging
+import re
+import time as _time
+from collections.abc import Mapping
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, selectinload
+
+from ..koibox import KoiboxError, Servicio as ServicioAgenda
+from .comunicacion import clientas_por_telefono, reenlazar_conversaciones
+from .horarios import DIAS, _horario_de_semana, _min
+from .modelos import (Bloqueo, Cita, Clienta, DiaEspecial, EstadoCita, Horario, Profesional, Recurso, Servicio,
+                      servicio_profesionales)
+from .sync import normalizar_movil
+
+log = logging.getLogger("selfie.agenda_propia")
+
+ORIGEN = "olivia"
+PASO_MIN = 15
+CATEGORIA_COMBINADOS = "Servicios combinados"
+NO_OCUPA = re.compile(r"anulad|perdid|eliminad", re.I)
+
+
+def _min_t(t: time) -> int:
+    return t.hour * 60 + t.minute
+
+
+def _hhmm(minutos: int) -> str:
+    return f"{minutos // 60:02d}:{minutos % 60:02d}"
+
+
+def _hora(minutos: int) -> time:
+    return time(minutos // 60, minutos % 60)
+
+
+def fases_de(servicios: list[Servicio]) -> tuple[list[tuple[int, int]], int]:
+    """(tramos de trabajo relativos al inicio, duración total). Los servicios van uno tras otro; un servicio
+    sin fases es un único tramo de trabajo. La espera no ocupa a la profesional."""
+    trabajo, t = [], 0
+    for sv in servicios:
+        fases = sorted(sv.fases, key=lambda f: f.orden)
+        if not fases:
+            if (sv.duracion_min or 0) > 0:
+                trabajo.append((t, t + sv.duracion_min))
+            t += sv.duracion_min or 0
+            continue
+        for f in fases:
+            if f.tipo == "trabajo" and f.duracion_min > 0:
+                trabajo.append((t, t + f.duracion_min))
+            t += f.duracion_min or 0
+    return trabajo, t
+
+
+def intervalos_ocupada(c: Cita) -> list[tuple[int, int]]:
+    """Minutos del día en que la profesional de esa cita está de verdad ocupada (sin sus esperas)."""
+    if c.hora_inicio is None:
+        return []
+    ini = _min_t(c.hora_inicio)
+    fin = _min_t(c.hora_fin) if c.hora_fin else ini + (sum(x.duracion_min or 0 for x in c.servicios) or 30)
+    fin = max(fin, ini + 1)
+    if c.servicios and any(f.tipo == "espera" for sv in c.servicios for f in sv.fases):
+        trabajo, total = fases_de(list(c.servicios))
+        if total == fin - ini and trabajo:
+            return [(ini + a, ini + b) for a, b in trabajo]
+    return [(ini, fin)]
+
+
+def _se_pisan(a: int, b: int, c: int, d: int) -> bool:
+    return a < d and c < b
+
+
+def _grupo(nombre: str) -> str:
+    """«Cabina 1» y «Cabina 2» son alternativas; «Láser diodo» es otro grupo."""
+    return re.sub(r"[\s\-_]*\d+$", "", nombre.strip()).lower() or nombre.lower()
+
+
+class EmpleadasOlivia(Mapping):
+    """{"id de OlivIA": "nombre"} de quienes aceptan citas del asistente. Se relee cada minuto, así un alta o
+    una baja en Configuración se nota sin reiniciar. Si EMPLEADAS_JSON (ids de Koibox) lista a alguien, solo
+    esas; si está vacío, todas las activas."""
+
+    def __init__(self, sesiones, permitidas_koibox: Mapping[str, str] | None = None):
+        self._sesiones = sesiones
+        self._permitidas = {str(k) for k in (permitidas_koibox or {})}
+        self._datos: dict[str, str] = {}
+        self._hasta = 0.0
+
+    def _cargar(self) -> dict[str, str]:
+        if _time.monotonic() > self._hasta:
+            with self._sesiones() as s:
+                q = select(Profesional).where(Profesional.activa.is_(True)).order_by(
+                    Profesional.orden.is_(None), Profesional.orden, Profesional.nombre)
+                datos = {str(p.id): p.nombre for p in s.scalars(q)
+                         if not self._permitidas or str(p.koibox_id) in self._permitidas}
+            self._datos, self._hasta = datos, _time.monotonic() + 60
+        return self._datos
+
+    def __getitem__(self, k):
+        return self._cargar()[k]
+
+    def __iter__(self):
+        return iter(self._cargar())
+
+    def __len__(self):
+        return len(self._cargar())
+
+
+class AgendaOlivia:
+    """Implementa app.agenda.Agenda sobre la base de datos del núcleo."""
+
+    def __init__(self, sesiones, empleadas: Mapping[str, str] | None = None):
+        self._sesiones = sesiones
+        self.empleadas = empleadas if empleadas is not None else EmpleadasOlivia(sesiones)
+        self._servicios: list[ServicioAgenda] | None = None
+        self._servicios_hasta = 0.0
+
+    # --- Servicios ----------------------------------------------------------
+    def servicios(self) -> list[ServicioAgenda]:
+        if self._servicios is not None and _time.monotonic() < self._servicios_hasta:
+            return self._servicios
+        with self._sesiones() as s:
+            q = (select(Servicio).options(selectinload(Servicio.categoria), selectinload(Servicio.fases))
+                 .where(Servicio.activo.is_(True), Servicio.online.is_(True), Servicio.precio > 0,
+                        Servicio.duracion_min > 0).order_by(Servicio.nombre))
+            lista = []
+            for sv in s.scalars(q):
+                con_espera = any(f.tipo == "espera" for f in sv.fases)
+                categoria = CATEGORIA_COMBINADOS if con_espera else (sv.categoria.nombre if sv.categoria else "")
+                lista.append(ServicioAgenda(id=sv.id, nombre=(sv.nombre or "").strip(), precio=float(sv.precio),
+                                            duracion_min=int(sv.duracion_min), categoria=categoria))
+        self._servicios, self._servicios_hasta = lista, _time.monotonic() + 60
+        return lista
+
+    def servicio(self, servicio_id: int) -> ServicioAgenda | None:
+        return next((x for x in self.servicios() if x.id == servicio_id), None)
+
+    # --- Huecos -------------------------------------------------------------
+    def horas_disponibles(self, fecha: str, servicio_ids: list[int], empleada_id: int | None = None) -> list[dict]:
+        dia = date.fromisoformat(fecha)
+        with self._sesiones() as s:
+            return self._huecos(s, dia, servicio_ids, empleada_id)
+
+    def _servicios_orm(self, s: Session, ids: list[int]) -> list[Servicio] | None:
+        if not ids:
+            return None
+        encontrados = {x.id: x for x in s.scalars(select(Servicio).options(
+            selectinload(Servicio.fases), selectinload(Servicio.profesionales), selectinload(Servicio.recursos))
+            .where(Servicio.id.in_(ids)))}
+        if any(i not in encontrados for i in ids):
+            return None
+        return [encontrados[i] for i in ids]
+
+    def _cerrado(self, s: Session, dia: date) -> bool:
+        return s.scalar(select(DiaEspecial.id).where(
+            DiaEspecial.tipo == "festivo",
+            (DiaEspecial.fecha == dia) | (DiaEspecial.mes_dia == dia.strftime("%m-%d"))).limit(1)) is not None
+
+    def _huecos(self, s: Session, dia: date, servicio_ids: list[int], empleada_id: int | None) -> list[dict]:
+        servicios = self._servicios_orm(s, servicio_ids)
+        if not servicios or self._cerrado(s, dia):
+            return []
+        trabajo, total = fases_de(servicios)
+        if not trabajo:
+            return []
+        # Quién puede hacerlo: las que hacen todos los servicios (si un servicio no lista a nadie, cualquiera)
+        elegibles: set[int] | None = None
+        for sv in servicios:
+            ids = {p.id for p in sv.profesionales}
+            if ids:
+                elegibles = ids if elegibles is None else elegibles & ids
+        permitidas = {int(k) for k in self.empleadas}
+        profesionales = [p for p in s.scalars(select(Profesional).where(Profesional.activa.is_(True)))
+                         if p.id in permitidas and (elegibles is None or p.id in elegibles)
+                         and (not empleada_id or p.id == empleada_id)]
+        if not profesionales:
+            return []
+        horarios: dict[int, list[Horario]] = {}
+        for h in s.scalars(select(Horario).where(Horario.profesional_id.in_([p.id for p in profesionales]))
+                           .order_by(Horario.id)):
+            horarios.setdefault(h.profesional_id, []).append(h)
+        bloqueos: dict[int, list[tuple[int, int]]] = {}
+        for b in s.scalars(select(Bloqueo).where(Bloqueo.fecha == dia)):
+            ini = _min_t(b.hora_inicio) if b.hora_inicio else 0
+            fin = _min_t(b.hora_fin) if b.hora_fin else 24 * 60
+            bloqueos.setdefault(b.profesional_id, []).append((ini, fin))
+        citas = list(s.scalars(select(Cita).options(
+            selectinload(Cita.estado), selectinload(Cita.servicios).selectinload(Servicio.fases),
+            selectinload(Cita.recursos)).where(Cita.fecha == dia, Cita.borrada_en_koibox.is_(False))))
+        vivas = [c for c in citas if c.hora_inicio and not (c.estado and NO_OCUPA.search(c.estado.nombre or ""))]
+        ocupada: dict[int, list[tuple[int, int]]] = {}
+        por_recurso: dict[int, list[tuple[int, int]]] = {}
+        for c in vivas:
+            if c.profesional_id:
+                ocupada.setdefault(c.profesional_id, []).extend(intervalos_ocupada(c))
+            fin = _min_t(c.hora_fin) if c.hora_fin else _min_t(c.hora_inicio) + (
+                sum(x.duracion_min or 0 for x in c.servicios) or 30)
+            for r in c.recursos:
+                por_recurso.setdefault(r.id, []).append((_min_t(c.hora_inicio), max(fin, _min_t(c.hora_inicio) + 1)))
+        grupos = self._grupos_de_recursos(servicios)
+
+        anio, semana, _ = dia.isocalendar()
+        salida = []
+        for p in profesionales:
+            h = _horario_de_semana(horarios.get(p.id, []), anio, semana)
+            tramos = []
+            for t in ((h.tramos or {}).get(DIAS[dia.weekday()]) or []) if h else []:
+                if t and len(t) == 2 and _min(t[0]) is not None and _min(t[1]) is not None:
+                    tramos.append((_min(t[0]), _min(t[1])))
+            if not tramos:
+                continue
+            libres_no = ocupada.get(p.id, []) + bloqueos.get(p.id, []) + bloqueos.get(None, [])
+            primero = min(a for a, _ in tramos)
+            ultimo = max(b for _, b in tramos)
+            inicio = (primero + PASO_MIN - 1) // PASO_MIN * PASO_MIN
+            for t0 in range(inicio, ultimo, PASO_MIN):
+                if not all(any(a <= t0 + x and t0 + y <= b for a, b in tramos) for x, y in trabajo):
+                    continue
+                if any(_se_pisan(t0 + x, t0 + y, a, b) for x, y in trabajo for a, b in libres_no):
+                    continue
+                if not self._recursos_libres(grupos, por_recurso, t0, t0 + total):
+                    continue
+                salida.append({"user": p.id, "hora": _hhmm(t0)})
+        return sorted(salida, key=lambda h: (h["hora"], h["user"]))
+
+    @staticmethod
+    def _grupos_de_recursos(servicios: list[Servicio]) -> list[list[Recurso]]:
+        grupos: dict[str, dict[int, Recurso]] = {}
+        for sv in servicios:
+            for r in sv.recursos:
+                if r.activo and not r.eliminado:
+                    grupos.setdefault(_grupo(r.nombre), {})[r.id] = r
+        return [list(g.values()) for g in grupos.values()]
+
+    @staticmethod
+    def _elegir_recursos(grupos: list[list[Recurso]], por_recurso: dict[int, list[tuple[int, int]]],
+                         ini: int, fin: int) -> list[Recurso] | None:
+        """Un recurso libre de cada grupo (en «Cabina 1/2» vale cualquiera), o None si algún grupo está lleno."""
+        elegidos = []
+        for miembros in grupos:
+            libre = next((r for r in miembros if sum(1 for a, b in por_recurso.get(r.id, [])
+                                                    if _se_pisan(ini, fin, a, b)) < r.capacidad), None)
+            if libre is None:
+                return None
+            elegidos.append(libre)
+        return elegidos
+
+    def _recursos_libres(self, grupos, por_recurso, ini: int, fin: int) -> bool:
+        return self._elegir_recursos(grupos, por_recurso, ini, fin) is not None
+
+    # --- Citas --------------------------------------------------------------
+    def crear_cita(self, *, fecha: str, hora_inicio: str, servicio_ids: list[int], empleada_id: int,
+                   cliente_id: int, titulo: str, observaciones: str = "") -> dict:
+        dia = date.fromisoformat(fecha)
+        with self._sesiones() as s:
+            servicios = self._servicios_orm(s, servicio_ids)
+            if not servicios:
+                raise KoiboxError("Servicio desconocido")
+            if s.get(Clienta, cliente_id) is None:
+                raise KoiboxError("Cliente desconocido")
+            # Última comprobación dentro de la misma transacción: el hueco puede haberse ocupado
+            if not any(h["hora"] == hora_inicio[:5] and h["user"] == empleada_id
+                       for h in self._huecos(s, dia, servicio_ids, empleada_id)):
+                raise KoiboxError("Ese hueco ya está ocupado")
+            _, total = fases_de(servicios)
+            ini = _min(hora_inicio)
+            ocupacion: dict[int, list[tuple[int, int]]] = {}
+            for c in s.scalars(select(Cita).options(selectinload(Cita.estado), selectinload(Cita.recursos),
+                                                    selectinload(Cita.servicios))
+                               .where(Cita.fecha == dia, Cita.borrada_en_koibox.is_(False))):
+                if c.hora_inicio and not (c.estado and NO_OCUPA.search(c.estado.nombre or "")):
+                    fin_c = _min_t(c.hora_fin) if c.hora_fin else _min_t(c.hora_inicio) + 30
+                    for r in c.recursos:
+                        ocupacion.setdefault(r.id, []).append((_min_t(c.hora_inicio), fin_c))
+            recursos = self._elegir_recursos(self._grupos_de_recursos(servicios), ocupacion, ini, ini + total) or []
+            pendiente = s.scalar(select(EstadoCita).where(func.lower(EstadoCita.nombre) == "pendiente"))
+            cita = Cita(origen=ORIGEN, fecha=dia, hora_inicio=_hora(ini), hora_fin=_hora(min(ini + total, 24 * 60 - 1)),
+                        profesional_id=empleada_id, clienta_id=cliente_id, estado_id=pendiente.id if pendiente else None,
+                        titulo=titulo[:300], observaciones=observaciones, notas="Reservada por OlivIA (asistente)",
+                        precio=sum((x.precio or Decimal(0) for x in servicios), Decimal(0)))
+            cita.servicios = servicios
+            cita.recursos = recursos
+            s.add(cita)
+            s.commit()
+            return self._dic(cita)
+
+    def _dic(self, c: Cita) -> dict:
+        """La cita con la forma que espera el asistente (la misma que daba Koibox)."""
+        propia = c.origen == ORIGEN and c.koibox_id is None
+        return {
+            "id": c.id, "fecha": c.fecha.isoformat(),
+            "hora_inicio": c.hora_inicio.strftime("%H:%M") if c.hora_inicio else "",
+            "hora_fin": c.hora_fin.strftime("%H:%M") if c.hora_fin else "",
+            "titulo": c.titulo or "", "observaciones": c.observaciones or "",
+            "user": {"id": c.profesional_id, "text": c.profesional.nombre if c.profesional else ""},
+            "estado": {"id": c.estado_id, "nombre": c.estado.nombre if c.estado else ""},
+            "servicios": [x.id for x in c.servicios],
+            # Una cita copiada de Koibox no se cambia desde aquí: Koibox no se enteraría y la copia la pisaría
+            "parent": None if propia else -1, "solo_recepcion": not propia,
+        }
+
+    def citas_de_cliente(self, cliente_id: int, desde: str) -> list[dict]:
+        with self._sesiones() as s:
+            q = (select(Cita).options(selectinload(Cita.profesional), selectinload(Cita.estado),
+                                      selectinload(Cita.servicios))
+                 .where(Cita.clienta_id == cliente_id, Cita.fecha >= date.fromisoformat(desde),
+                        Cita.borrada_en_koibox.is_(False)).order_by(Cita.fecha, Cita.hora_inicio))
+            return [self._dic(c) for c in s.scalars(q)]
+
+    def actualizar_cita(self, cita_id: int, cambios: dict) -> dict:
+        with self._sesiones() as s:
+            c = s.get(Cita, int(cita_id))
+            if c is None:
+                raise KoiboxError("La cita no existe")
+            if c.origen != ORIGEN or c.koibox_id is not None:
+                raise KoiboxError("Esta cita es de Koibox: se cambia en Koibox")
+            if "fecha" in cambios:
+                c.fecha = date.fromisoformat(str(cambios["fecha"])[:10])
+            if "hora_inicio" in cambios:
+                c.hora_inicio = _hora(_min(str(cambios["hora_inicio"])))
+            if "hora_fin" in cambios:
+                c.hora_fin = _hora(_min(str(cambios["hora_fin"])))
+            if "user" in cambios:
+                c.profesional_id = int(cambios["user"])
+            if cambios.get("titulo"):
+                c.titulo = str(cambios["titulo"])[:300]
+            if "observaciones" in cambios:
+                c.observaciones = str(cambios["observaciones"] or "")
+            if cambios.get("estado") is not None:
+                e = cambios["estado"]
+                eid = int(e.get("id") if isinstance(e, dict) else e)
+                if s.get(EstadoCita, eid) is None:
+                    raise KoiboxError("Ese estado no existe")
+                c.estado_id = eid
+            s.commit()
+            s.refresh(c)
+            return self._dic(c)
+
+    def estado_anulada_id(self) -> int:
+        """Id del estado «Anulada» (se crea si no existe)."""
+        with self._sesiones() as s:
+            estados = list(s.scalars(select(EstadoCita).order_by(EstadoCita.id)))
+            exacto = next((e for e in estados if (e.nombre or "").strip().lower() == "anulada"), None)
+            elegido = exacto or next((e for e in estados if "anulad" in (e.nombre or "").lower()), None)
+            if elegido is None:
+                elegido = EstadoCita(nombre="Anulada")
+                s.add(elegido)
+                s.commit()
+            return elegido.id
+
+    # --- Clientes -----------------------------------------------------------
+    @staticmethod
+    def _cliente(c: Clienta) -> dict:
+        return {"id": c.id, "nombre": c.nombre, "apellido1": c.apellido1, "apellido2": c.apellido2,
+                "movil": c.movil, "email": c.email}
+
+    def buscar_cliente_por_movil(self, movil: str) -> dict | None:
+        fichas = self.clientes_por_movil(movil, 1)
+        return fichas[0] if fichas else None
+
+    def clientes_por_movil(self, movil: str, maximo: int = 10) -> list[dict]:
+        with self._sesiones() as s:
+            return [self._cliente(c) for c in clientas_por_telefono(s, movil, maximo)]
+
+    def crear_cliente(self, *, telefono: str, nombre: str, apellido1: str = "", apellido2: str = "",
+                      email: str = "", fecha_nacimiento: str = "", sexo: str = "",
+                      origen: str = "WhatsApp") -> dict:
+        digitos = normalizar_movil(telefono)
+        with self._sesiones() as s:
+            c = Clienta(nombre=nombre.strip()[:120], apellido1=apellido1.strip()[:120], apellido2=apellido2.strip()[:120],
+                        movil=digitos[2:] if digitos.startswith("34") and len(digitos) == 11 else digitos,
+                        movil_normalizado=digitos, email=email.strip()[:200], activa=True,
+                        fecha_alta=date.today().isoformat(),
+                        # Sin consentimiento de publicidad: se activa solo si lo da
+                        acepta_email=False, acepta_sms=False,
+                        notas=(f"Alta por {origen}. " + ("Sexo deducido por OlivIA a partir del nombre: corregidlo "
+                                                          "si no es así." if sexo in ("h", "m") else "")).strip())
+            if fecha_nacimiento:
+                try:
+                    c.fecha_nacimiento = date.fromisoformat(fecha_nacimiento[:10])
+                except ValueError:
+                    pass
+            s.add(c)
+            s.flush()
+            reenlazar_conversaciones(s, c)
+            s.commit()
+            return self._cliente(c)
+
+    def actualizar_cliente(self, cliente_id: int, cambios: dict) -> dict:
+        with self._sesiones() as s:
+            c = s.get(Clienta, int(cliente_id))
+            if c is None:
+                raise KoiboxError("Cliente desconocido")
+            for campo in ("nombre", "apellido1", "apellido2", "email"):
+                if cambios.get(campo):
+                    setattr(c, campo, str(cambios[campo]).strip()[:200])
+            if cambios.get("fecha_nacimiento"):
+                try:
+                    c.fecha_nacimiento = date.fromisoformat(str(cambios["fecha_nacimiento"])[:10])
+                except ValueError:
+                    raise KoiboxError("Fecha de nacimiento no válida") from None
+            s.commit()
+            return self._cliente(c)
