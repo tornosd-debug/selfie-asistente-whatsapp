@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from app.nucleo.modelos import (BonoVendido, Clienta, EventoSif, MovimientoCaja, Producto, Profesional, Servicio, TicketPropio,
+from app.nucleo.modelos import (BonoVendido, Clienta, EventoSif, MovimientoCaja, MovimientoStock, Producto, Profesional, Servicio, TicketPropio,
                                 Venta)
 from app.nucleo.tickets import comprobar_cadenas, huella_registro
 from tests.test_equipo import ADMIN
@@ -203,3 +203,38 @@ def test_las_migraciones_forman_una_sola_cadena():
     cfg = Config()
     cfg.set_main_option("script_location", str(Path("app/nucleo/migraciones").resolve()))
     assert len(ScriptDirectory.from_config(cfg).get_heads()) == 1
+
+
+def test_stock_baja_al_vender_y_vuelve_al_devolver(cliente_api):
+    _, n, c = cliente_api
+    maite, eva, laser, champu = _datos(n)
+    with n.sesiones() as s:
+        s.get(Producto, champu).existencias = 3
+        s.commit()
+    _encender(c)
+    r = c.post("/api/v1/tickets/cobrar", headers=ADMIN, json={"forma_pago": "Efectivo", "lineas": [{"producto_id": champu, "precio": 12.10, "cantidad": 2}]}).json()
+    with n.sesiones() as s:
+        assert s.get(Producto, champu).existencias == 1
+    c.post(f"/api/v1/tickets/{r['ticket']['id']}/devolver", headers=ADMIN, json={"motivo": "No lo quiere"})
+    with n.sesiones() as s:
+        assert s.get(Producto, champu).existencias == 3
+        assert [m.tipo for m in s.query(MovimientoStock).order_by(MovimientoStock.id)] == ["salida", "entrada"]
+
+
+def test_vender_tarjeta_regalo_y_pack_y_devolver(cliente_api):
+    _, n, c = cliente_api
+    maite, eva, laser, _ = _datos(n)
+    _encender(c)
+    r = c.post("/api/v1/tickets/cobrar", headers=ADMIN, json={"forma_pago": "Tarjeta", "lineas": [
+        {"concepto": "Tarjeta regalo 50 €", "tipo": "tarjeta_regalo", "precio": 50, "tarjeta": {"para": "Ana", "de": "Eva"}}]}).json()
+    codigo = r["tarjetas"][0]["codigo"]
+    assert codigo.startswith("SB-")
+    # se paga otro ticket con ella
+    p = c.post("/api/v1/tickets/cobrar", headers=ADMIN, json={"lineas": [{"servicio_id": laser, "precio": 30}],
+                                                              "pagos": [{"forma": "Tarjeta regalo", "importe": 30, "codigo": codigo}]})
+    assert p.status_code == 201
+    # ya gastada en parte: no se puede devolver
+    assert c.post(f"/api/v1/tickets/{r['ticket']['id']}/devolver", headers=ADMIN, json={"motivo": "Quiere el dinero"}).status_code == 409
+    pack = {"concepto": "Pack 3 láser", "tipo": "pack", "precio": 75, "bono_servicios": [{"servicio_id": laser, "sesiones": 3}]}
+    assert c.post("/api/v1/tickets/cobrar", headers=ADMIN, json={"clienta_id": eva, "forma_pago": "Efectivo", "lineas": [pack]}).status_code == 201
+    assert c.post("/api/v1/tickets/cobrar", headers=ADMIN, json={"forma_pago": "Efectivo", "lineas": [pack]}).status_code == 400
