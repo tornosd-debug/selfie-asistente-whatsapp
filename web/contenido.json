@@ -1,0 +1,867 @@
+{
+ "P": {
+  "Láser mujer": [
+   [
+    "XS (labio, oreja, areola, nuca…)",
+    6,
+    4.8
+   ],
+   [
+    "S (axilas, bikini, ingles, mentón…)",
+    12,
+    9.6
+   ],
+   [
+    "M (medias piernas, glúteos, abdomen, medios brazos…)",
+    20,
+    16
+   ],
+   [
+    "L (piernas completas, pecho, espalda, brazos…)",
+    35,
+    28
+   ],
+   [
+    "XL (cuerpo completo o combinaciones grandes)",
+    50,
+    40
+   ]
+  ],
+  "Láser hombre": [
+   [
+    "XS (labio, oreja, areola, nuca…)",
+    6,
+    4.8
+   ],
+   [
+    "S (axilas, bikini, ingles, mentón…)",
+    12,
+    9.6
+   ],
+   [
+    "M (medias piernas, glúteos, abdomen…)",
+    20,
+    16
+   ],
+   [
+    "L (piernas completas, pecho, espalda…)",
+    35,
+    28
+   ],
+   [
+    "XL (cuerpo completo o combinaciones grandes)",
+    50,
+    40
+   ]
+  ],
+  "Cera mujer": [
+   [
+    "Abdomen",
+    6
+   ],
+   [
+    "Axilas",
+    5
+   ],
+   [
+    "Brazos completos",
+    11
+   ],
+   [
+    "Cejas diseño",
+    8.9
+   ],
+   [
+    "Cejas repaso",
+    5.5
+   ],
+   [
+    "Entrecejo",
+    3
+   ],
+   [
+    "Glúteos",
+    9
+   ],
+   [
+    "Ingles",
+    6
+   ],
+   [
+    "Ingles brasileñas",
+    8.5
+   ],
+   [
+    "Ingles caribeñas",
+    14.5
+   ],
+   [
+    "Labio superior",
+    4.5
+   ],
+   [
+    "Medias piernas",
+    8
+   ],
+   [
+    "Medios brazos",
+    9
+   ],
+   [
+    "Muslos",
+    10
+   ],
+   [
+    "Piernas enteras",
+    12.5
+   ],
+   [
+    "Pubis completo",
+    15.5
+   ],
+   [
+    "Zona perianal",
+    7.5
+   ]
+  ],
+  "Cera hombre": [
+   [
+    "Abdomen",
+    8
+   ],
+   [
+    "Axilas",
+    6
+   ],
+   [
+    "Brazos completos",
+    12
+   ],
+   [
+    "Cejas diseño",
+    9.9
+   ],
+   [
+    "Cejas repaso",
+    6.9
+   ],
+   [
+    "Entrecejo",
+    3
+   ],
+   [
+    "Espalda entera",
+    15.5
+   ],
+   [
+    "Glúteos",
+    10.9
+   ],
+   [
+    "Ingles",
+    5.9
+   ],
+   [
+    "Media espalda",
+    9
+   ],
+   [
+    "Medias piernas",
+    9.9
+   ],
+   [
+    "Medios brazos",
+    9.9
+   ],
+   [
+    "Muslos",
+    11
+   ],
+   [
+    "Pecho + abdomen",
+    19.9
+   ],
+   [
+    "Piernas enteras",
+    19.9
+   ],
+   [
+    "Pecho superior (tórax)",
+    10
+   ],
+   [
+    "Zona extra pequeña",
+    5
+   ]
+  ],
+  "Mirada e hilo": [
+   [
+    "Labio superior al hilo",
+    6.5
+   ],
+   [
+    "Entrecejo al hilo",
+    5
+   ],
+   [
+    "Cejas diseño",
+    8.9
+   ],
+   [
+    "Cejas repaso",
+    5.5
+   ],
+   [
+    "Lifting de pestañas",
+    35
+   ],
+   [
+    "Tinte de pestañas",
+    12
+   ],
+   [
+    "Laminado de cejas",
+    30
+   ],
+   [
+    "Tinte de cejas",
+    10
+   ],
+   [
+    "Henna de cejas",
+    15
+   ],
+   [
+    "Pack lifting + tinte",
+    43
+   ],
+   [
+    "Pack laminado + tinte cejas",
+    35
+   ],
+   [
+    "Extensiones pelo a pelo",
+    55
+   ],
+   [
+    "Relleno extensiones",
+    35
+   ],
+   [
+    "Microblading",
+    240
+   ]
+  ],
+  "Uñas manos": [
+   [
+    "Acrílico primera puesta",
+    45
+   ],
+   [
+    "Acrílico relleno",
+    30
+   ],
+   [
+    "Gel primera puesta",
+    40
+   ],
+   [
+    "Gel relleno",
+    25
+   ],
+   [
+    "Esmaltado permanente",
+    20
+   ],
+   [
+    "Esmaltado permanente con forma",
+    25
+   ],
+   [
+    "Manicura básica",
+    12
+   ],
+   [
+    "Retirar con torno",
+    10
+   ],
+   [
+    "Retirar sin torno",
+    7
+   ]
+  ],
+  "Uñas pies": [
+   [
+    "Esmaltado permanente",
+    17
+   ],
+   [
+    "Esmaltado permanente + pedicura",
+    30
+   ],
+   [
+    "Pedicura básica",
+    18
+   ],
+   [
+    "Acrílico pies",
+    50
+   ],
+   [
+    "Gel pies",
+    45
+   ],
+   [
+    "Parafina",
+    15
+   ]
+  ],
+  "Estética facial": [
+   [
+    "Higiene basic",
+    40
+   ],
+   [
+    "Higiene premium",
+    55
+   ],
+   [
+    "Higiene hombre",
+    45
+   ],
+   [
+    "Hidratación profunda",
+    45
+   ],
+   [
+    "Vitamina C",
+    50
+   ],
+   [
+    "Anti-edad",
+    55
+   ],
+   [
+    "Peeling químico",
+    50
+   ],
+   [
+    "Radiofrecuencia facial",
+    45
+   ],
+   [
+    "Microdermoabrasión",
+    45
+   ],
+   [
+    "Presoterapia facial",
+    30
+   ],
+   [
+    "Drenaje linfático facial",
+    35
+   ],
+   [
+    "Masaje relajante facial",
+    30
+   ],
+   [
+    "Masaje japonés",
+    40
+   ],
+   [
+    "Micropigmentación labios",
+    250
+   ],
+   [
+    "Micropigmentación cejas",
+    240
+   ],
+   [
+    "Micropigmentación eyeliner",
+    180
+   ],
+   [
+    "Maquillaje novia",
+    120
+   ],
+   [
+    "Maquillaje madrina",
+    60
+   ],
+   [
+    "Maquillaje evento",
+    40
+   ]
+  ],
+  "Estética corporal": [
+   [
+    "Abdomen firme",
+    120
+   ],
+   [
+    "Reafirmante corporal completo",
+    150
+   ],
+   [
+    "Drenaje linfático manual",
+    40
+   ],
+   [
+    "Drenaje linfático + presoterapia",
+    55
+   ],
+   [
+    "Presoterapia",
+    30
+   ],
+   [
+    "Radiofrecuencia corporal",
+    50
+   ],
+   [
+    "Criolipólisis (zona)",
+    90
+   ],
+   [
+    "Ultracavitación",
+    35
+   ],
+   [
+    "Electroestimulación",
+    30
+   ],
+   [
+    "Vendas frías",
+    35
+   ],
+   [
+    "Masaje relajante",
+    35
+   ],
+   [
+    "Masaje descontracturante",
+    40
+   ],
+   [
+    "Masaje deportivo",
+    40
+   ],
+   [
+    "Masaje piedras calientes",
+    50
+   ],
+   [
+    "Masaje californiano",
+    45
+   ],
+   [
+    "Masaje tailandés",
+    50
+   ],
+   [
+    "Exfoliación corporal",
+    35
+   ],
+   [
+    "Envoltura reductora",
+    45
+   ],
+   [
+    "Parafina manos",
+    15
+   ],
+   [
+    "Parafina pies",
+    15
+   ],
+   [
+    "Anticelulítico",
+    30
+   ]
+  ],
+  "Cortes y peinados": [
+   [
+    "Peinado corto",
+    16.5
+   ],
+   [
+    "Peinado largo",
+    20
+   ],
+   [
+    "Corte niña",
+    14
+   ],
+   [
+    "Corte mujer",
+    19
+   ],
+   [
+    "Corte + secado",
+    25
+   ],
+   [
+    "Secado",
+    15
+   ],
+   [
+    "Ondas o rizos",
+    20
+   ],
+   [
+    "Alisado con plancha",
+    20
+   ],
+   [
+    "Recogido",
+    35
+   ],
+   [
+    "Peinado novia",
+    80
+   ],
+   [
+    "Trenzas",
+    25
+   ],
+   [
+    "Tenacillas",
+    25
+   ]
+  ],
+  "Color": [
+   [
+    "Baño cristal oil",
+    30
+   ],
+   [
+    "Matiz",
+    25
+   ],
+   [
+    "Tinte raíz",
+    35
+   ],
+   [
+    "Tinte completo",
+    45
+   ],
+   [
+    "Mechas clásicas corto",
+    50
+   ],
+   [
+    "Mechas clásicas largo",
+    70
+   ],
+   [
+    "Balayage corto",
+    60
+   ],
+   [
+    "Balayage largo",
+    80
+   ],
+   [
+    "Decoloración completa",
+    75
+   ],
+   [
+    "Decoloración + tinte",
+    90
+   ],
+   [
+    "Color fantasy",
+    55
+   ],
+   [
+    "Glossing",
+    25
+   ],
+   [
+    "Ondulación permanente corto",
+    55
+   ],
+   [
+    "Ondulación permanente largo",
+    75
+   ],
+   [
+    "Alisado japonés",
+    150
+   ],
+   [
+    "Alisado brasileño (keratina)",
+    120
+   ],
+   [
+    "Luces corto",
+    55
+   ],
+   [
+    "Luces largo",
+    75
+   ],
+   [
+    "Californianas o babylights",
+    100
+   ]
+  ],
+  "Tratamientos capilares": [
+   [
+    "Hidratación",
+    22
+   ],
+   [
+    "Nutrición",
+    25
+   ],
+   [
+    "Reparación intensiva",
+    30
+   ],
+   [
+    "Anticaída",
+    28
+   ],
+   [
+    "Anticaspa",
+    25
+   ],
+   [
+    "Bótox capilar",
+    40
+   ],
+   [
+    "Ampolla capilar",
+    12
+   ],
+   [
+    "Enzimoterapia (keratina)",
+    170
+   ]
+  ],
+  "Bronceado": [
+   [
+    "Sesión 8 min",
+    8
+   ],
+   [
+    "Sesión 12 min",
+    11
+   ],
+   [
+    "Bono 60 min UVA",
+    35
+   ],
+   [
+    "Bono 100 min UVA",
+    55
+   ],
+   [
+    "Bono 160 min UVA",
+    95
+   ]
+  ]
+ },
+ "ICON": {
+  "laser": "<svg width=\"30\" height=\"30\" viewBox=\"0 0 32 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"M16 3v8M16 21v8M3 16h8M21 16h8M7 7l5 5M20 20l5 5M25 7l-5 5M12 20l-5 5\"/><circle cx=\"16\" cy=\"16\" r=\"3\" fill=\"currentColor\"/></svg>",
+  "facial": "<svg width=\"30\" height=\"30\" viewBox=\"0 0 32 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><ellipse cx=\"16\" cy=\"15\" rx=\"9\" ry=\"11\"/><path d=\"M12 13h.01M20 13h.01M13 20c2 1.5 4 1.5 6 0\"/></svg>",
+  "corporal": "<svg width=\"30\" height=\"30\" viewBox=\"0 0 32 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"M11 4c-1 6 1 9 0 14s-2 7 0 10M21 4c1 6-1 9 0 14s2 7 0 10M11 12c3 2 7 2 10 0\"/></svg>",
+  "peluqueria": "<svg width=\"30\" height=\"30\" viewBox=\"0 0 32 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><circle cx=\"8\" cy=\"24\" r=\"4\"/><circle cx=\"20\" cy=\"26\" r=\"4\"/><path d=\"M11 21 27 5M17 23 12 6\"/></svg>",
+  "mirada": "<svg width=\"30\" height=\"30\" viewBox=\"0 0 32 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"M3 17c6-8 20-8 26 0-6 8-20 8-26 0Z\"/><circle cx=\"16\" cy=\"17\" r=\"4\"/><path d=\"M8 9l-1-3M16 7V4M24 9l1-3\"/></svg>",
+  "unas": "<svg width=\"30\" height=\"30\" viewBox=\"0 0 32 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"M10 29V12a6 6 0 0 1 12 0v17\"/><path d=\"M13 13a3 3 0 0 1 6 0v6h-6z\" fill=\"currentColor\" opacity=\".25\"/></svg>"
+ },
+ "C": [
+  {
+   "id": "laser",
+   "name": "Depilación",
+   "title": "Depilación láser y clásica en Sevilla",
+   "short": "Láser de diodo LED LXD para una reducción duradera del vello, y cera o hilo cuando lo prefieras.",
+   "groups": [
+    "Láser mujer",
+    "Láser hombre",
+    "Cera mujer",
+    "Cera hombre"
+   ],
+   "body": [
+    "Trabajamos con láser de diodo LED LXD: sesiones rápidas, con enfriamiento para que sean más cómodas, y válidas para la mayoría de tonos de piel y vello. Lo valoramos contigo en la primera visita.",
+    "Para mayores de 18 años. No se aplica durante el embarazo o la lactancia, ni si hay alguna contraindicación médica."
+   ],
+   "incl": [
+    "Valoración de piel y vello antes de empezar",
+    "Precio por tamaño de zona, de XS a XL",
+    "Bono de 5 sesiones con un 20% menos por sesión"
+   ],
+   "faq": [
+    [
+     "¿Es definitiva?",
+     "Reduce el vello de forma duradera y en muchas personas casi permanente. Algunos folículos pueden reactivarse con el tiempo, por eso a veces hace falta alguna sesión de mantenimiento."
+    ],
+    [
+     "¿Duele?",
+     "Es mucho más llevadero que la cera. Gracias al enfriamiento, lo normal es notar un leve pinchazo."
+    ],
+    [
+     "¿Cuántas sesiones necesito?",
+     "Depende de la zona, el vello y la piel. En general recomendamos entre 6 y 8."
+    ],
+    [
+     "¿Qué cuidados tengo que tener?",
+     "Antes, evita el sol y no te depiles con cera ni pinzas. Después, hidrata la piel y evita el sol directo unos días. Te lo explicamos todo en la cita."
+    ]
+   ]
+  },
+  {
+   "id": "facial",
+   "name": "Estética facial",
+   "title": "Tratamientos faciales en Sevilla",
+   "short": "Higienes, hidratación, anti-edad, manchas, acné y piel sensible, con Hydrafacial, punta de diamante, Dermapen y radiofrecuencia.",
+   "groups": [
+    "Estética facial"
+   ],
+   "body": [
+    "Cada facial empieza mirando tu piel. Según lo que necesite combinamos limpieza, exfoliación, activos y aparatología.",
+    "También hacemos micropigmentación y maquillaje para novias, madrinas y eventos."
+   ],
+   "incl": [
+    "Higienes faciales: básica, premium y hombre",
+    "Tratamientos de hidratación, anti-edad, manchas y acné",
+    "Dermapen, peeling químico, radiofrecuencia y microdermoabrasión",
+    "Micropigmentación de labios, cejas y eyeliner",
+    "Maquillaje de novia, madrina y evento"
+   ],
+   "faq": []
+  },
+  {
+   "id": "corporal",
+   "name": "Estética corporal",
+   "title": "Tratamientos corporales en Sevilla",
+   "short": "Abdomen firme, reafirmante, radiofrecuencia, maderoterapia, presoterapia, drenaje linfático y masajes.",
+   "groups": [
+    "Estética corporal",
+    "Bronceado"
+   ],
+   "body": [
+    "Programas para reafirmar, reducir y mejorar la circulación, combinando aparatología y masaje manual.",
+    "Y masajes para desconectar: relajante, descontracturante, deportivo, piedras calientes, californiano o tailandés."
+   ],
+   "incl": [
+    "Programas Abdomen firme y Reafirmante corporal",
+    "Radiofrecuencia, criolipólisis, ultracavitación y presoterapia",
+    "Drenaje linfático manual",
+    "Masajes y exfoliación corporal",
+    "Bronceado UVA por sesiones o bonos"
+   ],
+   "faq": []
+  },
+  {
+   "id": "peluqueria",
+   "name": "Peluquería",
+   "title": "Peluquería en Nervión, Sevilla",
+   "short": "Corte, peinado, color, mechas, balayage, alisados y tratamientos capilares.",
+   "groups": [
+    "Cortes y peinados",
+    "Color",
+    "Tratamientos capilares"
+   ],
+   "body": [
+    "Cortes y peinados para el día a día o para un evento, color con tinte oil, orgánico o con barros, y mechas que van desde unas luces sutiles a un balayage.",
+    "Para el cuidado del pelo: bótox capilar, keratina, alisados y tratamientos de hidratación, nutrición o anticaída."
+   ],
+   "incl": [
+    "Corte, secado, ondas, recogidos y peinados de novia",
+    "Tinte de raíz o completo, matices y baños de color",
+    "Mechas clásicas, balayage, babylights y californianas",
+    "Alisado brasileño, japonés y bótox capilar"
+   ],
+   "faq": []
+  },
+  {
+   "id": "mirada",
+   "name": "Mirada",
+   "title": "Cejas y pestañas en Sevilla",
+   "short": "Diseño de cejas con cera o hilo, laminado, lifting y tinte de pestañas, extensiones y microblading.",
+   "groups": [
+    "Mirada e hilo"
+   ],
+   "body": [
+    "Diseñamos tus cejas según la forma de tu cara, con cera o con hilo, y realzamos la mirada con lifting, laminado o tinte.",
+    "Si buscas un resultado más duradero, hacemos microblading y extensiones pelo a pelo."
+   ],
+   "incl": [
+    "Diseño y repaso de cejas",
+    "Laminado, tinte y henna de cejas",
+    "Lifting y tinte de pestañas",
+    "Extensiones pelo a pelo",
+    "Microblading"
+   ],
+   "faq": []
+  },
+  {
+   "id": "unas",
+   "name": "Uñas",
+   "title": "Manicura y pedicura en Sevilla",
+   "short": "Manicura, pedicura, esmaltado permanente, gel y acrílico, en manos y pies.",
+   "groups": [
+    "Uñas manos",
+    "Uñas pies"
+   ],
+   "body": [
+    "Manicura y pedicura con torno para una limpieza a fondo de cutículas, y esmaltado permanente que aguanta semanas.",
+    "Si quieres más largo o más resistente, trabajamos gel y acrílico."
+   ],
+   "incl": [
+    "Manicura y pedicura básica",
+    "Esmaltado permanente, también con forma",
+    "Gel y acrílico: primera puesta y relleno",
+    "Retirada con o sin torno",
+    "Parafina para manos y pies"
+   ],
+   "faq": []
+  }
+ ],
+ "R": [
+  [
+   "Marta R.",
+   "Llevo años yendo, tanto para depilación con cera como con hilo y peluquería. Profesionales encantadoras y relación calidad-precio muy buena."
+  ],
+  [
+   "Valentine C.",
+   "Chicas súper amables y muy flexibles con los horarios. Si no puedo ir, me cambian la cita al momento."
+  ],
+  [
+   "Nieves Q.",
+   "Me atendió Miriam a la hora prevista, súper amable y una gran profesional. Como siempre, salgo muy contenta."
+  ],
+  [
+   "Silke77",
+   "Soy clienta habitual de la peluquería. Marga es muy profesional y agradable."
+  ],
+  [
+   "Margarita G.",
+   "Como siempre, experiencia de 10. Gracias a todo el equipo, en especial a Maite."
+  ]
+ ],
+ "B": [
+  [
+   "Depilación láser",
+   "¿Cuántas sesiones de láser necesito? Guía según zona y tipo de vello",
+   "12 noviembre 2026",
+   "La respuesta varía según la zona, el vello y tu piel. Te contamos qué esperar en cada caso y cómo prepararte."
+  ],
+  [
+   "Estética facial",
+   "Los 5 tratamientos faciales más pedidos en otoño",
+   "5 noviembre 2026",
+   "Después del verano la piel pide hidratación y renovación. Estos son los faciales que más nos pedís ahora."
+  ],
+  [
+   "Corporal",
+   "Maderoterapia: qué es, para qué sirve y cuántas sesiones necesitas",
+   "28 octubre 2026",
+   "Una técnica manual con utensilios de madera para trabajar la celulitis y activar la circulación."
+  ]
+ ]
+}

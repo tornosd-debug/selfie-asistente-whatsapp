@@ -1,0 +1,11 @@
+# Direcciones de la web antigua → nuevas (formato Cloudflare Pages / Netlify)
+/services/depilacion-laser-diodo-led-lxd/ /tratamientos/depilacion-laser/ 301
+/services/tratamientos-faciales/ /tratamientos/estetica-facial/ 301
+/services/tratamientos-corporales/ /tratamientos/estetica-corporal/ 301
+/services/peluqueria/ /tratamientos/peluqueria/ 301
+/services/mirada/ /tratamientos/cejas-y-pestanas/ 301
+/services/manicura-en-sevilla/ /tratamientos/unas/ 301
+/servicios/ /tratamientos/ 301
+/precios-de-servicios-2026/ /tarifas/ 301
+/reservar/ https://selfie-asistente-whatsapp-production.up.railway.app/reservar/ 302
+/politica-de-privacidad/ /privacidad/ 301

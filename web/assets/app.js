@@ -1,0 +1,56 @@
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const menu = $("menu");
+  if (menu) menu.onclick = () => menu.setAttribute("aria-expanded", $("links").classList.toggle("open"));
+
+  const revs = $("revs");
+  if (revs) {
+    const paso = (d) => revs.scrollBy({ left: d * revs.clientWidth * 0.8, behavior: "smooth" });
+    $("rprev").onclick = () => paso(-1);
+    $("rnext").onclick = () => paso(1);
+    revs.addEventListener("keydown", (e) => { if (e.key === "ArrowRight") paso(1); if (e.key === "ArrowLeft") paso(-1); });
+  }
+
+  const quitar = (s) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const pq = $("pq");
+  if (pq) {
+    const grupos = [...document.querySelectorAll(".grupo")];
+    const tabs = [...document.querySelectorAll("#tabs button")];
+    let activa = "";
+    const pintar = () => {
+      const q = quitar(pq.value.trim());
+      let visibles = 0;
+      grupos.forEach((g) => {
+        let n = 0;
+        g.querySelectorAll("tbody tr").forEach((tr) => {
+          const ok = !q || quitar(tr.cells[0].textContent).includes(q);
+          tr.hidden = !ok; if (ok) n++;
+        });
+        const ver = n > 0 && (q || !activa || g.dataset.g === activa);
+        g.hidden = !ver; if (ver) visibles++;
+      });
+      tabs.forEach((b) => b.setAttribute("aria-pressed", String(!q && b.dataset.t === activa)));
+      $("sin").hidden = visibles > 0;
+    };
+    tabs.forEach((b) => (b.onclick = () => { activa = activa === b.dataset.t ? "" : b.dataset.t; pq.value = ""; pintar(); }));
+    pq.oninput = pintar;
+    pintar();
+  }
+
+  const montos = $("gamt");
+  if (montos) {
+    const para = $("gto");
+    const pintar = () => {
+      const a = montos.querySelector('[aria-pressed="true"]').dataset.g;
+      const a2 = para.value.trim();
+      $("gval").textContent = a + " €";
+      $("gname").textContent = a2 ? "Para " + a2 : "Tarjeta regalo";
+      $("gbtn").href = "https://wa.me/34954424813?text=" + encodeURIComponent("Hola, quiero una tarjeta regalo de " + a + " €" + (a2 ? " para " + a2 : ""));
+    };
+    montos.onclick = (e) => {
+      const b = e.target.closest("[data-g]"); if (!b) return;
+      montos.querySelectorAll("[data-g]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); pintar();
+    };
+    para.oninput = pintar;
+  }
+})();
