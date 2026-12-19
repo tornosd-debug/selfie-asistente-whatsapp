@@ -68,6 +68,41 @@ def preparar(koibox: KoiboxClient, dia: str) -> list[dict]:
     return envios
 
 
+def preparar_local(sesiones, dia: str) -> list[dict]:
+    """Lo mismo desde la agenda de OlivIA (modo OlivIA): citas de origen «olivia» y las copiadas de Koibox.
+    Una cita no sale dos veces: son filas distintas y las de OlivIA no tienen koibox_id. La marca de «ya
+    enviado» usa el id de Koibox si lo hay (conserva las marcas de antes) y, si no, el id de OlivIA en negativo."""
+    from datetime import date as _date
+
+    from sqlalchemy import select
+    from sqlalchemy.orm import selectinload
+
+    from .nucleo.modelos import Cita
+
+    por_clienta: dict[int, list] = defaultdict(list)
+    with sesiones() as s:
+        q = (select(Cita).options(selectinload(Cita.clienta), selectinload(Cita.estado))
+             .where(Cita.fecha == _date.fromisoformat(dia), Cita.borrada_en_koibox.is_(False),
+                    Cita.clienta_id.is_not(None), Cita.hora_inicio.is_not(None)))
+        for c in s.scalars(q):
+            if _activa({"estado": {"nombre": c.estado.nombre if c.estado else ""}}):
+                por_clienta[c.clienta_id].append(c)
+        envios = []
+        for citas in por_clienta.values():
+            citas.sort(key=lambda c: c.hora_inicio)
+            cl = citas[0].clienta
+            movil = cl.movil_normalizado
+            if not movil or not cl.activa or cl.unida_a_id:
+                continue
+            primera = citas[0]
+            envios.append({
+                "cita_id": primera.koibox_id or -primera.id, "telefono": movil,
+                "nombre": (cl.nombre or "").strip() or "hola", "hora": primera.hora_inicio.strftime("%H:%M"),
+                "servicios": ", ".join(c.titulo or "" for c in citas)[:200],
+            })
+    return envios
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
     if os.environ.get("RECORDATORIOS_ACTIVOS", "no").lower() != "si":
@@ -75,13 +110,21 @@ def main() -> None:
         return
     s = Settings.from_env()
     plantilla = os.environ.get("RECORDATORIO_PLANTILLA", "recordatorio_cita")
-    koibox = KoiboxClient(s.koibox_api_key, s.koibox_base_url)
     wa = WhatsAppClient(s.wa_token, s.wa_phone_number_id, s.graph_api_version)
     store = Store(s.db_path)
     manana = datetime.now(ZoneInfo(s.timezone)).date() + timedelta(days=1)
     texto_dia = f"{DIAS[manana.weekday()]} {manana.day}/{manana.month}"
     enviados = 0
-    for e in preparar(koibox, manana.isoformat()):
+    if s.modo_olivia:
+        from .nucleo.nucleo import nucleo_global
+        n = nucleo_global()
+        if n is None:
+            log.error("Modo OlivIA sin núcleo: no se envía nada")
+            return
+        pendientes = preparar_local(n.sesiones, manana.isoformat())
+    else:
+        pendientes = preparar(KoiboxClient(s.koibox_api_key, s.koibox_base_url), manana.isoformat())
+    for e in pendientes:
         if e["cita_id"] and store.recordatorio_enviado(e["cita_id"]):
             continue
         try:
