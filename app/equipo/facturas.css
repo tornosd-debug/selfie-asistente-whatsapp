@@ -1,0 +1,18 @@
+.facturas .fa-cabecera { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.fa-subir { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .5rem 0 1rem; }
+.fa-columnas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+@media (min-width: 1000px) { .fa-columnas { grid-template-columns: minmax(280px, 2fr) minmax(0, 5fr); align-items: start; } .fa-original { position: sticky; top: .5rem; } }
+.fa-original img, .fa-original iframe { width: 100%; border: 1px solid #ddd; border-radius: 6px; margin-bottom: .5rem; }
+.fa-original iframe { height: 70vh; }
+.fa-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .5rem; margin-bottom: .5rem; }
+.fa-datos label, .fa-metodo { display: flex; flex-direction: column; gap: .15rem; font-size: .85rem; }
+.fa-metodo { margin: .5rem 0; }
+.fa-tabla { overflow-x: auto; }
+.fa-tabla input, .fa-tabla select { width: 100%; min-width: 4.5rem; box-sizing: border-box; }
+.fa-tabla input[name=descripcion] { min-width: 12rem; }
+.fa-tabla select[name=destino] { min-width: 12rem; }
+.fa-tabla .fa-ref { font-size: .8rem; margin-top: .15rem; }
+.fa-dudosa { background: #fff8dc; }
+.fa-aviso { color: #9a5b00; display: block; }
+.fa-precio { min-width: 9rem; }
+.fa-botones { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; align-items: center; }
