@@ -70,3 +70,27 @@ def test_combinado_de_koibox_oculta_sus_duplicados_sueltos(cliente_api):
         s.commit()
         assert comb.online and not igual.activo and suelto.activo and not suelto.online and matiz.online
         assert unificar_combinados(s)["dados_de_baja"] == []
+
+
+def test_repara_una_sola_vez_lo_ocultado_de_mas(cliente_api):
+    from app.nucleo.modelos import FaseServicio
+    from app.nucleo.modelos import Sincronizacion
+    from app.nucleo.unificar import reparar_ocultados_de_mas
+    _, n, _ = cliente_api
+    with n.sesiones() as s:
+        cat = Categoria(nombre="Mirada & Hilo")
+        comb = Servicio(nombre="Lifting + Tinte", precio=Decimal(41), duracion_min=70, categoria=cat, activo=True,
+                        online=True, combinado_koibox_id=9, fases=[
+            FaseServicio(orden=0, tipo="trabajo", nombre="Lifting de Pestaña", duracion_min=10),
+            FaseServicio(orden=1, tipo="espera", nombre="Espera", duracion_min=50),
+            FaseServicio(orden=2, tipo="trabajo", nombre="Tinte", duracion_min=10)])
+        oculto = Servicio(nombre="Lifting de Pestaña", precio=Decimal(27), duracion_min=10, categoria=cat, activo=True,
+                          online=False, gestion_local=True)
+        s.add_all([comb, oculto])
+        s.query(Sincronizacion).filter_by(tipo="reparar_unificar_101").delete()  # el arranque ya la anotó
+        s.commit()
+        assert reparar_ocultados_de_mas(s) == 1
+        s.commit()
+        assert oculto.online and not oculto.gestion_local
+        oculto.online, oculto.gestion_local = False, True  # alguien lo oculta a mano después: no se vuelve a tocar
+        assert reparar_ocultados_de_mas(s) == 0
