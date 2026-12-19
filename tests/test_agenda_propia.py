@@ -165,3 +165,24 @@ def test_asistente_reserva_cambia_y_anula_en_agenda_propia(ag, tmp_path):
     assert asis._mis_citas(tel)["citas"][0]["hora"] == "10:00"
     asis._anular(tel, {"cita_id": cita_id, "confirmado_por_clienta": True})
     assert asis._mis_citas(tel)["citas"] == []
+
+
+def test_recordatorios_leen_la_agenda_de_olivia(ag, tmp_path):
+    from datetime import timedelta
+
+    from app.recordatorios import preparar_local
+    a, n, ids = ag
+    cl = a.crear_cliente(telefono="600111222", nombre="Ana")
+    manana = date.today() + timedelta(days=1)
+    a.crear_cita(fecha=DIA.isoformat(), hora_inicio="09:00", servicio_ids=[ids["corte"]], empleada_id=ids["p"],
+                 cliente_id=cl["id"], titulo="Corte")
+    with n.sesiones() as s:
+        s.add(Cita(koibox_id=77, fecha=DIA, hora_inicio=time(12), hora_fin=time(12, 30), profesional_id=ids["q"],
+                   clienta_id=cl["id"], titulo="Color"))
+        s.add(Cita(koibox_id=78, fecha=DIA, hora_inicio=time(11), hora_fin=time(11, 30), profesional_id=ids["q"],
+                   clienta_id=cl["id"], titulo="Anulada", estado_id=s.query(EstadoCita).filter_by(nombre="Anulada").one().id))
+        s.commit()
+    e = preparar_local(n.sesiones, F)
+    assert len(e) == 1 and e[0]["telefono"] == "34600111222" and e[0]["hora"] == "09:00"
+    assert e[0]["servicios"] == "Corte, Color" and e[0]["cita_id"] < 0
+    assert preparar_local(n.sesiones, manana.isoformat()) == [] or manana == DIA
