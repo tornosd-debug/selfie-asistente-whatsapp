@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session, selectinload
 from ..koibox import KoiboxError, Servicio as ServicioAgenda
 from .comunicacion import clientas_por_telefono, reenlazar_conversaciones
 from .horarios import DIAS, _horario_de_semana, _min
+from .nuevas import esperas_de, tramos_de_trabajo
 from .modelos import (Bloqueo, Cita, Clienta, DiaEspecial, EstadoCita, Horario, Profesional, Recurso, Servicio,
                       servicio_profesionales)
 from .sync import normalizar_movil
@@ -67,17 +68,13 @@ def fases_de(servicios: list[Servicio]) -> tuple[list[tuple[int, int]], int]:
 
 
 def intervalos_ocupada(c: Cita) -> list[tuple[int, int]]:
-    """Minutos del día en que la profesional de esa cita está de verdad ocupada (sin sus esperas)."""
+    """Minutos del día en que la profesional de esa cita está de verdad ocupada (sin sus esperas, que se
+    guardan en cita.esperas al crearla; ver nuevas.tramos_de_trabajo)."""
     if c.hora_inicio is None:
         return []
     ini = _min_t(c.hora_inicio)
     fin = _min_t(c.hora_fin) if c.hora_fin else ini + (sum(x.duracion_min or 0 for x in c.servicios) or 30)
-    fin = max(fin, ini + 1)
-    if c.servicios and any(f.tipo == "espera" for sv in c.servicios for f in sv.fases):
-        trabajo, total = fases_de(list(c.servicios))
-        if total == fin - ini and trabajo:
-            return [(ini + a, ini + b) for a, b in trabajo]
-    return [(ini, fin)]
+    return tramos_de_trabajo(ini, max(fin, ini + 1), c.esperas) or [(ini, max(fin, ini + 1))]
 
 
 def _se_pisan(a: int, b: int, c: int, d: int) -> bool:
@@ -294,6 +291,7 @@ class AgendaOlivia:
                         precio=sum((x.precio or Decimal(0) for x in servicios), Decimal(0)))
             cita.servicios = servicios
             cita.recursos = recursos
+            cita.esperas = esperas_de(servicios, cita.hora_inicio)
             s.add(cita)
             s.commit()
             return self._dic(cita)
