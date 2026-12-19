@@ -95,6 +95,8 @@ class Servicio(Base):
     texto_web: Mapped[str] = mapped_column(Text, default="")
     # Servicio con fases que en Koibox es un «servicio combinado»: id de ese combinado, para escribir la cita allí
     combinado_koibox_id: Mapped[int | None] = mapped_column(Integer, unique=True)
+    # Editado en OlivIA: desde entonces manda OlivIA y la copia de Koibox ya no lo pisa
+    gestion_local: Mapped[bool] = mapped_column(Boolean, default=False)
 
     categoria: Mapped[Categoria | None] = relationship()
     profesionales: Mapped[list[Profesional]] = relationship(secondary=servicio_profesionales)

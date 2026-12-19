@@ -52,17 +52,16 @@ def _servicio(s: Servicio) -> dict:
             "coste": coste, "margen_pct": round((precio - coste) / precio * 100, 1) if coste is not None and precio else None}
 
 
-def _de_koibox(s: Servicio) -> bool:
-    return s.koibox_id is not None or s.combinado_koibox_id is not None
-
-
 def _ficha(s: Servicio) -> dict:
     """Todo lo editable de un servicio: fases (trabajo y espera), texto de la web y escandallo."""
     d = _servicio(s)
     d.update({
-        "texto_web": s.texto_web, "de_koibox": _de_koibox(s),
+        "texto_web": s.texto_web, "de_koibox": s.koibox_id is not None or s.combinado_koibox_id is not None,
+        "gestion_local": s.gestion_local,
         "profesional_ids": sorted(p.id for p in s.profesionales), "recurso_ids": sorted(r.id for r in s.recursos),
-        "fases": [{"tipo": f.tipo, "nombre": f.nombre, "duracion_min": f.duracion_min} for f in s.fases],
+        # Sin fases propias, un único tramo de trabajo con toda la duración
+        "fases": [{"tipo": f.tipo, "nombre": f.nombre, "duracion_min": f.duracion_min} for f in s.fases]
+                 or [{"tipo": "trabajo", "nombre": s.nombre, "duracion_min": s.duracion_min or 30}],
         "minutos_trabajo": sum(f.duracion_min for f in s.fases if f.tipo == "trabajo") if s.fases else s.duracion_min,
         "escandallo": [{"producto_id": e.producto_id, "producto": e.producto.nombre, "cantidad": float(e.cantidad),
                         "precio_coste": _num(e.producto.precio_coste),
@@ -109,7 +108,7 @@ class DatosEscandallo(BaseModel):
 
 
 class DatosServicio(BaseModel):
-    # Solo servicios propios de OlivIA (los de Koibox se cambian allí):
+    # OlivIA manda: todo se edita aquí, también lo importado de Koibox (la copia ya no lo pisa)
     nombre: str | None = Field(default=None, min_length=1, max_length=200)
     detalle: str | None = Field(default=None, max_length=5000)
     categoria_id: int | None = None
@@ -120,18 +119,14 @@ class DatosServicio(BaseModel):
     fases: list[DatosFase] | None = Field(default=None, max_length=30)
     profesional_ids: list[int] | None = None
     recurso_ids: list[int] | None = None
-    # También en los de Koibox (no los pisa la copia):
     texto_web: str | None = Field(default=None, max_length=10000)
     escandallo: list[DatosEscandallo] | None = Field(default=None, max_length=50)
 
 
 def _aplicar_servicio(s: Session, x: Servicio, d: DatosServicio) -> None:
     cambios = d.model_dump(exclude_unset=True)
-    propios = {"nombre", "detalle", "categoria_id", "precio", "activo", "online", "descuento_online", "fases",
-               "profesional_ids", "recurso_ids"}
-    if _de_koibox(x) and propios & cambios.keys():
-        raise HTTPException(409, "Este servicio viene de Koibox: sus datos, tiempos y fases se cambian allí. "
-                                 "Aquí solo se edita el texto de la web y el escandallo.")
+    if cambios.keys() - {"texto_web", "escandallo"}:
+        x.gestion_local = True  # desde ahora la copia de Koibox no pisa sus datos
     if "texto_web" in cambios:
         x.texto_web = (d.texto_web or "").strip()
     for campo in ("nombre", "detalle", "activo", "online", "descuento_online"):
@@ -168,10 +163,10 @@ def _aplicar_servicio(s: Session, x: Servicio, d: DatosServicio) -> None:
 
 @router.post("/catalogo/servicios", status_code=201)
 def crear_servicio(d: DatosServicio, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
-    """Servicio nuevo, propio de OlivIA. Sin fases es de un solo tramo de `duracion` (pon al menos una fase)."""
+    """Servicio nuevo, propio de OlivIA, con al menos una fase."""
     if not d.nombre or not d.fases:
         raise HTTPException(400, "Falta el nombre y al menos una fase")
-    x = Servicio(nombre=d.nombre.strip(), activo=True, online=False, precio=0, duracion_min=0)
+    x = Servicio(nombre=d.nombre.strip(), gestion_local=True, activo=True, online=False, precio=0, duracion_min=0)
     s.add(x)
     _aplicar_servicio(s, x, d)
     s.commit()

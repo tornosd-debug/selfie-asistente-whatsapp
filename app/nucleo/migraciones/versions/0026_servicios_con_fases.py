@@ -16,6 +16,7 @@ depends_on = None
 
 def upgrade() -> None:
     op.add_column('servicios', sa.Column('texto_web', sa.Text(), nullable=False, server_default=''))
+    op.add_column('servicios', sa.Column('gestion_local', sa.Boolean(), nullable=False, server_default=sa.false()))
     op.add_column('servicios', sa.Column('combinado_koibox_id', sa.Integer(), nullable=True))
     op.create_index('ix_servicios_combinado_koibox_id', 'servicios', ['combinado_koibox_id'], unique=True)
     op.create_table(
@@ -75,4 +76,5 @@ def downgrade() -> None:
     op.drop_table('fases_servicio')
     op.drop_index('ix_servicios_combinado_koibox_id', table_name='servicios')
     op.drop_column('servicios', 'combinado_koibox_id')
+    op.drop_column('servicios', 'gestion_local')
     op.drop_column('servicios', 'texto_web')

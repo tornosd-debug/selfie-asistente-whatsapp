@@ -25,12 +25,12 @@ async function abrirEditorServicio(id) {
 }
 
 function pintarEditorServicio() {
-  const f = edServ.ficha, caja = $("#editor-servicio"), koibox = f.de_koibox, admin = esAdmin();
-  const lock = koibox || !admin ? "disabled" : "";
+  const f = edServ.ficha, caja = $("#editor-servicio"), admin = esAdmin();
+  const lock = admin ? "" : "disabled";
   caja.innerHTML = `
     <form class="tarjeta form-servicio">
       <h3>${f.id ? esc(f.nombre) : "Nuevo servicio"}</h3>
-      ${koibox ? `<p class="nota">Viene de Koibox: precio, tiempos y fases se cambian allí. Aquí se edita el texto de la web y el escandallo.</p>` : ""}
+      ${f.de_koibox ? `<p class="nota">Se importó de Koibox. Lo que cambies aquí manda en OlivIA: la copia de Koibox ya no lo pisa${f.gestion_local ? "" : " (desde que guardes)"}.</p>` : ""}
       <label>Nombre <input name="nombre" required maxlength="200" value="${esc(f.nombre)}" ${lock}></label>
       <label>Familia <select name="categoria_id" ${lock}><option value="">Sin familia</option>
         ${edServ.familias.map((c) => `<option value="${c.id}" ${c.id === f.categoria_id ? "selected" : ""}>${esc(c.nombre)}</option>`).join("")}</select></label>
@@ -39,8 +39,8 @@ function pintarEditorServicio() {
       <fieldset><legend>Fases</legend>
         <p class="nota">Durante una <b>espera</b> la clienta espera y la profesional queda libre para atender a otra. La espera va entre dos fases de trabajo.</p>
         <div id="fases-servicio"></div>
-        ${koibox ? "" : `<button type="button" class="secundario" data-nueva-fase="trabajo">+ Trabajo</button>
-        <button type="button" class="secundario" data-nueva-fase="espera">+ Espera</button>`}
+        ${admin ? `<button type="button" class="secundario" data-nueva-fase="trabajo">+ Trabajo</button>
+        <button type="button" class="secundario" data-nueva-fase="espera">+ Espera</button>` : ""}
         <p class="nota" id="resumen-fases"></p>
       </fieldset>
       <fieldset><legend>Quién lo hace y con qué</legend>
@@ -74,7 +74,7 @@ function pintarEditorServicio() {
 }
 
 function pintarFases() {
-  const f = edServ.ficha, koibox = f.de_koibox || !esAdmin();
+  const f = edServ.ficha, koibox = !esAdmin();
   $("#fases-servicio").innerHTML = f.fases.map((x, i) => `
     <div class="fase fase-${x.tipo}">
       <span>${x.tipo === "espera" ? "Espera" : "Trabajo"}</span>
@@ -132,7 +132,7 @@ async function guardarServicio(ev) {
   const form = ev.target, f = edServ.ficha, err = $(".error", form);
   err.textContent = "";
   const cuerpo = { texto_web: form.texto_web.value, escandallo: f.escandallo.map((e) => ({ producto_id: e.producto_id, cantidad: e.cantidad })) };
-  if (!f.de_koibox) {
+  {
     Object.assign(cuerpo, {
       nombre: form.nombre.value, categoria_id: form.categoria_id.value ? Number(form.categoria_id.value) : null,
       precio: Number(form.precio.value) || 0, online: form.online.checked,

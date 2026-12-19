@@ -345,6 +345,9 @@ class Sincronizador:
             categoria = _por_koibox(sesion, Categoria, _id(cat))
         if categoria is not None and not categoria.color:
             categoria.color = color_de_familia(categoria.nombre)
+        existente = _por_koibox(sesion, Servicio, int(s["id"]))
+        if existente is not None and existente.gestion_local:
+            return existente  # editado en OlivIA: manda OlivIA, la copia de Koibox no lo toca
         fila = _obtener(
             sesion, Servicio, int(s["id"]), nombre=_txt(s.get("nombre")), detalle=_txt(s.get("detalle")),
             precio=_dinero(s.get("precio")) or Decimal("0"), duracion_min=_minutos(s.get("duracion")),
@@ -464,12 +467,15 @@ class Sincronizador:
     @staticmethod
     def _servicio_de_combinado(sesion: Session, c: ServicioCombinado) -> Servicio:
         """El combinado de Koibox como un servicio de OlivIA con fases (trabajo y espera). Los datos que
-        solo existen aquí (texto web, escandallo, profesionales, recursos) no se tocan."""
+        solo existen aquí (texto web, escandallo, profesionales, recursos) no se tocan. Importación de una sola
+        dirección: OlivIA nunca escribe combinados en Koibox."""
         servicio = sesion.scalar(select(Servicio).where(Servicio.combinado_koibox_id == c.koibox_id))
         nuevo = servicio is None
         if nuevo:
             servicio = Servicio(combinado_koibox_id=c.koibox_id, nombre=c.nombre)
             sesion.add(servicio)
+        elif servicio.gestion_local:
+            return servicio  # editado en OlivIA: manda OlivIA
         servicio.nombre = c.nombre[:200]
         servicio.activo, servicio.online = c.activo, c.online
         fases, precio = [], Decimal("0")

@@ -127,14 +127,23 @@ def test_servicio_con_fases_texto_web_y_escandallo(cliente_api):
     assert r.json()["coste"] == 3.7 and r.json()["margen_pct"] == 93.3
     assert c.patch(f"/api/v1/catalogo/servicios/{d['id']}", headers=ADMIN, json={"escandallo": [
         {"producto_id": champu["id"], "cantidad": 1}, {"producto_id": champu["id"], "cantidad": 1}]}).status_code == 400
-    # Un servicio de Koibox: texto de la web y escandallo sí; tiempos y precio no, y la copia no los pisa
+    # OlivIA manda: un servicio importado de Koibox se edita entero y la copia ya no lo pisa
     laser = next(s for f in c.get("/api/v1/catalogo/servicios", headers=ADMIN).json()["categorias"]
                  for s in f["servicios"] if s["nombre"] == "Láser piernas")
-    assert c.patch(f"/api/v1/catalogo/servicios/{laser['id']}", headers=ADMIN, json={"precio": 1}).status_code == 409
     assert c.patch(f"/api/v1/catalogo/servicios/{laser['id']}", headers=ADMIN,
-                   json={"texto_web": "Depilación láser."}).status_code == 200
+                   json={"texto_web": "Depilación láser."}).json()["gestion_local"] is False
+    r = c.patch(f"/api/v1/catalogo/servicios/{laser['id']}", headers=ADMIN, json={"precio": 99, "fases": [
+        {"tipo": "trabajo", "duracion_min": 10}, {"tipo": "espera", "duracion_min": 20}, {"tipo": "trabajo", "duracion_min": 15}]})
+    assert r.json()["gestion_local"] and r.json()["duracion_min"] == 45
     n.sync.catalogo()
-    assert c.get(f"/api/v1/catalogo/servicios/{laser['id']}", headers=ADMIN).json()["texto_web"] == "Depilación láser."
+    otra = c.get(f"/api/v1/catalogo/servicios/{laser['id']}", headers=ADMIN).json()
+    assert otra["texto_web"] == "Depilación láser." and otra["precio"] == 99 and len(otra["fases"]) == 3
+    # Los combinados también: si se editan aquí, la copia no los vuelve a pisar
+    comb = next(s for f in c.get("/api/v1/catalogo/servicios", headers=ADMIN).json()["categorias"]
+                for s in f["servicios"] if s["nombre"] == "Color y corte")
+    c.patch(f"/api/v1/catalogo/servicios/{comb['id']}", headers=ADMIN, json={"precio": 70})
+    n.sync.catalogo()
+    assert c.get(f"/api/v1/catalogo/servicios/{comb['id']}", headers=ADMIN).json()["precio"] == 70
     # Solo la administración edita el catálogo
     crear(c)
     marga = entrar(c)
