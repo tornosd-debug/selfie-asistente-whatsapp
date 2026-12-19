@@ -5,7 +5,7 @@
 const DIAS_ED = [["lunes", "Lunes"], ["martes", "Martes"], ["miercoles", "Miércoles"], ["jueves", "Jueves"],
   ["viernes", "Viernes"], ["sabado", "Sábado"], ["domingo", "Domingo"]];
 const TIPOS_AUSENCIA = { vacaciones: "Vacaciones", asuntos: "Asuntos propios", baja: "Baja", otro: "Ausente" };
-const REPETIR = [[1, "Solo esta semana"], [4, "Las próximas 4 semanas"], [8, "Las próximas 8 semanas"],
+const REPETIR_HORARIO = [[1, "Solo esta semana"], [4, "Las próximas 4 semanas"], [8, "Las próximas 8 semanas"],
   [13, "Las próximas 13 semanas (3 meses)"], [26, "Las próximas 26 semanas (6 meses)"], [52, "Todo un año"]];
 let edH = null; // { id, nombre, dias: {lunes: [[ini, fin], ...]} }
 
@@ -66,7 +66,7 @@ function pintarEditorHorario() {
       ${otras.length ? `<select id="ed-copiar"><option value="">Copiar de otra…</option>${otras.map((p) => `<option value="${p.profesional_id}">${esc(p.profesional)}</option>`).join("")}</select>` : ""}
     </div>
     <div class="barra-acciones">
-      <label>Repetir <select id="ed-repetir">${REPETIR.map(([n, t]) => `<option value="${n}">${esc(t)}</option>`).join("")}</select></label>
+      <label>Repetir <select id="ed-repetir">${REPETIR_HORARIO.map(([n, t]) => `<option value="${n}">${esc(t)}</option>`).join("")}</select></label>
       <button type="button" id="ed-guardar">Guardar horario</button>
       <button type="button" class="secundario" id="ed-cerrar">Cancelar</button>
     </div>
