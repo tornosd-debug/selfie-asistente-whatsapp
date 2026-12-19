@@ -102,6 +102,7 @@ def test_catalogo_y_huecos_agrupados_por_hora(entorno):
     assert [x["nombre"] for x in cat["categorias"]] == ["Peluquería", "Uñas"]
     assert reservas._nombre_categoria("---") == reservas._nombre_categoria("") == reservas._nombre_categoria(None) == "Otros servicios"
     assert reservas._nombre_categoria(" Faciales ") == "Faciales"
+    assert cat["privacidad_url"] == ""
     assert [p["nombre"] for p in cat["profesionales"]] == ["Marga", "Ana"]
     r = c.get(f"/api/reservas/huecos?servicios=1,2&fecha={_lunes()}").json()
     assert [h["hora"] for h in r["horas"]] == ["10:00", "11:30"]  # la 12:00 es de alguien que no se muestra
@@ -200,3 +201,11 @@ def test_limites_y_fallos_al_pedir_codigo(entorno):
     c.wa.falla = True
     assert c.post("/api/reservas/codigo", json={"telefono": "611223344"}).status_code == 503
     assert "34611223344" not in reservas._codigos
+
+
+def test_enlace_de_privacidad_solo_si_es_https(entorno, monkeypatch):
+    c, _ = entorno
+    monkeypatch.setenv("POLITICA_PRIVACIDAD_URL", "https://selfie-beauty.com/privacidad/")
+    assert c.get("/api/reservas/catalogo").json()["privacidad_url"] == "https://selfie-beauty.com/privacidad/"
+    monkeypatch.setenv("POLITICA_PRIVACIDAD_URL", "javascript:alert(1)")
+    assert c.get("/api/reservas/catalogo").json()["privacidad_url"] == ""
