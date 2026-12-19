@@ -7,7 +7,8 @@
        · factura de gasto (luz, teléfono, gestoría…) → si las cifras cuadran se confirma sola y suma en gastos de Caja;
          si algo no cuadra queda para revisar. Se puede deshacer desde el Buzón.
        · nómina / parte de baja o alta → perfil cifrado de la trabajadora; una baja con fechas crea su ausencia.
-  4. El original se archiva renombrado por trimestre: «2026/T4/Facturas de proveedores/2026-12-03 Cosmética Sur F-118.pdf».
+  4. El original se archiva renombrado por trimestre: «2026/T4/Productos/2026-12-03 Cosmética Sur F-118.pdf». Dentro de cada trimestre solo hay cuatro
+     carpetas: Gastos, Productos, Laboral (nóminas, bajas, contratos) y Otros..
 Solo administración. Lo que no se entiende o falta un dato (¿de quién es esta nómina?) queda «Por revisar», nunca se adivina.
 Los originales se guardan cifrados con NUCLEO_CLAVE_CIFRADO cuando existe; los de personal no se guardan sin ella.
 """
@@ -42,9 +43,8 @@ MAX_ARCHIVO = 30 * 1024 * 1024
 TIPOS = ("factura_proveedor", "factura_gasto", "nomina", "parte_baja", "parte_alta", "otro_personal", "otro")
 PERSONAL = ("nomina", "parte_baja", "parte_alta", "otro_personal")
 TIPO_DOC_PERSONAL = {"nomina": "nomina", "parte_baja": "baja", "parte_alta": "alta", "otro_personal": "otro"}
-CARPETAS = {"factura_proveedor": "Facturas de proveedores", "factura_gasto": "Gastos", "nomina": "Personal/Nóminas",
-            "parte_baja": "Personal/Bajas y altas", "parte_alta": "Personal/Bajas y altas",
-            "otro_personal": "Personal/Otros", "otro": "Sin clasificar"}
+CARPETAS = {"factura_proveedor": "Productos", "factura_gasto": "Gastos", "nomina": "Laboral", "parte_baja": "Laboral",
+            "parte_alta": "Laboral", "otro_personal": "Laboral", "otro": "Otros"}
 NOMBRES_TIPO = {"factura_proveedor": "Factura de proveedor", "factura_gasto": "Gasto", "nomina": "Nómina",
                 "parte_baja": "Parte de baja", "parte_alta": "Parte de alta", "otro_personal": "Documento de personal",
                 "otro": "Sin clasificar"}

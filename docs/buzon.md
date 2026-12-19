@@ -13,7 +13,9 @@ Pantalla **Buzón** (solo administración). Arrastras PDFs o fotos y OlivIA deci
 
 Un **PDF con varias páginas** se separa solo en sus documentos (una factura de 3 hojas sigue siendo uno) y cada parte sigue su camino y su carpeta. Si la IA no separa con coherencia, se trata como un único documento. Hasta 100 páginas.
 
-Archivo: `AAAA/Tn/<carpeta>/<fecha> <emisor> <número>.pdf`, p. ej. `2026/T4/Facturas de proveedores/2026-12-15 Cosmética Sur F-118.pdf`.
+Cada trimestre tiene cuatro carpetas: **Gastos**, **Productos**, **Laboral** (nóminas, bajas, altas, contratos) y **Otros**.
+
+Archivo: `AAAA/Tn/<carpeta>/<fecha> <emisor> <número>.pdf`, p. ej. `2026/T4/Productos/2026-12-15 Cosmética Sur F-118.pdf`.
 Cada trimestre se descarga en un ZIP (sin nóminas ni bajas) para la gestoría.
 
 Los originales se guardan cifrados con `NUCLEO_CLAVE_CIFRADO`; sin esa clave los documentos de personal **no** se guardan.
