@@ -867,6 +867,36 @@ class ArchivoFactura(Base):
     datos: Mapped[bytes] = mapped_column(LargeBinary)
 
 
+class MovimientoBanco(Base):
+    """Un movimiento del extracto del banco (importado desde Excel/CSV). `estado`: pendiente (un cargo que aún no tiene
+    factura), emparejado (unido a una factura), sin_factura (no la necesita: nóminas, impuestos…) o no_aplica (ingresos)."""
+    __tablename__ = "movimientos_banco"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fecha: Mapped[date] = mapped_column(Date, index=True)
+    fecha_valor: Mapped[date | None] = mapped_column(Date)
+    concepto: Mapped[str] = mapped_column(String(500), default="")
+    contraparte: Mapped[str] = mapped_column(String(200), default="")
+    importe: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    saldo: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    huella: Mapped[str] = mapped_column(String(64), unique=True)  # evita duplicar al volver a subir un extracto solapado
+    clase: Mapped[str] = mapped_column(String(20), default="proveedor")
+    estado: Mapped[str] = mapped_column(String(12), default="pendiente", index=True)
+    factura_id: Mapped[int | None] = mapped_column(ForeignKey("facturas_proveedor.id", ondelete="SET NULL"), index=True)
+    automatico: Mapped[bool] = mapped_column(Boolean, default=False)  # lo emparejó OlivIA sola
+    categoria: Mapped[str] = mapped_column(String(40), default="")
+    nota: Mapped[str] = mapped_column(String(300), default="")
+    importado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
+class ReglaBanco(Base):
+    """«Este cobro no necesita factura»: se recuerda por contraparte para las próximas veces."""
+    __tablename__ = "reglas_banco"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    contraparte: Mapped[str] = mapped_column(String(200), unique=True)  # normalizada
+    categoria: Mapped[str] = mapped_column(String(40), default="otros")
+    nota: Mapped[str] = mapped_column(String(300), default="")
+
+
 # --- Bonos vendidos -------------------------------------------------------
 # Un bono vendido a una clienta: cuántas sesiones de cada servicio lleva gastadas y cuántas le quedan.
 # Vienen de Koibox (ficha de la clienta o copia JSON de ventas) mientras se siga cobrando allí.

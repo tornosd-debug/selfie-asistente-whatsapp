@@ -513,6 +513,12 @@ def confirmar(factura_id: int, d: Confirmar, q: Quien = Depends(solo_admin), s: 
         resumen["entradas"] += 1
     f.estado, f.confirmada_en = "confirmada", ahora()
     s.commit()
+    try:  # si el cargo ya estaba en el banco esperando esta factura, se une solo
+        from .banco import conciliar_factura
+        conciliar_factura(s, f)
+    except Exception:
+        log.exception("No se pudo emparejar la factura %s con el banco", f.id)
+        s.rollback()
     return {"factura": _factura(s, _cargar(s, f.id)), "resumen": resumen}
 
 
