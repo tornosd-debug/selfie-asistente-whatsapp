@@ -421,6 +421,13 @@ servicio_consentimientos = Table(
 )
 
 
+plantilla_recursos = Table(
+    "plantilla_recursos", Base.metadata,
+    Column("recurso_id", ForeignKey("recursos.id", ondelete="CASCADE"), primary_key=True),
+    Column("plantilla_id", ForeignKey("plantillas_consentimiento.id", ondelete="CASCADE"), primary_key=True),
+)
+
+
 class PlantillaConsentimiento(Base):
     """Un consentimiento (p. ej. «Láser diodo»). Su texto va por versiones: cambiarlo pide firmar otra vez."""
     __tablename__ = "plantillas_consentimiento"
@@ -432,8 +439,19 @@ class PlantillaConsentimiento(Base):
     creada: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
 
     servicios: Mapped[list[Servicio]] = relationship(secondary=servicio_consentimientos)
+    # Equipos (láser, IPL…): el consentimiento cubre también todos los servicios que usan ese equipo
+    recursos: Mapped[list["Recurso"]] = relationship(secondary=plantilla_recursos)
     versiones: Mapped[list["VersionConsentimiento"]] = relationship(
         back_populates="plantilla", order_by="VersionConsentimiento.numero")
+
+    @property
+    def servicios_cubiertos(self) -> list[Servicio]:
+        """Servicios asignados a mano más los de cada equipo asignado (siempre al día con el equipo)."""
+        vistos: dict[int, Servicio] = {sv.id: sv for sv in self.servicios}
+        for r in self.recursos:
+            for sv in r.servicios:
+                vistos.setdefault(sv.id, sv)
+        return list(vistos.values())
 
     @property
     def vigente(self) -> "VersionConsentimiento | None":

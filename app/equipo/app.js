@@ -640,6 +640,7 @@ async function cargarEquipo() {
 // --- Consentimientos (administración) -----------------------------------------
 
 let servicios = null;
+let equiposConsentimiento = [];
 async function cargarServicios() {
   if (!servicios) servicios = await api("/servicios");
   return servicios;
@@ -649,15 +650,21 @@ async function cargarConsentimientosAdmin() {
   const caja = $("#plantillas");
   let lista;
   try {
-    [lista] = await Promise.all([api("/consentimientos"), cargarServicios()]);
+    [lista, equiposConsentimiento] = (await Promise.all([api("/consentimientos"), api("/recursos"), cargarServicios()])).slice(0, 2);
   } catch (err) {
     caja.innerHTML = `<p class="error">${esc(err.message)}</p>`;
     return;
   }
+  const resumen = (p) => {
+    const partes = [];
+    if (p.recursos.length) partes.push(`Equipos: ${esc(p.recursos.map((r) => r.nombre).join(", "))} (${p.servicios_de_equipos.length + p.servicios.length} servicios)`);
+    if (p.servicios.length) partes.push(`Servicios: ${esc(p.servicios.map((s) => s.nombre).join(", "))}`);
+    return partes.join(" · ") || "Sin servicios ni equipos asignados";
+  };
   caja.innerHTML = lista.map((p) => `
     <div class="plantilla ${p.activa ? "" : "inactiva"}">
       <div><b>${esc(p.nombre)}</b> <small class="nota">v${p.version}${p.activa ? "" : " · desactivado"}</small><br>
-        <small class="nota">${p.servicios.length ? esc(p.servicios.map((s) => s.nombre).join(", ")) : "Sin servicios asignados"}</small></div>
+        <small class="nota">${resumen(p)}</small></div>
       <button class="secundario" data-editar="${p.id}">Editar</button>
     </div>`).join("") || `<p class="nota">Aún no hay consentimientos. Crea el primero con el texto que usáis en papel.</p>`;
   $$("[data-editar]", caja).forEach((b) => b.addEventListener("click", () => editarPlantilla(lista.find((p) => p.id === Number(b.dataset.editar)))));
@@ -679,6 +686,16 @@ function selectorServicios(raiz, elegidos) {
 }
 
 let elegidosPlantilla = () => [];
+let elegidosEquipos = () => [];
+function selectorEquipos(raiz, elegidos) {
+  const lista = $(".lista-equipos", raiz);
+  const marcados = new Set(elegidos);
+  lista.innerHTML = equiposConsentimiento.filter((r) => r.activo || marcados.has(r.id)).map((r) =>
+    `<label class="casilla"><input type="checkbox" value="${r.id}" ${marcados.has(r.id) ? "checked" : ""}> ${esc(r.nombre)} <small class="nota">(${r.servicios.length} servicios)</small></label>`).join("")
+    || `<p class="nota">Aún no hay equipos. Llegan con la copia de Koibox o se crean en «Cabinas y equipos».</p>`;
+  $$("input", lista).forEach((x) => x.addEventListener("change", () => { x.checked ? marcados.add(Number(x.value)) : marcados.delete(Number(x.value)); }));
+  return () => [...marcados];
+}
 function editarPlantilla(p) {
   const f = $("#form-plantilla");
   f.hidden = false;
@@ -692,6 +709,7 @@ function editarPlantilla(p) {
   $(".buscar-servicio", f).value = "";
   $("#error-plantilla").textContent = "";
   elegidosPlantilla = selectorServicios(f, p ? p.servicios.map((s) => s.id) : []);
+  elegidosEquipos = selectorEquipos(f, p ? p.recursos.map((r) => r.id) : []);
   f.scrollIntoView({ behavior: "smooth" });
 }
 
@@ -700,7 +718,7 @@ $("#cancelar-plantilla").addEventListener("click", () => { $("#form-plantilla").
 $("#form-plantilla").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = e.target;
-  const datos = { nombre: f.nombre.value.trim(), texto: f.texto.value, pide_cuestionario: f.pide_cuestionario.checked, servicio_ids: elegidosPlantilla() };
+  const datos = { nombre: f.nombre.value.trim(), texto: f.texto.value, pide_cuestionario: f.pide_cuestionario.checked, servicio_ids: elegidosPlantilla(), recurso_ids: elegidosEquipos() };
   try {
     if (f.dataset.id) {
       datos.activa = f.activa.checked;
