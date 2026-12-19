@@ -123,12 +123,6 @@ function error(caja, err) {
       <div id="editor-horario" class="tarjeta editor-horario" hidden></div>
       <div id="horarios" class="modulo-cuerpo"></div>
       <div id="ausencias" class="tarjeta ausencias" hidden></div>
-      <details class="tarjeta plantilla-equipo" id="caja-plantilla" hidden>
-        <summary>Quién trabaja en el centro (administración)</summary>
-        <p class="nota">Quita la marca a quien ya no trabaja: desaparece de la agenda, los horarios y el catálogo. No se borra nada; sus citas y ventas pasadas siguen a su nombre y puedes volver a marcarla.</p>
-        <div id="plantilla" class="casillas"></div>
-        <p class="error" id="error-plantilla-equipo" role="alert"></p>
-      </details>
     </section>
 
     <section id="vista-cifras" class="vista modulo" hidden>
@@ -467,27 +461,7 @@ function moverSemana(dias) {
   cargarHorarios(false);
 }
 
-async function cargarPlantilla() {
-  $("#caja-plantilla").hidden = !esAdmin();
-  if (!esAdmin()) return;
-  const caja = $("#plantilla");
-  let lista;
-  try { lista = await api("/profesionales"); } catch (err) { return error(caja, err); }
-  caja.innerHTML = lista.map((p) => `<label class="casilla"><input type="checkbox" data-profesional="${p.id}" ${p.activa ? "checked" : ""}> ${esc(p.nombre)}</label>`).join("");
-  $$("[data-profesional]", caja).forEach((c) => c.addEventListener("change", async () => {
-    c.disabled = true;
-    $("#error-plantilla-equipo").textContent = "";
-    try {
-      await api(`/profesionales/${c.dataset.profesional}`, { method: "PATCH", body: JSON.stringify({ activa: c.checked }) });
-      estado.profesionales = await api("/profesionales");
-      cargarHorarios(false);
-    } catch (err) { c.checked = !c.checked; $("#error-plantilla-equipo").textContent = err.message; }
-    c.disabled = false;
-  }));
-}
-
 async function cargarHorarios(conPlantilla = true) {
-  if (conPlantilla) cargarPlantilla();
   const caja = $("#horarios");
   let datos;
   try { datos = await api(`/horarios/semana?fecha=${mod.semana}`); } catch (err) { return error(caja, err); }

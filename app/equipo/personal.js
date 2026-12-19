@@ -38,8 +38,8 @@
       <h2>Personal</h2>
       <p class="nota">Vacaciones, asuntos propios, bajas y documentos de cada trabajadora. Los días son naturales del año en curso.</p>
       <div class="pers-lista">${filas.map((f) => `
-        <button type="button" class="tarjeta pers-tarjeta" data-prof="${f.profesional_id}">
-          <b>${esc(f.nombre)}</b>${f.puesto ? `<em>${esc(f.puesto)}</em>` : ""}
+        <button type="button" class="tarjeta pers-tarjeta ${f.activa ? "" : "pers-inactiva"}" data-prof="${f.profesional_id}">
+          <b>${esc(f.nombre)}</b>${f.activa ? "" : ` <small class="nota">no activa</small>`}${f.puesto ? `<em>${esc(f.puesto)}</em>` : ""}
           <span>Vacaciones: ${f.vacaciones_usadas} de ${f.dias_vacaciones} días</span>
           <span>Asuntos propios: ${f.asuntos_usados} de ${f.dias_asuntos}</span>
           ${f.baja ? `<span class="pers-baja">Baja este año: ${f.baja} días</span>` : ""}
@@ -56,7 +56,8 @@
     const campo = (k, nombre, tipo = "text") => `<label>${nombre} <input name="${k}" type="${tipo}" value="${esc(d[k] || "")}" ${p.es_admin ? "" : "readonly"} maxlength="120"></label>`;
     caja.innerHTML = `
       ${p.es_admin ? `<button type="button" class="secundario" id="pers-volver">← Todas</button>` : ""}
-      <h2>${esc(p.nombre)}</h2>
+      <h2>${esc(p.nombre)}${p.activa ? "" : ` <small class="nota">· no activa</small>`}</h2>
+      ${p.es_admin ? `<label class="casilla"><input type="checkbox" id="pers-activa" ${p.activa ? "checked" : ""}> En activo <small class="nota">(si la quitas, desaparece de la agenda, los horarios y el catálogo; sus citas y ventas pasadas se conservan)</small></label>` : ""}
       <div class="pers-anio"><button type="button" class="secundario" id="pers-ant">‹</button> <b>${p.anio}</b> <button type="button" class="secundario" id="pers-sig">›</button></div>
       <div class="pers-cifras">
         <div class="tarjeta"><b>${p.quedan_vacaciones}</b><span>días de vacaciones por coger<br><small class="nota">${p.usados.vacaciones} usados de ${p.dias_vacaciones}</small></span></div>
@@ -220,6 +221,15 @@
         } catch (e) { $("#pers-coste-error").textContent = e.message; }
       });
     }
+    const act = $("#pers-activa");
+    if (act) act.addEventListener("change", async () => {
+      act.disabled = true;
+      try {
+        await api(`/personal/${p.profesional_id}`, { method: "PUT", body: JSON.stringify({ activa: act.checked }) });
+        estado.profesionales = await api("/profesionales");
+        perfil();
+      } catch (e) { act.checked = !act.checked; alert(e.message); act.disabled = false; }
+    });
     const fa = $("#pers-aus");
     if (fa) {
       const desde = $("[name=desde]", fa), hasta = $("[name=hasta]", fa);
