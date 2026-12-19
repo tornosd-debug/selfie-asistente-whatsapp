@@ -101,26 +101,29 @@ def _ventas(s: Session, desde: date, hasta: date) -> list[Venta]:
                                               func.coalesce(Venta.origen, "") != "olivia")))
 
 
-def _gastos_mes(s: Session) -> dict[str, Decimal]:
+def _gastos_mes(s: Session, reales: dict[str, Decimal] | None = None) -> dict[str, Decimal]:
+    """Gasto mensual por tipo. Si el mes tiene facturas confirmadas de una categoría (`reales`), su base sustituye
+    a la cifra puesta a mano de esa categoría."""
+    reales = reales or {}
     total = {t: CERO for t in TIPOS_GASTO}
     for g in s.scalars(select(GastoNegocio)):
-        if g.tipo in total:
+        if g.tipo in total and g.categoria not in reales:
             total[g.tipo] += g.importe_mensual or CERO
+    for categoria, importe in reales.items():
+        tipo = CATEGORIAS.get(categoria, (None, "fijo"))[1]
+        total[tipo] += importe
     return total
 
 
 def _gastos_entre(s: Session, desde: date, hasta: date, abiertos: set[int]) -> dict[str, Decimal]:
     """Gastos del mes repartidos entre los días que se abre: cada día abierto del tramo suma su parte."""
-    from .facturas import gasto_producto_del_mes  # aquí para no cargar la IA al arrancar Caja
-    base = _gastos_mes(s)
+    from .facturas import gastos_reales_del_mes  # aquí para no cargar la IA al arrancar Caja
     total = {t: CERO for t in TIPOS_GASTO}
     por_mes: dict[tuple[int, int], dict[str, Decimal]] = {}
     for d in _abiertos_entre(desde, hasta, abiertos):
         n = len(_abiertos_entre(*_mes(d), abiertos)) or 1
         if (d.year, d.month) not in por_mes:
-            # Con facturas de proveedores confirmadas en el mes, su base sustituye al «Producto» puesto a mano
-            real = gasto_producto_del_mes(s, *_mes(d))
-            por_mes[(d.year, d.month)] = {**base, **({"producto": real} if real is not None else {})}
+            por_mes[(d.year, d.month)] = _gastos_mes(s, gastos_reales_del_mes(s, *_mes(d)))
         mensual = por_mes[(d.year, d.month)]
         for t in total:
             total[t] += mensual[t] / n
