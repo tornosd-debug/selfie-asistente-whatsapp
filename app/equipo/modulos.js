@@ -497,7 +497,7 @@ async function cargarHorarios(conPlantilla = true) {
       <tbody>${datos.profesionales.map((p) => `
         <tr><td><span class="muestra" style="background:${/^#[0-9a-f]{3,8}$/i.test(p.color) ? p.color : "transparent"}"></span><b>${esc(p.profesional)}</b>${p.sin_horario ? `<br><small class="nota">sin horario copiado</small>` : ""}</td>
         ${p.dias.map((d) => `<td class="${d.trabaja ? "" : "libra"} ${d.fecha === hoy ? "hoy" : ""}">
-          ${d.trabaja ? d.tramos.map((t) => `${esc(t[0])}–${esc(t[1])}`).join("<br>") : `<small class="nota">Libra</small>`}
+          ${d.centro ? `<small class="nota">🏬 ${esc(d.centro)}</small><br>` : ""}${d.trabaja ? d.tramos.map((t) => `${esc(t[0])}–${esc(t[1])}`).join("<br>") : `<small class="nota">Libra</small>`}
           ${d.bloqueos.map((b) => `<div class="bloqueo">⛔ ${esc(b.inicio || "")}–${esc(b.fin || "")} ${esc(b.titulo)}</div>`).join("")}
           ${d.citas ? `<div class="ocupacion" title="${d.minutos_citas} min de citas de ${d.minutos_turno} min de turno">
             <span style="width:${Math.min(d.ocupacion_pct ?? 100, 100)}%"></span></div><small class="nota">${d.citas} citas${d.ocupacion_pct != null ? ` · ${d.ocupacion_pct} %` : ""}</small>` : ""}

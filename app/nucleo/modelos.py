@@ -660,6 +660,10 @@ class DiaEspecial(Base):
     mes_dia: Mapped[str] = mapped_column(String(5), default="")
     tipo: Mapped[str] = mapped_column(String(10), default="festivo")  # festivo | media
     nombre: Mapped[str] = mapped_column(String(120), default="")
+    # Horario del centro ese día («HH:MM»; vacío = sin límite por ese lado). Solo para tipo «media»: el 24-dic se
+    # cierra a las 15:00. Recorta los turnos de todo el equipo en huecos, agenda y respuestas de OlivIA.
+    hora_apertura: Mapped[str] = mapped_column(String(5), default="", server_default="")
+    hora_cierre: Mapped[str] = mapped_column(String(5), default="", server_default="")
 
 
 class AjustesBeneficio(Base):
