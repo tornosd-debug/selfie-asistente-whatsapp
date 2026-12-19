@@ -28,3 +28,23 @@ def test_los_servicios_combinados_pasan_a_su_familia_con_fases(cliente_api):
         assert otro.categoria.nombre == "Servicios combinados"
         # Idempotente: una segunda pasada no cambia nada de lo ya convertido
         assert unificar_combinados(s)["convertidos"] == []
+
+
+def test_repasa_un_suelto_duplicado_que_quedo_sin_dar_de_baja(cliente_api):
+    from app.nucleo.modelos import FaseServicio
+    _, n, _ = cliente_api
+    with n.sesiones() as s:
+        color = Categoria(nombre="Color Peluquería")
+        unificado = Servicio(nombre="Color Barros Completo", precio=Decimal(59.5), duracion_min=80, categoria=color,
+                             gestion_local=True, activo=True, fases=[
+            FaseServicio(orden=0, tipo="trabajo", nombre="Color Barros Completo", duracion_min=30),
+            FaseServicio(orden=1, tipo="espera", nombre="Espera", duracion_min=35),
+            FaseServicio(orden=2, tipo="trabajo", nombre="Lavado", duracion_min=15)])
+        suelto = Servicio(nombre="Color Barros Completo", precio=Decimal(59.5), duracion_min=30, categoria=color, activo=True)
+        otro = Servicio(nombre="Matiz", precio=Decimal(16.5), duracion_min=15, categoria=color, activo=True)
+        s.add_all([unificado, suelto, otro])
+        s.commit()
+        assert unificar_combinados(s)["dados_de_baja"] == ["Color Barros Completo"]
+        s.commit()
+        assert not suelto.activo and unificado.activo and otro.activo
+        assert unificar_combinados(s)["dados_de_baja"] == []

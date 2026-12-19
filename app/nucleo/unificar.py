@@ -57,17 +57,18 @@ def unificar_combinados(s: Session) -> dict:
     """Devuelve {convertidos: [...], dados_de_baja: [...], sin_familia: [...]} (nombres, para el registro)."""
     familia = next((c for c in s.scalars(select(Categoria)) if _clave(c.nombre) == FAMILIA_COMBINADOS), None)
     resultado = {"convertidos": [], "dados_de_baja": [], "sin_familia": []}
-    if familia is None:
-        return resultado
     todos = list(s.scalars(select(Servicio).options(selectinload(Servicio.categoria), selectinload(Servicio.fases),
                                                     selectinload(Servicio.profesionales),
                                                     selectinload(Servicio.recursos))))
     sueltos = {}
     for x in todos:
-        if x.categoria_id != familia.id and x.activo and not x.combinado_koibox_id:
-            sueltos.setdefault(_clave(x.nombre), x)
-    for x in [x for x in todos if x.categoria_id == familia.id]:
-        base = sueltos.get(_clave(ALIAS.get(_clave(x.nombre), x.nombre)))
+        if (familia is None or x.categoria_id != familia.id) and x.activo and not x.combinado_koibox_id:
+            sueltos.setdefault(_clave(x.nombre), []).append(x)
+    for x in [x for x in todos if familia is not None and x.categoria_id == familia.id]:
+        # Si hay varios sueltos con ese nombre, el que se reserva por internet manda para duración y datos
+        repetidos = sorted(sueltos.get(_clave(ALIAS.get(_clave(x.nombre), x.nombre)), []),
+                           key=lambda b: (not b.online, b.id))
+        base = repetidos[0] if repetidos else None
         total = x.duracion_min or 0
         if base is not None and base.duracion_min and total > base.duracion_min:
             espera = total - base.duracion_min - LAVADO_MIN
@@ -81,9 +82,10 @@ def unificar_combinados(s: Session) -> dict:
                     destino.extend(lista)
             if not x.texto_web and base.texto_web:
                 x.texto_web = base.texto_web
-            base.activo = base.online = False  # lo duplicaba: queda el servicio unificado
-            base.gestion_local = True
-            resultado["dados_de_baja"].append(base.nombre)
+            for b in repetidos:  # lo duplicaban: queda el servicio unificado
+                b.activo = b.online = False
+                b.gestion_local = True
+                resultado["dados_de_baja"].append(b.nombre)
         else:
             destino = next((_familia(s, f) for palabras, f in FAMILIA_POR_PALABRA
                             if any(p in _n(x.nombre) for p in palabras)), None)
@@ -95,7 +97,20 @@ def unificar_combinados(s: Session) -> dict:
                 x.fases = [FaseServicio(orden=0, tipo="trabajo", nombre=x.nombre, duracion_min=total)]
         x.gestion_local = True
         resultado["convertidos"].append(x.nombre)
-    if resultado["convertidos"]:
+    # Repaso de los ya convertidos: si quedó algún suelto duplicado sin dar de baja (mismo nombre y tiempo que su
+    # primera fase, misma familia), se da de baja. Lo que ya se trató (gestion_local) no se toca.
+    for x in todos:
+        trabajo = [f for f in x.fases if f.tipo == "trabajo"]
+        if not x.gestion_local or not x.activo or len(x.fases) != 3 or x.fases[1].tipo != "espera" or not trabajo:
+            continue
+        for b in todos:
+            if (b is not x and b.activo and not b.gestion_local and not b.fases and b.categoria_id == x.categoria_id
+                    and not b.combinado_koibox_id and _clave(b.nombre) == _clave(trabajo[0].nombre)
+                    and b.duracion_min == trabajo[0].duracion_min):
+                b.activo = b.online = False
+                b.gestion_local = True
+                resultado["dados_de_baja"].append(b.nombre)
+    if resultado["convertidos"] or resultado["dados_de_baja"]:
         log.info("Servicios combinados unificados: %s; dados de baja: %s; sin familia: %s",
                  resultado["convertidos"], resultado["dados_de_baja"], resultado["sin_familia"])
     return resultado
