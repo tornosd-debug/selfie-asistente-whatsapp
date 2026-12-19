@@ -204,3 +204,13 @@ def test_consentimientos_pendientes_y_enlace_de_firma(entorno):
         assert sol.token == token and sol.metodo == "enlace" and sol.usada_en is None
     assert c.post("/api/clienta/consentimientos/999/firmar", json={"ficha": 7}, headers=h).status_code == 409
     assert c.post(f"/api/clienta/consentimientos/{pid}/firmar", json={"ficha": 7}).status_code == 401
+
+
+def test_en_modo_olivia_la_ficha_es_el_id_de_olivia(entorno):
+    c, h, n, _ = _con_nucleo(entorno)
+    with n.sesiones() as s:
+        id_olivia = s.query(Clienta).filter_by(koibox_id=7).one().id
+    n.modo_olivia = True
+    c.app.dependency_overrides[reservas.get_asistente]().agenda.fichas = [{"id": id_olivia, "nombre": "Lucía"}]
+    r = c.get(f"/api/clienta/bonos?ficha={id_olivia}", headers=h).json()["bonos"]
+    assert [b["nombre"] for b in r] == ["Bono 5 sesiones"]

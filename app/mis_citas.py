@@ -239,7 +239,11 @@ def get_nucleo() -> Nucleo:
     return n
 
 
-def _clienta(s, ficha: int) -> Clienta | None:
+def _clienta(s, ficha: int, n: Nucleo) -> Clienta | None:
+    """La ficha del núcleo. En modo OlivIA (agenda propia) los ids de ficha ya son los de OlivIA;
+    con Koibox, son los de Koibox."""
+    if getattr(n, "modo_olivia", False):
+        return s.get(Clienta, ficha)
     return s.scalar(select(Clienta).where(Clienta.koibox_id == ficha))
 
 
@@ -249,7 +253,7 @@ def bonos(ficha: int, tel: str = Depends(sesion), a: Asistente = Depends(get_asi
     """Bonos vigentes de la clienta, con las sesiones que le quedan (datos de la copia de Koibox)."""
     _ficha_ok(a, tel, ficha)
     with n.sesiones() as s:
-        c = _clienta(s, ficha)
+        c = _clienta(s, ficha, n)
         if c is None:
             return {"bonos": []}
         lista = list(s.scalars(_consulta_bonos().where(BonoVendido.clienta_id == c.id)
@@ -284,7 +288,7 @@ def consentimientos(ficha: int, tel: str = Depends(sesion), a: Asistente = Depen
     """Consentimientos que piden sus próximas citas: los que faltan por firmar y los ya firmados."""
     _ficha_ok(a, tel, ficha)
     with n.sesiones() as s:
-        c = _clienta(s, ficha)
+        c = _clienta(s, ficha, n)
         if c is None:
             return {"por_firmar": [], "firmados": []}
         por_firmar, firmados = _pendientes(s, c)
@@ -302,7 +306,7 @@ def firmar(plantilla_id: int, p: PedirFirma, tel: str = Depends(sesion), a: Asis
     pidan sus próximas citas y aún no tenga firmado."""
     _ficha_ok(a, tel, p.ficha)
     with n.sesiones() as s:
-        c = _clienta(s, p.ficha)
+        c = _clienta(s, p.ficha, n)
         if c is None:
             raise HTTPException(404, "No encontramos tu ficha; llámanos al 954 42 48 13")
         por_firmar, _ = _pendientes(s, c)
