@@ -97,6 +97,7 @@ def _cita(c: Cita) -> dict:
         "categoria_ids": sorted({s.categoria_id for s in c.servicios if s.categoria_id}),
         "recurso_ids": [r.id for r in c.recursos], "precio": float(c.precio) if c.precio is not None else None,
         "borrada_en_koibox": c.borrada_en_koibox,
+        "esperas": [[f"{a // 60:02d}:{a % 60:02d}", f"{b // 60:02d}:{b % 60:02d}"] for a, b in (c.esperas or [])],
     }
 
 
