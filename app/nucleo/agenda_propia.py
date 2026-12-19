@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session, selectinload
 from ..koibox import KoiboxError, Servicio as ServicioAgenda
 from .comunicacion import clientas_por_telefono, reenlazar_conversaciones
 from .horarios import DIAS, _horario_de_semana, _min
-from .nuevas import esperas_de, tramos_de_trabajo
+from .nuevas import aptas_para, esperas_de, tramos_de_trabajo
 from .modelos import (Bloqueo, Cita, Clienta, DiaEspecial, EstadoCita, Horario, Profesional, Recurso, Servicio,
                       servicio_profesionales)
 from .sync import normalizar_movil
@@ -176,11 +176,7 @@ class AgendaOlivia:
         if not trabajo:
             return []
         # Quién puede hacerlo: las que hacen todos los servicios (si un servicio no lista a nadie, cualquiera)
-        elegibles: set[int] | None = None
-        for sv in servicios:
-            ids = {p.id for p in sv.profesionales}
-            if ids:
-                elegibles = ids if elegibles is None else elegibles & ids
+        elegibles = aptas_para(servicios)
         permitidas = {int(k) for k in self.empleadas}
         profesionales = [p for p in s.scalars(select(Profesional).where(Profesional.activa.is_(True)))
                          if p.id in permitidas and (elegibles is None or p.id in elegibles)
@@ -334,7 +330,10 @@ class AgendaOlivia:
             if "hora_fin" in cambios:
                 c.hora_fin = _hora(_min(str(cambios["hora_fin"])))
             if "user" in cambios:
-                c.profesional_id = int(cambios["user"])
+                nueva = int(cambios["user"])
+                if c.servicios and (apt := aptas_para(list(c.servicios))) is not None and nueva not in apt:
+                    raise KoiboxError("Esa empleada no hace estos servicios")
+                c.profesional_id = nueva
             if cambios.get("titulo"):
                 c.titulo = str(cambios["titulo"])[:300]
             if "observaciones" in cambios:

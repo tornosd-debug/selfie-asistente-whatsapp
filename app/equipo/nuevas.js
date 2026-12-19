@@ -88,6 +88,7 @@ async function abrirNuevaCita(o = {}) {
         <input class="nv-clienta" placeholder="Nombre, apellidos o móvil"><input type="hidden" name="clienta_id">
         <ul class="nv-clienta-lista resultados"></ul></div>
       <label class="nv-campo">Empleada <select name="profesional_id">${opcionesProfesionales(editar?.profesional_id ?? o.profesional_id)}</select></label>
+      <p class="nota nv-aptas"></p>
       <div class="nv-campo nv-con-lista"><label>Servicios</label>
         <div class="nv-chips"></div>
         <input class="nv-buscar-servicio" placeholder="Escribe para añadir un servicio">
@@ -116,7 +117,7 @@ async function abrirNuevaCita(o = {}) {
   const pintarChips = () => {
     const lista = [...elegidos].map((id) => nv.servicios.find((s) => s.id === id)).filter(Boolean);
     $(".nv-chips", f).innerHTML = lista.map((s) => `<span class="chip" style="${/^#[0-9a-f]{6}$/i.test(s.color || "") ? `background:${s.color}` : ""}">${esc(s.nombre)} <button type="button" class="enlace" data-quitar="${s.id}" aria-label="Quitar">✕</button></span>`).join("");
-    $$("[data-quitar]", f).forEach((b) => b.addEventListener("click", () => { elegidos.delete(Number(b.dataset.quitar)); pintarChips(); }));
+    $$("[data-quitar]", f).forEach((b) => b.addEventListener("click", () => { elegidos.delete(Number(b.dataset.quitar)); pintarChips(); filtrarEmpleadas(); }));
     const minutos = lista.reduce((t, s) => t + (s.duracion_min || 0), 0);
     const precio = lista.reduce((t, s) => t + (s.precio || 0), 0);
     $(".nv-total", f).textContent = lista.length ? `${minutos} min · ${euros(precio)}` : "";
@@ -126,7 +127,26 @@ async function abrirNuevaCita(o = {}) {
       f.hora_fin.value = `${String(Math.floor(fin / 60)).padStart(2, "0")}:${String(fin % 60).padStart(2, "0")}`;
     }
   };
+  // Solo salen las empleadas que hacen TODOS los servicios elegidos (un servicio sin nadie asignado no limita)
+  const filtrarEmpleadas = () => {
+    const lista = [...elegidos].map((id) => nv.servicios.find((s) => s.id === id)).filter(Boolean);
+    let aptas = null;
+    for (const s of lista) {
+      const ids = s.profesional_ids || [];
+      if (ids.length) aptas = aptas === null ? new Set(ids) : new Set([...aptas].filter((i) => ids.includes(i)));
+    }
+    const sel = f.profesional_id;
+    const actual = sel.value;
+    sel.innerHTML = `<option value="">—</option>` + (estado.profesionales || [])
+      .filter((p) => p.activa && (aptas === null || aptas.has(p.id)))
+      .map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join("");
+    if ([...sel.options].some((o) => o.value === actual)) sel.value = actual;
+    $(".nv-aptas", f).textContent = aptas === null ? "" : aptas.size
+      ? "Solo salen las empleadas que hacen todos los servicios elegidos."
+      : "Ninguna empleada hace todos esos servicios juntos: sepáralos en citas distintas.";
+  };
   pintarChips();
+  filtrarEmpleadas();
   const buscar = $(".nv-buscar-servicio", f);
   buscar.addEventListener("input", () => {
     const t = buscar.value.trim().toLowerCase();
@@ -140,6 +160,7 @@ async function abrirNuevaCita(o = {}) {
       buscar.value = "";
       lista.innerHTML = "";
       pintarChips();
+      filtrarEmpleadas();
     }));
   });
 

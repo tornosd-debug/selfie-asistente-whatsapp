@@ -104,3 +104,23 @@ def test_en_la_espera_la_profesional_queda_libre(cliente_api):
     # Mover la cita deja las esperas al día
     mov = c.patch(f"/api/v1/citas-olivia/{r.json()['cita']['id']}", headers=ADMIN, json={"hora_inicio": "15:00", "forzar": True})
     assert mov.json()["cita"]["esperas"] == [["15:15", "16:00"]]
+
+
+def test_nueva_cita_rechaza_empleada_sin_la_habilidad(entorno):
+    import pytest
+    from fastapi import HTTPException
+    from app.nucleo.modelos import Profesional, Servicio
+    from app.nucleo.nuevas import comprobar_habilidad
+    _, n = entorno
+    with n.sesiones() as s:
+        a, b = Profesional(nombre="Ana"), Profesional(nombre="Bea")
+        sv = Servicio(nombre="Láser")
+        sv.profesionales = [a]
+        s.add_all([a, b, sv]); s.flush()
+        comprobar_habilidad(s, a.id, [sv])
+        comprobar_habilidad(s, None, [sv])
+        with pytest.raises(HTTPException) as e:
+            comprobar_habilidad(s, b.id, [sv])
+        assert e.value.status_code == 400 and "Bea" in e.value.detail
+        sv.profesionales = []
+        comprobar_habilidad(s, b.id, [sv])  # sin lista = cualquiera

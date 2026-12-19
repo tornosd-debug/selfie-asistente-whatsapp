@@ -132,6 +132,26 @@ def choques(s: Session, fecha: date, inicio: time, fin: time, profesional_id: in
     return pisadas
 
 
+def aptas_para(servicios: list[Servicio]) -> set[int] | None:
+    """Ids de las profesionales que hacen TODOS los servicios. None = sin restricción (ningún servicio
+    lista a nadie: así un servicio sin configurar no deja la agenda vacía)."""
+    aptas: set[int] | None = None
+    for sv in servicios:
+        ids = {p.id for p in sv.profesionales}
+        if ids:
+            aptas = ids if aptas is None else aptas & ids
+    return aptas
+
+
+def comprobar_habilidad(s: Session, profesional_id: int | None, servicios: list[Servicio]) -> None:
+    aptas = aptas_para(servicios)
+    if profesional_id and aptas is not None and profesional_id not in aptas:
+        p = s.get(Profesional, profesional_id)
+        raise HTTPException(400, f"{p.nombre if p else 'Esa empleada'} no hace "
+                                 f"{' + '.join(x.nombre for x in servicios)}. Elige otra empleada o cambia los "
+                                 "servicios que hace en Catálogo.")
+
+
 def _rellenar(s: Session, cita: Cita, d: dict) -> None:
     if "clienta_id" in d:
         if d["clienta_id"] and s.get(Clienta, d["clienta_id"]) is None:
@@ -148,6 +168,8 @@ def _rellenar(s: Session, cita: Cita, d: dict) -> None:
         orden = {sid: i for i, sid in enumerate(d["servicio_ids"])}
         cita.servicios = sorted(servicios, key=lambda x: orden[x.id])
         cita.precio = sum((x.precio or Decimal(0) for x in servicios), Decimal(0)) if servicios else None
+    if cita.servicios:
+        comprobar_habilidad(s, cita.profesional_id, list(cita.servicios))
     if d.get("recurso_ids") is not None:
         cita.recursos = list(s.scalars(select(Recurso).where(Recurso.id.in_(d["recurso_ids"]))))
     for campo in ("fecha", "hora_inicio", "titulo", "observaciones"):
