@@ -254,6 +254,15 @@ class BonoServicioNuevo(BaseModel):
     sesiones: int = Field(..., ge=1, le=200)
 
 
+class TarjetaRegaloNueva(BaseModel):
+    de: str = Field("", max_length=200)
+    para: str = Field("", max_length=200)
+    movil_para: str = Field("", max_length=30)
+    mensaje: str = Field("", max_length=500)
+    servicio: str = Field("", max_length=200)
+    caduca: date | None = None
+
+
 class LineaNueva(BaseModel):
     servicio_id: int | None = None
     producto_id: int | None = None
@@ -266,6 +275,7 @@ class LineaNueva(BaseModel):
     # Solo para tipo «bono»: qué sesiones incluye (se crea el bono de la clienta al cobrar)
     bono_servicios: list["BonoServicioNuevo"] = Field(default_factory=list, max_length=30)
     bono_caducidad: date | None = None
+    tarjeta: TarjetaRegaloNueva | None = None  # solo para tipo «tarjeta_regalo»
 
 
 class VentaNueva(BaseModel):

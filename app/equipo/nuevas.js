@@ -234,7 +234,7 @@ async function abrirNuevaVenta(o = {}) {
         </div>
       </section>
       <section class="nv-catalogo">
-        <nav class="cl-pestanas"><button type="button" class="activa" data-cat="servicios">Servicios</button><button type="button" data-cat="productos">Productos</button><button type="button" data-cat="libre">Concepto libre</button></nav>
+        <nav class="cl-pestanas"><button type="button" class="activa" data-cat="servicios">Servicios</button><button type="button" data-cat="productos">Productos</button><button type="button" data-cat="libre">Concepto libre</button>${tk.activo ? `<button type="button" data-cat="bono">Bono / pack</button><button type="button" data-cat="tarjeta">Tarjeta regalo</button>` : ""}</nav>
         <input class="nv-buscar-cat" placeholder="Buscar">
         <div class="nv-cat-lista"></div>
       </section>
@@ -287,6 +287,49 @@ async function abrirNuevaVenta(o = {}) {
       });
       return;
     }
+    if (pestana === "bono") {
+      const incluidos = [];
+      lista.innerHTML = `<div class="nv-libre"><p class="nota">Se crea para el cliente elegido al cobrar. Hace falta cliente.</p>
+        <label>Nombre <input class="nb-nombre" maxlength="200" placeholder="Bono 5 sesiones láser axilas"></label>
+        <label>Precio (€) <input class="nb-precio" type="number" min="0" step="0.01"></label>
+        <label>Caduca <input class="nb-caduca" type="date"></label>
+        <label>Tipo <select class="nb-tipo"><option value="bono">Bono</option><option value="pack">Pack</option></select></label>
+        <div class="nb-servicios"></div>
+        <div class="nv-fila"><select class="nb-servicio">${nv.servicios.map((x) => `<option value="${x.id}">${esc(x.nombre)}</option>`).join("")}</select>
+          <input class="nb-sesiones" type="number" min="1" value="5" aria-label="Sesiones"><button type="button" class="secundario nb-mas">+ Servicio</button></div>
+        <button type="button" class="secundario nb-anadir">Añadir al cobro</button></div>`;
+      const pintarInc = () => { $(".nb-servicios", lista).innerHTML = incluidos.map((x) => `<p>${x.sesiones} × ${esc(x.nombre)}</p>`).join("") || `<p class="nota">Añade los servicios que incluye.</p>`; };
+      pintarInc();
+      $(".nb-mas", lista).addEventListener("click", () => {
+        const sel = $(".nb-servicio", lista);
+        incluidos.push({ servicio_id: Number(sel.value), nombre: sel.selectedOptions[0].textContent, sesiones: Math.max(1, Number($(".nb-sesiones", lista).value) || 1) });
+        pintarInc();
+      });
+      $(".nb-anadir", lista).addEventListener("click", () => {
+        const concepto = $(".nb-nombre", lista).value.trim(), precio = Number($(".nb-precio", lista).value);
+        if (!concepto || !(precio > 0) || !incluidos.length) return;
+        lineas.push({ concepto, precio, cantidad: 1, descuento_pct: 0, tipo: $(".nb-tipo", lista).value,
+          bono_servicios: incluidos.map((x) => ({ servicio_id: x.servicio_id, sesiones: x.sesiones })), bono_caducidad: $(".nb-caduca", lista).value || null });
+        pintarLineas();
+      });
+      return;
+    }
+    if (pestana === "tarjeta") {
+      lista.innerHTML = `<div class="nv-libre"><label>Importe (€) <input class="nt-importe" type="number" min="1" step="0.01"></label>
+        <label>Para <input class="nt-para" maxlength="200"></label><label>De <input class="nt-de" maxlength="200"></label>
+        <label>Móvil de quien la recibe <input class="nt-movil" maxlength="30"></label><label>Mensaje <input class="nt-mensaje" maxlength="500"></label>
+        <label>Caduca (vacío = un año) <input class="nt-caduca" type="date"></label>
+        <button type="button" class="secundario nt-anadir">Añadir al cobro</button></div>`;
+      $(".nt-anadir", lista).addEventListener("click", () => {
+        const precio = Number($(".nt-importe", lista).value);
+        if (!(precio > 0)) return;
+        lineas.push({ concepto: `Tarjeta regalo ${euros(precio)}`, precio, cantidad: 1, descuento_pct: 0, tipo: "tarjeta_regalo",
+          tarjeta: { para: $(".nt-para", lista).value, de: $(".nt-de", lista).value, movil_para: $(".nt-movil", lista).value,
+            mensaje: $(".nt-mensaje", lista).value, caduca: $(".nt-caduca", lista).value || null } });
+        pintarLineas();
+      });
+      return;
+    }
     const fuente = pestana === "servicios" ? nv.servicios : nv.productos;
     const filas = fuente.filter((x) => !t || x.nombre.toLowerCase().includes(t) || (x.categoria || "").toLowerCase().includes(t)).slice(0, 80);
     lista.innerHTML = `<table class="tabla"><thead><tr><th>Nombre</th><th>Categoría</th><th class="num">Precio</th><th class="num">${pestana === "servicios" ? "Duración" : "Stock"}</th></tr></thead><tbody>
@@ -319,7 +362,8 @@ async function abrirNuevaVenta(o = {}) {
         descuento: d, tipo_descuento: f.tipo_descuento.value, observaciones: f.observaciones.value.trim(),
         cita_id: cita?.origen === "olivia" ? cita.id : null,
         lineas: lineas.map((l) => ({ servicio_id: l.servicio_id || null, producto_id: l.producto_id || null, concepto: l.concepto,
-          cantidad: l.cantidad || 1, precio: l.precio, descuento_pct: l.descuento_pct || 0, profesional_id: l.profesional_id })),
+          cantidad: l.cantidad || 1, precio: l.precio, descuento_pct: l.descuento_pct || 0, profesional_id: l.profesional_id,
+          tipo: l.tipo || "", bono_servicios: l.bono_servicios || [], bono_caducidad: l.bono_caducidad || null, tarjeta: l.tarjeta || null })),
       };
       const volver = () => { cerrarNueva(); abrirNuevaVenta({ ...o, cita }); };
       await tkCobrar(payload, forma, total, caja, volver, () => { if (cita && (estado.vista === "agenda" || vistaDerecha() === "agenda")) cargarAgenda(); });
