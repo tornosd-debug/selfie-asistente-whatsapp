@@ -231,6 +231,20 @@ async function imagenTarjeta(id, codigo) {
     `<a class="boton" href="${url}" download="tarjeta-${esc(codigo)}.png">⬇ Descargar imagen</a>`, "cj-media");
 }
 
+// La imagen se enseña ya en la ficha de la tarjeta, con su descarga.
+async function pintarImagenTarjeta(t) {
+  const sitio = $("#mk-vista-tarjeta");
+  try {
+    const pase = localStorage.getItem("pase");
+    const r = await fetch(`${API}/marketing/tarjetas/${t.id}/imagen`, { headers: pase ? { Authorization: `Bearer ${pase}` } : {} });
+    if (!r.ok) throw new Error(`Error ${r.status}`);
+    const url = URL.createObjectURL(await r.blob());
+    if (!sitio.isConnected) return;
+    sitio.innerHTML = `<img src="${url}" alt="Tarjeta regalo ${esc(t.codigo)}" style="max-width:min(520px,100%);border-radius:12px;display:block">
+      <p><a class="boton" href="${url}" download="tarjeta-${esc(t.codigo)}.png">⬇ Descargar imagen</a></p>`;
+  } catch (err) { if (sitio.isConnected) sitio.innerHTML = `<p class="error">No se pudo preparar la imagen (${esc(err.message)}).</p>`; }
+}
+
 function verTarjeta(t) {
   const caja = $("#mk-detalle-tarjeta");
   const MOV = { alta: "Creada", canje: "Canje", anulacion: "Anulada" };
@@ -241,6 +255,7 @@ function verTarjeta(t) {
       <button class="enlace" id="mk-cerrar-tarjeta">Cerrar</button></div>
     <p>${t.para ? `Para <b>${esc(t.para)}</b>` : ""}${t.de ? ` · de ${esc(t.de)}` : ""} · ${euros(t.importe)}${t.servicio ? ` (${esc(t.servicio)})` : ""} · le quedan <b>${euros(t.saldo)}</b>${t.caduca ? ` · caduca ${fechaCorta(t.caduca)}` : ""}</p>
     ${t.mensaje ? `<p class="nota">«${esc(t.mensaje)}»</p>` : ""}
+    <div id="mk-vista-tarjeta" class="mk-vista-tarjeta"><p class="nota">Preparando la imagen…</p></div>
     ${t.estado === "activa" ? `<form id="mk-canjear" class="mk-form mk-linea">
       <label>Canjear (€) <input name="importe" type="number" min="0.01" step="0.01" max="${t.saldo}" value="${t.saldo}" required></label>
       <label>Qué se hizo <input name="nota" maxlength="300"></label>
@@ -252,6 +267,7 @@ function verTarjeta(t) {
   caja.scrollIntoView({ block: "nearest" });
   $("#mk-cerrar-tarjeta").addEventListener("click", () => { caja.innerHTML = ""; });
   $("#mk-imagen-tarjeta").addEventListener("click", () => imagenTarjeta(t.id, t.codigo));
+  pintarImagenTarjeta(t);
   const recargar = async (nueva) => { await mkTarjetas($("#mk-cuerpo"), $("#mk-buscar-tarjeta")?.value || ""); verTarjeta(nueva); };
   $("#mk-canjear")?.addEventListener("submit", async (e) => {
     e.preventDefault();

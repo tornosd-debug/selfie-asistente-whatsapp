@@ -177,7 +177,7 @@ function enlazar() {
   }));
   let espera;
   $("#nuevo-servicio").addEventListener("click", () => abrirEditorServicio(null));
-  $("#rellenar-textos-web").addEventListener("click", vistaPreviaTextosWeb);
+  $("#rellenar-textos-web").addEventListener("click", () => vistaPreviaTextosWeb());
   $("#buscar-catalogo").addEventListener("input", () => { clearTimeout(espera); espera = setTimeout(pintarCatalogo, 200); });
   $("#solo-bajo-minimo").addEventListener("change", pintarCatalogo);
   $("#nuevo-producto").addEventListener("click", () => { $("#form-producto").hidden = false; });
