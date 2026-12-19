@@ -28,6 +28,43 @@ SLUG = {"laser": "depilacion-laser", "facial": "estetica-facial", "corporal": "e
 NAV = [("/", "Inicio"), ("/tratamientos/", "Tratamientos"), ("/tarifas/", "Tarifas"), ("/tarjeta-regalo/", "Tarjeta regalo"), ("/centro/", "Centro")]
 
 
+FOTOS = AQUI / "fotos"
+ANCHOS = (480, 960, 1600)
+
+
+def optimizar_fotos():
+    """web/fotos/*.jpg|png|webp -> site/img/<nombre>-<ancho>.webp (3 tamaños, sin ampliar). Sin fotos no hace nada."""
+    from PIL import Image, ImageOps
+    alts = json.loads((FOTOS / "alt.json").read_text(encoding="utf-8")) if (FOTOS / "alt.json").exists() else {}
+    meta = {}
+    if not FOTOS.exists():
+        return meta
+    (SALIDA / "img").mkdir(exist_ok=True)
+    for f in sorted(FOTOS.iterdir()):
+        if f.suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp"):
+            continue
+        im = ImageOps.exif_transpose(Image.open(f)).convert("RGB")
+        anchos = [w for w in ANCHOS if w < im.width] + [min(im.width, ANCHOS[-1])]
+        for w in dict.fromkeys(anchos):
+            r = im.resize((w, round(im.height * w / im.width)), Image.LANCZOS) if w < im.width else im
+            r.save(SALIDA / "img" / f"{f.stem}-{w}.webp", "WEBP", quality=78, method=6)
+        meta[f.stem] = {"anchos": list(dict.fromkeys(anchos)), "w": anchos[-1], "h": round(im.height * anchos[-1] / im.width), "alt": alts.get(f.stem, "")}
+    return meta
+
+
+def imagen(nombre, sizes="(min-width: 900px) 50vw, 100vw", eager=False):
+    """<img> con srcset WebP, tamaño fijo (sin saltos de maquetación) y carga diferida. '' si no hay foto."""
+    m = FOTOS_META.get(nombre)
+    if not m:
+        return ""
+    srcset = ", ".join(f"/img/{nombre}-{w}.webp {w}w" for w in m["anchos"])
+    return (f'<img src="/img/{nombre}-{m["anchos"][-1]}.webp" srcset="{srcset}" sizes="{sizes}" width="{m["w"]}" height="{m["h"]}" '
+            f'alt="{e(m["alt"])}" loading="{"eager" if eager else "lazy"}" decoding="async">')
+
+
+FOTOS_META: dict = {}
+
+
 def eur(n):
     return (str(int(n)) if float(n).is_integer() else f"{n:.2f}".replace(".", ",")) + " €"
 
@@ -70,7 +107,7 @@ def pagina(ruta, titulo, desc, cuerpo, schema="", indexar=True):
 <footer class="band"><div class="in"><div class="cols">
 <div><div class="logo">Selfie</div><p class="small">Centro de estética y peluquería en Nervión, Sevilla, desde 2001.</p></div>
 <div><h3>Tratamientos</h3><ul>{fcats}</ul></div>
-<div><h3>Centro</h3><ul><li><a href="/tecnologia/">Tecnología</a></li><li><a href="/tarifas/">Tarifas 2026</a></li><li><a href="/tarjeta-regalo/">Tarjeta regalo</a></li><li><a href="/centro/">Cómo llegar</a></li><li><a href="{MIS_CITAS}">Mis citas</a></li></ul></div>
+<div><h3>Centro</h3><ul><li><a href="/tecnologia/">Tecnología</a></li><li><a href="/nutricion/">Nutrición</a></li><li><a href="/tarifas/">Tarifas 2026</a></li><li><a href="/tarjeta-regalo/">Tarjeta regalo</a></li><li><a href="/centro/">Cómo llegar</a></li><li><a href="{MIS_CITAS}">Mis citas</a></li></ul></div>
 <div><h3>Contacto</h3><ul><li><a href="tel:{TEL}">{TEL_HUMANO}</a></li><li><a href="{wa('Hola, quería información')}">WhatsApp {TEL_HUMANO}</a></li><li><a href="mailto:info@selfie-beauty.com">info@selfie-beauty.com</a></li><li>C/ Luis Montoto 24, 41018 Sevilla</li><li>L–V 10:00–20:30 · S 9:00–14:30</li></ul></div>
 </div><p class="small legal-line">© 2026 Espacios Nervión S.L. · <a href="/aviso-legal/">Aviso legal</a> · <a href="/privacidad/">Privacidad</a> · <a href="/cookies/">Cookies</a> · <a href="{IG}">Instagram</a> · <a href="{FB}">Facebook</a></p></div></footer>
 <a class="btn wa wafab" href="{wa('Hola, quería información')}" aria-label="Escríbenos por WhatsApp"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.6-1.3a.4.4 0 0 0 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.7a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3Z"/></svg>WhatsApp</a>
@@ -154,7 +191,7 @@ def tratamientos():
         cuerpo = f"""<section class="band blush"><div class="in split"><div>{migas(("/", "Inicio"), ("/tratamientos/", "Tratamientos"), ("", c["name"]))}<h1>{e(c["title"])}</h1><p>{e(c["short"])}</p>
 <div class="row"><a class="btn" href="{RESERVAR}">Reservar cita</a><a class="btn wa" href="{wa('Hola, quería información sobre ' + c['name'].lower())}">Preguntar por WhatsApp</a></div></div>
 <div class="box"><h2 class="h3">Qué incluye</h2><ul class="list">{''.join(f'<li>{e(i)}</li>' for i in c['incl'])}</ul><p class="from">Desde {eur(minimo(c))}</p></div></div></section>
-<section class="band"><div class="in split top"><div>{''.join(f'<p>{e(p)}</p>' for p in c['body'])}{detalle}{faq}</div><div>{tablas}<p class="note">Precios con IVA incluido. Tarifas 2026.</p></div></div></section>{visita()}"""
+<section class="band"><div class="in split top"><div>{imagen(SLUG[c['id']], eager=False)}{''.join(f'<p>{e(p)}</p>' for p in c['body'])}{detalle}{faq}</div><div>{tablas}<p class="note">Precios con IVA incluido. Tarifas 2026.</p></div></div></section>{visita()}"""
         pagina(ruta, f"{c['title']} | Selfie Beauty", c["short"], cuerpo)
 
 
@@ -167,6 +204,21 @@ def tecnologias():
 <div class="row mt"><a class="btn" href="{RESERVAR}">Reservar cita</a><a class="btn wa" href="{wa('Hola, quería información sobre vuestra tecnología')}">Preguntar por WhatsApp</a></div></div></section>{visita()}'''
     pagina("/tecnologia/", "Tecnología de estética en Sevilla | Selfie Beauty",
            "Hydrafacial, Dermapen, radiofrecuencia, presoterapia, Body Sculpt y más. Qué es cada tecnología y para qué sirve, en Nervión, Sevilla.", cuerpo)
+
+
+def nutricion():
+    cuerpo = f"""<section class="band blush"><div class="in narrow">{migas(("/", "Inicio"), ("", "Nutrición"))}<h1>Nutrición en Nervión</h1>
+<p>Consulta de nutrición con Efrén Bergmann, dietista y farmacéutico. Una relación más sana con la comida, sin dietas milagro.</p>
+<div class="row"><a class="btn wa" href="{wa('Hola, quería pedir cita de nutrición')}">Pedir cita por WhatsApp</a></div></div></section>
+<section class="band"><div class="in narrow"><h2>Cómo trabajamos</h2>
+<p>Buscamos el equilibrio entre lo que te apetece comer y lo que tu cuerpo necesita. Todos los nutrientes cuentan, y la clave está en la proporción y en los hábitos.</p>
+<p>No es solo bajar de peso. También acompañamos a quien quiere comer mejor con colesterol, azúcar o tensión altos, o con alergias e intolerancias. En estos casos el cambio de alimentación complementa siempre el seguimiento de tu médico.</p>
+<p>Además desmontamos mitos habituales, como el miedo a las grasas o la prohibición de comer fruta después de cenar.</p>
+<h2>Tarifas</h2>
+<div class=scroll><table><thead><tr><th>Servicio</th><th>Precio</th></tr></thead><tbody><tr><td>Primera visita</td><td><b>15 €</b></td></tr><tr><td>Bono mensual</td><td><b>30 €</b></td></tr><tr><td>Bono trimestral</td><td><b>80 €</b></td></tr><tr><td>Bono semestral</td><td><b>150 €</b></td></tr></tbody></table></div>
+<p class="note">Con los bonos, visitas cada dos semanas. IVA incluido.</p></div></section>{visita()}"""
+    pagina("/nutricion/", "Nutrición en Sevilla (Nervión) | Selfie Beauty",
+           "Consulta de nutrición con un dietista y farmacéutico en Nervión, Sevilla. Primera visita 15 €. Pide cita por WhatsApp.", cuerpo)
 
 
 def tarifas():
@@ -232,7 +284,7 @@ def legales():
 def tecnicos():
     for f in ("style.css", "app.js", "favicon.svg", "og.png"):
         shutil.copy(AQUI / "assets" / f, SALIDA / f)
-    rutas = ["/", "/tratamientos/", "/tecnologia/", "/tarifas/", "/tarjeta-regalo/", "/centro/", "/privacidad/", "/aviso-legal/", "/cookies/"] + [f"/tratamientos/{s}/" for s in SLUG.values()]
+    rutas = ["/", "/tratamientos/", "/tecnologia/", "/nutricion/", "/tarifas/", "/tarjeta-regalo/", "/centro/", "/privacidad/", "/aviso-legal/", "/cookies/"] + [f"/tratamientos/{s}/" for s in SLUG.values()]
     (SALIDA / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "".join(f"<url><loc>{DOMINIO}{r}</loc></url>\n" for r in rutas) + "</urlset>\n", encoding="utf-8")
     (SALIDA / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {DOMINIO}/sitemap.xml\n", encoding="utf-8")
     redir = ["# Direcciones de la web antigua → nuevas (formato Cloudflare Pages / Netlify)",
@@ -252,5 +304,6 @@ if __name__ == "__main__":
     if SALIDA.exists():
         shutil.rmtree(SALIDA)
     SALIDA.mkdir()
-    inicio(); tratamientos(); tecnologias(); tarifas(); regalo(); centro(); legales(); tecnicos()
+    FOTOS_META.update(optimizar_fotos())
+    inicio(); tratamientos(); tecnologias(); nutricion(); tarifas(); regalo(); centro(); legales(); tecnicos()
     print("Web generada en", SALIDA, "·", sum(1 for _ in SALIDA.rglob("*.html")), "páginas")
