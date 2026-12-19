@@ -1,0 +1,23 @@
+# Buzón de documentos
+
+Pantalla **Buzón** (solo administración). Arrastras PDFs o fotos y OlivIA decide qué son:
+
+| Tipo | Qué hace | ¿Revisión? |
+|---|---|---|
+| Factura de proveedor (producto) | Borrador en el escáner de facturas: entradas de stock, coste y propuesta de precio | Sí, siempre (decisión de david) |
+| Factura de gasto / acreedor (luz, teléfono, gestoría…) | Se confirma sola si proveedor, número, fecha y base están y base + IVA = total; suma en gastos de Caja | Solo si algo no cuadra. Botón «Deshacer» |
+| Nómina | Perfil cifrado de la trabajadora (por nombre de pila) y mes | Si no se sabe de quién o de qué mes, o ya hay nómina de ese mes |
+| Parte de baja | Perfil cifrado + ausencia «Baja» en Horarios si trae fecha de inicio y de alta | Si no se sabe de quién |
+| Parte de alta, contrato, justificante | Perfil cifrado | Igual |
+| Otro / no se entiende | Se archiva en «Sin clasificar» y se elige a mano | Sí |
+
+Archivo: `AAAA/Tn/<carpeta>/<fecha> <emisor> <número>.pdf`, p. ej. `2026/T4/Facturas de proveedores/2026-12-15 Cosmética Sur F-118.pdf`.
+Cada trimestre se descarga en un ZIP (sin nóminas ni bajas) para la gestoría.
+
+Los originales se guardan cifrados con `NUCLEO_CLAVE_CIFRADO`; sin esa clave los documentos de personal **no** se guardan.
+Un archivo idéntico (misma huella) no se sube dos veces.
+
+## Carpeta del ordenador (tipo Dropbox)
+
+`scripts/buzon_carpeta.py` vigila una carpeta y sube cada archivo nuevo (ver su cabecera). Necesita `OLIVIA_URL` y `OLIVIA_TOKEN`
+(el token de administración, `NUCLEO_API_TOKEN`; trátalo como una contraseña y no lo guardes en la carpeta compartida).
