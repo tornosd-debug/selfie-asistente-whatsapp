@@ -1,0 +1,414 @@
+[
+ {
+  "claves": [
+   "balayage"
+  ],
+  "texto": "Balayage, ombré, sombré, babylights, colormelt, ecaille o bronde. Elegimos el degradado que mejor te favorece."
+ },
+ {
+  "claves": [
+   "babylight"
+  ],
+  "texto": "Balayage, ombré, sombré, babylights, colormelt, ecaille o bronde. Elegimos el degradado que mejor te favorece."
+ },
+ {
+  "claves": [
+   "mechas"
+  ],
+  "texto": "Balayage, ombré, sombré, babylights, colormelt, ecaille o bronde. Elegimos el degradado que mejor te favorece."
+ },
+ {
+  "claves": [
+   "decolor"
+  ],
+  "texto": "Con protección bonder para cuidar el pelo mientras aclaramos, total o por zonas."
+ },
+ {
+  "claves": [
+   "botox",
+   "capilar"
+  ],
+  "texto": "Anti-frizz con ácido hialurónico y manteca de karité. Pelo suave, brillante y disciplinado."
+ },
+ {
+  "claves": [
+   "bótox"
+  ],
+  "texto": "Anti-frizz con ácido hialurónico y manteca de karité. Pelo suave, brillante y disciplinado."
+ },
+ {
+  "claves": [
+   "keratina"
+  ],
+  "texto": "Hidrata y repara el pelo rizado o dañado, y reduce el volumen y el frizz."
+ },
+ {
+  "claves": [
+   "ccrp"
+  ],
+  "texto": "Para el pelo elástico o quebradizo tras una decoloración. Reconstruye la fibra y recupera el tacto."
+ },
+ {
+  "claves": [
+   "curly"
+  ],
+  "texto": "Rutina para rizos y ondas: hidratación, nutrición y proteínas en equilibrio. Te explicamos los productos que puedes llevarte a casa."
+ },
+ {
+  "claves": [
+   "organic"
+  ],
+  "texto": "Seis rituales de salón según lo que pida tu cuero cabelludo: reparación, anti-caída, purificante, anti-caspa, hidratación o relax."
+ },
+ {
+  "claves": [
+   "exfoliacion",
+   "capilar"
+  ],
+  "texto": "Retira sebo y células muertas del cuero cabelludo con masaje. Cuero cabelludo más limpio y pelo con más cuerpo."
+ },
+ {
+  "claves": [
+   "alisado",
+   "brasil"
+  ],
+  "texto": "Reduce el volumen y el encrespado y deja el pelo más suave y manejable. Dura semanas y se nota en el brillo."
+ },
+ {
+  "claves": [
+   "moldeador"
+  ],
+  "texto": "Rizos definidos y ondas naturales con lociones suaves con el cabello, sin el aspecto áspero de las permanentes de antes."
+ },
+ {
+  "claves": [
+   "recogido"
+  ],
+  "texto": "Recogidos completos y semirrecogidos con bucles, trenzas o anudados. Antes miramos el evento, el vestido y tu estilo."
+ },
+ {
+  "claves": [
+   "peinado"
+  ],
+  "texto": "Liso con secador o plancha, ondas, marcado o puntas vueltas, para el día a día o para un evento."
+ },
+ {
+  "claves": [
+   "trenza"
+  ],
+  "texto": "Trenzas tribales y peinados trenzados, con o sin extensiones."
+ },
+ {
+  "claves": [
+   "corte"
+  ],
+  "texto": "Recto, a capas, bob, degradado, asimétrico o rapado, para ellas y para ellos. Te asesoramos según tu rostro y tu pelo."
+ },
+ {
+  "claves": [
+   "fantasia"
+  ],
+  "texto": "Semipermanente sin amoníaco ni oxidantes, hasta 15 lavados. 16 tonos, del pastel al fluorescente."
+ },
+ {
+  "claves": [
+   "barros"
+  ],
+  "texto": "Color vegetal que ilumina y cuida la fibra. Opción natural en tonos marrones y rojizos."
+ },
+ {
+  "claves": [
+   "oil"
+  ],
+  "texto": "Color sin amoníaco con jojoba, oliva y karité. Brillo intenso y cuero cabelludo más cómodo."
+ },
+ {
+  "claves": [
+   "organico"
+  ],
+  "texto": "Sin amoníaco, con aceites vegetales, olor agradable y cobertura total de canas."
+ },
+ {
+  "claves": [
+   "tinte",
+   "ceja"
+  ],
+  "texto": "Más intensidad y definición durante unas semanas, unos 30 minutos."
+ },
+ {
+  "claves": [
+   "tinte",
+   "pestana"
+  ],
+  "texto": "Más intensidad y definición durante unas semanas, unos 30 minutos."
+ },
+ {
+  "claves": [
+   "maderoterapia"
+  ],
+  "texto": "Masaje con utensilios de madera para modelar, tonificar y trabajar la celulitis. Un ciclo habitual son 10 sesiones."
+ },
+ {
+  "claves": [
+   "kobido"
+  ],
+  "texto": "Masaje facial japonés con maniobras ágiles. Relaja la expresión y deja la piel más luminosa."
+ },
+ {
+  "claves": [
+   "piedras"
+  ],
+  "texto": "El calor de las piedras de basalto relaja la musculatura y mejora la sensación de circulación."
+ },
+ {
+  "claves": [
+   "ayurved"
+  ],
+  "texto": "Masaje suave y envolvente con aceites, de inspiración india, para desconectar."
+ },
+ {
+  "claves": [
+   "descontracturante"
+  ],
+  "texto": "Cuello, trapecios y espalda. Para la tensión de trabajo, el móvil y el ordenador."
+ },
+ {
+  "claves": [
+   "quiromasaje"
+  ],
+  "texto": "Masaje profundo para contracturas, nudos y zonas rígidas."
+ },
+ {
+  "claves": [
+   "relajante"
+  ],
+  "texto": "Pases largos y presiones suaves para soltar el estrés y descansar mejor."
+ },
+ {
+  "claves": [
+   "anticelul"
+  ],
+  "texto": "Maniobras energéticas de abajo arriba para activar la circulación y el drenaje de la zona."
+ },
+ {
+  "claves": [
+   "presoterapia"
+  ],
+  "texto": "Un traje neumático que presiona por zonas para activar el drenaje linfático. Piernas más ligeras."
+ },
+ {
+  "claves": [
+   "radiofrecuencia"
+  ],
+  "texto": "Calor controlado que tonifica y mejora la firmeza de cara y cuerpo."
+ },
+ {
+  "claves": [
+   "body",
+   "sculpt"
+  ],
+  "texto": "Contracciones musculares intensas sin esfuerzo, en 30 minutos. Para tonificar y definir."
+ },
+ {
+  "claves": [
+   "ondas",
+   "choque"
+  ],
+  "texto": "Ondas acústicas que trabajan la celulitis y las zonas con tensión."
+ },
+ {
+  "claves": [
+   "criolip"
+  ],
+  "texto": "Frío controlado sobre los acúmulos de grasa localizada."
+ },
+ {
+  "claves": [
+   "cavitacion"
+  ],
+  "texto": "Ultrasonidos de baja frecuencia para la grasa localizada y la piel de naranja."
+ },
+ {
+  "claves": [
+   "electroestim"
+  ],
+  "texto": "Corrientes que activan la musculatura. Para tonificar y mantener el tono."
+ },
+ {
+  "claves": [
+   "bronce"
+  ],
+  "texto": "Cabina de bronceado UVA con tubos de nueva generación. Empieza con poco tiempo y piel limpia, sin cremas ni perfume."
+ },
+ {
+  "claves": [
+   "uva"
+  ],
+  "texto": "Cabina de bronceado UVA con tubos de nueva generación. Empieza con poco tiempo y piel limpia, sin cremas ni perfume."
+ },
+ {
+  "claves": [
+   "hydrafacial"
+  ],
+  "texto": "Limpia, exfolia e hidrata en la misma sesión. Sin molestias y sin tiempo de recuperación."
+ },
+ {
+  "claves": [
+   "hidrafacial"
+  ],
+  "texto": "Limpia, exfolia e hidrata en la misma sesión. Sin molestias y sin tiempo de recuperación."
+ },
+ {
+  "claves": [
+   "dermapen"
+  ],
+  "texto": "Microagujas que estimulan el colágeno. Se usa en arrugas finas, poros, cicatrices y estrías."
+ },
+ {
+  "claves": [
+   "punta",
+   "diamante"
+  ],
+  "texto": "Exfoliación controlada que afina la textura y deja la piel más luminosa."
+ },
+ {
+  "claves": [
+   "oxiabrasion"
+  ],
+  "texto": "Aerosolización que limpia, oxigena e hidrata. Buena opción para pieles apagadas."
+ },
+ {
+  "claves": [
+   "higiene",
+   "facial"
+  ],
+  "texto": "Limpieza profunda con exfoliación, extracción y mascarilla. Recomendamos una al mes para que la piel respire."
+ },
+ {
+  "claves": [
+   "limpieza",
+   "facial"
+  ],
+  "texto": "Limpieza profunda con exfoliación, extracción y mascarilla. Recomendamos una al mes para que la piel respire."
+ },
+ {
+  "claves": [
+   "microblading"
+  ],
+  "texto": "Cejas dibujadas pelo a pelo, con efecto natural y larga duración."
+ },
+ {
+  "claves": [
+   "micropigment"
+  ],
+  "texto": "Cejas, labios y eyeliner con pigmento. Duran años, pero se desvanecen con el tiempo y el sol."
+ },
+ {
+  "claves": [
+   "lifting",
+   "pestana"
+  ],
+  "texto": "Pestañas rizadas o levantadas desde la raíz. Mirada abierta durante semanas."
+ },
+ {
+  "claves": [
+   "permanente",
+   "pestana"
+  ],
+  "texto": "Pestañas rizadas o levantadas desde la raíz. Mirada abierta durante semanas."
+ },
+ {
+  "claves": [
+   "extension",
+   "pestana"
+  ],
+  "texto": "Pelo a pelo, de efecto natural a muy dramático. Una sesión ronda las dos horas."
+ },
+ {
+  "claves": [
+   "alisado",
+   "ceja"
+  ],
+  "texto": "Ordena las cejas rebeldes y las deja en la dirección que quieres."
+ },
+ {
+  "claves": [
+   "ceja",
+   "hilo"
+  ],
+  "texto": "Diseño preciso y limpio, vello a vello."
+ },
+ {
+  "claves": [
+   "maquillaje"
+  ],
+  "texto": "Para novias, madrinas y eventos. También hacemos cursos de automaquillaje."
+ },
+ {
+  "claves": [
+   "parafina"
+  ],
+  "texto": "Hidratación intensa para manos y pies, con calor suave."
+ },
+ {
+  "claves": [
+   "permanente"
+  ],
+  "texto": "Secado en lámpara LED, brillo impecable y hasta tres semanas de duración."
+ },
+ {
+  "claves": [
+   "semipermanente"
+  ],
+  "texto": "Secado en lámpara LED, brillo impecable y hasta tres semanas de duración."
+ },
+ {
+  "claves": [
+   "pedicura"
+  ],
+  "texto": "Tratamos el pie entero: uñas, durezas e hidratación."
+ },
+ {
+  "claves": [
+   "manicura"
+  ],
+  "texto": "Limpieza de cutículas, forma, hidratación y esmaltado."
+ },
+ {
+  "claves": [
+   "ipl"
+  ],
+  "texto": "Se adapta a cada piel y vello. No actúa sobre el vello muy rubio, blanco o pelirrojo."
+ },
+ {
+  "claves": [
+   "luz",
+   "pulsada"
+  ],
+  "texto": "Se adapta a cada piel y vello. No actúa sobre el vello muy rubio, blanco o pelirrojo."
+ },
+ {
+  "claves": [
+   "laser"
+  ],
+  "texto": "Reduce el vello de forma duradera con sesiones cortas y refrigeradas. Valoramos tu piel y tu vello antes de empezar."
+ },
+ {
+  "claves": [
+   "electrica"
+  ],
+  "texto": "Una aguja finísima trata cada folículo. Sirve para el vello que el láser no alcanza."
+ },
+ {
+  "claves": [
+   "hilo"
+  ],
+  "texto": "Precisión para el rostro: cejas, labio superior y vello fino."
+ },
+ {
+  "claves": [
+   "cera"
+  ],
+  "texto": "Cera caliente o tibia de un solo uso, para vello fino o grueso."
+ }
+]

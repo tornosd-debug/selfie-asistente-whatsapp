@@ -31,3 +31,26 @@ def test_bonos_y_packs_salen_de_lo_vendido(cliente_api):
     assert oil["ultima_venta"] == "2026-12-01"
     assert c.get("/api/v1/catalogo/packs", headers=ADMIN).json()["packs"] == []
     assert c.get("/api/v1/catalogo/bonos").status_code in (401, 403)
+
+
+def test_rellenar_textos_web_no_pisa_los_escritos(cliente_api):
+    from app.nucleo.catalogo import texto_web_para
+    from app.nucleo.modelos import Servicio
+    import json
+    from app.nucleo.catalogo import TEXTOS_WEB
+    reglas = json.loads(TEXTOS_WEB.read_text(encoding="utf-8"))
+    assert "balayage" in texto_web_para("Mechas Balayage largo", reglas).lower()
+    assert texto_web_para("Nueva clienta", reglas) is None  # "uva" no debe casar dentro de "nueva"
+    assert texto_web_para("Venta de producto", reglas) is None
+    _, n, c = cliente_api
+    with n.sesiones() as s:
+        s.add(Servicio(nombre="Presoterapia 30 min", precio=Decimal(30), duracion_min=30))
+        s.add(Servicio(nombre="Keratina", precio=Decimal(60), duracion_min=60, texto_web="Mi texto"))
+        s.commit()
+    seco = c.post("/api/v1/catalogo/textos-web/rellenar", headers=ADMIN).json()
+    assert seco["aplicado"] is False and [x["nombre"] for x in seco["cambios"]] == ["Presoterapia 30 min"]
+    c.post("/api/v1/catalogo/textos-web/rellenar?aplicar=true", headers=ADMIN)
+    with n.sesiones() as s:
+        textos = {x.nombre: x.texto_web for x in s.query(Servicio)}
+    assert "drenaje" in textos["Presoterapia 30 min"] and textos["Keratina"] == "Mi texto"
+    assert c.post("/api/v1/catalogo/textos-web/rellenar").status_code in (401, 403)

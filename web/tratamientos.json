@@ -1,0 +1,116 @@
+{
+"areas": {
+"peluqueria": {
+ "intro": "Cada servicio empieza con una conversación: qué quieres, cómo es tu pelo y cuánto tiempo quieres dedicarle. Te aconsejamos la técnica que mejor te sienta.",
+ "items": [
+  ["Corte", "Recto, a capas, bob, degradado, asimétrico o rapado, para ellas y para ellos. Te asesoramos según tu rostro y tu pelo."],
+  ["Peinados", "Liso con secador o plancha, ondas, marcado o puntas vueltas, para el día a día o para un evento."],
+  ["Recogidos", "Recogidos completos y semirrecogidos con bucles, trenzas o anudados. Antes miramos el evento, el vestido y tu estilo."],
+  ["Moldeador", "Rizos definidos y ondas naturales con lociones suaves con el cabello, sin el aspecto áspero de las permanentes de antes."],
+  ["Alisado brasileño", "Reduce el volumen y el encrespado y deja el pelo más suave y manejable. Dura semanas y se nota en el brillo."],
+  ["Trenzas", "Trenzas tribales y peinados trenzados, con o sin extensiones."],
+  ["Tinte con amoníaco", "Color permanente con buena cobertura de canas y mucha duración."],
+  ["Tinte orgánico", "Sin amoníaco, con aceites vegetales, olor agradable y cobertura total de canas."],
+  ["Tinte en aceite", "Color sin amoníaco con jojoba, oliva y karité. Brillo intenso y cuero cabelludo más cómodo."],
+  ["Color con barros", "Color vegetal que ilumina y cuida la fibra. Opción natural en tonos marrones y rojizos."],
+  ["Colores fantasía", "Semipermanente sin amoníaco ni oxidantes, hasta 15 lavados. 16 tonos, del pastel al fluorescente."],
+  ["Mechas y balayage", "Balayage, ombré, sombré, babylights, colormelt, ecaille o bronde. Elegimos el degradado que mejor te favorece."],
+  ["Decoloración", "Con protección bonder para cuidar el pelo mientras aclaramos, total o por zonas."],
+  ["Bótox capilar", "Anti-frizz con ácido hialurónico y manteca de karité. Pelo suave, brillante y disciplinado."],
+  ["Keratina", "Hidrata y repara el pelo rizado o dañado, y reduce el volumen y el frizz."],
+  ["Reestructurante CCRP", "Para el pelo elástico o quebradizo tras una decoloración. Reconstruye la fibra y recupera el tacto."],
+  ["Rituales Organic", "Seis rituales de salón según lo que pida tu cuero cabelludo: reparación, anti-caída, purificante, anti-caspa, hidratación o relax."],
+  ["Exfoliación capilar", "Retira sebo y células muertas del cuero cabelludo con masaje. Cuero cabelludo más limpio y pelo con más cuerpo."],
+  ["Método Curly", "Rutina para rizos y ondas: hidratación, nutrición y proteínas en equilibrio. Te explicamos los productos que puedes llevarte a casa."]
+ ]},
+"corporal": {
+ "intro": "Combinamos aparatología y manos. Te proponemos un plan según tu objetivo y lo revisamos contigo sesión a sesión.",
+ "items": [
+  ["Cuerpo firme", "Programa de 5 semanas para glúteos, brazos, piernas y abdomen. Hasta cuatro tecnologías en la misma sesión, como Body Sculpt, ondas de choque, cavitación, radiofrecuencia, presoterapia o maderoterapia. Va mejor con ejercicio y buena alimentación."],
+  ["Grasa localizada", "Masajes reductores, radiofrecuencia, cavitación y presoterapia para trabajar las zonas que no responden a dieta y ejercicio."],
+  ["Anticelulítico", "Maderoterapia, masaje anticelulítico, ondas de choque y presoterapia para mejorar la piel de naranja y la circulación."],
+  ["Flacidez corporal", "Radiofrecuencia y electroestimulación para tonificar y ayudar a que la piel recupere firmeza."],
+  ["Retención de líquidos", "Presoterapia y drenaje linfático para piernas cansadas e hinchadas."],
+  ["Estrías", "Microneedling con Dermapen para estimular el colágeno y suavizar el aspecto de las estrías."],
+  ["Maderoterapia", "Masaje con utensilios de madera para modelar, tonificar y trabajar la celulitis. Un ciclo habitual son 10 sesiones."],
+  ["Masaje relajante", "Pases largos y presiones suaves para soltar el estrés y descansar mejor."],
+  ["Masaje descontracturante", "Cuello, trapecios y espalda. Para la tensión de trabajo, el móvil y el ordenador."],
+  ["Quiromasaje", "Masaje profundo para contracturas, nudos y zonas rígidas."],
+  ["Masaje con piedras calientes", "El calor de las piedras de basalto relaja la musculatura y mejora la sensación de circulación."],
+  ["Masaje ayurveda", "Masaje suave y envolvente con aceites, de inspiración india, para desconectar."],
+  ["Masaje anticelulítico", "Maniobras energéticas de abajo arriba para activar la circulación y el drenaje de la zona."],
+  ["Kobido", "Masaje facial japonés con maniobras ágiles. Relaja la expresión y deja la piel más luminosa."],
+  ["Bronceado", "Cabina de bronceado UVA con tubos de nueva generación. Empieza con poco tiempo y piel limpia, sin cremas ni perfume."]
+ ]},
+"facial": {
+ "intro": "Antes de elegir nada, miramos tu piel. A partir de ahí armamos el protocolo: limpieza, activos y tecnología.",
+ "items": [
+  ["Higiene facial", "Limpieza profunda con exfoliación, extracción y mascarilla. Recomendamos una al mes para que la piel respire."],
+  ["Hydrafacial", "Limpia, exfolia e hidrata en la misma sesión. Sin molestias y sin tiempo de recuperación."],
+  ["Microdermoabrasión con punta de diamante", "Exfoliación controlada que afina la textura y deja la piel más luminosa."],
+  ["Oxiabrasión", "Aerosolización que limpia, oxigena e hidrata. Buena opción para pieles apagadas."],
+  ["Peeling ultrasónico", "Espátula que desprende células muertas e impurezas con vibración. Suave y sin enrojecimiento."],
+  ["Dermapen", "Microneedling para estimular colágeno y mejorar líneas finas, cicatrices de acné, poros y manchas."],
+  ["Radiofrecuencia facial", "Calor profundo para tonificar y mejorar la firmeza del óvalo y el cuello."],
+  ["Manchas", "Protocolos para unificar el tono. Importante: protector solar a diario."],
+  ["Acné y cicatrices", "Higienes específicas, peelings y Dermapen según el estado de la piel."],
+  ["Ojeras y bolsas", "Drenaje, activos y aparatología para descongestionar y aclarar la zona de los ojos."],
+  ["Doble mentón", "Radiofrecuencia y masaje para reafirmar la zona del cuello y el mentón."],
+  ["Mesoterapia virtual", "Sueros y activos que entran con electroporación, sin agujas."]
+ ]},
+"laser": {
+ "intro": "",
+ "items": [
+  ["Láser de diodo LXD", "Reduce el vello de forma duradera con sesiones cortas y refrigeradas. Valoramos tu piel y tu vello antes de empezar."],
+  ["Luz pulsada (IPL)", "Se adapta a cada piel y vello. No actúa sobre el vello muy rubio, blanco o pelirrojo."],
+  ["Cera", "Cera caliente o tibia de un solo uso, para vello fino o grueso."],
+  ["Hilo", "Precisión para el rostro: cejas, labio superior y vello fino."],
+  ["Depilación eléctrica", "Una aguja finísima trata cada folículo. Sirve para el vello que el láser no alcanza."]
+ ]},
+"mirada": {
+ "intro": "Cuidamos tus cejas y tus pestañas con técnicas que se adaptan a tu rostro.",
+ "items": [
+  ["Cejas con hilo", "Diseño preciso y limpio, vello a vello."],
+  ["Alisado de cejas", "Ordena las cejas rebeldes y las deja en la dirección que quieres."],
+  ["Tinte de cejas y pestañas", "Más intensidad y definición durante unas semanas, unos 30 minutos."],
+  ["Permanente y lifting de pestañas", "Pestañas rizadas o levantadas desde la raíz. Mirada abierta durante semanas."],
+  ["Extensiones de pestañas", "Pelo a pelo, de efecto natural a muy dramático. Una sesión ronda las dos horas."],
+  ["Microblading", "Cejas dibujadas pelo a pelo, con efecto natural y larga duración."],
+  ["Micropigmentación", "Cejas, labios y eyeliner con pigmento. Duran años, pero se desvanecen con el tiempo y el sol."],
+  ["Maquillaje", "Para novias, madrinas y eventos. También hacemos cursos de automaquillaje."]
+ ]},
+"unas": {
+ "intro": "",
+ "items": [
+  ["Manicura", "Limpieza de cutículas, forma, hidratación y esmaltado."],
+  ["Pedicura", "Tratamos el pie entero: uñas, durezas e hidratación."],
+  ["Esmaltado permanente", "Secado en lámpara LED, brillo impecable y hasta tres semanas de duración."],
+  ["Esmaltado tradicional", "El de toda la vida: rápido y económico, de tres a cuatro días."],
+  ["Parafina", "Hidratación intensa para manos y pies, con calor suave."]
+ ]}
+},
+"tecnologias": [
+ ["Hydrafacial", "Limpieza, exfoliación e hidratación con aspiración y sueros. Indoloro y sin tiempo de recuperación."],
+ ["Dermapen (microneedling)", "Microagujas que estimulan el colágeno. Se usa en arrugas finas, poros, cicatrices y estrías."],
+ ["Radiofrecuencia", "Calor controlado que tonifica y mejora la firmeza de cara y cuerpo."],
+ ["Body Sculpt", "Contracciones musculares intensas sin esfuerzo, en 30 minutos. Para tonificar y definir."],
+ ["Ondas de choque", "Ondas acústicas que trabajan la celulitis y las zonas con tensión."],
+ ["Criolipólisis", "Frío controlado sobre los acúmulos de grasa localizada."],
+ ["Cavitación e infrarrojos", "Ultrasonidos de baja frecuencia para la grasa localizada y la piel de naranja."],
+ ["Ultrasonido", "Ondas de alta frecuencia que trabajan la celulitis y la grasa localizada."],
+ ["Presoterapia", "Un traje neumático que presiona por zonas para activar el drenaje linfático. Piernas más ligeras."],
+ ["Dermosucción", "Succión controlada que masajea y estimula la circulación."],
+ ["Electroestimulación", "Corrientes que activan la musculatura. Para tonificar y mantener el tono."],
+ ["Microdermoabrasión con punta de diamante", "Exfoliación mecánica controlada para afinar la textura."],
+ ["Oxiabrasión", "Aerosolización de sueros que limpia, oxigena e hidrata."],
+ ["Espátula ultrasónica", "Peeling por vibración, suave y sin enrojecimiento."],
+ ["Mesoterapia virtual 3G", "Electroporación: los activos entran sin agujas."]
+],
+"faq_extra": {
+ "peluqueria": [["¿Cuánto tarda un balayage?", "Depende del largo y del punto de partida. Lo valoramos contigo y te damos una estimación antes de empezar."], ["¿Puedo teñirme si estoy embarazada?", "Consúltalo con tu médico. Podemos proponerte opciones sin amoníaco como las orgánicas o con barros."]],
+ "corporal": [["¿Cuántas sesiones necesito?", "Depende del objetivo. Un programa suele ser de 8 a 10 sesiones. Te lo planteamos tras valorar tu caso."], ["¿Los resultados son definitivos?", "No. Mejoran con constancia, ejercicio y buena alimentación. Hacen falta sesiones de mantenimiento."]],
+ "facial": [["¿Cada cuánto me hago una higiene?", "Una vez al mes es lo ideal, sobre todo si tienes la piel grasa o con impurezas."], ["¿Puedo tomar el sol después?", "Evita el sol directo unos días y usa protector solar de forma diaria."]],
+ "mirada": [["¿Cuánto dura el tinte de pestañas?", "Unas semanas, según tu pelo y tus cuidados."], ["¿Duele el microblading?", "La sensibilidad varía de una persona a otra. Te explicamos el proceso y cómo lo vivirás antes de empezar."]],
+ "unas": [["¿Cuánto dura el esmaltado permanente?", "Hasta tres semanas, según cómo crezca tu uña."]]
+}
+}

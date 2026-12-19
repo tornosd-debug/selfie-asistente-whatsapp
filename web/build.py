@@ -22,6 +22,7 @@ IG, FB = "https://www.instagram.com/selfiebeautysevilla/", "https://www.facebook
 GOOGLE = "https://www.google.com/maps/place/Centro+de+Est%C3%A9tica+Selfie+Beauty+Sevilla/@37.3877374,-5.9818724,17z"
 D = json.loads((AQUI / "contenido.json").read_text(encoding="utf-8"))
 P, C, R, ICON = D["P"], D["C"], D["R"], D["ICON"]
+T = json.loads((AQUI / "tratamientos.json").read_text(encoding="utf-8"))
 SLUG = {"laser": "depilacion-laser", "facial": "estetica-facial", "corporal": "estetica-corporal",
         "peluqueria": "peluqueria", "mirada": "cejas-y-pestanas", "unas": "unas"}
 NAV = [("/", "Inicio"), ("/tratamientos/", "Tratamientos"), ("/tarifas/", "Tarifas"), ("/tarjeta-regalo/", "Tarjeta regalo"), ("/centro/", "Centro")]
@@ -69,7 +70,7 @@ def pagina(ruta, titulo, desc, cuerpo, schema="", indexar=True):
 <footer class="band"><div class="in"><div class="cols">
 <div><div class="logo">Selfie</div><p class="small">Centro de estética y peluquería en Nervión, Sevilla, desde 2001.</p></div>
 <div><h3>Tratamientos</h3><ul>{fcats}</ul></div>
-<div><h3>Centro</h3><ul><li><a href="/tarifas/">Tarifas 2026</a></li><li><a href="/tarjeta-regalo/">Tarjeta regalo</a></li><li><a href="/centro/">Cómo llegar</a></li><li><a href="{MIS_CITAS}">Mis citas</a></li></ul></div>
+<div><h3>Centro</h3><ul><li><a href="/tecnologia/">Tecnología</a></li><li><a href="/tarifas/">Tarifas 2026</a></li><li><a href="/tarjeta-regalo/">Tarjeta regalo</a></li><li><a href="/centro/">Cómo llegar</a></li><li><a href="{MIS_CITAS}">Mis citas</a></li></ul></div>
 <div><h3>Contacto</h3><ul><li><a href="tel:{TEL}">{TEL_HUMANO}</a></li><li><a href="{wa('Hola, quería información')}">WhatsApp {TEL_HUMANO}</a></li><li><a href="mailto:info@selfie-beauty.com">info@selfie-beauty.com</a></li><li>C/ Luis Montoto 24, 41018 Sevilla</li><li>L–V 10:00–20:30 · S 9:00–14:30</li></ul></div>
 </div><p class="small legal-line">© 2026 Espacios Nervión S.L. · <a href="/aviso-legal/">Aviso legal</a> · <a href="/privacidad/">Privacidad</a> · <a href="/cookies/">Cookies</a> · <a href="{IG}">Instagram</a> · <a href="{FB}">Facebook</a></p></div></footer>
 <a class="btn wa wafab" href="{wa('Hola, quería información')}" aria-label="Escríbenos por WhatsApp"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.6-1.3a.4.4 0 0 0 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.7a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3Z"/></svg>WhatsApp</a>
@@ -135,20 +136,37 @@ def inicio():
 
 
 def tratamientos():
-    cuerpo = f'<section class="band"><div class="in">{migas(("/", "Inicio"), ("", "Tratamientos"))}<h1>Tratamientos</h1><p class="muted">Seis áreas, un mismo equipo. Entra en cada una para ver qué incluye y sus precios.</p><div class="grid mt">{tarjetas()}</div></div></section>'
+    cuerpo = f'<section class="band"><div class="in">{migas(("/", "Inicio"), ("", "Tratamientos"))}<h1>Tratamientos</h1><p class="muted">Seis áreas, un mismo equipo. Entra en cada una para ver qué incluye y sus precios. ¿Curiosidad por los equipos? Mira la <a href="/tecnologia/">tecnología que usamos</a>.</p><div class="grid mt">{tarjetas()}</div></div></section>'
     pagina("/tratamientos/", "Tratamientos de estética y peluquería en Sevilla | Selfie Beauty",
            "Depilación láser, estética facial y corporal, peluquería, cejas y pestañas y uñas en Nervión, Sevilla. Consulta qué incluye cada tratamiento y sus precios.", cuerpo)
     for c in C:
         ruta = f"/tratamientos/{SLUG[c['id']]}/"
         faq = ""
-        if c["faq"]:
-            faq = "<h2>Preguntas frecuentes</h2>" + "".join(f"<details><summary>{e(q)}</summary><p>{e(a)}</p></details>" for q, a in c["faq"])
+        preguntas = list(c["faq"]) + T["faq_extra"].get(c["id"], [])
+        if preguntas:
+            faq = "<h2>Preguntas frecuentes</h2>" + "".join(f"<details><summary>{e(q)}</summary><p>{e(a)}</p></details>" for q, a in preguntas)
+        area = T["areas"].get(c["id"], {"intro": "", "items": []})
+        detalle = ""
+        if area["items"]:
+            detalle = "<h2>Qué hacemos</h2>" + (f"<p>{e(area['intro'])}</p>" if area["intro"] else "") + "".join(
+                f"<details><summary>{e(n)}</summary><p>{e(t)}</p></details>" for n, t in area["items"])
         tablas = "".join(f"<h3>{e(g)}</h3>{tabla(g)}" for g in c["groups"])
         cuerpo = f"""<section class="band blush"><div class="in split"><div>{migas(("/", "Inicio"), ("/tratamientos/", "Tratamientos"), ("", c["name"]))}<h1>{e(c["title"])}</h1><p>{e(c["short"])}</p>
 <div class="row"><a class="btn" href="{RESERVAR}">Reservar cita</a><a class="btn wa" href="{wa('Hola, quería información sobre ' + c['name'].lower())}">Preguntar por WhatsApp</a></div></div>
 <div class="box"><h2 class="h3">Qué incluye</h2><ul class="list">{''.join(f'<li>{e(i)}</li>' for i in c['incl'])}</ul><p class="from">Desde {eur(minimo(c))}</p></div></div></section>
-<section class="band"><div class="in split top"><div>{''.join(f'<p>{e(p)}</p>' for p in c['body'])}{faq}</div><div>{tablas}<p class="note">Precios con IVA incluido. Tarifas 2026.</p></div></div></section>{visita()}"""
+<section class="band"><div class="in split top"><div>{''.join(f'<p>{e(p)}</p>' for p in c['body'])}{detalle}{faq}</div><div>{tablas}<p class="note">Precios con IVA incluido. Tarifas 2026.</p></div></div></section>{visita()}"""
         pagina(ruta, f"{c['title']} | Selfie Beauty", c["short"], cuerpo)
+
+
+def tecnologias():
+    items = "".join(f"<details><summary>{e(n)}</summary><p>{e(t)}</p></details>" for n, t in T["tecnologias"])
+    cuerpo = f'''<section class="band"><div class="in">{migas(("/", "Inicio"), ("", "Tecnología"))}<h1>Tecnología que usamos</h1>
+<p class="muted">Combinamos aparatología y manos. Te explicamos qué es cada equipo y para qué sirve, y te proponemos el que encaja con tu caso tras valorarte.</p>
+<div class="mt">{items}</div>
+<p class="note">Los resultados varían de una persona a otra. Esta información no sustituye una consulta médica.</p>
+<div class="row mt"><a class="btn" href="{RESERVAR}">Reservar cita</a><a class="btn wa" href="{wa('Hola, quería información sobre vuestra tecnología')}">Preguntar por WhatsApp</a></div></div></section>{visita()}'''
+    pagina("/tecnologia/", "Tecnología de estética en Sevilla | Selfie Beauty",
+           "Hydrafacial, Dermapen, radiofrecuencia, presoterapia, Body Sculpt y más. Qué es cada tecnología y para qué sirve, en Nervión, Sevilla.", cuerpo)
 
 
 def tarifas():
@@ -214,7 +232,7 @@ def legales():
 def tecnicos():
     for f in ("style.css", "app.js", "favicon.svg", "og.png"):
         shutil.copy(AQUI / "assets" / f, SALIDA / f)
-    rutas = ["/", "/tratamientos/", "/tarifas/", "/tarjeta-regalo/", "/centro/", "/privacidad/", "/aviso-legal/", "/cookies/"] + [f"/tratamientos/{s}/" for s in SLUG.values()]
+    rutas = ["/", "/tratamientos/", "/tecnologia/", "/tarifas/", "/tarjeta-regalo/", "/centro/", "/privacidad/", "/aviso-legal/", "/cookies/"] + [f"/tratamientos/{s}/" for s in SLUG.values()]
     (SALIDA / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "".join(f"<url><loc>{DOMINIO}{r}</loc></url>\n" for r in rutas) + "</urlset>\n", encoding="utf-8")
     (SALIDA / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {DOMINIO}/sitemap.xml\n", encoding="utf-8")
     redir = ["# Direcciones de la web antigua → nuevas (formato Cloudflare Pages / Netlify)",
@@ -234,5 +252,5 @@ if __name__ == "__main__":
     if SALIDA.exists():
         shutil.rmtree(SALIDA)
     SALIDA.mkdir()
-    inicio(); tratamientos(); tarifas(); regalo(); centro(); legales(); tecnicos()
+    inicio(); tratamientos(); tecnologias(); tarifas(); regalo(); centro(); legales(); tecnicos()
     print("Web generada en", SALIDA, "·", sum(1 for _ in SALIDA.rglob("*.html")), "páginas")
