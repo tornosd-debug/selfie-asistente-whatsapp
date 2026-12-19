@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session
 
 from . import condiciones_pago
 from .api import Quien, nucleo_actual, quien, sesion
-from .modelos import Clienta, PagoRedsys
+from .modelos import Clienta, PagoRedsys, Servicio
 
 try:  # cryptography ≥ 43 movió 3DES a «decrepit»
     from cryptography.hazmat.decrepit.ciphers.algorithms import TripleDES
@@ -134,6 +134,16 @@ def _ver(p: PagoRedsys, cfg: Config) -> dict:
 def estado(_: Quien = Depends(quien)) -> dict:
     c = Config()
     return {"configurado": c.lista, "entorno": c.entorno, "terminal": c.terminal}
+
+
+@router.get("/api/v1/pagos/senal")
+def senal(servicio_id: int, _: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
+    """Señal que corresponde a un servicio según la regla (porcentaje del precio en tratamientos largos)."""
+    sv = s.get(Servicio, servicio_id)
+    if sv is None:
+        raise HTTPException(404, "No existe ese servicio")
+    return {"servicio": sv.nombre, "precio": float(sv.precio), "duracion_min": sv.duracion_min,
+            "senal": condiciones_pago.senal_cent(sv.precio, sv.duracion_min) / 100, "regla": condiciones_pago.reglas()}
 
 
 @router.post("/api/v1/pagos", status_code=201)

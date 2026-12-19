@@ -90,3 +90,20 @@ def test_pagina_publica_de_condiciones(cliente_api):
     _, _, c = cliente_api
     r = c.get("/condiciones-pago")
     assert r.status_code == 200 and "Bonos" in r.text and "Tarjetas regalo" in r.text
+
+
+def test_senal_segun_duracion(cliente_api):
+    from decimal import Decimal
+    from app.nucleo import condiciones_pago as cp
+    from app.nucleo.modelos import Servicio
+    _, n, c = cliente_api
+    with n.sesiones() as s:
+        largo = Servicio(nombre="Corporal completo", precio=Decimal("80.00"), duracion_min=120)
+        corto = Servicio(nombre="Cejas", precio=Decimal("12.00"), duracion_min=30)
+        s.add_all([largo, corto])
+        s.commit()
+        ids = (largo.id, corto.id)
+    assert cp.senal_cent(Decimal("80"), 120) == 4000 and cp.senal_cent(Decimal("12"), 30) == 0
+    r = c.get("/api/v1/pagos/senal", params={"servicio_id": ids[0]}, headers=H).json()
+    assert r["senal"] == 40.0 and r["regla"]["porcentaje"] == 50
+    assert c.get("/api/v1/pagos/senal", params={"servicio_id": ids[1]}, headers=H).json()["senal"] == 0

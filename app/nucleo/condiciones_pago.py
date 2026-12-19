@@ -5,7 +5,26 @@ y un abogado o la gestoría revisarla (desistimiento en contratos a distancia, c
 texto aquí y sube VERSION: la versión aceptada se guarda con cada pago.
 """
 
-VERSION = "borrador-1"
+import os
+from decimal import ROUND_HALF_UP, Decimal
+
+VERSION = "borrador-2"
+
+
+def reglas() -> dict:
+    """Regla de la señal (david 2026-12-19): % del precio en los tratamientos largos. Valores PROVISIONALES: falta que david
+    confirme desde qué duración y con cuántas horas de antelación se puede anular. Se ajustan en Railway."""
+    e = os.environ
+    return {"porcentaje": int(e.get("SENAL_PORCENTAJE", "50")), "duracion_min": int(e.get("SENAL_DURACION_MIN", "90")),
+            "horas": int(e.get("SENAL_HORAS", "24"))}
+
+
+def senal_cent(precio: Decimal, duracion_min: int) -> int:
+    """Céntimos de señal para un servicio: 0 si dura menos que la duración mínima."""
+    r = reglas()
+    if duracion_min < r["duracion_min"] or precio <= 0:
+        return 0
+    return int((Decimal(precio) * r["porcentaje"] / 100 * 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 COMUNES = [
     "Las devoluciones se hacen al mismo medio de pago (la tarjeta con la que pagaste), en un máximo de 14 días desde que la aceptamos.",
@@ -16,8 +35,8 @@ COMUNES = [
 POR_TIPO = {
     "senal": [
         "La señal se descuenta del precio del servicio el día de tu cita.",
-        "Si anulas o cambias la cita con al menos 24 horas de antelación, te devolvemos la señal completa o la pasamos a la nueva fecha.",
-        "Si anulas con menos de 24 horas o no te presentas, la señal no se devuelve.",
+        f"Si anulas o cambias la cita con al menos {reglas()['horas']} horas de antelación, te devolvemos la señal completa o la pasamos a la nueva fecha.",
+        f"Si anulas con menos de {reglas()['horas']} horas o no te presentas, la señal no se devuelve.",
     ],
     "bono": [
         "Tienes 14 días naturales desde la compra para desistir y recibir el importe íntegro, siempre que no hayas usado ninguna sesión.",
