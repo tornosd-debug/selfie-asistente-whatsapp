@@ -73,6 +73,8 @@ def test_entrar_y_ver_citas(e):
     c, _ = e
     h, fichas = _entrar(c)
     assert fichas == [{"id": 7, "nombre": "Lucía Gil"}]
+    assert c.get("/api/clienta/fichas", headers=h).json()["fichas"] == fichas
+    assert c.get("/api/clienta/fichas").status_code == 401
     r = c.get("/api/clienta/citas?ficha=7", headers=h).json()["citas"]
     assert [x["id"] for x in r] == [12, 11] or [x["id"] for x in r] == [11, 12]
     por_id = {x["id"]: x for x in r}

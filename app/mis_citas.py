@@ -128,6 +128,12 @@ def _cita(a: Asistente, tel: str, ficha_id: int, cita_id: int) -> tuple[dict, li
     return cita, citas
 
 
+@router.get("/fichas")
+def fichas(tel: str = Depends(sesion), a: Asistente = Depends(get_asistente)) -> dict:
+    """Fichas de ese móvil, para recuperar la sesión al volver a abrir la página."""
+    return {"fichas": _fichas(a, tel)}
+
+
 @router.get("/citas")
 def citas(ficha: int, tel: str = Depends(sesion), a: Asistente = Depends(get_asistente)) -> dict:
     _ficha_ok(a, tel, ficha)

@@ -64,3 +64,11 @@ button#siguiente:disabled { opacity: .45; cursor: not-allowed; }
 .trampa { position: absolute; left: -9999px; height: 0; overflow: hidden; }
 @media (min-width: 900px) { main { padding-top: 1.6rem; } .pie { justify-content: center; gap: 2rem; } }
 @media (prefers-reduced-motion: no-preference) { .dias { scroll-behavior: smooth; } }
+.cabecera .enlace { margin-left: auto; color: var(--acento); text-decoration: none; font-size: .95rem; padding: .4rem 0; }
+.cabecera .enlace:hover { text-decoration: underline; }
+.cita h3 { margin: 0 0 .2rem; font-size: 1.05rem; }
+.cita .cuando { color: var(--acento); font-weight: 600; }
+.cita .cuando::first-letter { text-transform: uppercase; }
+.cita .acciones { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
+.boton.peligro { background: #fbe9e7; color: var(--error); }
+.salir { background: none; border: 0; color: var(--suave); font: inherit; text-decoration: underline; cursor: pointer; margin-top: 1rem; }
