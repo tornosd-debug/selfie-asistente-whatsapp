@@ -211,3 +211,28 @@ def test_textos_semilla_cumplen_las_reglas():
         assert len(c["nombre"]) <= 120 and "954 424 813" in c["texto"] and "☐" not in c["texto"]
         assert 1 <= len(c["casillas"]) <= 4
         assert sum(1 for x in c["casillas"] if not x["obligatoria"]) <= 2
+
+
+def test_consentimiento_por_equipo_cubre_sus_servicios(preparado):
+    from app.nucleo.modelos import Recurso
+    n, c, laser, lucia = preparado
+    with n.sesiones() as s:
+        eq = Recurso(nombre="Láser LXD", capacidad=1)
+        eq.servicios = [s.get(Servicio, laser)]
+        s.add(eq)
+        s.commit()
+        eq_id = eq.id
+    p = c.post("/api/v1/consentimientos", headers=ADMIN,
+               json={"nombre": "Láser por equipo", "texto": TEXTO, "recurso_ids": [eq_id]}).json()
+    assert p["recursos"] == [{"id": eq_id, "nombre": "Láser LXD"}] and p["servicios"] == []
+    assert [x["id"] for x in p["servicios_de_equipos"]] == [laser]
+    assert c.post("/api/v1/consentimientos", headers=ADMIN,
+                  json={"nombre": "Otro", "texto": TEXTO, "recurso_ids": [99999]}).status_code == 400
+    # El aviso sale por el equipo, sin asignar servicios a mano
+    agenda = c.get("/api/v1/citas", params={"desde": MANANA}, headers=ADMIN).json()
+    assert agenda[0]["avisos"]["consentimientos_pendientes"] == ["Láser por equipo"]
+    # Quitar el equipo quita el aviso; asignar solo equipos no cambia la versión del texto
+    r = c.put(f"/api/v1/consentimientos/{p['id']}", headers=ADMIN, json={"recurso_ids": []}).json()
+    assert r["recursos"] == [] and r["version"] == 1
+    agenda = c.get("/api/v1/citas", params={"desde": MANANA}, headers=ADMIN).json()
+    assert agenda[0]["avisos"] is None

@@ -17,7 +17,7 @@ from .comunicacion import registrar_mensaje
 from .consentimientos import (condiciones, firmas_vigentes, guardar_condiciones, huella_firma, pdf_firma,
                               plantillas_de_servicios)
 from .modelos import (CONDICIONES_SALUD, AccesoDatos, Cita, Clienta, Conversacion, FirmaConsentimiento,
-                      Mensaje, PlantillaConsentimiento, Servicio, SolicitudFirma, VersionConsentimiento, ahora)
+                      Mensaje, PlantillaConsentimiento, Recurso, Servicio, SolicitudFirma, VersionConsentimiento, ahora)
 from .nucleo import Nucleo
 
 log = logging.getLogger("selfie.nucleo.salud")
@@ -37,6 +37,7 @@ class NuevaPlantilla(BaseModel):
     casillas: list[Casilla] | None = Field(default=None, max_length=4)
     pide_cuestionario: bool = True
     servicio_ids: list[int] = []
+    recurso_ids: list[int] = []
 
 
 class CambioPlantilla(BaseModel):
@@ -46,6 +47,7 @@ class CambioPlantilla(BaseModel):
     pide_cuestionario: bool | None = None
     activa: bool | None = None
     servicio_ids: list[int] | None = None
+    recurso_ids: list[int] | None = None
 
 
 class Claves(BaseModel):
@@ -70,12 +72,24 @@ def _plantilla(p: PlantillaConsentimiento) -> dict:
     v = p.vigente
     return {"id": p.id, "nombre": p.nombre, "activa": p.activa, "pide_cuestionario": p.pide_cuestionario,
             "version": v.numero if v else None, "texto": v.texto if v else "", "casillas": (v.casillas or []) if v else [],
-            "servicios": [{"id": x.id, "nombre": x.nombre} for x in sorted(p.servicios, key=lambda x: x.nombre)]}
+            "servicios": [{"id": x.id, "nombre": x.nombre} for x in sorted(p.servicios, key=lambda x: x.nombre)],
+            "recursos": [{"id": r.id, "nombre": r.nombre} for r in sorted(p.recursos, key=lambda r: r.nombre)],
+            "servicios_de_equipos": [{"id": x.id, "nombre": x.nombre}
+                                     for x in sorted(p.servicios_cubiertos, key=lambda x: x.nombre)
+                                     if x.id not in {y.id for y in p.servicios}]}
 
 
 def _con_relaciones():
     return select(PlantillaConsentimiento).options(selectinload(PlantillaConsentimiento.servicios),
+                                                   selectinload(PlantillaConsentimiento.recursos).selectinload(Recurso.servicios),
                                                    selectinload(PlantillaConsentimiento.versiones))
+
+
+def _recursos(s: Session, ids: list[int]) -> list[Recurso]:
+    filas = list(s.scalars(select(Recurso).where(Recurso.id.in_(ids)))) if ids else []
+    if len(filas) != len(set(ids)):
+        raise HTTPException(400, "Algún equipo no existe")
+    return filas
 
 
 def _servicios(s: Session, ids: list[int]) -> list[Servicio]:
@@ -103,6 +117,7 @@ def crear_plantilla(datos: NuevaPlantilla, q: Quien = Depends(solo_admin), s: Se
         raise HTTPException(409, "Ya hay un consentimiento con ese nombre")
     p = PlantillaConsentimiento(nombre=datos.nombre.strip(), pide_cuestionario=datos.pide_cuestionario)
     p.servicios = _servicios(s, datos.servicio_ids)
+    p.recursos = _recursos(s, datos.recurso_ids)
     p.versiones = [VersionConsentimiento(numero=1, texto=datos.texto.strip(), creada_por=q.nombre,
                                          casillas=[c.model_dump() for c in datos.casillas] if datos.casillas else None)]
     s.add(p)
@@ -123,6 +138,8 @@ def cambiar_plantilla(plantilla_id: int, datos: CambioPlantilla, q: Quien = Depe
             setattr(p, campo, getattr(datos, campo))
     if datos.servicio_ids is not None:
         p.servicios = _servicios(s, datos.servicio_ids)
+    if datos.recurso_ids is not None:
+        p.recursos = _recursos(s, datos.recurso_ids)
     nuevas = [c.model_dump() for c in datos.casillas] if datos.casillas is not None else None
     cambia_texto = bool(datos.texto) and (p.vigente is None or datos.texto.strip() != p.vigente.texto)
     cambia_casillas = nuevas is not None and (p.vigente is None or nuevas != (p.vigente.casillas or []))

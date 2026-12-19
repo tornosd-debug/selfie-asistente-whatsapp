@@ -20,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from .cifrado import Cifrador
-from .modelos import (CONDICIONES_SALUD, Cita, Clienta, FirmaConsentimiento, PlantillaConsentimiento,
+from .modelos import (CONDICIONES_SALUD, Cita, Clienta, FirmaConsentimiento, PlantillaConsentimiento, Recurso,
                       VersionConsentimiento, ahora)
 
 log = logging.getLogger("selfie.nucleo.consentimientos")
@@ -55,8 +55,9 @@ def plantillas_de_servicios(s: Session, servicio_ids: Iterable[int]) -> list[Pla
         return []
     todas = s.scalars(select(PlantillaConsentimiento).where(PlantillaConsentimiento.activa.is_(True))
                       .options(selectinload(PlantillaConsentimiento.servicios),
+                               selectinload(PlantillaConsentimiento.recursos).selectinload(Recurso.servicios),
                                selectinload(PlantillaConsentimiento.versiones)))
-    return [p for p in todas if p.vigente and ids & {x.id for x in p.servicios}]
+    return [p for p in todas if p.vigente and ids & {x.id for x in p.servicios_cubiertos}]
 
 
 def firmas_vigentes(s: Session, clienta_id: int) -> dict[int, FirmaConsentimiento]:
@@ -78,11 +79,12 @@ def avisos_para_citas(s: Session, cifrador: Cifrador | None, citas: list[Cita]) 
     salida: dict[int, dict] = {}
     plantillas = s.scalars(select(PlantillaConsentimiento).where(PlantillaConsentimiento.activa.is_(True))
                            .options(selectinload(PlantillaConsentimiento.servicios),
+                                    selectinload(PlantillaConsentimiento.recursos).selectinload(Recurso.servicios),
                                     selectinload(PlantillaConsentimiento.versiones))).all()
     por_servicio: dict[int, list[PlantillaConsentimiento]] = {}
     for p in plantillas:
         if p.vigente:
-            for sv in p.servicios:
+            for sv in p.servicios_cubiertos:
                 por_servicio.setdefault(sv.id, []).append(p)
     firmas_cache: dict[int, dict] = {}
     salud_cache: dict[int, list[str]] = {}
