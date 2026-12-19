@@ -144,3 +144,63 @@ def test_con_cambios_apagados_todo_pasa_a_recepcion():
     assert c.post("/api/clienta/citas/11/anular", json={"ficha": 7}, headers=h).status_code == 409
     assert c.post("/api/clienta/citas/11/cambiar", json={"ficha": 7, "fecha": _lunes(), "hora": "10:00"}, headers=h).status_code == 409
     assert not ag.parches
+
+
+# --- Bonos y consentimientos (núcleo real con SQLite) ------------------------------------------
+
+from datetime import time as hora_t  # noqa: E402
+
+from app.nucleo.modelos import (BonoVendido, BonoVendidoServicio, Cita, Clienta, PlantillaConsentimiento,  # noqa: E402
+                                Servicio, SolicitudFirma, VersionConsentimiento)
+from tests.test_nucleo import FakeKoibox, entorno  # noqa: E402,F401
+
+
+def _con_nucleo(entorno):
+    fk, n = entorno
+    c, ag = _montar()
+    c.app.dependency_overrides[mis_citas.get_nucleo] = lambda: n
+    h, _ = _entrar(c)
+    with n.sesiones() as s:
+        eva = Clienta(nombre="Lucía", koibox_id=7)
+        laser = Servicio(nombre="Láser axilas", duracion_min=15)
+        masaje = Servicio(nombre="Masaje")
+        s.add_all([eva, laser, masaje])
+        s.flush()
+        p = PlantillaConsentimiento(nombre="Láser", servicios=[laser])
+        p.versiones = [VersionConsentimiento(numero=1, texto="Texto del consentimiento de láser, bien largo.")]
+        s.add(p)
+        cita = Cita(koibox_id=500, fecha=date.today() + timedelta(days=3), hora_inicio=hora_t(10), clienta_id=eva.id)
+        cita.servicios = [laser]
+        s.add(cita)
+        vivo = BonoVendido(koibox_id=1, clienta_id=eva.id, nombre="Bono 5 sesiones", caducidad=date.today() + timedelta(days=90))
+        vivo.servicios = [BonoVendidoServicio(servicio_id=laser.id, consumidas=2, restantes=3)]
+        caducado = BonoVendido(koibox_id=2, clienta_id=eva.id, nombre="Bono viejo", caducidad=date.today() - timedelta(days=5))
+        caducado.servicios = [BonoVendidoServicio(servicio_id=masaje.id, consumidas=0, restantes=2)]
+        ajeno = BonoVendido(koibox_id=3, clienta_id=None, nombre="De otra")
+        s.add_all([vivo, caducado, ajeno])
+        s.commit()
+        return c, h, n, p.id
+
+
+def test_bonos_solo_vigentes_de_la_clienta(entorno):
+    c, h, n, _ = _con_nucleo(entorno)
+    r = c.get("/api/clienta/bonos?ficha=7", headers=h).json()["bonos"]
+    assert [b["nombre"] for b in r] == ["Bono 5 sesiones"] and r[0]["sesiones_restantes"] == 3
+    assert r[0]["servicios"][0]["servicio"] == "Láser axilas"
+    assert c.get("/api/clienta/bonos?ficha=7").status_code == 401
+    assert c.get("/api/clienta/bonos?ficha=8", headers=h).status_code == 403
+
+
+def test_consentimientos_pendientes_y_enlace_de_firma(entorno):
+    c, h, n, pid = _con_nucleo(entorno)
+    r = c.get("/api/clienta/consentimientos?ficha=7", headers=h).json()
+    assert [x["nombre"] for x in r["por_firmar"]] == ["Láser"] and r["firmados"] == []
+    assert len(r["por_firmar"][0]["citas"]) == 1
+    f = c.post(f"/api/clienta/consentimientos/{pid}/firmar", json={"ficha": 7}, headers=h)
+    assert f.status_code == 200 and f.json()["url"].startswith("/firmar/")
+    token = f.json()["url"].rsplit("/", 1)[1]
+    with n.sesiones() as s:
+        sol = s.query(SolicitudFirma).one()
+        assert sol.token == token and sol.metodo == "enlace" and sol.usada_en is None
+    assert c.post("/api/clienta/consentimientos/999/firmar", json={"ficha": 7}, headers=h).status_code == 409
+    assert c.post(f"/api/clienta/consentimientos/{pid}/firmar", json={"ficha": 7}).status_code == 401
