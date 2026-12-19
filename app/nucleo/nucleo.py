@@ -28,6 +28,17 @@ def _si(nombre: str, defecto: str = "no") -> bool:
 
 
 class Nucleo:
+    def _unificar_servicios(self) -> None:
+        """Al arrancar: los «servicios combinados» ya copiados pasan a servicios normales con fases."""
+        from .unificar import reparar_ocultados_de_mas, unificar_combinados
+        try:
+            with self.sesiones() as s:
+                reparar_ocultados_de_mas(s)
+                unificar_combinados(s)
+                s.commit()
+        except Exception:  # noqa: BLE001 - no debe impedir el arranque
+            logging.getLogger("selfie.nucleo").exception("No se pudieron unificar los servicios combinados")
+
     def __init__(self, url: str, *, koibox_api_key: str = "", koibox_base_url: str = "https://api.koibox.cloud/api",
                  profesionales: dict[str, str] | None = None, http: httpx.Client | None = None,
                  pausa: float = 0.3, api_token: str = "", webhook_secreto: str = "", sync_activo: bool = False,
@@ -35,6 +46,7 @@ class Nucleo:
         self.engine = crear_engine(url)
         migrar(self.engine)
         self.sesiones = fabrica_sesiones(self.engine)
+        self._unificar_servicios()
         self.api_token = api_token
         self.webhook_secreto = webhook_secreto
         self.sync_activo = sync_activo and bool(koibox_api_key)

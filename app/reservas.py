@@ -143,7 +143,7 @@ def _nombre_categoria(nombre: str | None) -> str:
 def catalogo(a: Asistente = Depends(get_asistente)) -> dict:
     por_categoria: dict[str, list[dict]] = {}
     for s in a.agenda.servicios():
-        por_categoria.setdefault(_nombre_categoria(s.categoria), []).append(
+        por_categoria.setdefault(_nombre_categoria(s.familia or s.categoria), []).append(
             {"id": s.id, "nombre": s.nombre, "precio": s.precio, "duracion_min": s.duracion_min})
     # «Otros servicios» (los sin categoría real) va al final
     categorias = [{"nombre": n, "servicios": sorted(v, key=lambda x: x["nombre"])}

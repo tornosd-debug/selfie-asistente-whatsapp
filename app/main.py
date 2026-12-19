@@ -295,7 +295,7 @@ def diagnostico_nucleo() -> dict:
     from sqlalchemy import func, select
 
     from .nucleo.importar import ORIGEN_EXPORTACION
-    from .nucleo.modelos import (Cita, Clienta, Conversacion, LineaVenta, Mensaje, Profesional, Recurso, Servicio,
+    from .nucleo.modelos import (Categoria, Cita, Clienta, Conversacion, FaseServicio, LineaVenta, Mensaje, Profesional, Recurso, Servicio,
                                  Sincronizacion, Venta)
 
     n = nucleo_global()
@@ -311,6 +311,19 @@ def diagnostico_nucleo() -> dict:
                                                .where(Cita.origen == ORIGEN_EXPORTACION))
         cuentas["clientas_sin_id_koibox"] = s.scalar(select(func.count()).select_from(Clienta)
                                                      .where(Clienta.koibox_id.is_(None)))
+        # Cómo van los servicios con fases (solo cifras)
+        cuentas["servicios_activos"] = s.scalar(select(func.count()).select_from(Servicio).where(Servicio.activo.is_(True)))
+        cuentas["servicios_con_fases"] = s.scalar(select(func.count(func.distinct(FaseServicio.servicio_id))))
+        cuentas["servicios_de_combinado_koibox"] = s.scalar(select(func.count()).select_from(Servicio)
+                                                            .where(Servicio.combinado_koibox_id.is_not(None)))
+        cuentas["servicios_gestion_local"] = s.scalar(select(func.count()).select_from(Servicio)
+                                                      .where(Servicio.gestion_local.is_(True)))
+        cuentas["servicios_en_familia_combinados"] = s.scalar(
+            select(func.count()).select_from(Servicio).join(Categoria, Categoria.id == Servicio.categoria_id)
+            .where(Servicio.activo.is_(True), func.lower(Categoria.nombre).contains("combinad")))
+        repetidos = select(func.lower(Servicio.nombre)).where(Servicio.activo.is_(True), Servicio.online.is_(True)) \
+            .group_by(func.lower(Servicio.nombre)).having(func.count() > 1).subquery()
+        cuentas["nombres_de_servicio_repetidos_online"] = s.scalar(select(func.count()).select_from(repetidos))
         cuentas["ventas_total_eur"] = float(s.scalar(select(func.coalesce(func.sum(Venta.total), 0))))
         copias = [{"tipo": r.tipo, "inicio": r.inicio.isoformat(), "ok": r.ok, "elementos": r.elementos,
                    "peticiones": r.peticiones, "error": (r.error or "")[:200] or None}
