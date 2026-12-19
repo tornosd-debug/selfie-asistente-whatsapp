@@ -1236,3 +1236,31 @@ class FacturacionFamilia(Base):
     anio: Mapped[int] = mapped_column(Integer, index=True)
     familia: Mapped[str] = mapped_column(String(40))
     importe: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+
+
+# --- Buzón de documentos -----------------------------------------------------------
+# Carpeta única donde se sueltan facturas, nóminas, partes de baja… La IA decide qué son, cada uno sigue su camino
+# (factura → borrador de inventario/gastos, nómina o baja → perfil cifrado) y el original queda archivado por trimestre.
+
+class DocumentoBuzon(Base):
+    __tablename__ = "buzon_documentos"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nombre_original: Mapped[str] = mapped_column(String(200), default="")
+    nombre_final: Mapped[str] = mapped_column(String(200), default="")  # renombrado: «2026-12-03 Proveedor F-118.pdf»
+    ruta: Mapped[str] = mapped_column(String(160), default="", index=True)  # «2026/T4/Facturas de proveedores»
+    huella: Mapped[str] = mapped_column(String(64), index=True)  # SHA-256 del archivo: evita subirlo dos veces
+    tipo_mime: Mapped[str] = mapped_column(String(80), default="")
+    bytes_originales: Mapped[int] = mapped_column(Integer, default=0)
+    datos: Mapped[bytes] = mapped_column(LargeBinary)
+    cifrado: Mapped[bool] = mapped_column(Boolean, default=False)
+    tipo: Mapped[str] = mapped_column(String(20), default="otro", index=True)
+    estado: Mapped[str] = mapped_column(String(12), default="revisar", index=True)  # hecho | revisar | error
+    nota: Mapped[str] = mapped_column(String(500), default="")
+    fecha_doc: Mapped[date | None] = mapped_column(Date)
+    emisor: Mapped[str] = mapped_column(String(160), default="")
+    profesional_id: Mapped[int | None] = mapped_column(ForeignKey("profesionales.id", ondelete="SET NULL"))
+    extra: Mapped[dict] = mapped_column(JSON, default=dict)  # lo leído por la IA: número, mes de la nómina, fechas de la baja…
+    ref_tipo: Mapped[str] = mapped_column(String(20), default="")  # factura | personal
+    ref_id: Mapped[int | None] = mapped_column(Integer)
+    subido_por: Mapped[str] = mapped_column(String(80), default="")
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
