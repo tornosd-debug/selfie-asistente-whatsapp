@@ -1007,3 +1007,18 @@ def test_si_koibox_rechaza_anular_pasa_a_recepcion_sin_repetir():
     r = a._ejecutar("34600111222", "anular_cita", {"cita_id": 2, "confirmado_por_clienta": True})
     assert r["ok"] is False and r["pasada_a_recepcion"] is True
     assert avisos and "405" in avisos[0]
+
+
+def test_anular_reintenta_con_el_estado_solo_si_koibox_rechaza_las_observaciones():
+    from app.koibox import KoiboxError
+
+    class Exigente(AgendaCambios):
+        def actualizar_cita(self, cita_id, cambios):
+            if "observaciones" in cambios:
+                raise KoiboxError("Koibox PATCH agenda/2/ -> 400: observaciones")
+            return super().actualizar_cita(cita_id, cambios)
+
+    ag = Exigente([_cita(2, 5)])
+    a = _asistente_cambios(ag)
+    r = a._anular("34600111222", {"cita_id": 2, "confirmado_por_clienta": True})
+    assert r["ok"] and ag.parches == [(2, {"estado": 4})]

@@ -767,10 +767,20 @@ class Asistente:
             raise ValueError("falta la confirmación explícita de la clienta")
         cita = self._cita_de_la_clienta(telefono, e["cita_id"])
         notas = (cita.get("observaciones") or "").strip()
-        self.agenda.actualizar_cita(int(cita["id"]), {
-            "estado": self.s.estado_anulada_id,
-            "observaciones": (notas + "\n" if notas else "") + "Anulada por la clienta por WhatsApp",
-        })
+        nota = (notas + "\n" if notas else "") + "Anulada por la clienta por WhatsApp"
+        eid = self.s.estado_anulada_id
+        # Koibox acepta el estado como número u objeto; se prueba de más simple a más completo y,
+        # si todo falla, se deja el error del último intento (el 400 dice qué campo no le gusta).
+        intentos = [{"estado": eid, "observaciones": nota}, {"estado": eid},
+                    {"estado": {"id": eid, "value": eid}}]
+        for n, cambios in enumerate(intentos):
+            try:
+                self.agenda.actualizar_cita(int(cita["id"]), cambios)
+                break
+            except KoiboxError as err:
+                log.warning("Anular cita %s, intento %s con %s: %s", cita["id"], n + 1, list(cambios), err)
+                if n == len(intentos) - 1:
+                    raise
         log.info("Cita %s anulada por WhatsApp", cita["id"])
         servicios = [self.agenda.servicio(i) for i in _ids_servicios(cita)]
         nombres = [s.nombre for s in servicios if s] or ([cita["titulo"]] if cita.get("titulo") else [])
