@@ -33,10 +33,10 @@ from sqlalchemy.orm import Session
 
 from .api import Quien, quien, sesion, solo_admin
 from .caja import FORMAS, ORIGEN_TICKET
-from .modelos import (AjustesTickets, BonoVendido, BonoVendidoServicio, Clienta, ContadorTicket, EventoSif,
+from .modelos import (MovimientoStock, Producto, AjustesTickets, BonoVendido, BonoVendidoServicio, Clienta, ContadorTicket, EventoSif,
                       LineaVenta, MovimientoCaja, MovimientoTarjetaRegalo, Servicio, TarjetaRegalo, TicketPropio,
                       Venta)
-from .nuevas import LineaNueva, VentaNueva, crear_venta
+from .nuevas import LineaNueva, TarjetaRegaloNueva, VentaNueva, crear_venta
 
 router = APIRouter(prefix="/api/v1", tags=["tickets"])
 ZONA = ZoneInfo("Europe/Madrid")
@@ -169,6 +169,23 @@ def _mover_tarjeta(s: Session, p: Pago, signo: int, q: Quien, nota: str) -> None
                                                  nota=nota[:300], por=q.nombre))
 
 
+def _mover_stock(s: Session, producto_id: int, unidades: Decimal, signo: int, q: Quien, nota: str) -> None:
+    """Descuenta (venta) o devuelve (devolución) existencias. Sin existencias apuntadas no se lleva stock de ese
+    producto. Una venta con el sistema a cero no lo deja en negativo: se queda en 0 y la nota lo dice."""
+    p = s.get(Producto, producto_id)
+    n = int(unidades)
+    if p is None or p.existencias is None or n <= 0:
+        return
+    nuevas = p.existencias + signo * n
+    if nuevas < 0:
+        nota += " (había menos en el sistema: revisar recuento)"
+        nuevas = 0
+    p.existencias = nuevas
+    p.gestion_local = True
+    s.add(MovimientoStock(producto_id=p.id, tipo="entrada" if signo > 0 else "salida", cantidad=n, existencias_despues=nuevas,
+                          nota=nota[:300], usuaria=q.nombre))
+
+
 def _desglose(lineas: list[LineaVenta]) -> tuple[list[dict], Decimal]:
     por_iva: dict[Decimal, dict] = {}
     for l in lineas:
@@ -257,7 +274,7 @@ def cobrar(datos: CobroNuevo, q: Quien = Depends(quien), s: Session = Depends(se
     a = ajustes(s)
     _exigir_listo(a)
     datos = datos.model_copy(update={"fecha": None})  # un ticket lleva siempre la fecha de hoy
-    if any(l.tipo == "bono" for l in datos.lineas) and not datos.clienta_id:
+    if any(l.tipo in ("bono", "pack") for l in datos.lineas) and not datos.clienta_id:
         raise HTTPException(400, "Para vender un bono hay que elegir el cliente")
     venta = crear_venta(s, datos, origen=ORIGEN_TICKET)
     if venta.total <= 0:
@@ -269,7 +286,19 @@ def cobrar(datos: CobroNuevo, q: Quien = Depends(quien), s: Session = Depends(se
     venta.deuda = deuda
     venta.forma_pago = pagos[0]["forma"] if len(pagos) == 1 else ("Mixto" if pagos else "A deber")
     for l_nueva, l in zip(datos.lineas, venta.lineas):
-        if l_nueva.tipo == "bono":
+        if l_nueva.tipo == "tarjeta_regalo":
+            from .marketing import _codigo
+            tarjeta = l_nueva.tarjeta or TarjetaRegaloNueva()
+            caduca = tarjeta.caduca or (datetime.now(ZONA).date() + timedelta(days=365))
+            tr = TarjetaRegalo(codigo=_codigo(s), importe=l.total, saldo=l.total, servicio=tarjeta.servicio.strip(), de=tarjeta.de.strip(),
+                               para=tarjeta.para.strip(), movil_para=tarjeta.movil_para.strip(), mensaje=tarjeta.mensaje.strip(),
+                               caduca=caduca, creada_por=q.nombre)
+            tr.movimientos.append(MovimientoTarjetaRegalo(tipo="alta", importe=l.total, por=q.nombre))
+            s.add(tr)
+            s.flush()
+            l._tarjeta_id = tr.id  # type: ignore[attr-defined]
+            l._tarjeta_codigo = tr.codigo  # type: ignore[attr-defined]
+        if l_nueva.tipo in ("bono", "pack"):
             s.flush()
             sesiones = l_nueva.bono_servicios or []
             if not sesiones:
@@ -287,7 +316,11 @@ def cobrar(datos: CobroNuevo, q: Quien = Depends(quien), s: Session = Depends(se
             l._bono_id = bono.id  # type: ignore[attr-defined]
     s.flush()
     snapshot = [{"linea_id": l.id, "concepto": l.concepto, "tipo": l.tipo, "cantidad": float(l.cantidad), "total": float(_c(l.total)),
-                 "iva": float(l.impuesto_pct or 0), "bono_id": getattr(l, "_bono_id", None)} for l in venta.lineas]
+                 "iva": float(l.impuesto_pct or 0), "bono_id": getattr(l, "_bono_id", None), "producto_id": n.producto_id,
+                 "tarjeta_id": getattr(l, "_tarjeta_id", None)} for n, l in zip(datos.lineas, venta.lineas)]
+    for n, l in zip(datos.lineas, venta.lineas):
+        if n.producto_id:
+            _mover_stock(s, n.producto_id, l.cantidad, -1, q, f"Venta de ticket")
     for p in pagos:
         if p["forma"] == FORMA_REGALO:
             _mover_tarjeta(s, Pago(forma=p["forma"], importe=Decimal(str(p["importe"])), codigo=p["codigo"]), -1, q,
@@ -299,7 +332,8 @@ def cobrar(datos: CobroNuevo, q: Quien = Depends(quien), s: Session = Depends(se
                              forma_pago=p["forma"], venta_id=venta.id, profesional_id=profesional,
                              nombre_empleado=q.nombre, origen=ORIGEN_TICKET))
     s.commit()
-    return {"ticket": _ticket_json(t), "deuda": float(deuda), "venta_id": venta.id}
+    tarjetas = [{"codigo": getattr(l, "_tarjeta_codigo"), "importe": float(l.total)} for l in venta.lineas if hasattr(l, "_tarjeta_codigo")]
+    return {"ticket": _ticket_json(t), "deuda": float(deuda), "venta_id": venta.id, "tarjetas": tarjetas}
 
 
 # --- Devoluciones (rectificativa simplificada) ---------------------------------------------------
@@ -369,6 +403,17 @@ def devolver(ticket_id: int, datos: Devolucion, q: Quien = Depends(quien), s: Se
                 bono.consumido = True
                 for x in bono.servicios:
                     x.restantes = 0
+        if l.get("tarjeta_id"):
+            tr = s.get(TarjetaRegalo, l["tarjeta_id"])
+            if tr and tr.saldo < Decimal(str(l["total"])):
+                raise HTTPException(409, f"La tarjeta regalo «{l['concepto']}» ya se ha gastado en parte: no se puede devolver")
+            if tr:
+                tr.saldo = CERO
+                tr.anulada = True
+                tr.movimientos.append(MovimientoTarjetaRegalo(tipo="anulacion", importe=Decimal(str(l["total"])),
+                                                              nota=f"Devolución del ticket {t.numero_serie}", por=q.nombre))
+        if l.get("producto_id"):
+            _mover_stock(s, l["producto_id"], cantidad, +1, q, f"Devolución del ticket {t.numero_serie}")
         total_orig = Decimal(str(l["total"]))
         importe = (total_orig - imp_hecho.get(linea_id, CERO)) if cantidad == quedan else _c(total_orig * cantidad / orig_cant)
         iva = Decimal(str(l["iva"]))

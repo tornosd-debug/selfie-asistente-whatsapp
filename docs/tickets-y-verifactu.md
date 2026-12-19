@@ -32,8 +32,10 @@ Apagado, «Nueva venta» sigue siendo el registro interno «No es ticket» y no 
 5. Si una clienta empresaria o profesional pide **factura completa**, este módulo no la emite.
 6. Calendario: el RDL 43/2026 aplaza la obligación de uso al 6-oct-2028; verificar convalidación en el Congreso en BOE
    o AEAT (las fuentes consultadas son secundarias, no el BOE).
-7. Tarjetas regalo vendidas y packs: se cobran como línea libre; falta crear la tarjeta/pack al vender.
-8. Stock de productos: el cobro no descuenta existencias todavía.
+7. **IVA de las tarjetas regalo**: hoy el ticket de venta de una tarjeta lleva IVA 21 %. Si es un bono multiuso, el IVA
+   puede devengarse al canjearla, no al venderla: confirmar con la asesoría antes de usar tarjetas en serio.
+8. Stock: el cobro descuenta existencias solo de productos con existencias apuntadas (nunca queda negativo) y la
+   devolución las repone.
 
 ## Día del corte (lista)
 1. Exportar todo de Koibox y anotar el último número de ticket. 2. Rellenar datos del emisor en Configuración › Tickets.
