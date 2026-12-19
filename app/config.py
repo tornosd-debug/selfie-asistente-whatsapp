@@ -52,6 +52,9 @@ class Settings:
     estado_anulada_id: int | None = None
     # Con menos antelación que esto, cambios y anulaciones pasan a recepción.
     horas_minimas_cambio: int = 24
+    # «Modo OlivIA»: huecos, reservas, cambios y anulaciones solo en la agenda de OlivIA, sin escribir en Koibox
+    # (ver app/nucleo/agenda_propia.py). Activo por defecto; MODO_OLIVIA=no vuelve a usar la API de Koibox.
+    modo_olivia: bool = False
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -76,4 +79,5 @@ class Settings:
             cambios_citas=os.environ.get("CAMBIOS_CITAS", "no").strip().lower() in ("si", "sí", "1", "true"),
             estado_anulada_id=int(os.environ["ESTADO_ANULADA_ID"]) if os.environ.get("ESTADO_ANULADA_ID", "").strip() else None,
             horas_minimas_cambio=int(os.environ.get("HORAS_MINIMAS_CAMBIO", "24")),
+            modo_olivia=os.environ.get("MODO_OLIVIA", "si").strip().lower() in ("si", "sí", "1", "true"),
         )
