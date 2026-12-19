@@ -137,7 +137,8 @@ class ImportadorJSON:
         with self.sesiones() as s:
             citas = {kid: (cid, act) for cid, kid, act in
                      s.execute(select(Cita.id, Cita.koibox_id, Cita.actualizada_koibox)) if kid is not None}
-            clientas = {c.koibox_id: c for c in s.scalars(select(Clienta)) if c.koibox_id is not None}
+            from .duplicados import principal_de
+            clientas = {c.koibox_id: principal_de(s, c) for c in s.scalars(select(Clienta)) if c.koibox_id is not None}
             servicios = {x.koibox_id: x for x in s.scalars(select(Servicio)) if x.koibox_id is not None}
             estados = {e.koibox_id: e for e in s.scalars(select(EstadoCita)) if e.koibox_id is not None}
             profesionales = {p.koibox_id: p for p in s.scalars(select(Profesional)) if p.koibox_id is not None}
@@ -221,7 +222,8 @@ class ImportadorJSON:
             ya = set(s.scalars(select(Venta.ticket)))
             ids_koibox = set(s.scalars(select(Venta.koibox_id).where(Venta.koibox_id.is_not(None))))
             de_este_archivo: dict[str, object] = {}
-            clientas = {c.koibox_id: c.id for c in s.scalars(select(Clienta)) if c.koibox_id is not None}
+            from .duplicados import mapa_koibox
+            clientas = mapa_koibox(s)
             servicios = {x.koibox_id: x for x in s.scalars(select(Servicio)) if x.koibox_id is not None}
             profesionales = {p.koibox_id: p for p in s.scalars(select(Profesional)) if p.koibox_id is not None}
 

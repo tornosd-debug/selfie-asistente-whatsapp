@@ -235,6 +235,9 @@ class Clienta(Base):
     # Casillas de salud (claves de CONDICIONES_SALUD), cifradas como lista JSON
     condiciones_cifradas: Mapped[str | None] = mapped_column(Text)
     condiciones_actualizadas: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Ficha unida a otra (duplicado): sigue guardada con sus datos originales, pero oculta (ver duplicados.py)
+    unida_a_id: Mapped[int | None] = mapped_column(ForeignKey("clientas.id"), index=True)
+    unida_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
     actualizado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, onupdate=ahora)
 
@@ -875,3 +878,40 @@ class MovimientoTarjetaRegalo(Base):
     fecha: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
 
     tarjeta: Mapped[TarjetaRegalo] = relationship(back_populates="movimientos")
+
+
+class UnionClienta(Base):
+    """Una unión de fichas duplicadas. `detalle` (JSON) guarda lo necesario para deshacerla."""
+    __tablename__ = "uniones_clientas"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    principal_id: Mapped[int] = mapped_column(ForeignKey("clientas.id"), index=True)
+    absorbida_id: Mapped[int] = mapped_column(ForeignKey("clientas.id"), index=True)
+    por: Mapped[str] = mapped_column(String(120), default="")
+    motivo: Mapped[str] = mapped_column(String(300), default="")
+    detalle: Mapped[str] = mapped_column(Text, default="{}")
+    creada: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+    deshecha_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ParejaRevisada(Base):
+    """Par de fichas que el equipo ya miró y NO son la misma persona (no vuelve a proponerse). a_id < b_id."""
+    __tablename__ = "parejas_revisadas"
+    __table_args__ = (UniqueConstraint("a_id", "b_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    a_id: Mapped[int] = mapped_column(ForeignKey("clientas.id", ondelete="CASCADE"), index=True)
+    b_id: Mapped[int] = mapped_column(ForeignKey("clientas.id", ondelete="CASCADE"), index=True)
+    por: Mapped[str] = mapped_column(String(120), default="")
+    creada: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
+class VinculoClienta(Base):
+    """«`clienta` es <tipo> de `otra`». El inverso (hijo/a ↔ madre/padre) se calcula al leer."""
+    __tablename__ = "vinculos_clientas"
+    __table_args__ = (UniqueConstraint("clienta_id", "otra_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    clienta_id: Mapped[int] = mapped_column(ForeignKey("clientas.id", ondelete="CASCADE"), index=True)
+    otra_id: Mapped[int] = mapped_column(ForeignKey("clientas.id", ondelete="CASCADE"), index=True)
+    tipo: Mapped[str] = mapped_column(String(20))
+    nota: Mapped[str] = mapped_column(String(300), default="")
+    por: Mapped[str] = mapped_column(String(120), default="")
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)

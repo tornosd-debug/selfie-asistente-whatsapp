@@ -160,6 +160,41 @@ class Nucleo:
             s.commit()
         return {"elegida": elegida, "fichas": fichas}
 
+    def datos_que_faltan(self, koibox_id: int) -> dict | None:
+        """Qué le falta a una ficha: {"nacimiento", "apellido2", "ficha_igual"} (bools) o None si no existe.
+        `ficha_igual`: hay otra ficha activa con el mismo nombre y primer apellido (no se devuelve nada de ella)."""
+        from sqlalchemy import func, select
+
+        from .modelos import Clienta
+        with self.sesiones() as s:
+            c = s.scalar(select(Clienta).where(Clienta.koibox_id == koibox_id))
+            if c is None:
+                return None
+            igual = False
+            if (c.nombre or "").strip() and (c.apellido1 or "").strip():
+                igual = s.scalar(select(Clienta.id).where(
+                    Clienta.id != c.id, Clienta.activa.is_(True),
+                    func.lower(func.trim(Clienta.nombre)) == c.nombre.strip().lower(),
+                    func.lower(func.trim(Clienta.apellido1)) == c.apellido1.strip().lower()).limit(1)) is not None
+            return {"nacimiento": c.fecha_nacimiento is None, "apellido2": not (c.apellido2 or "").strip(),
+                    "ficha_igual": igual}
+
+    def completar_ficha(self, koibox_id: int, *, apellido2: str = "", fecha_nacimiento=None) -> bool:
+        """Guarda en la copia local lo que la clienta ha dicho (solo rellena huecos, nunca pisa)."""
+        from sqlalchemy import select
+
+        from .modelos import Clienta
+        with self.sesiones() as s:
+            c = s.scalar(select(Clienta).where(Clienta.koibox_id == koibox_id))
+            if c is None:
+                return False
+            if apellido2 and not (c.apellido2 or "").strip():
+                c.apellido2 = apellido2[:120]
+            if fecha_nacimiento and c.fecha_nacimiento is None:
+                c.fecha_nacimiento = fecha_nacimiento
+            s.commit()
+        return True
+
     def elegir_ficha(self, telefono: str, koibox_id: int) -> bool:
         """La clienta ha dicho quién es: la conversación queda unida a esa ficha."""
         with self.sesiones() as s:

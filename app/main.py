@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from .assistant import Asistente
 from .config import Settings
 from .koibox import KoiboxClient
+from .mis_citas import router as router_mis_citas
 from .reservas import router as router_reservas
 from .nucleo.api import router as router_nucleo
 from .nucleo.bonos import router as router_bonos
@@ -32,6 +33,7 @@ from .nucleo.estadisticas import router as router_estadisticas
 from .nucleo.horarios import router as router_horarios
 from .nucleo.agenda import router as router_agenda
 from .nucleo.clientas_lista import router as router_clientas_lista
+from .nucleo.duplicados import router as router_duplicados
 from .nucleo.nuevas import router as router_nuevas
 from .nucleo.caja import router as router_caja
 from .nucleo.marketing import router as router_marketing
@@ -49,6 +51,7 @@ log = logging.getLogger("selfie")
 app = FastAPI(title="Selfie Beauty · asistente de WhatsApp y núcleo de gestión")
 app.include_router(router_nucleo)
 app.include_router(router_reservas)
+app.include_router(router_mis_citas)
 app.include_router(router_equipo)
 app.include_router(router_centralita)
 app.include_router(router_salud)
@@ -56,7 +59,7 @@ app.include_router(router_recursos)
 app.include_router(router_buscador)
 # Módulos copiados de Koibox (catálogo y stock, bonos, horarios, estadísticas)
 for _r in (router_catalogo, router_bonos, router_horarios, router_estadisticas, router_agenda, router_clientas_lista,
-           router_nuevas, router_caja, router_beneficio, router_marketing):
+           router_nuevas, router_caja, router_beneficio, router_marketing, router_duplicados):
     app.include_router(_r)
 
 

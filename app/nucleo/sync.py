@@ -659,6 +659,9 @@ class Sincronizador:
         if _id(c.get("cliente")) is not None:
             datos = c["cliente"] if isinstance(c.get("cliente"), dict) else {"id": c["cliente"]}
             clienta = self.guardar_clienta(sesion, datos, completa=False)
+            if clienta.unida_a_id is not None:  # ficha unida a otra: lo nuevo va a la ficha principal
+                from .duplicados import principal_de
+                clienta = principal_de(sesion, clienta)
         estado = None
         e = c.get("estado")
         if _id(e) is not None:
@@ -743,7 +746,8 @@ class Sincronizador:
         rango = {"fecha__gte": f"{desde.isoformat()}T00:00:00", "fecha__lte": f"{hasta.isoformat()}T23:59:59"}
 
         def trabajo(sesion: Session) -> int:
-            clientas = dict(sesion.execute(select(Clienta.koibox_id, Clienta.id).where(Clienta.koibox_id.is_not(None))).all())
+            from .duplicados import mapa_koibox
+            clientas = mapa_koibox(sesion)
             servicios = {x.koibox_id: x for x in sesion.scalars(select(Servicio).where(Servicio.koibox_id.is_not(None)))}
             n = 0
             for v in self.lector.lista("ventas/", rango):

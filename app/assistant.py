@@ -129,13 +129,19 @@ pídele los datos con este mensaje, tal cual:
 "Para abrirte ficha necesito:
 • *nombre y dos apellidos*
 • *correo electrónico* _(para que tengas tu cita)_
-• y *fecha de nacimiento* _(por estadística)_"
+• y *fecha de nacimiento* _(para estadísticas y para felicitarte en tu cumple 🎂)_"
 Con esos datos rellena ficha_nueva en reservar_cita. El sexo no se pregunta: dedúcelo del nombre según el uso \
 en España (Alex, chico; Noa y Andrea, chica) y déjalo vacío solo si es de verdad dudoso. \
 Que no tenga citas próximas ni visitas anteriores no quiere decir que no tenga ficha.
 
+5. Si tiene ficha, tras la cita puede que el sistema le haya preguntado (opcional, una sola vez) su fecha de \
+nacimiento y/o su segundo apellido. Si los da, llama a completar_ficha con lo que haya dicho y confírmalo en una \
+frase corta. Si no quiere o dice que no tiene, acéptalo sin insistir y no vuelvas a pedirlo. Nunca los pidas tú por \
+tu cuenta.
+
 Si el número de quien escribe está en varias fichas (lo verás entre corchetes o te lo dirá una herramienta), \
-pregúntale quién de ellas es, diciendo solo esos nombres, y llama a elegir_ficha con su respuesta antes de \
+pregúntale quién es con ofrecer_opciones: un botón por cada ficha (solo su nombre, tal cual) y un último botón \
+"🙋 Otra persona". Cuando conteste, llama a elegir_ficha con su respuesta antes de \
 mirar o reservar citas. Si no es ninguna, elegir_ficha con cliente_id 0 y pídele los datos para abrirle ficha (punto 4).
 
 Pasa la conversación a una persona del centro (pasar_a_persona) cuando:
@@ -222,6 +228,21 @@ HERRAMIENTAS = [
             },
             "required": ["servicio_ids", "fecha", "hora", "empleada_id", "confirmado_por_clienta",
                          "ficha_nueva"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "completar_ficha",
+        "description": "Guarda en la ficha de la clienta la fecha de nacimiento y/o el segundo apellido que "
+                       "acaba de darte tras la reserva. Deja \"\" lo que no haya dicho.",
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "apellido2": {"type": "string"},
+                "fecha_nacimiento": {"type": "string", "description": "AAAA-MM-DD, o \"\""},
+            },
+            "required": ["apellido2", "fecha_nacimiento"],
             "additionalProperties": False,
         },
     },
@@ -541,6 +562,8 @@ class Asistente:
                 return {"ok": False, "pasada_a_recepcion": True,
                         "nota": f"Koibox no ha dejado {verbo} la cita. No lo intentes otra vez: dile en una frase "
                                 "que una compañera lo hará a mano en horario del centro."}
+        if nombre == "completar_ficha":
+            return self._completar_ficha(telefono, entrada)
         if nombre == "mis_citas":
             return self._mis_citas(telefono)
         if nombre == "servicios_ultima_vez":
@@ -665,8 +688,71 @@ class Asistente:
         mensaje = mensaje_cita(
             "✅ *Cita reservada*", e["fecha"], e["hora"], self.s.empleadas.get(str(e["empleada_id"]), ""),
             nombres, precio, self._cierre(telefono, "¡Te esperamos{nombre}! 😊", ficha_nueva.get("nombre") or ""))
+        if not ficha_nueva:
+            mensaje += self._pregunta_datos(int(cliente["id"]))
         return {"ok": True, "cita_id": cita.get("id"), "fecha": e["fecha"], "hora": e["hora"],
                 "servicio": titulo, "precio_eur": precio, "mensaje_whatsapp": mensaje}
+
+    def _pregunta_datos(self, cliente_id: int) -> str:
+        """Pregunta opcional, una sola vez por ficha, al final de la reserva: fecha de nacimiento y segundo
+        apellido si faltan. Los motivos son los reales (estadísticas y felicitar el cumple; no confundirla)."""
+        try:
+            if self.fichas is None or self.store.datos_ya_pedidos(cliente_id):
+                return ""
+            faltan = self.fichas.datos_que_faltan(cliente_id)
+        except Exception:  # noqa: BLE001 - nunca debe estropear una reserva ya hecha
+            log.exception("No se pudo ver qué datos faltan en la ficha")
+            return ""
+        if not faltan or not (faltan["nacimiento"] or faltan["apellido2"]):
+            return ""
+        lineas = []
+        if faltan["nacimiento"]:
+            lineas.append("🎂 Tu *fecha de nacimiento*, para nuestras estadísticas y para felicitarte en tu cumple")
+        if faltan["apellido2"]:
+            lineas.append("✍️ Tu *segundo apellido*, " + (
+                "porque tenemos otra ficha con tu mismo nombre y primer apellido y así no os confundimos"
+                if faltan["ficha_igual"] else "así no te confundimos con nadie en la agenda"))
+        self.store.marcar_datos_pedidos(cliente_id)
+        return "\n\nSi quieres, completa tu ficha (es opcional):\n" + "\n".join(lineas)
+
+    def _completar_ficha(self, telefono: str, e: dict) -> dict:
+        cliente = self._cliente(telefono)
+        if cliente is None:
+            raise ValueError("no tiene ficha")
+        kid = int(cliente["id"])
+        cambios, local = {}, {}
+        apellido2 = " ".join(str(e.get("apellido2") or "").split())
+        if apellido2:
+            if len(apellido2) > 60 or any(c.isdigit() for c in apellido2):
+                raise ValueError("ese segundo apellido no parece correcto; pídeselo de nuevo")
+            cambios["apellido2"] = local["apellido2"] = apellido2
+        nacimiento = str(e.get("fecha_nacimiento") or "").strip()
+        if nacimiento:
+            try:
+                d = date.fromisoformat(nacimiento)
+            except ValueError:
+                raise ValueError("fecha_nacimiento debe ir como AAAA-MM-DD") from None
+            if not (1900 <= d.year <= date.today().year):
+                raise ValueError("esa fecha de nacimiento no parece correcta; pregúntasela de nuevo")
+            cambios["fecha_nacimiento"], local["fecha_nacimiento"] = nacimiento, d
+        if not cambios:
+            return {"ok": True, "guardado": []}
+        # Solo se rellenan huecos: lo que ya tiene la ficha no se toca
+        faltan = (self.fichas.datos_que_faltan(kid) if self.fichas is not None else None) or {}
+        if faltan:
+            if not faltan.get("apellido2"):
+                cambios.pop("apellido2", None), local.pop("apellido2", None)
+            if not faltan.get("nacimiento"):
+                cambios.pop("fecha_nacimiento", None), local.pop("fecha_nacimiento", None)
+            if not cambios:
+                return {"ok": True, "guardado": [], "nota": "Ya constaba en su ficha; no se cambia."}
+        self.agenda.actualizar_cliente(kid, cambios)
+        if self.fichas is not None:
+            try:
+                self.fichas.completar_ficha(kid, **local)
+            except Exception:  # noqa: BLE001 - Koibox ya lo tiene; la copia se pondrá al día en la sincronización
+                log.exception("No se pudo guardar el dato en el núcleo")
+        return {"ok": True, "guardado": sorted(cambios)}
 
     def _alta_en_nucleo(self, telefono: str, cliente: dict) -> None:
         """La ficha recién creada pasa al núcleo y el chat de este WhatsApp queda unido a ella."""
@@ -766,21 +852,7 @@ class Asistente:
         if not e["confirmado_por_clienta"]:
             raise ValueError("falta la confirmación explícita de la clienta")
         cita = self._cita_de_la_clienta(telefono, e["cita_id"])
-        notas = (cita.get("observaciones") or "").strip()
-        nota = (notas + "\n" if notas else "") + "Anulada por la clienta por WhatsApp"
-        eid = self.s.estado_anulada_id
-        # Koibox acepta el estado como número u objeto; se prueba de más simple a más completo y,
-        # si todo falla, se deja el error del último intento (el 400 dice qué campo no le gusta).
-        intentos = [{"estado": eid, "observaciones": nota}, {"estado": eid},
-                    {"estado": {"id": eid, "value": eid}}]
-        for n, cambios in enumerate(intentos):
-            try:
-                self.agenda.actualizar_cita(int(cita["id"]), cambios)
-                break
-            except KoiboxError as err:
-                log.warning("Anular cita %s, intento %s con %s: %s", cita["id"], n + 1, list(cambios), err)
-                if n == len(intentos) - 1:
-                    raise
+        self._marcar_anulada(cita, "Anulada por la clienta por WhatsApp")
         log.info("Cita %s anulada por WhatsApp", cita["id"])
         servicios = [self.agenda.servicio(i) for i in _ids_servicios(cita)]
         nombres = [s.nombre for s in servicios if s] or ([cita["titulo"]] if cita.get("titulo") else [])
@@ -790,22 +862,49 @@ class Asistente:
         return {"ok": True, "anulada": {"fecha": cita.get("fecha"), "hora": str(cita.get("hora_inicio", ""))[:5]},
                 "mensaje_whatsapp": mensaje}
 
+    def _marcar_anulada(self, cita: dict, motivo: str) -> None:
+        """Pone la cita en el estado «Anulada» de Koibox y deja el motivo en sus observaciones."""
+        notas = (cita.get("observaciones") or "").strip()
+        nota = (notas + "\n" if notas else "") + motivo
+        eid = self.s.estado_anulada_id
+        # Koibox acepta el estado como número u objeto; se prueba de más simple a más completo y,
+        # si todo falla, se deja el error del último intento (el 400 dice qué campo no le gusta).
+        intentos = [{"estado": eid, "observaciones": nota}, {"estado": eid},
+                    {"estado": {"id": eid, "value": eid}}]
+        for n, cambios in enumerate(intentos):
+            try:
+                self.agenda.actualizar_cita(int(cita["id"]), cambios)
+                return
+            except KoiboxError as err:
+                log.warning("Anular cita %s, intento %s con %s: %s", cita["id"], n + 1, list(cambios), err)
+                if n == len(intentos) - 1:
+                    raise
+
     # --- ¿Quién escribe? -------------------------------------------------
     def _fichas_y_elegida(self, telefono: str) -> tuple[list[dict], int | None]:
-        """Fichas de Koibox con este número y la que dijo ser (0 = ninguna). Primero el núcleo, que
-        no gasta peticiones a Koibox; si no la tiene (clienta recién creada), Koibox."""
+        """Fichas con este número y la que dijo ser (0 = ninguna). Se parte de la copia del núcleo y se
+        completa con Koibox en tiempo real: una ficha creada hace un momento (o sin citas) aún no está en
+        la copia, y sin esto OlivIA solo vería la primera."""
         elegida = self.store.ficha_elegida(telefono)
+        fichas: list[dict] = []
         if self.fichas is not None:
             try:
                 d = self.fichas.fichas_de_telefono(telefono)
-                if d["fichas"]:
-                    # Lo que eligió el equipo en la bandeja manda sobre lo guardado aquí
-                    return d["fichas"], d["elegida"] or elegida
+                fichas = list(d["fichas"])
+                # Lo que eligió el equipo en la bandeja manda sobre lo guardado aquí
+                elegida = d["elegida"] or elegida if fichas else elegida
             except Exception:  # noqa: BLE001 - sin núcleo se pregunta a Koibox
                 log.exception("No se pudieron leer las fichas del núcleo")
-        fichas = [{"koibox_id": int(c["id"]), "nombre": " ".join(
-                    str(c.get(k) or "").strip() for k in ("nombre", "apellido1") if c.get(k))}
-                  for c in self.agenda.clientes_por_movil(telefono)]
+        try:
+            en_koibox = self.agenda.clientes_por_movil(telefono)
+        except Exception:  # noqa: BLE001 - si Koibox no contesta, vale la copia
+            log.exception("No se pudieron leer las fichas de Koibox")
+            en_koibox = []
+        conocidas = {f["koibox_id"] for f in fichas}
+        for c in en_koibox:
+            if int(c["id"]) not in conocidas:
+                fichas.append({"koibox_id": int(c["id"]), "nombre": " ".join(
+                    str(c.get(k) or "").strip() for k in ("nombre", "apellido1") if c.get(k))})
         return fichas, elegida
 
     def _cliente(self, telefono: str) -> dict | None:
@@ -822,7 +921,7 @@ class Asistente:
         if not fichas:
             return None
         raise ValueError("este número está en varias fichas: " + _lista_fichas(fichas)
-                         + ". Pregúntale quién de ellas es y llama a elegir_ficha")
+                         + ". Pregúntale quién es con ofrecer_opciones (un botón por ficha y \"🙋 Otra persona\") y llama a elegir_ficha")
 
     def _pila_de_ficha(self, telefono: str) -> str:
         """Nombre de pila de su ficha en el núcleo, o vacío si no se sabe quién es."""
@@ -885,7 +984,7 @@ class Asistente:
         if d["elegida"] or len(d["fichas"]) < 2:
             return ""
         return (f"[Este número está en varias fichas: {_lista_fichas(d['fichas'])}. Antes de mirar o reservar "
-                "citas, pregúntale quién de ellas es y llama a elegir_ficha. Hasta entonces, no la llames por ningún nombre.]")
+                "citas, pregúntale quién es con ofrecer_opciones (un botón por ficha y \"🙋 Otra persona\") y llama a elegir_ficha. Hasta entonces, no la llames por ningún nombre.]")
 
     def _servicios_ultima_vez(self, telefono: str) -> dict:
         """Lo que se hizo en su última visita. Solo de su propia ficha: con número compartido, primero
