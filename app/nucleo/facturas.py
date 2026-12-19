@@ -26,6 +26,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from .api import Quien, sesion, solo_admin
+from .beneficio import CATEGORIAS
 from .buscador import cliente_claude
 from .modelos import ArchivoFactura, FacturaProveedor, LineaFactura, MovimientoStock, Producto, ahora
 
@@ -44,6 +45,8 @@ MIN_SUBIDA = Decimal("0.005")  # por debajo de un 0,5 % de subida de coste no se
 
 INSTRUCCIONES = """Lees facturas y albaranes de proveedores de un centro de estética (Selfie Beauty, Sevilla) para dar entrada a su inventario.
 Registra lo que ves con la herramienta registrar_factura.
+- «categoria_gasto» dice en qué se gasta: «producto» solo si compran mercancía para vender o gastar en cabina (cosméticos, tintes, consumibles, cremas, material); para el resto elige la categoría que mejor encaje (luz, agua, teléfono e internet = suministros; alquiler; etc.).
+- En una factura que no es de producto (teléfono, luz, alquiler…) no hace falta que detalles cada línea: solo el proveedor, número, fecha, base, IVA y total.
 - «proveedor» es quien EMITE el documento (su nombre comercial o razón social), nunca Selfie Beauty ni el cliente.
 - Importes en euros, con punto decimal, sin símbolo. Fecha en AAAA-MM-DD.
 - Si algo no se lee o no está, usa null: no inventes ni deduzcas cifras que no aparezcan.
@@ -59,6 +62,7 @@ HERRAMIENTA = {
     "input_schema": {
         "type": "object",
         "properties": {
+            "categoria_gasto": {"type": "string", "enum": list(CATEGORIAS)},
             "es_factura": {"type": "boolean", "description": "false si el documento no es una factura, albarán o ticket de compra"},
             "proveedor": {"type": ["string", "null"]},
             "numero_factura": {"type": ["string", "null"]},
@@ -199,6 +203,19 @@ def _lineas_desde_ia(s: Session, datos: dict, proveedor: str) -> list[LineaFactu
 
 # --- Cálculos de coste y precio ---------------------------------------------------------
 
+def gastos_reales_del_mes(s: Session, desde: date, hasta: date) -> dict[str, Decimal]:
+    """Lo gastado por categoría según las facturas confirmadas del mes (base, sin IVA). Las categorías sin facturas
+    no salen: Caja sigue con la cifra mensual puesta a mano."""
+    facturas = list(s.scalars(select(FacturaProveedor).where(
+        FacturaProveedor.estado == "confirmada", FacturaProveedor.fecha >= desde, FacturaProveedor.fecha <= hasta)
+        .options(selectinload(FacturaProveedor.lineas))))
+    total: dict[str, Decimal] = {}
+    for f in facturas:
+        base = f.base if f.base is not None else sum((l.importe or 0 for l in f.lineas), Decimal(0))
+        total[f.categoria] = total.get(f.categoria, Decimal(0)) + base
+    return total
+
+
 def coste_nuevo(p: Producto, unidades: Decimal, coste_linea: Decimal, metodo: str) -> Decimal:
     """Coste que quedaría en el producto: el de la última factura o el medio ponderado con lo que había."""
     if metodo == "medio" and p.precio_coste is not None and (p.existencias or 0) > 0:
@@ -232,6 +249,8 @@ def _avisos_calculados(f: FacturaProveedor, duplicada: int | None) -> list[str]:
     if duplicada:
         av.append(f"Ya hay una factura confirmada de {f.proveedor} con el número {f.numero}.")
     netos = [l.importe for l in f.lineas if l.importe is not None]
+    if f.categoria != "producto":
+        netos = []
     if f.base is not None and netos and abs(sum(netos) - f.base) > TOLERANCIA:
         av.append(f"Las líneas suman {sum(netos):.2f} € y la base de la factura es {f.base:.2f} €: revisa cantidades e importes.")
     if None not in (f.base, f.iva_importe, f.total) and abs(f.base + f.iva_importe - f.total) > TOLERANCIA:
@@ -239,10 +258,11 @@ def _avisos_calculados(f: FacturaProveedor, duplicada: int | None) -> list[str]:
     return av
 
 
-def _factura(s: Session, f: FacturaProveedor, metodo: str = "ultima", detalle: bool = True) -> dict:
+def _factura(s: Session, f: FacturaProveedor, metodo: str = "medio", detalle: bool = True) -> dict:
     dup = _duplicada(s, f) if f.estado == "borrador" else None
     base = {"id": f.id, "estado": f.estado, "proveedor": f.proveedor, "numero": f.numero,
-            "fecha": f.fecha.isoformat() if f.fecha else None, "categoria": f.categoria, "base": _f(f.base),
+            "fecha": f.fecha.isoformat() if f.fecha else None, "categoria": f.categoria,
+            "categoria_nombre": CATEGORIAS.get(f.categoria, (f.categoria, ""))[0], "base": _f(f.base),
             "iva_importe": _f(f.iva_importe), "total": _f(f.total), "nota": f.nota, "creada": f.creada.isoformat(),
             "creada_por": f.creada_por, "confirmada_en": f.confirmada_en.isoformat() if f.confirmada_en else None,
             "n_lineas": len(f.lineas)}
@@ -267,6 +287,7 @@ def _factura(s: Session, f: FacturaProveedor, metodo: str = "ultima", detalle: b
                 if p.precio_coste:
                     d["subida_coste_pct"] = round(float((nuevo / p.precio_coste - 1) * 100), 1)
         lineas.append(d)
+    base.update({"categorias": {k: v[0] for k, v in CATEGORIAS.items()}})
     base.update({"avisos_ia": list(f.avisos or []), "avisos": _avisos_calculados(f, dup), "duplicada_de": dup,
                  "lineas": lineas, "metodo": metodo,
                  "archivos": [{"id": a.id, "nombre": a.nombre, "tipo_mime": a.tipo_mime} for a in f.archivos]})
@@ -316,7 +337,12 @@ def leer(archivos: list[UploadFile] = File(...), q: Quien = Depends(solo_admin),
                          fecha=_fecha(datos.get("fecha")), base=_dec(datos.get("base_imponible"), 2),
                          iva_importe=_dec(datos.get("iva_importe"), 2), total=_dec(datos.get("total"), 2),
                          avisos=[str(a)[:300] for a in (datos.get("avisos") or [])][:20], creada_por=q.nombre)
+    cat = datos.get("categoria_gasto")
+    f.categoria = cat if cat in CATEGORIAS else "producto"
     f.lineas = _lineas_desde_ia(s, datos, proveedor)
+    if f.categoria != "producto":  # un gasto (teléfono, luz…) no mueve el inventario
+        for l in f.lineas:
+            l.accion, l.producto_id, l.dudosa = "ignorar", None, False
     f.archivos = [ArchivoFactura(nombre=n, tipo_mime=m, datos=d) for n, m, d in leidos]
     s.add(f)
     s.commit()
@@ -332,7 +358,7 @@ def listar(estado: str = "", _: Quien = Depends(solo_admin), s: Session = Depend
 
 
 @router.get("/{factura_id}")
-def ver(factura_id: int, metodo: str = Query(default="ultima"), _: Quien = Depends(solo_admin),
+def ver(factura_id: int, metodo: str = Query(default="medio"), _: Quien = Depends(solo_admin),
         s: Session = Depends(sesion)) -> dict:
     return _factura(s, _cargar(s, factura_id), _metodo(metodo))
 
@@ -366,11 +392,12 @@ class FacturaIn(BaseModel):
     iva_importe: Decimal | None = Field(default=None, ge=-10000000, le=10000000)
     total: Decimal | None = Field(default=None, ge=-10000000, le=10000000)
     nota: str = Field(default="", max_length=500)
+    categoria: str = "producto"
     lineas: list[LineaIn] = Field(default_factory=list, max_length=300)
 
 
 @router.put("/{factura_id}")
-def corregir(factura_id: int, d: FacturaIn, metodo: str = Query(default="ultima"), _: Quien = Depends(solo_admin),
+def corregir(factura_id: int, d: FacturaIn, metodo: str = Query(default="medio"), _: Quien = Depends(solo_admin),
              s: Session = Depends(sesion)) -> dict:
     """Guarda lo que la persona corrige en el borrador. Sustituye las líneas por las enviadas."""
     f = _cargar(s, factura_id)
@@ -384,6 +411,9 @@ def corregir(factura_id: int, d: FacturaIn, metodo: str = Query(default="ultima"
             raise HTTPException(400, f"Acción no válida: {', '.join(ACCIONES)}")
         if l.accion == "stock" and not l.producto_id:
             raise HTTPException(400, f"«{l.descripcion}»: elige el producto o marca «crear» o «ignorar»")
+    if d.categoria not in CATEGORIAS:
+        raise HTTPException(400, "Categoría de gasto no válida")
+    f.categoria = d.categoria
     f.proveedor, f.numero, f.fecha = d.proveedor.strip(), d.numero.strip(), d.fecha
     f.base, f.iva_importe, f.total, f.nota = d.base, d.iva_importe, d.total, d.nota.strip()
     f.lineas = [LineaFactura(orden=i, descripcion=l.descripcion.strip(), referencia=l.referencia.strip(),
@@ -397,7 +427,7 @@ def corregir(factura_id: int, d: FacturaIn, metodo: str = Query(default="ultima"
 
 
 class Confirmar(BaseModel):
-    metodo: str = "ultima"  # coste del producto: «ultima» factura o «medio» ponderado con el stock anterior
+    metodo: str = "medio"  # coste del producto: «medio» ponderado con el stock anterior o «ultima» factura
     forzar: bool = False  # confirmar aunque ya haya una factura con ese proveedor y número
 
 
@@ -416,7 +446,7 @@ def confirmar(factura_id: int, d: Confirmar, q: Quien = Depends(solo_admin), s: 
     nota = f"Factura {f.proveedor} {f.numero}"[:300]
     resumen = {"entradas": 0, "creados": 0, "precios_cambiados": 0, "costes_cambiados": 0, "ignoradas": 0}
     for l in f.lineas:
-        if l.accion == "ignorar":
+        if l.accion == "ignorar" or f.categoria != "producto":
             resumen["ignoradas"] += 1
             continue
         if l.unidades != l.unidades.to_integral_value() or l.unidades <= 0:

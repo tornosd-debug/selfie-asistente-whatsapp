@@ -434,10 +434,15 @@ function bloqueCita(x, otra) {
   const anonima = !c.clienta_id || /an[oó]nim/i.test(c.clienta || "");
   const nueva = c.clienta_nueva || anonima
     ? `<span class="clienta-nueva" title="${anonima ? "Cliente sin ficha (anónimo)" : "Cliente nuevo: alta hace menos de 3 meses"}">N</span> ` : "";
+  // Tramos de espera (la clienta espera y la profesional está libre): rayados dentro del bloque
+  const bandas = (c.esperas || []).map(([e1, e2]) => {
+    const a = Math.max(minutos(e1), x.ini), b = Math.min(minutos(e2), x.fin);
+    return b > a ? `<i class="espera" title="Espera: ${e1} – ${e2}" style="top:${((a - x.ini) / 60) * PX_HORA}px;height:${((b - a) / 60) * PX_HORA}px"></i>` : "";
+  }).join("");
   return `<div class="cita-bloque ${anulada ? "anulada" : ""} ${clase} ${c.origen === "olivia" ? "de-olivia" : ""}" data-cita="${c.id}"
       style="top:${top}px;height:${h}px;left:calc(${x.carril * ancho}% + 3px);width:calc(${ancho}% - 6px);right:auto${color}"
       title="${esc(`${c.hora_inicio}–${c.hora_fin || ""} ${c.clienta || ""} · ${c.servicios.join(", ")}${c.recursos.length ? " · " + c.recursos.join(", ") : ""} · ${c.profesional || ""} · ${c.estado || ""}${avisoTexto ? " · " + avisoTexto : ""}`)}">
-      <b>${c.origen === "olivia" ? '<span class="marca-olivia">OlivIA</span> ' : ""}${nueva}${iconos(c)}${c.hora_inicio} - ${c.hora_fin || ""}</b>${esc(quien)}${quien ? ": " : ""}${esc(c.servicios.join(", ") || c.titulo || "")}${otra ? `<small>${esc(otra)}</small>` : ""}</div>`;
+      <b>${c.origen === "olivia" ? '<span class="marca-olivia">OlivIA</span> ' : ""}${nueva}${iconos(c)}${c.hora_inicio} - ${c.hora_fin || ""}</b>${esc(quien)}${quien ? ": " : ""}${esc(c.servicios.join(", ") || c.titulo || "")}${otra ? `<small>${esc(otra)}</small>` : ""}${bandas}</div>`;
 }
 
 function reglaHoras(alto) {

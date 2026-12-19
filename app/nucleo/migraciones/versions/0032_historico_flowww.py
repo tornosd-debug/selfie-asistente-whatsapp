@@ -1,15 +1,15 @@
 """Histórico de Flowww: clientas, líneas de ticket, pagos y serie mensual de facturación
 
-Revision ID: 0031
-Revises: 0030
+Revision ID: 0032
+Revises: 0031
 Create Date: 2026-12-19
 """
 from alembic import op
 import sqlalchemy as sa
 
 
-revision = '0031'
-down_revision = '0030'
+revision = '0032'
+down_revision = '0031'
 branch_labels = None
 depends_on = None
 

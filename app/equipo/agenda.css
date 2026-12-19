@@ -154,3 +154,8 @@
 .contador-ag, .ingreso { padding: .2rem .55rem; font-size: .78rem; border-radius: 999px; line-height: 1.4; }
 .contador-ag b, .ingreso b { font-weight: 600; margin-left: .15rem; }
 .ag-info { color: var(--suave, #888); cursor: help; font-size: .95rem; }
+
+/* Tramo de espera de un servicio con fases: la profesional está libre */
+.cita-bloque .espera { position: absolute; left: 0; right: 0; pointer-events: none;
+  background: repeating-linear-gradient(135deg, rgba(255,255,255,.65) 0 5px, rgba(255,255,255,.25) 5px 10px);
+  border-top: 1px dashed rgba(0,0,0,.35); border-bottom: 1px dashed rgba(0,0,0,.35); }

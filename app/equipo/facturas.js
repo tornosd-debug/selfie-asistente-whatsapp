@@ -3,7 +3,7 @@
 // Control interno, no contabilidad oficial. Usa las utilidades de app.js y modulos.js ($, $$, esc, euros, numero, api, API).
 "use strict";
 
-const fa = { f: null, lista: [], productos: [], metodo: localStorage.getItem("olivia-coste-metodo") || "ultima", urlOriginal: null };
+const fa = { f: null, lista: [], productos: [], metodo: localStorage.getItem("olivia-coste-metodo") || "medio", urlOriginal: null };
 
 (function montarFacturas() {
   const nuevo = $("#nuevo-producto");
@@ -154,14 +154,16 @@ function pintarRevision() {
           <label>Base <input name="base" type="number" step="0.01" value="${f.base ?? ""}" ${dis}></label>
           <label>IVA <input name="iva_importe" type="number" step="0.01" value="${f.iva_importe ?? ""}" ${dis}></label>
           <label>Total <input name="total" type="number" step="0.01" value="${f.total ?? ""}" ${dis}></label>
+          <label>Gasto de <select name="categoria" ${dis}>${Object.entries(f.categorias || {}).map(([k, n]) => `<option value="${k}" ${f.categoria === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
         </div>
-        ${solo ? "" : `<label class="fa-metodo">Coste del producto:
-          <select name="metodo"><option value="ultima" ${fa.metodo === "ultima" ? "selected" : ""}>El de esta factura (última compra)</option>
-          <option value="medio" ${fa.metodo === "medio" ? "selected" : ""}>Medio ponderado con el stock que queda</option></select></label>`}
-        <div class="fa-tabla"><table class="tabla">
+        ${f.categoria === "producto" ? "" : `<p class="nota">Esta factura es un gasto de «${esc(f.categoria_nombre)}»: no mueve el inventario. Al confirmarla se suma a ese gasto del mes en Caja (sustituye a la cifra mensual de esa categoría).</p>`}
+        ${solo || f.categoria !== "producto" ? "" : `<label class="fa-metodo">Coste del producto:
+          <select name="metodo"><option value="medio" ${fa.metodo === "medio" ? "selected" : ""}>Medio ponderado con el stock que queda</option>
+          <option value="ultima" ${fa.metodo === "ultima" ? "selected" : ""}>El de esta factura (última compra)</option></select></label>`}
+        <div class="fa-tabla" ${f.categoria === "producto" ? "" : "hidden"}><table class="tabla">
           <thead><tr><th>Línea</th><th>Uds.</th><th>Coste ud.</th><th>Producto</th><th>Precio de venta</th><th>Neto</th><th></th></tr></thead>
           <tbody>${f.lineas.map((l, i) => filaLinea(l, i, solo)).join("")}</tbody></table></div>
-        ${solo ? "" : `<p class="nota">Si el coste sube, se propone subir el precio de venta el mismo %, para mantener el margen. Cámbialo o desmarca «aplicar» si no quieres tocarlo.</p>
+        ${solo || f.categoria !== "producto" ? "" : `<p class="nota">Si el coste sube, se propone subir el precio de venta el mismo %, para mantener el margen. Cámbialo o desmarca «aplicar» si no quieres tocarlo.</p>
         <div class="fa-botones"><button type="button" id="fa-guardar" class="secundario">Guardar borrador</button>
           <button type="submit" id="fa-confirmar">Confirmar y dar entrada al stock</button>
           <button type="button" id="fa-borrar" class="enlace">Descartar</button></div>`}
@@ -177,7 +179,9 @@ function pintarRevision() {
   }));
   $$("[name=precio_venta], [name=aplicar_precio]", caja).forEach((i) => i.addEventListener("change", () => { i.closest("tr").dataset.tocado = "1"; }));
   $$("[name=destino]", caja).forEach((s) => s.addEventListener("change", async () => { await guardarFactura(false, true); }));
-  $("#fa-form [name=metodo]").addEventListener("change", async (e) => {
+  $("#fa-form [name=categoria]").addEventListener("change", async () => { await guardarFactura(false, true); });
+  const selMetodo = $("#fa-form [name=metodo]");
+  if (selMetodo) selMetodo.addEventListener("change", async (e) => {
     fa.metodo = e.target.value;
     localStorage.setItem("olivia-coste-metodo", fa.metodo);
     await guardarFactura(false, true);
@@ -227,7 +231,7 @@ function leerFormulario(todo) {
   });
   const v = (n) => form.elements[n].value;
   return { proveedor: v("proveedor"), numero: v("numero"), fecha: v("fecha") || null, base: num(v("base")), iva_importe: num(v("iva_importe")),
-    total: num(v("total")), nota: fa.f.nota || "", lineas };
+    total: num(v("total")), nota: fa.f.nota || "", categoria: v("categoria"), lineas };
 }
 
 async function guardarFactura(todo, repintar) {

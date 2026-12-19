@@ -14,15 +14,22 @@ import hmac
 import json
 import logging
 import time
-from datetime import datetime
+import secrets
+from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 
 from . import reservas
 from .assistant import Asistente, _duracion_cita, _ids_servicios, _texto
 from .koibox import KoiboxError
 from .reservas import get_asistente, get_whatsapp, normalizar_movil
+from .nucleo.api import _consulta_citas
+from .nucleo.bonos import _bono, _consulta as _consulta_bonos, _nombres
+from .nucleo.consentimientos import firmas_vigentes, plantillas_de_servicios
+from .nucleo.modelos import BonoVendido, Cita, Clienta, SolicitudFirma, ahora
+from .nucleo.nucleo import Nucleo, nucleo_global
 from .whatsapp import WhatsAppClient
 
 log = logging.getLogger("selfie.mis_citas")
@@ -221,3 +228,95 @@ def cambiar(cita_id: int, p: Cambio, tel: str = Depends(sesion), a: Asistente = 
         raise HTTPException(503, "No hemos podido cambiarla; llámanos al 954 42 48 13") from None
     log.info("Cita %s cambiada desde la web a %s %s", cita_id, p.fecha, p.hora)
     return {"ok": True, "fecha": p.fecha, "hora": p.hora, "profesional": a.s.empleadas.get(str(empleada), "")}
+
+
+# --- Bonos y consentimientos (salen del núcleo: copia de Koibox y firmas propias) --------------------
+
+def get_nucleo() -> Nucleo:
+    n = nucleo_global()
+    if n is None:
+        raise HTTPException(503, "Esta parte no está disponible ahora; llámanos al 954 42 48 13")
+    return n
+
+
+def _clienta(s, ficha: int, n: Nucleo) -> Clienta | None:
+    """La ficha del núcleo. En modo OlivIA (agenda propia) los ids de ficha ya son los de OlivIA;
+    con Koibox, son los de Koibox."""
+    if getattr(n, "modo_olivia", False):
+        return s.get(Clienta, ficha)
+    return s.scalar(select(Clienta).where(Clienta.koibox_id == ficha))
+
+
+@router.get("/bonos")
+def bonos(ficha: int, tel: str = Depends(sesion), a: Asistente = Depends(get_asistente),
+          n: Nucleo = Depends(get_nucleo)) -> dict:
+    """Bonos vigentes de la clienta, con las sesiones que le quedan (datos de la copia de Koibox)."""
+    _ficha_ok(a, tel, ficha)
+    with n.sesiones() as s:
+        c = _clienta(s, ficha, n)
+        if c is None:
+            return {"bonos": []}
+        lista = list(s.scalars(_consulta_bonos().where(BonoVendido.clienta_id == c.id)
+                               .order_by(BonoVendido.caducidad.asc().nulls_last())))
+        nombres = _nombres(s, lista)
+        hoy = date.today()
+        filas = [_bono(b, nombres, hoy) for b in lista]
+    return {"bonos": [{"nombre": f["nombre"], "caducidad": f["caducidad"], "sesiones_restantes": f["sesiones_restantes"],
+                       "servicios": f["servicios"], "datos_de": f["datos_de"]} for f in filas if f["vigente"]]}
+
+
+def _pendientes(s, c: Clienta) -> tuple[list[dict], list[dict]]:
+    """(por firmar, ya firmados) para las citas próximas de la clienta."""
+    proximas = list(s.scalars(_consulta_citas().where(Cita.clienta_id == c.id, Cita.fecha >= date.today(),
+                                                      Cita.borrada_en_koibox.is_(False))))
+    necesarias = plantillas_de_servicios(s, {sv.id for cita in proximas for sv in cita.servicios})
+    firmadas = firmas_vigentes(s, c.id)
+    por_firmar, firmados = [], []
+    for p in sorted(necesarias, key=lambda p: p.nombre):
+        fechas = sorted({cita.fecha.isoformat() for cita in proximas
+                         if {sv.id for sv in cita.servicios} & {x.id for x in p.servicios_cubiertos}})
+        if p.id in firmadas:
+            firmados.append({"plantilla_id": p.id, "nombre": p.nombre, "firmada": firmadas[p.id].firmada.date().isoformat()})
+        else:
+            por_firmar.append({"plantilla_id": p.id, "nombre": p.nombre, "citas": fechas})
+    return por_firmar, firmados
+
+
+@router.get("/consentimientos")
+def consentimientos(ficha: int, tel: str = Depends(sesion), a: Asistente = Depends(get_asistente),
+                    n: Nucleo = Depends(get_nucleo)) -> dict:
+    """Consentimientos que piden sus próximas citas: los que faltan por firmar y los ya firmados."""
+    _ficha_ok(a, tel, ficha)
+    with n.sesiones() as s:
+        c = _clienta(s, ficha, n)
+        if c is None:
+            return {"por_firmar": [], "firmados": []}
+        por_firmar, firmados = _pendientes(s, c)
+    return {"por_firmar": por_firmar, "firmados": firmados}
+
+
+class PedirFirma(BaseModel):
+    ficha: int
+
+
+@router.post("/consentimientos/{plantilla_id}/firmar")
+def firmar(plantilla_id: int, p: PedirFirma, tel: str = Depends(sesion), a: Asistente = Depends(get_asistente),
+           n: Nucleo = Depends(get_nucleo)) -> dict:
+    """Enlace de un solo uso a la página de firma de siempre (/firmar/…), solo de un consentimiento que
+    pidan sus próximas citas y aún no tenga firmado."""
+    _ficha_ok(a, tel, p.ficha)
+    with n.sesiones() as s:
+        c = _clienta(s, p.ficha, n)
+        if c is None:
+            raise HTTPException(404, "No encontramos tu ficha; llámanos al 954 42 48 13")
+        por_firmar, _ = _pendientes(s, c)
+        if plantilla_id not in {x["plantilla_id"] for x in por_firmar}:
+            raise HTTPException(409, "Ese consentimiento no hace falta o ya está firmado")
+        plantilla = next(x for x in plantillas_de_servicios(s, {sv.id for cita in s.scalars(
+            _consulta_citas().where(Cita.clienta_id == c.id, Cita.fecha >= date.today())) for sv in cita.servicios})
+            if x.id == plantilla_id)
+        sol = SolicitudFirma(token=secrets.token_urlsafe(32), clienta_id=c.id, version_id=plantilla.vigente.id,
+                             metodo="enlace", creada_por="web de clientas", caduca=ahora() + timedelta(days=1))
+        s.add(sol)
+        s.commit()
+        return {"url": f"/firmar/{sol.token}"}

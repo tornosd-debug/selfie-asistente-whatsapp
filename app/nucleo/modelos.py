@@ -302,6 +302,8 @@ class Cita(Base):
     origen: Mapped[str] = mapped_column(String(60), default="")
     # Citas partidas de un servicio combinado: apuntan a la primera
     padre_koibox_id: Mapped[int | None] = mapped_column(Integer)
+    # Tramos de espera (minutos del día [inicio, fin]) de los servicios con fases: la profesional queda libre
+    esperas: Mapped[list | None] = mapped_column(JSON)
     actualizada_koibox: Mapped[str] = mapped_column(String(40), default="")
     # True si dejó de aparecer en Koibox (borrada allí)
     borrada_en_koibox: Mapped[bool] = mapped_column(Boolean, default=False)

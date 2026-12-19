@@ -71,6 +71,7 @@ function elegirFicha() {
 
 // Lista
 async function cargar(aviso = "") {
+  S.extrasCargados = false;
   app.replaceChildren(el("p", { class: "nota" }, "Cargando tus citas…"));
   try {
     S.citas = (await api(`/citas?ficha=${S.ficha}`)).citas;
@@ -92,7 +93,40 @@ function lista(aviso = "") {
     aviso ? el("p", { class: "nota", role: "status", style: "color:var(--ok)" }, aviso) : null,
     tarjetas.length ? tarjetas : el("div", { class: "tarjeta" }, el("p", {}, "No tienes citas próximas."),
       el("a", { class: "boton", href: "./", style: "display:inline-block;text-decoration:none" }, "Reservar cita")),
-    el("button", { class: "salir", type: "button", onclick: salir }, "Salir")].flat().filter(Boolean));
+    S.extras, el("button", { class: "salir", type: "button", onclick: salir }, "Salir")].flat().filter(Boolean));
+  if (!S.extrasCargados) cargarExtras();
+}
+
+// Consentimientos por firmar y bonos: se piden aparte y, si fallan, simplemente no salen.
+S.extras = el("div");
+S.extrasCargados = false;
+async function cargarExtras() {
+  S.extrasCargados = true;
+  const [cons, bonos] = await Promise.allSettled([api(`/consentimientos?ficha=${S.ficha}`), api(`/bonos?ficha=${S.ficha}`)]);
+  const trozos = [];
+  if (cons.status === "fulfilled" && (cons.value.por_firmar.length || cons.value.firmados.length)) {
+    const error = el("p", { class: "error", role: "alert" });
+    trozos.push(el("h2", {}, "Consentimientos"),
+      cons.value.por_firmar.length ? el("p", { class: "nota" }, "Para tus próximas citas necesitamos que firmes esto antes de venir:") : null,
+      ...cons.value.por_firmar.map((c) => el("div", { class: "tarjeta" }, el("b", {}, c.nombre), el("br"),
+        el("span", { class: "nota" }, "Para tu cita del " + c.citas.map(fechaLarga).join(", ")), el("div", { class: "acciones" },
+          el("button", { class: "boton", type: "button", onclick: async (ev) => {
+            ev.currentTarget.disabled = true;
+            try { location.href = (await post(`/consentimientos/${c.plantilla_id}/firmar`, { ficha: S.ficha })).url; }
+            catch (e) { error.textContent = e.message; ev.currentTarget.disabled = false; }
+          } }, "Leer y firmar")))),
+      ...cons.value.firmados.map((c) => el("div", { class: "tarjeta" }, el("b", {}, c.nombre), el("br"),
+        el("span", { class: "nota", style: "color:var(--ok)" }, "✓ Firmado el " + new Date(c.firmada + "T12:00:00").toLocaleDateString("es-ES")))), error);
+  }
+  if (bonos.status === "fulfilled" && bonos.value.bonos.length) {
+    trozos.push(el("h2", {}, "Mis bonos"), ...bonos.value.bonos.map((b) => el("div", { class: "tarjeta" }, el("b", {}, b.nombre), el("br"),
+      el("span", {}, `Te quedan ${b.sesiones_restantes} sesion${b.sesiones_restantes === 1 ? "" : "es"}`),
+      b.servicios.length > 1 || b.servicios.some((x) => x.restantes != null)
+        ? el("ul", { class: "nota" }, b.servicios.map((x) => el("li", {}, `${x.servicio}${x.restantes != null ? ": " + x.restantes : ""}`))) : null,
+      b.caducidad ? el("div", { class: "nota" }, "Caduca el " + new Date(b.caducidad + "T12:00:00").toLocaleDateString("es-ES")) : null)),
+      el("p", { class: "nota" }, "Si algo no cuadra, díselo a tu profesional."));
+  }
+  S.extras.replaceChildren(...trozos.filter(Boolean));
 }
 
 function confirmarAnular(c, caja) {
