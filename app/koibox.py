@@ -29,6 +29,8 @@ class Servicio:
     precio: float
     duracion_min: int
     categoria: str
+    # Familia real (en modo OlivIA, `categoria` dice «combinados» a los servicios con espera para el asistente)
+    familia: str = ""
 
 
 def _duracion_a_minutos(valor: str | None) -> int:
