@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import date
 from decimal import Decimal
 
@@ -119,6 +120,25 @@ def lista(q: Quien = Depends(quien), s: Session = Depends(sesion), n: Nucleo = D
                        "dias_asuntos": fila.dias_asuntos if fila else 0, "asuntos_usados": r["asuntos"],
                        "baja": r["baja"], "documentos": docs})
     return salida
+
+
+def _norm(texto) -> str:
+    t = unicodedata.normalize("NFKD", str(texto or "")).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9 ]+", " ", t).strip()
+
+
+def _pareja(nombre: str, profs: list[Profesional]) -> int | None:
+    """Empareja un nombre (de un documento) con la profesional de OlivIA por el nombre de pila (Marga ↔ Margarita).
+    Lo usa el Buzón para saber de quién es una nómina o una baja."""
+    todo = _norm(nombre)
+    pila = todo.split()
+    if not pila:
+        return None
+    for p in profs:
+        n = _norm(p.nombre)
+        if n and (n == pila[0] or n == todo or pila[0].startswith(n) or n.startswith(pila[0])):
+            return p.id
+    return None
 
 
 def _nominas(s: Session, profesional_id: int, docs: list[DocumentoPersonal], admin: bool) -> list[dict]:
