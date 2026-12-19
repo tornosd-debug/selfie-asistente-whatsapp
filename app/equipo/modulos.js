@@ -310,7 +310,7 @@ function pintarCatalogo() {
           <td>${esc(p.categoria)}</td><td>${esc(p.proveedor)}</td><td>${euros(p.precio)}</td>
           <td>${p.precio_coste == null ? "" : euros(p.precio_coste)}</td><td>${p.margen_pct == null ? "" : `${numero(p.margen_pct, 1)} %`}</td>
           <td><b>${p.existencias ?? ""}</b></td><td>${p.stock_minimo ?? ""}</td>
-          <td>${p.de_koibox ? `<small class="nota">Koibox</small>` : `<button class="secundario" data-stock="${p.id}">Stock</button>`}</td>
+          <td><button class="secundario" data-stock="${p.id}">Stock</button></td>
         </tr>
         <tr class="fila-stock" id="stock-${p.id}" hidden><td colspan="9"></td></tr>`).join("")}
       </tbody>

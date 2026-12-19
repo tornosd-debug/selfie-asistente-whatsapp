@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
 
-from sqlalchemy import (JSON, false, Boolean, Column, Date, DateTime, ForeignKey, Integer, Numeric, String,
+from sqlalchemy import (JSON, false, Boolean, Column, Date, DateTime, ForeignKey, Integer, LargeBinary, Numeric, String,
                         Table, Text, Time, UniqueConstraint)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -718,6 +718,8 @@ class Producto(Base):
     uso_interno: Mapped[bool] = mapped_column(Boolean, default=False)
     existencias: Mapped[int | None] = mapped_column(Integer)
     stock_minimo: Mapped[int | None] = mapped_column(Integer)
+    # Editado o con stock movido en OlivIA (p. ej. por una factura): manda OlivIA y la copia de Koibox no lo pisa
+    gestion_local: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     actualizado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, onupdate=ahora)
 
 
@@ -733,6 +735,59 @@ class MovimientoStock(Base):
     existencias_despues: Mapped[int] = mapped_column(Integer)
     nota: Mapped[str] = mapped_column(String(300), default="")
     usuaria: Mapped[str] = mapped_column(String(120), default="")
+
+
+# --- Facturas de proveedores ----------------------------------------------
+# Foto o PDF de una factura: la IA lee proveedor, número, fecha y líneas, una persona las revisa y, al confirmar,
+# entran como stock y actualizan el coste del producto. Control interno, no contabilidad oficial.
+
+class FacturaProveedor(Base):
+    __tablename__ = "facturas_proveedor"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    estado: Mapped[str] = mapped_column(String(12), default="borrador", index=True)  # borrador | confirmada
+    proveedor: Mapped[str] = mapped_column(String(160), default="")
+    numero: Mapped[str] = mapped_column(String(80), default="")
+    fecha: Mapped[date | None] = mapped_column(Date)
+    categoria: Mapped[str] = mapped_column(String(40), default="producto")
+    base: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    iva_importe: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    total: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    avisos: Mapped[list] = mapped_column(JSON, default=list)
+    nota: Mapped[str] = mapped_column(String(500), default="")
+    creada: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+    creada_por: Mapped[str] = mapped_column(String(120), default="")
+    confirmada_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    lineas: Mapped[list[LineaFactura]] = relationship(cascade="all, delete-orphan", order_by="LineaFactura.orden")
+    archivos: Mapped[list[ArchivoFactura]] = relationship(cascade="all, delete-orphan", order_by="ArchivoFactura.id")
+
+
+class LineaFactura(Base):
+    __tablename__ = "lineas_factura"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    factura_id: Mapped[int] = mapped_column(ForeignKey("facturas_proveedor.id", ondelete="CASCADE"), index=True)
+    orden: Mapped[int] = mapped_column(Integer, default=0)
+    descripcion: Mapped[str] = mapped_column(String(300), default="")
+    referencia: Mapped[str] = mapped_column(String(80), default="")
+    unidades: Mapped[Decimal] = mapped_column(Numeric(10, 3), default=1)
+    coste_unitario: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))  # sin IVA y con el descuento aplicado
+    iva: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    importe: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))  # neto de la línea, sin IVA
+    # "stock" (suma al producto elegido), "crear" (producto nuevo) o "ignorar" (no toca el inventario)
+    accion: Mapped[str] = mapped_column(String(10), default="stock")
+    producto_id: Mapped[int | None] = mapped_column(ForeignKey("productos.id", ondelete="SET NULL"))
+    dudosa: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Nuevo precio de venta propuesto cuando sube el coste (mismo % de subida); solo se aplica si se marca
+    precio_venta: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    aplicar_precio: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ArchivoFactura(Base):
+    __tablename__ = "archivos_factura"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    factura_id: Mapped[int] = mapped_column(ForeignKey("facturas_proveedor.id", ondelete="CASCADE"), index=True)
+    nombre: Mapped[str] = mapped_column(String(200), default="")
+    tipo_mime: Mapped[str] = mapped_column(String(80), default="")
+    datos: Mapped[bytes] = mapped_column(LargeBinary)
 
 
 # --- Bonos vendidos -------------------------------------------------------

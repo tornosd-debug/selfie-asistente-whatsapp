@@ -1,0 +1,151 @@
+"""Facturas de proveedores: lectura con IA (simulada), emparejado, propuesta de precio y confirmación."""
+
+from decimal import Decimal
+from types import SimpleNamespace
+
+from app.main import app
+from app.nucleo.buscador import cliente_claude
+from app.nucleo.modelos import FacturaProveedor, MovimientoStock, Producto
+from tests.test_equipo import ADMIN, crear, entrar
+from tests.test_nucleo import cliente_api, entorno  # noqa: F401 - fixtures
+
+FACTURA = {
+    "es_factura": True, "proveedor": "Cosmética Sur S.L.", "numero_factura": "F-2026/118", "fecha": "2026-12-15",
+    "base_imponible": 150.0, "iva_importe": 31.5, "total": 181.5,
+    "lineas": [
+        {"descripcion": "Gel conductor 1L", "referencia": "GEL-1", "unidades": 10, "precio_unitario": 10.0,
+         "descuento_pct": 0, "importe_neto": 100.0, "iva_pct": 21, "tipo_linea": "producto"},
+        {"descripcion": "Crema reafirmante 200 ml", "referencia": "", "unidades": 5, "precio_unitario": 10.0,
+         "descuento_pct": 0, "importe_neto": 50.0, "iva_pct": 21, "tipo_linea": "producto"},
+        {"descripcion": "Portes", "unidades": 1, "importe_neto": 0.0, "tipo_linea": "cargo"},
+    ],
+    "avisos": [],
+}
+
+
+class Bloque(SimpleNamespace):
+    pass
+
+
+class FakeClaude:
+    def __init__(self, datos):
+        self.datos, self.pedidos = datos, []
+        self.messages = self
+
+    def create(self, **kw):
+        self.pedidos.append(kw)
+        return SimpleNamespace(content=[Bloque(type="tool_use", input=self.datos)])
+
+
+def subir(c, datos=None, headers=ADMIN, nombre="f.jpg", mime="image/jpeg"):
+    app.dependency_overrides[cliente_claude] = lambda: FakeClaude(datos or FACTURA)
+    return c.post("/api/v1/facturas-proveedor/leer", headers=headers, files=[("archivos", (nombre, b"\xff\xd8datos", mime))])
+
+
+def productos(n):
+    with n.sesiones() as s:
+        s.add_all([Producto(nombre="Gel conductor 1L", referencia="GEL-1", precio=Decimal("20"), precio_coste=Decimal("8"),
+                            existencias=10, proveedor="Cosmética Sur S.L."),
+                   Producto(nombre="Crema reafirmante 200ml", precio=Decimal("30"), precio_coste=Decimal("10"), existencias=0)])
+        s.commit()
+
+
+def test_lee_empareja_y_propone_precio(cliente_api):
+    _, n, c = cliente_api
+    productos(n)
+    r = subir(c)
+    assert r.status_code == 201, r.text
+    f = r.json()
+    assert f["proveedor"] == "Cosmética Sur S.L." and f["numero"] == "F-2026/118" and f["estado"] == "borrador"
+    gel, crema, portes = f["lineas"]
+    assert gel["accion"] == "stock" and gel["producto"]["nombre"] == "Gel conductor 1L" and not gel["dudosa"]
+    assert crema["accion"] == "stock" and crema["producto"]["nombre"] == "Crema reafirmante 200ml"
+    assert portes["accion"] == "ignorar"
+    # coste 8 → 10 (+25 %): el precio sube igual para mantener el margen (20 → 25)
+    assert gel["propuesta_precio"] == 25.0 and gel["subida_coste_pct"] == 25.0
+    assert crema["propuesta_precio"] is None  # el coste no cambia: 10 → 10
+    assert f["avisos"] == []
+    # Nada se tocó todavía
+    with n.sesiones() as s:
+        assert s.get(Producto, 1).existencias == 10 and s.get(Producto, 1).precio_coste == Decimal("8")
+
+
+def test_precio_con_coste_medio_ponderado(cliente_api):
+    _, n, c = cliente_api
+    productos(n)
+    fid = subir(c).json()["id"]
+    gel = c.get(f"/api/v1/facturas-proveedor/{fid}", params={"metodo": "medio"}, headers=ADMIN).json()["lineas"][0]
+    assert gel["coste_resultante"] == 9.0  # (10×8 + 10×10) / 20
+    assert gel["propuesta_precio"] == 22.5
+
+
+def test_confirmar_mueve_stock_coste_y_precio(cliente_api):
+    _, n, c = cliente_api
+    productos(n)
+    f = subir(c).json()
+    cuerpo = {k: f[k] for k in ("proveedor", "numero", "fecha", "base", "iva_importe", "total", "nota")}
+    cuerpo["lineas"] = [{k: l[k] for k in ("descripcion", "referencia", "unidades", "coste_unitario", "iva", "importe",
+                                           "accion", "producto_id", "precio_venta", "aplicar_precio")} for l in f["lineas"]]
+    cuerpo["lineas"][0].update(precio_venta=26.0, aplicar_precio=True)  # david cambia la propuesta
+    assert c.put(f"/api/v1/facturas-proveedor/{f['id']}", headers=ADMIN, json=cuerpo).status_code == 200
+    r = c.post(f"/api/v1/facturas-proveedor/{f['id']}/confirmar", headers=ADMIN, json={"metodo": "ultima"})
+    assert r.status_code == 200, r.text
+    assert r.json()["resumen"]["entradas"] == 2 and r.json()["resumen"]["precios_cambiados"] == 1
+    with n.sesiones() as s:
+        gel, crema = s.get(Producto, 1), s.get(Producto, 2)
+        assert (gel.existencias, gel.precio_coste, gel.precio) == (20, Decimal("10.0000"), Decimal("26.00"))
+        assert (crema.existencias, crema.precio) == (5, Decimal("30"))
+        assert [m.cantidad for m in s.query(MovimientoStock).all()] == [10, 5]
+        assert s.get(FacturaProveedor, f["id"]).estado == "confirmada"
+    # No se puede confirmar dos veces ni subir la misma factura sin aviso
+    assert c.post(f"/api/v1/facturas-proveedor/{f['id']}/confirmar", headers=ADMIN, json={}).status_code == 409
+    otra = subir(c).json()
+    assert otra["duplicada_de"] == f["id"] and any("Ya hay una factura" in a for a in otra["avisos"])
+    assert c.post(f"/api/v1/facturas-proveedor/{otra['id']}/confirmar", headers=ADMIN, json={}).status_code == 409
+
+
+def test_crear_producto_nuevo_y_avisos_de_cuadre(cliente_api):
+    _, n, c = cliente_api
+    datos = {**FACTURA, "base_imponible": 200.0, "lineas": [
+        {"descripcion": "Mascarilla de oro", "unidades": 3, "importe_neto": 45.0, "iva_pct": 21, "tipo_linea": "producto"}]}
+    f = subir(c, datos).json()
+    assert f["lineas"][0]["accion"] == "crear" and f["lineas"][0]["dudosa"]
+    assert f["lineas"][0]["coste_unitario"] == 15.0
+    assert any("suman" in a for a in f["avisos"])
+    r = c.post(f"/api/v1/facturas-proveedor/{f['id']}/confirmar", headers=ADMIN, json={})
+    assert r.status_code == 200 and r.json()["resumen"]["creados"] == 1
+    with n.sesiones() as s:
+        p = s.query(Producto).one()
+        assert (p.nombre, p.proveedor, p.existencias, p.precio_coste) == ("Mascarilla de oro", "Cosmética Sur S.L.", 3, Decimal("15.0000"))
+
+
+def test_permisos_y_archivos_no_validos(cliente_api):
+    _, n, c = cliente_api
+    assert subir(c, headers={}).status_code in (401, 403)
+    crear(c)
+    h = entrar(c)
+    assert subir(c, headers=h).status_code == 403
+    assert subir(c, nombre="x.docx", mime="application/msword").status_code == 400
+    assert subir(c, {"es_factura": False, "lineas": []}).status_code == 422
+
+
+def test_producto_de_koibox_recibe_stock_y_la_copia_no_lo_pisa(cliente_api):
+    _, n, c = cliente_api
+    productos(n)
+    with n.sesiones() as s:
+        p = s.get(Producto, 1)
+        p.koibox_id = 501
+        s.commit()
+    f = subir(c).json()
+    assert f["lineas"][0]["producto_id"] == 1
+    r = c.post(f"/api/v1/facturas-proveedor/{f['id']}/confirmar", headers=ADMIN, json={})
+    assert r.status_code == 200, r.text
+    with n.sesiones() as s:
+        p = s.get(Producto, 1)
+        assert (p.existencias, p.precio_coste, p.gestion_local) == (20, Decimal("10.0000"), True)
+    # La copia nocturna de Koibox trae el stock y el coste antiguos: no los pisa
+    with n.sesiones() as s:
+        n.sync.guardar_producto(s, {"id": 501, "nombre": "Gel", "precio_coste": 8.0, "stock": {"existencias": 3}})
+        s.commit()
+        p = s.get(Producto, 1)
+        assert (p.existencias, p.precio_coste) == (20, Decimal("10.0000"))

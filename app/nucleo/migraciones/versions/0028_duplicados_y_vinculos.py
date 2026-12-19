@@ -1,20 +1,23 @@
 """Unir fichas duplicadas (reversible) y vínculos entre clientes
 
-Revision ID: 0027
-Revises: 0026
+Revision ID: 0028
+Revises: 0027
 Create Date: 2026-12-19
 """
 from alembic import op
 import sqlalchemy as sa
 
 
-revision = '0027'
-down_revision = '0026'
+revision = '0028'
+down_revision = '0027'
 branch_labels = None
 depends_on = None
 
 
 def upgrade() -> None:
+    # Esta migración se llamó también «0027» (igual que la del LEAXER): si ya se aplicó con ese número, no se repite
+    if 'uniones_clientas' in sa.inspect(op.get_bind()).get_table_names():
+        return
     with op.batch_alter_table('clientas') as t:
         t.add_column(sa.Column('unida_a_id', sa.Integer(), nullable=True))
         t.add_column(sa.Column('unida_en', sa.DateTime(timezone=True), nullable=True))

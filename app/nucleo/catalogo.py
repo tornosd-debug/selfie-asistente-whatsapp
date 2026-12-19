@@ -228,7 +228,7 @@ def _producto(p: Producto) -> dict:
     margen = None
     if p.precio_coste is not None and p.precio:
         margen = round(float((p.precio - p.precio_coste) / p.precio * 100), 1)
-    return {"id": p.id, "koibox_id": p.koibox_id, "de_koibox": p.koibox_id is not None, "nombre": p.nombre,
+    return {"id": p.id, "koibox_id": p.koibox_id, "de_koibox": p.koibox_id is not None, "gestion_local": p.gestion_local, "nombre": p.nombre,
             "referencia": p.referencia, "codigo_barras": p.codigo_barras, "categoria": p.categoria,
             "proveedor": p.proveedor, "detalle": p.detalle, "precio": float(p.precio or 0),
             "precio_coste": _num(p.precio_coste), "iva": _num(p.iva), "margen_pct": margen, "activo": p.activo,
@@ -289,10 +289,8 @@ def cambiar_producto(producto_id: int, d: DatosProducto, _: Quien = Depends(solo
     p = s.get(Producto, producto_id)
     if p is None:
         raise HTTPException(404, "No existe")
-    if p.koibox_id is not None:
-        raise HTTPException(409, "Este producto viene de Koibox: mientras sigamos con Koibox se cambia allí "
-                                 "y aquí se copia solo.")
     _aplicar(p, d)
+    p.gestion_local = True  # desde ahora la copia de Koibox no pisa sus datos
     s.commit()
     return _producto(p)
 
@@ -320,8 +318,6 @@ def mover_stock(producto_id: int, d: DatosMovimiento, q: Quien = Depends(quien),
     p = s.get(Producto, producto_id)
     if p is None:
         raise HTTPException(404, "No existe")
-    if p.koibox_id is not None:
-        raise HTTPException(409, "El stock de este producto lo lleva Koibox mientras se venda allí.")
     if d.tipo not in TIPOS_MOVIMIENTO:
         raise HTTPException(400, f"Tipo no válido: usa {', '.join(TIPOS_MOVIMIENTO)}")
     actual = p.existencias or 0
@@ -334,6 +330,7 @@ def mover_stock(producto_id: int, d: DatosMovimiento, q: Quien = Depends(quien),
     else:
         nuevas = d.cantidad
     p.existencias = nuevas
+    p.gestion_local = True
     s.add(MovimientoStock(producto_id=p.id, tipo=d.tipo, cantidad=d.cantidad, existencias_despues=nuevas,
                           nota=d.nota.strip(), usuaria=q.nombre))
     s.commit()

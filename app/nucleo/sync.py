@@ -422,6 +422,8 @@ class Sincronizador:
         if fila is None:
             fila = Producto(koibox_id=int(p["id"]), nombre="")
             sesion.add(fila)
+        elif fila.gestion_local:  # editado o con stock movido en OlivIA: manda OlivIA
+            return fila
         fila.nombre = _txt(p.get("nombre"))[:200] or fila.nombre or f"Producto {p['id']}"
         for campo, clave, largo in (("referencia", "referencia", 80), ("codigo_barras", "barcode", 80),
                                     ("detalle", "detalle", 10000)):
