@@ -37,10 +37,6 @@
     caja.innerHTML = `
       <h2>Personal</h2>
       <p class="nota">Vacaciones, asuntos propios, bajas y documentos de cada trabajadora. Los días son naturales del año en curso.</p>
-      <details class="tarjeta" id="pers-imp"><summary>Cargar datos desde un Excel</summary>
-        <p class="nota">Columnas: Puesto, Nombre, Apellido, DNI, teléfono, F. Alta, F. Baja, correo, Número de cuenta, dirección, C. postal, ciudad, nacimiento. Primero se revisa a quién va cada fila y luego se guarda cifrado.</p>
-        <input type="file" id="pers-imp-archivo" accept=".xlsx,.xlsm">
-        <div id="pers-imp-res"></div><p class="error" id="pers-imp-error" role="alert"></p></details>
       <div class="pers-lista">${filas.map((f) => `
         <button type="button" class="tarjeta pers-tarjeta" data-prof="${f.profesional_id}">
           <b>${esc(f.nombre)}</b>${f.puesto ? `<em>${esc(f.puesto)}</em>` : ""}
@@ -50,33 +46,6 @@
           <small class="nota">${f.documentos} documento${f.documentos === 1 ? "" : "s"}</small>
         </button>`).join("") || `<p class="nota">No hay trabajadoras activas.</p>`}</div>`;
     $$("[data-prof]", caja).forEach((b) => b.addEventListener("click", () => { per.id = +b.dataset.prof; perfil(); }));
-    $("#pers-imp-archivo").addEventListener("change", importar);
-  }
-
-  async function importar(ev) {
-    const err = $("#pers-imp-error"), res = $("#pers-imp-res");
-    err.textContent = ""; res.innerHTML = "";
-    const f = ev.target.files[0];
-    if (!f) return;
-    const pase = localStorage.getItem("pase");
-    const cuerpo = new FormData();
-    cuerpo.append("archivo", f);
-    let r;
-    try {
-      const resp = await fetch(`${API}/personal/importar/leer`, { method: "POST", body: cuerpo, headers: pase ? { Authorization: `Bearer ${pase}` } : {} });
-      r = await resp.json();
-      if (!resp.ok) throw new Error(typeof r.detail === "string" ? r.detail : `Error ${resp.status}`);
-    } catch (e) { err.textContent = e.message; return; }
-    res.innerHTML = `<table class="tabla"><thead><tr><th>Fila del Excel</th><th>Va al perfil de</th><th>Datos</th></tr></thead><tbody>${r.filas.map((x, i) => `
-      <tr><td>${esc(x.nombre)}</td><td><select data-fila="${i}"><option value="">— no cargar —</option>${r.profesionales.map((p) => `<option value="${p.id}" ${p.id === x.profesional_id ? "selected" : ""}>${esc(p.nombre)}</option>`).join("")}</select></td>
-      <td><small class="nota">${Object.entries(x.datos).filter(([, v]) => v).length} campos</small></td></tr>`).join("")}</tbody></table>
-      <button type="button" id="pers-imp-ok">Guardar cifrado</button>`;
-    $("#pers-imp-ok").addEventListener("click", async () => {
-      const filas = $$("[data-fila]", res).filter((s) => s.value).map((s) => ({ profesional_id: +s.value, datos: r.filas[+s.dataset.fila].datos }));
-      if (!filas.length) { err.textContent = "No has elegido a nadie."; return; }
-      try { await api("/personal/importar", { method: "PUT", body: JSON.stringify(filas) }); res.innerHTML = `<p>Guardado el perfil de ${filas.length} trabajadoras.</p>`; }
-      catch (e) { err.textContent = e.message; }
-    });
   }
 
   async function perfil() {

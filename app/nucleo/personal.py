@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 import re
-import unicodedata
 from datetime import date
 from decimal import Decimal
 
@@ -120,114 +119,6 @@ def lista(q: Quien = Depends(quien), s: Session = Depends(sesion), n: Nucleo = D
                        "dias_asuntos": fila.dias_asuntos if fila else 0, "asuntos_usados": r["asuntos"],
                        "baja": r["baja"], "documentos": docs})
     return salida
-
-
-# --- Importar los datos desde un Excel ----------------------------------------------------------------
-
-CABECERAS = {"puesto": "puesto", "nombre": "nombre", "apellido": "apellido", "apellidos": "apellido", "dni": "nif",
-             "d n i": "nif", "nif": "nif", "telefono": "telefono", "f alta": "fecha_alta", "fecha alta": "fecha_alta",
-             "f baja": "fecha_baja", "fecha baja": "fecha_baja", "correo electronico": "email", "correo": "email",
-             "email": "email", "columna 1": "email2", "numero de cuenta": "iban", "iban": "iban",
-             "direccion postal": "direccion", "direccion": "direccion", "c postal": "codigo_postal",
-             "codigo postal": "codigo_postal", "ciudad": "ciudad", "nacimiento": "fecha_nacimiento",
-             "fecha nacimiento": "fecha_nacimiento"}
-
-
-def _norm(texto) -> str:
-    t = unicodedata.normalize("NFKD", str(texto or "")).encode("ascii", "ignore").decode().lower()
-    return re.sub(r"[^a-z0-9 ]+", " ", t).strip()
-
-
-def _valor(campo: str, v) -> str:
-    if v is None:
-        return ""
-    if campo in CAMPOS_FECHA:
-        if hasattr(v, "date"):
-            return v.date().isoformat()
-        if isinstance(v, date):
-            return v.isoformat()
-        m = re.fullmatch(r"(\d{1,2})[/-](\d{1,2})[/-](\d{4})", str(v).strip())
-        return f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}" if m else ""
-    if isinstance(v, float) and v.is_integer():
-        v = int(v)
-    s = str(v).strip()
-    if campo == "nif":
-        s = re.sub(r"[\s.\-]", "", s).upper()
-    elif campo == "iban":
-        s = re.sub(r"\s+", " ", s).upper()
-    elif campo == "codigo_postal":
-        s = s.zfill(5) if s.isdigit() else s
-    return s[:LARGO_CAMPO.get(campo, 120)]
-
-
-def _pareja(nombre: str, profs: list[Profesional]) -> int | None:
-    """Empareja la fila del Excel con la profesional de OlivIA por el nombre de pila (Marga ↔ Margarita)."""
-    todo = _norm(nombre)
-    pila = todo.split()
-    if not pila:
-        return None
-    for p in profs:
-        n = _norm(p.nombre)
-        if n and (n == pila[0] or n == todo or pila[0].startswith(n) or n.startswith(pila[0])):
-            return p.id
-    return None
-
-
-@router.post("/importar/leer")
-async def importar_leer(archivo: UploadFile = File(...), _: Quien = Depends(solo_admin),
-                        s: Session = Depends(sesion)) -> dict:
-    """Lee el Excel y propone a qué profesional va cada fila. No guarda nada: se revisa y se confirma."""
-    from io import BytesIO
-
-    from openpyxl import load_workbook
-    datos = await archivo.read(5 * 1024 * 1024 + 1)
-    if len(datos) > 5 * 1024 * 1024:
-        raise HTTPException(400, "El archivo es demasiado grande")
-    try:
-        ws = load_workbook(BytesIO(datos), data_only=True, read_only=True).active
-        filas = list(ws.iter_rows(values_only=True))
-    except Exception:  # noqa: BLE001
-        raise HTTPException(400, "No se puede leer ese Excel")
-    if not filas:
-        raise HTTPException(400, "El Excel está vacío")
-    cols = {i: CABECERAS[_norm(h)] for i, h in enumerate(filas[0]) if _norm(h) in CABECERAS}
-    if "nombre" not in cols.values():
-        raise HTTPException(400, "No encuentro la columna «Nombre»")
-    profs = list(s.scalars(select(Profesional).where(Profesional.activa.is_(True)).order_by(Profesional.nombre)))
-    salida = []
-    for f in filas[1:]:
-        reg = {cols[i]: _valor(cols[i], f[i]) for i in cols if i < len(f)}
-        if not reg.get("nombre"):
-            continue
-        nombre = f"{reg.pop('nombre')} {reg.pop('apellido', '')}".strip()
-        salida.append({"nombre": nombre, "profesional_id": _pareja(nombre, profs), "datos": reg})
-    return {"filas": salida, "profesionales": [{"id": p.id, "nombre": p.nombre} for p in profs]}
-
-
-class FilaImportar(BaseModel):
-    profesional_id: int
-    datos: dict[str, str]
-
-
-@router.put("/importar")
-def importar_guardar(filas: list[FilaImportar], q: Quien = Depends(solo_admin), s: Session = Depends(sesion),
-                     n: Nucleo = Depends(nucleo_actual)) -> dict:
-    """Guarda las filas confirmadas, cifradas. Lo que ya había y no viene en el Excel se conserva."""
-    if n.cifrador is None:
-        raise HTTPException(503, "Falta NUCLEO_CLAVE_CIFRADO en el servidor: sin ella no se guardan datos personales")
-    if len({f.profesional_id for f in filas}) != len(filas):
-        raise HTTPException(400, "Dos filas apuntan a la misma trabajadora")
-    for f in filas:
-        _prof(s, f.profesional_id)
-        fila = _perfil_fila(s, f.profesional_id)
-        actuales = _datos(n, fila)
-        nuevos = {k: (v if re.fullmatch(r"\d{4}-\d{2}-\d{2}", v or "") else "") if k in CAMPOS_FECHA else v.strip()[:LARGO_CAMPO.get(k, 120)]
-                  for k, v in f.datos.items() if k in CAMPOS_DATOS}
-        fila.datos_cifrados = n.cifrador.cifrar({**{k: actuales.get(k, "") for k in CAMPOS_DATOS},
-                                                 **{k: v for k, v in nuevos.items() if v}})
-        _registrar(s, q, f.profesional_id, "importar datos desde Excel")
-    s.commit()
-    return {"ok": True, "guardadas": len(filas)}
 
 
 def _nominas(s: Session, profesional_id: int, docs: list[DocumentoPersonal], admin: bool) -> list[dict]:

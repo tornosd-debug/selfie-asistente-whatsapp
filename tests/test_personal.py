@@ -84,34 +84,6 @@ def test_sin_clave_de_cifrado_no_guarda(cliente_api):
     assert c.put(f"/api/v1/personal/{a}", headers=ADMIN, json={"dias_vacaciones": 22}).status_code == 200
 
 
-def test_importar_excel_empareja_y_cifra(cliente_api):
-    import io
-    from openpyxl import Workbook
-    _, n, c = cliente_api
-    a, b = _dos(n)
-    with n.sesiones() as s:
-        s.get(Profesional, a).nombre = "Marga"
-        s.commit()
-    wb = Workbook()
-    ws = wb.active
-    ws.append(["Puesto", "Nombre", "Apellido", "d.n.i.", "telefono", "F. Alta", "correo electronico", "Numero de Cuenta", "c.postal", "nacimiento"])
-    # Datos inventados
-    ws.append(["Peluquera", "Margarita", "Prueba Ficticia", "00.000.000-T", 600000000, None, "ficticia@example.com", "ES00 0000 0000 0000 0000 0000", 1006, date(1990, 1, 2)])
-    ws.append(["Otra", "Zzz", "Nadie", "1", 1, None, None, None, None, None])
-    buf = io.BytesIO()
-    wb.save(buf)
-    r = c.post("/api/v1/personal/importar/leer", headers=ADMIN, files={"archivo": ("d.xlsx", buf.getvalue(), "application/octet-stream")}).json()
-    assert r["filas"][0]["profesional_id"] == a and r["filas"][1]["profesional_id"] is None
-    d = r["filas"][0]["datos"]
-    assert d["nif"] == "00000000T" and d["telefono"] == "600000000" and d["fecha_nacimiento"] == "1990-01-02" and d["codigo_postal"] == "01006"
-    assert c.put("/api/v1/personal/importar", headers=ADMIN, json=[{"profesional_id": a, "datos": d}]).status_code == 200
-    p = c.get(f"/api/v1/personal/{a}", headers=ADMIN).json()["datos"]
-    assert p["nif"] == "00000000T" and p["iban"].startswith("ES00")
-    from app.nucleo.modelos import PerfilPersonal
-    with n.sesiones() as s:
-        assert "00000000T" not in s.scalar(select(PerfilPersonal.datos_cifrados))
-
-
 def test_nomina_informe_y_publicacion(cliente_api):
     _, n, c = cliente_api
     a, b = _dos(n)
