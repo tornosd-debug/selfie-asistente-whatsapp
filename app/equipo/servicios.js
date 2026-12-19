@@ -148,3 +148,38 @@ async function guardarServicio(ev) {
     pintarEditorServicio();
   } catch (e) { err.textContent = e.message || String(e); }
 }
+
+
+// Rellenar textos web: primero vista previa de lo que se escribiría (solo en servicios con el texto vacío), luego aplicar.
+async function vistaPreviaTextosWeb() {
+  const caja = $("#editor-servicio");
+  caja.hidden = false;
+  caja.innerHTML = `<p class="nota">Preparando la vista previa…</p>`;
+  try {
+    const r = await api("/catalogo/textos-web/rellenar", { method: "POST" });
+    if (!r.servicios) {
+      caja.innerHTML = `<p class="nota">No hay servicios con el texto web vacío que encajen con un texto de la web nueva.</p>
+        <button type="button" class="secundario" id="cerrar-textos-web">Cerrar</button>`;
+    } else {
+      caja.innerHTML = `<h3>Rellenar textos web</h3>
+        <p class="nota">Se escribirá en ${r.servicios} servicios que ahora no tienen texto. No se toca ninguno que ya tenga uno.</p>
+        <ul class="lista-textos-web">${r.cambios.map((c) => `<li><b>${esc(c.nombre)}</b>: ${esc(c.texto)}</li>`).join("")}</ul>
+        <div><button type="button" id="aplicar-textos-web">Aplicar a ${r.servicios} servicios</button>
+        <button type="button" class="secundario" id="cerrar-textos-web">Cancelar</button></div><p class="error" role="alert"></p>`;
+      $("#aplicar-textos-web").addEventListener("click", async (ev) => {
+        ev.target.disabled = true;
+        try {
+          const a = await api("/catalogo/textos-web/rellenar?aplicar=true", { method: "POST" });
+          caja.innerHTML = `<p class="nota">Hecho: ${a.servicios} servicios con texto web.</p><button type="button" class="secundario" id="cerrar-textos-web">Cerrar</button>`;
+          $("#cerrar-textos-web").addEventListener("click", () => { caja.hidden = true; });
+        } catch (err) {
+          ev.target.disabled = false;
+          $(".error", caja).textContent = err.message || "No se pudo aplicar";
+        }
+      });
+    }
+    $("#cerrar-textos-web").addEventListener("click", () => { caja.hidden = true; });
+  } catch (err) {
+    caja.innerHTML = `<p class="error" role="alert">${esc(err.message || "No se pudo preparar la vista previa")}</p>`;
+  }
+}

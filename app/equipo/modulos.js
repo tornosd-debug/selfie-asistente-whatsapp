@@ -59,6 +59,7 @@ function error(caja, err) {
         <label class="casilla nota" id="caja-bajo-minimo" hidden><input type="checkbox" id="solo-bajo-minimo"> Solo bajo mínimo</label>
         <button id="nuevo-producto" class="secundario" hidden>Nuevo producto</button>
         <button id="nuevo-servicio" class="secundario" hidden>Nuevo servicio</button>
+        <button id="rellenar-textos-web" class="secundario" hidden>Rellenar textos web</button>
       </div>
       <p class="nota">Lo que viene de Koibox se cambia en Koibox mientras lo sigamos usando; aquí se copia cada noche.</p>
       <form id="form-producto" class="tarjeta form-modulo" hidden>
@@ -176,6 +177,7 @@ function enlazar() {
   }));
   let espera;
   $("#nuevo-servicio").addEventListener("click", () => abrirEditorServicio(null));
+  $("#rellenar-textos-web").addEventListener("click", vistaPreviaTextosWeb);
   $("#buscar-catalogo").addEventListener("input", () => { clearTimeout(espera); espera = setTimeout(pintarCatalogo, 200); });
   $("#solo-bajo-minimo").addEventListener("change", pintarCatalogo);
   $("#nuevo-producto").addEventListener("click", () => { $("#form-producto").hidden = false; });
@@ -214,6 +216,7 @@ async function cargarCatalogo() {
   $("#caja-bajo-minimo").hidden = !productos;
   $("#nuevo-producto").hidden = !productos || !esAdmin();
   $("#nuevo-servicio").hidden = mod.pestana !== "servicios" || !esAdmin();
+  $("#rellenar-textos-web").hidden = mod.pestana !== "servicios" || !esAdmin();
   if (mod.pestana !== "servicios") $("#editor-servicio").hidden = true;
   if (!productos) $("#form-producto").hidden = true;
   const caja = $("#catalogo");
