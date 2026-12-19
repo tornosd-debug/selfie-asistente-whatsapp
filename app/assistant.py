@@ -852,21 +852,7 @@ class Asistente:
         if not e["confirmado_por_clienta"]:
             raise ValueError("falta la confirmación explícita de la clienta")
         cita = self._cita_de_la_clienta(telefono, e["cita_id"])
-        notas = (cita.get("observaciones") or "").strip()
-        nota = (notas + "\n" if notas else "") + "Anulada por la clienta por WhatsApp"
-        eid = self.s.estado_anulada_id
-        # Koibox acepta el estado como número u objeto; se prueba de más simple a más completo y,
-        # si todo falla, se deja el error del último intento (el 400 dice qué campo no le gusta).
-        intentos = [{"estado": eid, "observaciones": nota}, {"estado": eid},
-                    {"estado": {"id": eid, "value": eid}}]
-        for n, cambios in enumerate(intentos):
-            try:
-                self.agenda.actualizar_cita(int(cita["id"]), cambios)
-                break
-            except KoiboxError as err:
-                log.warning("Anular cita %s, intento %s con %s: %s", cita["id"], n + 1, list(cambios), err)
-                if n == len(intentos) - 1:
-                    raise
+        self._marcar_anulada(cita, "Anulada por la clienta por WhatsApp")
         log.info("Cita %s anulada por WhatsApp", cita["id"])
         servicios = [self.agenda.servicio(i) for i in _ids_servicios(cita)]
         nombres = [s.nombre for s in servicios if s] or ([cita["titulo"]] if cita.get("titulo") else [])
@@ -875,6 +861,24 @@ class Asistente:
                                self._cierre(telefono, "Cuando quieras, te busco otra cita{nombre} 😊"))
         return {"ok": True, "anulada": {"fecha": cita.get("fecha"), "hora": str(cita.get("hora_inicio", ""))[:5]},
                 "mensaje_whatsapp": mensaje}
+
+    def _marcar_anulada(self, cita: dict, motivo: str) -> None:
+        """Pone la cita en el estado «Anulada» de Koibox y deja el motivo en sus observaciones."""
+        notas = (cita.get("observaciones") or "").strip()
+        nota = (notas + "\n" if notas else "") + motivo
+        eid = self.s.estado_anulada_id
+        # Koibox acepta el estado como número u objeto; se prueba de más simple a más completo y,
+        # si todo falla, se deja el error del último intento (el 400 dice qué campo no le gusta).
+        intentos = [{"estado": eid, "observaciones": nota}, {"estado": eid},
+                    {"estado": {"id": eid, "value": eid}}]
+        for n, cambios in enumerate(intentos):
+            try:
+                self.agenda.actualizar_cita(int(cita["id"]), cambios)
+                return
+            except KoiboxError as err:
+                log.warning("Anular cita %s, intento %s con %s: %s", cita["id"], n + 1, list(cambios), err)
+                if n == len(intentos) - 1:
+                    raise
 
     # --- ¿Quién escribe? -------------------------------------------------
     def _fichas_y_elegida(self, telefono: str) -> tuple[list[dict], int | None]:
