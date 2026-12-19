@@ -49,6 +49,8 @@ class Nucleo:
         # (quién pausó: "equipo" | "asistente" | None, hasta: epoch | None)
         self.estado_asistente: Callable[[str], tuple[str | None, float | None]] | None = None
         self.reanudar_asistente: Callable[[str], None] | None = None
+        # Borra la memoria del asistente sobre un número (OlivIA empieza de cero con esa clienta)
+        self.olvidar_asistente: Callable[[str], None] | None = None
 
     @classmethod
     def desde_entorno(cls) -> "Nucleo":
