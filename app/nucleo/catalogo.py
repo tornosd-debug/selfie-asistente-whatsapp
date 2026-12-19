@@ -7,7 +7,10 @@ los productos propios de OlivIA se crean aquí y llevan su stock con movimientos
 
 from __future__ import annotations
 
+import json
+import unicodedata
 from decimal import Decimal
+from pathlib import Path
 
 import re
 
@@ -192,6 +195,43 @@ COLOR = re.compile(r"^(#[0-9a-fA-F]{6})?$")
 def _categoria(c: Categoria, n: int = 0) -> dict:
     return {"id": c.id, "koibox_id": c.koibox_id, "nombre": c.nombre, "activa": c.activa, "color": c.color,
             "servicios": n}
+
+
+TEXTOS_WEB = Path(__file__).with_name("textos_web.json")
+
+
+def _palabras(nombre: str) -> list[str]:
+    sin = unicodedata.normalize("NFD", nombre.lower())
+    sin = "".join(c for c in sin if unicodedata.category(c) != "Mn")
+    return re.findall(r"[a-z0-9]+", sin)
+
+
+def texto_web_para(nombre: str, reglas: list[dict]) -> str | None:
+    """Primer texto cuyas palabras clave aparecen todas (como inicio de palabra) en el nombre."""
+    palabras = _palabras(nombre)
+    for r in reglas:
+        if all(any(p.startswith(c) for p in palabras) for c in r["claves"]):
+            return r["texto"]
+    return None
+
+
+@router.post("/catalogo/textos-web/rellenar")
+def rellenar_textos_web(aplicar: bool = False, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+    """Rellena el texto web de los servicios que lo tienen vacío con los textos de la web nueva. Nunca pisa uno ya escrito.
+    Sin aplicar=true solo enseña qué haría."""
+    reglas = json.loads(TEXTOS_WEB.read_text(encoding="utf-8"))
+    cambios = []
+    for x in s.scalars(select(Servicio).where(Servicio.activo.is_(True))):
+        if (x.texto_web or "").strip():
+            continue
+        t = texto_web_para(x.nombre, reglas)
+        if t:
+            cambios.append({"id": x.id, "nombre": x.nombre, "texto": t})
+            if aplicar:
+                x.texto_web = t
+    if aplicar:
+        s.commit()
+    return {"aplicado": aplicar, "servicios": len(cambios), "cambios": cambios}
 
 
 @router.get("/categorias")
