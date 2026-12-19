@@ -3,7 +3,7 @@
 // Control interno, no contabilidad oficial. Usa las utilidades de app.js y modulos.js ($, $$, esc, euros, numero, api, API).
 "use strict";
 
-const fa = { f: null, lista: [], productos: [], metodo: localStorage.getItem("olivia-coste-metodo") || "ultima", urlOriginal: null };
+const fa = { f: null, lista: [], productos: [], metodo: localStorage.getItem("olivia-coste-metodo") || "medio", urlOriginal: null };
 
 (function montarFacturas() {
   const nuevo = $("#nuevo-producto");
@@ -156,8 +156,8 @@ function pintarRevision() {
           <label>Total <input name="total" type="number" step="0.01" value="${f.total ?? ""}" ${dis}></label>
         </div>
         ${solo ? "" : `<label class="fa-metodo">Coste del producto:
-          <select name="metodo"><option value="ultima" ${fa.metodo === "ultima" ? "selected" : ""}>El de esta factura (última compra)</option>
-          <option value="medio" ${fa.metodo === "medio" ? "selected" : ""}>Medio ponderado con el stock que queda</option></select></label>`}
+          <select name="metodo"><option value="medio" ${fa.metodo === "medio" ? "selected" : ""}>Medio ponderado con el stock que queda</option>
+          <option value="ultima" ${fa.metodo === "ultima" ? "selected" : ""}>El de esta factura (última compra)</option></select></label>`}
         <div class="fa-tabla"><table class="tabla">
           <thead><tr><th>Línea</th><th>Uds.</th><th>Coste ud.</th><th>Producto</th><th>Precio de venta</th><th>Neto</th><th></th></tr></thead>
           <tbody>${f.lineas.map((l, i) => filaLinea(l, i, solo)).join("")}</tbody></table></div>
