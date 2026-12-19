@@ -135,6 +135,7 @@ async function cargarTickets() {
         Enciéndelos <b>solo el día del corte con Koibox</b>: con los dos a la vez habría dos numeraciones legales.</p>
       <form id="tk-form" class="nv-fila" autocomplete="off">
         <label>NIF <input name="nif" value="${esc(e.nif || "")}" maxlength="20"></label>
+        <label>Nombre comercial (en el ticket) <input name="nombre_comercial" value="${esc(e.nombre_comercial ?? "Selfie Beauty")}" maxlength="120"></label>
         <label>Razón social <input name="razon_social" value="${esc(e.razon_social || "")}" maxlength="200"></label>
         <label class="nv-ancho">Domicilio <input name="domicilio" value="${esc(e.domicilio || "")}" maxlength="300"></label>
         <label class="nv-ancho">Pie del ticket <input name="pie" value="${esc(e.pie || "")}" maxlength="300"></label>
@@ -156,7 +157,7 @@ async function cargarTickets() {
   $("#tk-form", caja).addEventListener("submit", async (ev2) => {
     ev2.preventDefault();
     const f = ev2.target, cuerpo = {};
-    for (const k of ["nif", "razon_social", "domicilio", "pie"]) cuerpo[k] = f[k].value;
+    for (const k of ["nif", "razon_social", "nombre_comercial", "domicilio", "pie"]) cuerpo[k] = f[k].value;
     if (!f.serie_ticket.disabled) { cuerpo.serie_ticket = f.serie_ticket.value; cuerpo.serie_rectificativa = f.serie_rectificativa.value; }
     cuerpo.con_qr = f.con_qr.checked;
     try { await api("/tickets/ajustes", { method: "PUT", body: JSON.stringify(cuerpo) }); tkCache = null; msg("Guardado."); cargarTickets(); } catch (err) { msg(err.message); }

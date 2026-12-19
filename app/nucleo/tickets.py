@@ -87,7 +87,7 @@ def ajustes(s: Session) -> AjustesTickets:
 
 
 def _vacios() -> AjustesTickets:
-    return AjustesTickets(id=1, activo=False, nif="", razon_social="", domicilio="", serie_ticket="T",
+    return AjustesTickets(id=1, activo=False, nif="", razon_social="", nombre_comercial="Selfie Beauty", domicilio="", serie_ticket="T",
                           serie_rectificativa="R", pie="", con_qr=False)
 
 
@@ -198,7 +198,7 @@ def _desglose(lineas: list[LineaVenta]) -> tuple[list[dict], Decimal]:
 
 
 def _emisor(a: AjustesTickets) -> dict:
-    return {"nif": a.nif, "razon_social": a.razon_social, "domicilio": a.domicilio}
+    return {"nif": a.nif, "razon_social": a.razon_social, "domicilio": a.domicilio, "nombre_comercial": a.nombre_comercial or ""}
 
 
 def _exigir_listo(a: AjustesTickets) -> None:
@@ -537,7 +537,7 @@ def estado(q: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
          "limite": float(LIMITE_SIMPLIFICADA), "tickets": s.scalar(select(func.count()).select_from(TicketPropio)) or 0,
          "ultimo": ultimo.numero_serie if ultimo else None}
     if q.rol == "admin":
-        d.update(nif=a.nif, razon_social=a.razon_social, domicilio=a.domicilio, pie=a.pie, con_qr=bool(a.con_qr),
+        d.update(nif=a.nif, razon_social=a.razon_social, nombre_comercial=a.nombre_comercial, domicilio=a.domicilio, pie=a.pie, con_qr=bool(a.con_qr),
                  activado_en=a.activado_en.isoformat() if a.activado_en else None)
     return d
 
@@ -546,6 +546,7 @@ class AjustesNuevos(BaseModel):
     nif: str | None = Field(None, max_length=20)
     razon_social: str | None = Field(None, max_length=200)
     domicilio: str | None = Field(None, max_length=300)
+    nombre_comercial: str | None = Field(None, max_length=120)
     pie: str | None = Field(None, max_length=300)
     con_qr: bool | None = None
     serie_ticket: str | None = Field(None, min_length=1, max_length=6, pattern=r"^[A-Za-z0-9]+$")
@@ -648,7 +649,7 @@ h1{{font-size:13px;text-align:center;margin:4px 0}}p{{margin:3px 0}}table{{width
 .n{{text-align:right;white-space:nowrap}}hr{{border:0;border-top:1px dashed #000}}.t{{font-size:15px;font-weight:bold}}.c{{text-align:center}}
 .qr{{text-align:center;margin-top:6px}}.qr svg{{width:30mm;height:30mm}}button{{margin:8px 0}}@media print{{button{{display:none}}}}</style>
 <button onclick="print()">Imprimir</button>
-<p class="c"><b>{e(t.emisor.get('razon_social', ''))}</b><br>NIF {e(t.emisor.get('nif', ''))}<br>{e(t.emisor.get('domicilio', ''))}</p>
+<p class="c">{f"<b style='font-size:15px'>{e(t.emisor['nombre_comercial'])}</b><br>" if t.emisor.get('nombre_comercial') else ""}<b>{e(t.emisor.get('razon_social', ''))}</b><br>NIF {e(t.emisor.get('nif', ''))}<br>{e(t.emisor.get('domicilio', ''))}</p>
 <hr><h1>{titulo}</h1><p>Nº <b>{e(t.numero_serie)}</b><br>Fecha {t.fecha.strftime('%d/%m/%Y')} {e(t.fecha_hora[11:16])}</p>{ref}<hr>
 <table>{filas}</table><hr><table><tr class="t"><td>TOTAL</td><td></td><td class="n">{_eur(t.importe_total)}</td></tr></table>
 <p>IVA incluido</p><table>{desg}</table><hr><table>{pagos}</table>

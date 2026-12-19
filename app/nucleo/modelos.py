@@ -985,6 +985,7 @@ class AjustesTickets(Base):
     activo: Mapped[bool] = mapped_column(Boolean, default=False)
     nif: Mapped[str] = mapped_column(String(20), default="")
     razon_social: Mapped[str] = mapped_column(String(200), default="")
+    nombre_comercial: Mapped[str] = mapped_column(String(120), default="Selfie Beauty")
     domicilio: Mapped[str] = mapped_column(String(300), default="")
     serie_ticket: Mapped[str] = mapped_column(String(6), default="T")
     serie_rectificativa: Mapped[str] = mapped_column(String(6), default="R")

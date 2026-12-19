@@ -77,7 +77,7 @@ def test_cobrar_numera_encadena_y_cuenta_en_caja(cliente_api):
     assert dia["ventas_por_forma"]["Efectivo"] == 25.0 and dia["ventas_por_forma"]["Tarjeta"] == 34.2
     assert c.get("/api/v1/tickets/sistema/integridad", headers=ADMIN).json()["ok"] is True
     html = c.get(f"/api/v1/tickets/{t['id']}/imprimir", headers=ADMIN)
-    assert "FACTURA SIMPLIFICADA" in html.text and "B12345678" in html.text and "IVA incluido" in html.text
+    assert "Selfie Beauty" in html.text and "FACTURA SIMPLIFICADA" in html.text and "B12345678" in html.text and "IVA incluido" in html.text
 
 
 def test_pagos_deuda_y_limites(cliente_api):

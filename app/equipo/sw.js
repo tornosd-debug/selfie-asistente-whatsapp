@@ -1,5 +1,5 @@
 // Guarda la "carcasa" de la app para que abra rápido; los datos siempre se piden a la red.
-const CACHE = "olivia-v63";
+const CACHE = "olivia-v64";
 const CARCASA = ["./", "index.html", "estilo.css", "app.js", "modulos.js", "servicios.js", "facturas.js", "facturas.css", "modulos.css", "agenda.js", "agenda.css", "clientas.js", "clientas.css", "duplicados.js", "duplicados.css", "nuevas.js", "nuevas.css", "caja.js", "caja.css", "beneficio.js", "beneficio.css", "buscador.js", "buscador.css", "marketing.js", "marketing.css", "tickets.js", "manifest.webmanifest", "icono.svg"];
 
 self.addEventListener("install", (e) => {
