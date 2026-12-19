@@ -99,7 +99,7 @@ def unificar_combinados(s: Session) -> dict:
         resultado["convertidos"].append(x.nombre)
     # Servicios con fases (los de un combinado de Koibox, o ya convertidos arriba) y sus duplicados sueltos:
     #  - mismo nombre que el unificado: es el mismo servicio, se da de baja;
-    #  - el servicio de su primera fase (el color suelto): ya no se reserva por internet, solo dentro del unificado.
+    #  - el servicio de su primera fase cuando es un color suelto (familia Color): ya no se reserva por internet, solo dentro del unificado.
     # Lo ya tratado (gestion_local) no se vuelve a tocar, así que reactivar uno a mano se respeta.
     for x in todos:
         trabajo = [f for f in x.fases if f.tipo == "trabajo"]
@@ -114,7 +114,8 @@ def unificar_combinados(s: Session) -> dict:
                 b.activo = b.online = False
                 b.gestion_local = True
                 resultado["dados_de_baja"].append(b.nombre)
-            elif (b.online and _clave(b.nombre) == _clave(trabajo[0].nombre) and b.categoria_id == x.categoria_id
+            elif (b.online and b.categoria is not None and "color" in _clave(b.categoria.nombre)
+                  and _clave(b.nombre) == _clave(trabajo[0].nombre) and b.categoria_id == x.categoria_id
                   and b.duracion_min == trabajo[0].duracion_min):
                 b.online = False
                 b.gestion_local = True
