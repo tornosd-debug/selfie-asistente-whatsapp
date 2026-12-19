@@ -13,14 +13,27 @@ from collections.abc import Callable
 from functools import lru_cache
 
 import httpx
+from sqlalchemy import select
 
 from .cifrado import Cifrador, cifrador_desde_entorno
 from .comunicacion import (clientas_por_telefono, confirmar_clienta, conversacion, marcar_pasada,
                            registrar_mensaje)
+from .modelos import Mensaje
 from .db import crear_engine, fabrica_sesiones, migrar, url_desde_entorno
 from .sync import LectorKoibox, Sincronizador
 
 log = logging.getLogger("selfie.nucleo")
+
+
+def canal_de_clave(clave: str) -> tuple[str, str]:
+    """El asistente identifica a cada persona con una clave: un teléfono (WhatsApp) o «ig:<id>» (Instagram)."""
+    if clave.startswith("ig:"):
+        return "instagram", clave[3:]
+    return "whatsapp", clave
+
+
+def clave_de(canal: str, contacto: str) -> str:
+    return f"ig:{contacto}" if canal == "instagram" else contacto
 
 
 def _si(nombre: str, defecto: str = "no") -> bool:
@@ -57,6 +70,7 @@ class Nucleo:
         self.cifrador = cifrador
         # Los pone el servidor del asistente (main.py) cuando WhatsApp está configurado
         self.enviar_whatsapp: Callable[[str, str], str | None] | None = None
+        self.enviar_instagram: Callable[[str, str], str | None] | None = None
         self.pausar_asistente: Callable[[str], None] | None = None
         # (quién pausó: "equipo" | "asistente" | None, hasta: epoch | None)
         self.estado_asistente: Callable[[str], tuple[str | None, float | None]] | None = None
@@ -81,20 +95,32 @@ class Nucleo:
 
     def registrar_whatsapp(self, *, telefono: str, sentido: str, autor: str, texto: str,
                            id_externo: str | None = None, nombre: str = "") -> None:
-        """Guarda un mensaje de WhatsApp en la bandeja. Nunca rompe el flujo del asistente."""
+        """Guarda un mensaje de WhatsApp (o de Instagram, si el id empieza por «ig:») en la bandeja.
+        Nunca rompe el flujo del asistente."""
+        canal, contacto = canal_de_clave(telefono)
         try:
             with self.sesiones() as sesion:
-                registrar_mensaje(sesion, canal="whatsapp", contacto=telefono, sentido=sentido, autor=autor,
+                registrar_mensaje(sesion, canal=canal, contacto=contacto, sentido=sentido, autor=autor,
                                   texto=texto, id_externo=id_externo, nombre=nombre)
                 sesion.commit()
         except Exception:  # noqa: BLE001
-            log.exception("No se pudo guardar el mensaje de WhatsApp en el núcleo")
+            log.exception("No se pudo guardar el mensaje de %s en el núcleo", canal)
+
+    def mensaje_guardado(self, id_externo: str) -> bool:
+        """¿Está ya en la bandeja este mensaje? (Instagram devuelve como «eco» también los que manda OlivIA.)"""
+        try:
+            with self.sesiones() as sesion:
+                return sesion.scalar(select(Mensaje.id).where(Mensaje.id_externo == id_externo)) is not None
+        except Exception:  # noqa: BLE001
+            log.exception("No se pudo comprobar el mensaje en el núcleo")
+            return False
 
     def marcar_pasada(self, telefono: str) -> None:
         """OlivIA pasó el chat al equipo. Nunca rompe el flujo del asistente."""
         try:
+            canal, contacto = canal_de_clave(telefono)
             with self.sesiones() as s:
-                marcar_pasada(s, telefono)
+                marcar_pasada(s, contacto, canal=canal)
                 s.commit()
         except Exception:  # noqa: BLE001
             log.exception("No se pudo marcar el chat como pasado al equipo")

@@ -21,7 +21,7 @@ from .acceso import leer_pase
 from .comunicacion import pide_atencion
 from .modelos import (Cita, Clienta, Conversacion, Llamada, Mensaje, Profesional, Servicio, ServicioCombinado,
                       Sincronizacion, Tarea, Usuaria, Venta, ahora)
-from .nucleo import Nucleo, nucleo_global
+from .nucleo import Nucleo, clave_de, nucleo_global
 from .sync import normalizar_movil
 
 log = logging.getLogger("selfie.nucleo.api")
@@ -240,10 +240,10 @@ def pausa_de_olivia(n: Nucleo, v: Conversacion) -> str | None:
     """None si OlivIA contesta este chat; "equipo" o "asistente" si está en pausa; "?" si no se sabe
     (otro canal o sin asistente)."""
     leer = getattr(n, "estado_asistente", None)
-    if v.canal != "whatsapp" or leer is None:
+    if v.canal not in ("whatsapp", "instagram") or leer is None:
         return "?"
     try:
-        por, _ = leer(v.contacto)
+        por, _ = leer(clave_de(v.canal, v.contacto))
     except Exception:  # noqa: BLE001
         log.exception("No se pudo leer el estado de OlivIA")
         return "?"

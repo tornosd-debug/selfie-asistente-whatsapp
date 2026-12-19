@@ -356,9 +356,10 @@ async function cargarMensajes(id, silencioso = false) {
   const ultimaEntrante = [...mensajes].reverse().find((m) => m.sentido === "entrante");
   const dentro24h = ultimaEntrante && Date.now() - new Date(ultimaEntrante.creado).getTime() < 24 * 3600 * 1000;
   let pie;
-  if (c.canal !== "whatsapp") pie = `<div class="responder-aviso">Desde la app todavía solo se contesta por WhatsApp.</div>`;
-  else if (!estado.yo.whatsapp_listo) pie = `<div class="responder-aviso">Contestar desde aquí se activa cuando WhatsApp esté conectado. Mientras, contesta desde el móvil del salón: se verá aquí.</div>`;
-  else if (!dentro24h) pie = `<div class="responder-aviso">Han pasado más de 24 h desde su último mensaje. WhatsApp solo deja escribirle con una plantilla aprobada.</div>`;
+  const ig = c.canal === "instagram";
+  if (c.canal !== "whatsapp" && !ig) pie = `<div class="responder-aviso">Desde la app todavía solo se contesta por WhatsApp e Instagram.</div>`;
+  else if (!(ig ? estado.yo.instagram_listo : estado.yo.whatsapp_listo)) pie = `<div class="responder-aviso">Contestar desde aquí se activa cuando ${ig ? "Instagram" : "WhatsApp"} esté conectado. Mientras, contesta desde el móvil del salón: se verá aquí.</div>`;
+  else if (!dentro24h) pie = `<div class="responder-aviso">Han pasado más de 24 h desde su último mensaje. ${ig ? "Instagram solo deja contestar dentro de ese plazo." : "WhatsApp solo deja escribirle con una plantilla aprobada."}</div>`;
   else pie = `<form class="responder" id="form-respuesta">
       <textarea id="texto-respuesta" rows="1" placeholder="Escribe la respuesta…" required></textarea>
       <button type="submit">Enviar</button></form>
@@ -390,12 +391,12 @@ async function cargarMensajes(id, silencioso = false) {
     pintarConversaciones();
   });
   $("#ver-ficha").addEventListener("click", () => $("#vista-bandeja").classList.toggle("con-ficha"));
-  if (c.canal === "whatsapp") pintarOlivia(id);
+  if (c.canal === "whatsapp" || c.canal === "instagram") pintarOlivia(id);
   const borrar = $("#borrar-conv");
   if (borrar) borrar.addEventListener("click", async () => {
     const nombre = c.nombre || "+" + c.contacto;
     const aviso = `¿Borrar la conversación con ${nombre}?\n\nSe borran sus mensajes en esta app` +
-      (c.canal === "whatsapp" ? " y lo que OlivIA recuerda de ella: volverá a empezar de cero." : ".") +
+      (c.canal === "whatsapp" || c.canal === "instagram" ? " y lo que OlivIA recuerda de ella: volverá a empezar de cero." : ".") +
       `\n\nEn el móvil de la clienta los mensajes siguen estando: WhatsApp no deja borrarlos allí.\nNo se puede deshacer.`;
     if (!confirm(aviso)) return;
     borrar.disabled = true;

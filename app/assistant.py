@@ -350,6 +350,13 @@ el cambio en una línea ("Te paso la cita al jueves 19 a las 17:00 con Marga, ¿
 ESTADOS_CERRADOS = ("anul", "elimin", "perdid", "realiz")
 
 SILENCIO = "SILENCIO"
+NOTA_INSTAGRAM = (
+    "[Esta persona te escribe por Instagram, no por WhatsApp: no tienes su teléfono ni su ficha. Contesta dudas, "
+    "precios, horarios y tratamientos con normalidad y mensajes cortos, sin botones. Para reservar, cambiar o "
+    "anular una cita NO uses esas herramientas: pídele su nombre y su móvil y llama a pasar_a_persona para que "
+    "una compañera lo gestione, o invítala a reservar en la web de reservas.]"
+)
+
 NOTA_YA_PASADA = (
     "[Ya pasaste esta conversación a recepción y aún no ha contestado nadie del equipo. No la dejes sin "
     "respuesta: si es algo que puedes resolver tú (dudas, precios, horarios, reservar), sigue con ello con "
@@ -423,6 +430,8 @@ class Asistente:
         contexto = (f"[Contexto: {dias[ahora.weekday()]} {ahora:%Y-%m-%d}, {ahora:%H:%M} en Sevilla. "
                     f"Saludo según la hora: {saludo_de_hora(ahora.hour)}. "
                     f"Nombre de perfil de WhatsApp: {nombre_perfil or 'desconocido'}.]")
+        if telefono.startswith("ig:"):
+            contexto += " " + NOTA_INSTAGRAM
         if pausa == "asistente":
             contexto += " " + NOTA_YA_PASADA
         varias = self._aviso_varias_fichas(telefono)
@@ -542,6 +551,13 @@ class Asistente:
 
     # --- Herramientas ---------------------------------------------------
     def _ejecutar(self, telefono: str, nombre: str, entrada: dict) -> object:
+        if telefono.startswith("ig:") and nombre in ("reservar_cita", "cambiar_cita", "anular_cita", "completar_ficha",
+                                                     "mis_citas", "servicios_ultima_vez", "elegir_ficha"):
+            # Por Instagram no hay teléfono con el que identificar la ficha: lo gestiona una compañera
+            self._pasar(telefono, f"Por Instagram piden «{nombre}»: hace falta su nombre y móvil")
+            return {"ok": False, "pasada_a_recepcion": True,
+                    "nota": "Por Instagram no se pueden gestionar citas: pídele nombre y móvil y dile en una frase "
+                            "que una compañera se lo gestiona en cuanto pueda."}
         if nombre == "buscar_servicios":
             return self._buscar_servicios(entrada["texto"])
         if nombre == "ver_huecos":

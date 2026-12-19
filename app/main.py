@@ -47,6 +47,7 @@ from .nucleo.recursos import router as router_recursos
 from .nucleo.salud import router as router_salud
 from .nucleo.nucleo import nucleo_global
 from .nucleo.planificador import bucle as bucle_nucleo
+from .instagram import InstagramClient, clave as clave_ig, es_clave as es_ig, extraer_directos, sin_prefijo
 from .store import Store
 from .whatsapp import WhatsAppClient, extraer_mensajes, firma_valida
 
@@ -136,8 +137,9 @@ def componentes() -> tuple[Settings, Store, WhatsAppClient, Asistente]:
         if n is not None:
             n.marcar_pasada(telefono)  # en la bandeja parpadea hasta que una compañera lo abra
         # Solo llega si la persona avisada escribió al número en las últimas 24 h (regla de Meta).
+        quien = f"por Instagram (chat {sin_prefijo(telefono)}, mira la bandeja de la app)" if es_ig(telefono) else f"por WhatsApp a +{telefono}"
         for destino in s.avisos_a:
-            wa.enviar_texto(destino, f"Atender por WhatsApp a +{telefono}: {motivo}")
+            wa.enviar_texto(destino, f"Atender {quien}: {motivo}")
 
     return s, store, wa, Asistente(s, koibox, store, avisar_equipo=avisar_equipo, fichas=nucleo_global())
 
@@ -177,8 +179,35 @@ async def arrancar_nucleo() -> None:
     app.state.tarea_nucleo = asyncio.create_task(bucle_nucleo(n, os.environ.get("TZ_NEGOCIO", "Europe/Madrid")))
 
 
+@lru_cache
+def instagram_cliente() -> InstagramClient | None:
+    """Cliente de Instagram si hay token de la página (IG_TOKEN); si no, el canal queda apagado."""
+    token = os.environ.get("IG_TOKEN", "").strip()
+    if not token:
+        return None
+    return InstagramClient(token, os.environ.get("GRAPH_API_VERSION", Settings.graph_api_version))
+
+
+@app.on_event("startup")
+def suscribir_pagina_instagram() -> None:
+    """Idempotente: pide a Meta que mande a esta app los mensajes de la página de Facebook (IG_PAGE_ID)."""
+    ig, pagina = instagram_cliente(), os.environ.get("IG_PAGE_ID", "").strip()
+    if ig is None or not pagina.isdigit():
+        return
+    try:
+        r = ig.suscribir_pagina(pagina)
+        log.info("Suscripción de la página %s a la app (Instagram): %s %s", pagina, r.status_code, r.text[:300])
+    except httpx.HTTPError:
+        log.exception("No se pudo suscribir la página %s", pagina)
+
+
 def conectar_whatsapp_a_bandeja(n) -> None:
     """Deja que la app del equipo conteste por WhatsApp (si hay claves de Meta) y pause al asistente."""
+    ig = instagram_cliente()
+    if ig is not None:
+        def enviar_ig(igsid: str, texto: str) -> str | None:
+            return ig.enviar_texto(igsid, texto).get("message_id")
+        n.enviar_instagram = enviar_ig
     if not (os.environ.get("WA_TOKEN", "").strip() and os.environ.get("WA_PHONE_NUMBER_ID", "").strip()):
         return
 
@@ -375,7 +404,10 @@ async def recibir(request: Request, tareas: BackgroundTasks) -> dict:
     cuerpo = await request.body()
     if not firma_valida(s.wa_app_secret, cuerpo, request.headers.get("X-Hub-Signature-256")):
         raise HTTPException(status_code=401)
-    payload = solo_nuestro_numero(json.loads(cuerpo), s.wa_phone_number_id)
+    crudo = json.loads(cuerpo)
+    if crudo.get("object") == "instagram":
+        return recibir_instagram(crudo, store, tareas)
+    payload = solo_nuestro_numero(crudo, s.wa_phone_number_id)
 
     # Si recepción contesta desde la app del móvil (coexistencia), el asistente se calla.
     for entry in payload.get("entry", []):
@@ -406,6 +438,67 @@ async def recibir(request: Request, tareas: BackgroundTasks) -> dict:
             tareas.add_task(procesar, m)
     # Meta necesita un 200 rápido; el trabajo se hace después.
     return {"ok": True}
+
+
+SOLO_TEXTO_IG = ("Hola, por aquí solo podemos leer mensajes de texto. ¿Nos lo escribes, por favor? "
+                 "Si prefieres, llámanos al 954 42 48 13.")
+
+
+def recibir_instagram(payload: dict, store: Store, tareas: BackgroundTasks) -> dict:
+    """Mensajes directos de Instagram: entran en el Chat y OlivIA contesta como en WhatsApp."""
+    if instagram_cliente() is None:
+        log.warning("Llegó un aviso de Instagram pero falta IG_TOKEN: se ignora")
+        return {"ok": True}
+    entrantes, ecos = extraer_directos(payload, os.environ.get("IG_CUENTA_ID", "").strip())
+    for eco in ecos:
+        tareas.add_task(procesar_eco_instagram, eco)
+    for m in entrantes:
+        if m["id"] and store.marcar_procesado(m["id"]):
+            tareas.add_task(procesar_instagram, m)
+    return {"ok": True}
+
+
+def procesar_eco_instagram(eco: dict, espera: float = 5.0) -> None:
+    """Instagram también devuelve como «eco» lo que manda OlivIA o la app del equipo. Si el mensaje ya está en la
+    bandeja (lo mandó OlivIA o se contestó desde la app), no es de recepción desde el móvil: se ignora."""
+    import time
+    time.sleep(espera)
+    n, store = nucleo_global(), componentes()[1]
+    if eco["id"] and n is not None and n.mensaje_guardado(eco["id"]):
+        return
+    k = clave_ig(eco["igsid"])
+    store.pasar_a_humano(k)  # recepción contestó desde la app de Instagram: OlivIA se calla en ese chat
+    log.info("Recepción contestó por Instagram a %s: asistente en pausa", eco["igsid"])
+    store.anotar_respuesta_equipo(k, eco["texto"])
+    guardar_en_bandeja(telefono=k, sentido="saliente", autor="equipo", texto=eco["texto"], id_externo=eco["id"])
+
+
+def procesar_instagram(m: dict) -> None:
+    _, store, wa, asistente = componentes()
+    ig = instagram_cliente()
+    k = clave_ig(m["igsid"])
+    try:
+        nombre = ig.usuario(m["igsid"]) if ig else ""
+        guardar_en_bandeja(telefono=k, sentido="entrante", autor="clienta",
+                           texto=m["texto"] or "[mensaje]", id_externo=m["id"], nombre=nombre)
+        if ig is None or store.en_manos_humanas(k):
+            return
+        if m["tipo"] != "text" or not m["texto"].strip():
+            enviado, texto = ig.enviar_texto(m["igsid"], SOLO_TEXTO_IG), SOLO_TEXTO_IG
+        else:
+            store.anotar_mensaje_clienta(k, m["texto"])
+            respuesta = asistente.responder(k, nombre, m["texto"])
+            if not respuesta:
+                return
+            texto = str(respuesta)
+            opciones = getattr(respuesta, "opciones", None)
+            if opciones:  # Instagram no tiene botones como WhatsApp: se ofrecen escritas
+                texto += "\n" + "\n".join(f"- {o}" for o in opciones)
+            enviado = ig.enviar_texto(m["igsid"], texto)
+        guardar_en_bandeja(telefono=k, sentido="saliente", autor="asistente", texto=texto,
+                           id_externo=(enviado or {}).get("message_id"))
+    except Exception:
+        log.exception("Error procesando el mensaje de Instagram %s", m.get("id"))
 
 
 def _texto_eco(eco: dict) -> str:
