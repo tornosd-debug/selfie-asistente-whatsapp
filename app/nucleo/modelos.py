@@ -1298,3 +1298,22 @@ class DocumentoBuzon(Base):
     ref_id: Mapped[int | None] = mapped_column(Integer)
     subido_por: Mapped[str] = mapped_column(String(80), default="")
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
+class PagoRedsys(Base):
+    """Enlace de pago del TPV virtual (Redsys): señal, bono, tarjeta regalo… El estado lo fija la notificación firmada del banco."""
+    __tablename__ = "pagos_redsys"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token: Mapped[str] = mapped_column(String(40), unique=True)
+    pedido: Mapped[str] = mapped_column(String(12), unique=True)  # Ds_Merchant_Order
+    importe_cent: Mapped[int] = mapped_column(Integer)
+    concepto: Mapped[str] = mapped_column(String(120), default="")
+    tipo: Mapped[str] = mapped_column(String(20), default="otro")  # senal | bono | tarjeta_regalo | otro
+    clienta_id: Mapped[int | None] = mapped_column(ForeignKey("clientas.id", ondelete="SET NULL"), index=True)
+    estado: Mapped[str] = mapped_column(String(12), default="pendiente")  # pendiente | pagado | denegado | anulado
+    entorno: Mapped[str] = mapped_column(String(10), default="pruebas")
+    autorizacion: Mapped[str] = mapped_column(String(20), default="")
+    codigo_respuesta: Mapped[str] = mapped_column(String(10), default="")
+    creado_por: Mapped[str] = mapped_column(String(80), default="")
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+    pagado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
