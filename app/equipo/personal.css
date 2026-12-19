@@ -1,0 +1,12 @@
+.personal { padding: 1rem; max-width: 62rem; }
+.pers-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .8rem; }
+.pers-tarjeta { text-align: left; display: flex; flex-direction: column; gap: .25rem; cursor: pointer; }
+.pers-baja { color: #a15c00; }
+.pers-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .8rem; margin: .6rem 0 1rem; }
+.pers-cifras .tarjeta { display: flex; gap: .7rem; align-items: center; }
+.pers-cifras b { font-size: 2rem; }
+.pers-ul { list-style: none; padding: 0; margin: .4rem 0; }
+.pers-ul li { display: flex; gap: .6rem; justify-content: space-between; align-items: center; padding: .35rem 0; border-top: 1px solid var(--borde, #eee); }
+.pers-form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; margin: .5rem 0 1rem; }
+.pers-form label { display: flex; flex-direction: column; gap: .15rem; font-size: .85rem; }
+.pers-anio { margin: .3rem 0; display: flex; gap: .6rem; align-items: center; }

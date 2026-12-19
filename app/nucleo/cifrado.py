@@ -31,6 +31,16 @@ class Cifrador:
         except InvalidToken as e:
             raise ValueError("No se puede descifrar: la clave NUCLEO_CLAVE_CIFRADO no es la misma") from e
 
+    def cifrar_bytes(self, datos: bytes) -> bytes:
+        """Para archivos (partes de baja, nóminas escaneadas): se guardan solo cifrados."""
+        return self._f.encrypt(datos)
+
+    def descifrar_bytes(self, datos: bytes) -> bytes:
+        try:
+            return self._f.decrypt(bytes(datos))
+        except InvalidToken as e:
+            raise ValueError("No se puede descifrar: la clave NUCLEO_CLAVE_CIFRADO no es la misma") from e
+
 
 def cifrador_desde_entorno() -> Cifrador | None:
     clave = os.environ.get("NUCLEO_CLAVE_CIFRADO", "").strip()
