@@ -369,6 +369,7 @@ async function cargarMensajes(id, silencioso = false) {
       <h2>${esc(c.nombre || "+" + c.contacto)} <span class="canal ${c.canal}">${NOMBRE_CANAL[c.canal] || c.canal}</span></h2>
       <button class="enlace" id="ver-ficha">Ficha</button>
       <button class="secundario" id="cerrar-conv">${c.estado === "cerrada" ? "Cerrada" : "Cerrar"}</button>
+      ${estado.yo.rol === "admin" ? `<button class="secundario peligro" id="borrar-conv" title="Solo administración">Borrar</button>` : ""}
     </div>
     <div class="olivia-estado" id="olivia-estado" hidden></div>
     <div class="mensajes">${burbujas || `<p class="vacio">${c.canal === "telefono" ? "Las llamadas de este número están en su ficha." : "Sin mensajes."}</p>`}</div>${pie}`;
@@ -390,6 +391,24 @@ async function cargarMensajes(id, silencioso = false) {
   });
   $("#ver-ficha").addEventListener("click", () => $("#vista-bandeja").classList.toggle("con-ficha"));
   if (c.canal === "whatsapp") pintarOlivia(id);
+  const borrar = $("#borrar-conv");
+  if (borrar) borrar.addEventListener("click", async () => {
+    const nombre = c.nombre || "+" + c.contacto;
+    const aviso = `¿Borrar la conversación con ${nombre}?\n\nSe borran sus mensajes en esta app` +
+      (c.canal === "whatsapp" ? " y lo que OlivIA recuerda de ella: volverá a empezar de cero." : ".") +
+      `\n\nEn el móvil de la clienta los mensajes siguen estando: WhatsApp no deja borrarlos allí.\nNo se puede deshacer.`;
+    if (!confirm(aviso)) return;
+    borrar.disabled = true;
+    try {
+      await api(`/conversaciones/${id}`, { method: "DELETE" });
+      $("#vista-bandeja").classList.remove("con-chat", "con-ficha");
+      estado.conversacion = null;
+      cargarBandeja();
+    } catch (err) {
+      alert(err.message);
+      borrar.disabled = false;
+    }
+  });
   $("#cerrar-conv").addEventListener("click", async () => {
     await api(`/conversaciones/${id}/leida?cerrar=true`, { method: "POST" });
     cargarBandeja();
