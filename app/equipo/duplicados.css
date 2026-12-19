@@ -1,0 +1,29 @@
+.dup { padding-bottom: 2rem; }
+.dup-ayuda { padding: .4rem 1rem; }
+.dup-tarjeta { margin: .8rem 1rem; padding: .8rem; background: var(--papel); border: 1px solid var(--linea); border-radius: 10px; }
+.dup-fuerte { border-left: 4px solid #2e7d5b; }
+.dup-dudosa { border-left: 4px solid #b26b00; }
+.dup-vinculo { border-left: 4px solid #5b7fd6; }
+.dup-motivos span { display: inline-block; margin: 0 .3rem .3rem 0; padding: .1rem .5rem; border-radius: 999px; background: var(--linea); font-size: .8rem; }
+.dup-cols { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+.dup-ficha { display: flex; flex-direction: column; align-items: flex-start; gap: .15rem; text-align: left; padding: .6rem; border: 1px solid var(--linea); border-radius: 8px; cursor: pointer; font-size: .9rem; }
+.dup-ficha:has(input:checked) { border-color: var(--acento, #a2546f); background: rgba(162, 84, 111, .06); }
+.dup-ficha .dup-titulo { color: inherit; min-width: 0; }
+.dup-ficha > div { display: block; text-align: left; width: 100%; }
+.dup-ficha input[type=radio] { width: auto; margin: 0 .3rem 0 0; }
+.dup-ficha span { color: var(--suave); display: inline-block; min-width: 5.5rem; }
+.dup-ficha .vacio { opacity: .5; }
+.dup-cifras { margin-top: .3rem; color: var(--suave); font-size: .8rem; }
+.dup-parentesco, .dup-ia { margin: .6rem 0 0; font-size: .9rem; }
+.dup-acciones { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .7rem; }
+.dup-form { margin-top: .6rem; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.dup-union { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .5rem 1rem; border-bottom: 1px solid var(--linea); }
+.dup-union small { display: block; color: var(--suave); }
+.dup-union.deshecha { opacity: .55; }
+#dup-historial { padding: 0 0 1rem; }
+#dup-historial h3 { padding: 0 1rem; }
+.vin-lista, .vin-sug { list-style: none; padding: 0 1rem; }
+.vin-lista li, .vin-sug li { padding: .4rem 0; border-bottom: 1px solid var(--linea); }
+.vin-nuevo { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: 1rem; }
+[data-panel="vinculos"] h3, [data-panel="vinculos"] h4, [data-panel="vinculos"] > p { padding: 0 1rem; }
+@media (max-width: 700px) { .dup-cols { grid-template-columns: 1fr; } }

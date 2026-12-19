@@ -215,7 +215,8 @@ def importar_bonos_json(sesiones, archivo: IO[bytes], avance=None) -> dict:
     leidas = guardados = sin_clienta = 0
     vistos: set[int] = set()
     with sesiones() as s:
-        clientas = dict(s.execute(select(Clienta.koibox_id, Clienta.id).where(Clienta.koibox_id.is_not(None))).all())
+        from .duplicados import mapa_koibox
+        clientas = mapa_koibox(s)
         servicios = dict(s.execute(select(Servicio.koibox_id, Servicio.id).where(Servicio.koibox_id.is_not(None))).all())
         pendientes = 0
         for venta in _ventas(archivo):
