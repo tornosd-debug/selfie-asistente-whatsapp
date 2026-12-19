@@ -528,10 +528,19 @@ class Asistente:
                                     entrada.get("empleada_id"), entrada.get("franja"))
         if nombre == "reservar_cita":
             return self._reservar(telefono, entrada)
-        if nombre == "cambiar_cita" and self.s.cambios_citas:
-            return self._cambiar(telefono, entrada)
-        if nombre == "anular_cita" and self.s.cambios_citas and self.s.estado_anulada_id:
-            return self._anular(telefono, entrada)
+        if nombre in ("cambiar_cita", "anular_cita") and self.s.cambios_citas and (
+                nombre == "cambiar_cita" or self.s.estado_anulada_id):
+            accion = self._cambiar if nombre == "cambiar_cita" else self._anular
+            try:
+                return accion(telefono, entrada)
+            except KoiboxError as e:
+                # Koibox ha rechazado el cambio: no se deja a la clienta dando vueltas, lo hace recepción
+                log.error("Koibox rechazó %s de la cita %s: %s", nombre, entrada.get("cita_id"), e)
+                verbo = "cambiar" if nombre == "cambiar_cita" else "anular"
+                self._pasar(telefono, f"No se pudo {verbo} la cita {entrada.get('cita_id')} en Koibox: {e}")
+                return {"ok": False, "pasada_a_recepcion": True,
+                        "nota": f"Koibox no ha dejado {verbo} la cita. No lo intentes otra vez: dile en una frase "
+                                "que una compañera lo hará a mano en horario del centro."}
         if nombre == "mis_citas":
             return self._mis_citas(telefono)
         if nombre == "servicios_ultima_vez":
@@ -758,10 +767,20 @@ class Asistente:
             raise ValueError("falta la confirmación explícita de la clienta")
         cita = self._cita_de_la_clienta(telefono, e["cita_id"])
         notas = (cita.get("observaciones") or "").strip()
-        self.agenda.actualizar_cita(int(cita["id"]), {
-            "estado": self.s.estado_anulada_id,
-            "observaciones": (notas + "\n" if notas else "") + "Anulada por la clienta por WhatsApp",
-        })
+        nota = (notas + "\n" if notas else "") + "Anulada por la clienta por WhatsApp"
+        eid = self.s.estado_anulada_id
+        # Koibox acepta el estado como número u objeto; se prueba de más simple a más completo y,
+        # si todo falla, se deja el error del último intento (el 400 dice qué campo no le gusta).
+        intentos = [{"estado": eid, "observaciones": nota}, {"estado": eid},
+                    {"estado": {"id": eid, "value": eid}}]
+        for n, cambios in enumerate(intentos):
+            try:
+                self.agenda.actualizar_cita(int(cita["id"]), cambios)
+                break
+            except KoiboxError as err:
+                log.warning("Anular cita %s, intento %s con %s: %s", cita["id"], n + 1, list(cambios), err)
+                if n == len(intentos) - 1:
+                    raise
         log.info("Cita %s anulada por WhatsApp", cita["id"])
         servicios = [self.agenda.servicio(i) for i in _ids_servicios(cita)]
         nombres = [s.nombre for s in servicios if s] or ([cita["titulo"]] if cita.get("titulo") else [])
