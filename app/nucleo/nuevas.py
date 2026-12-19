@@ -68,9 +68,44 @@ def _sumar(h: time, minutos: int) -> time:
     return (datetime.combine(date(2000, 1, 1), h) + timedelta(minutes=minutos)).time()
 
 
+def _min(h: time) -> int:
+    return h.hour * 60 + h.minute
+
+
+def tramos_de_trabajo(inicio: int, fin: int, esperas: list | None) -> list[tuple[int, int]]:
+    """El rato [inicio, fin) menos los tramos de espera: lo que ocupa de verdad a la profesional."""
+    trabajo, cursor = [], inicio
+    for a, b in sorted((max(a, inicio), min(b, fin)) for a, b in (esperas or []) if b > inicio and a < fin):
+        if a > cursor:
+            trabajo.append((cursor, a))
+        cursor = max(cursor, b)
+    if cursor < fin:
+        trabajo.append((cursor, fin))
+    return trabajo
+
+
+def _se_pisan(xs: list[tuple[int, int]], ys: list[tuple[int, int]]) -> bool:
+    return any(a1 < b2 and a2 < b1 for a1, b1 in xs for a2, b2 in ys)
+
+
+def esperas_de(servicios: list[Servicio], inicio: time) -> list[list[int]] | None:
+    """Tramos de espera (minutos del día) de los servicios con fases, uno detrás de otro."""
+    cursor, esperas = _min(inicio), []
+    for sv in servicios:
+        if not sv.fases:
+            cursor += sv.duracion_min or 0
+            continue
+        for f in sv.fases:
+            if f.tipo == "espera":
+                esperas.append([cursor, cursor + f.duracion_min])
+            cursor += f.duracion_min
+    return esperas or None
+
+
 def choques(s: Session, fecha: date, inicio: time, fin: time, profesional_id: int | None,
-            recurso_ids: list[int], sin_id: int | None = None) -> list[dict]:
-    """Citas vivas que se pisan con ese hueco, de la misma empleada o con la misma cabina."""
+            recurso_ids: list[int], sin_id: int | None = None, esperas: list | None = None) -> list[dict]:
+    """Citas vivas que se pisan con ese hueco. La empleada solo cuenta en sus tramos de trabajo (en una espera
+    queda libre, la suya y la de la otra cita); la cabina cuenta todo el rato."""
     quien_ = []
     if profesional_id:
         quien_.append(Cita.profesional_id == profesional_id)
@@ -85,7 +120,16 @@ def choques(s: Session, fecha: date, inicio: time, fin: time, profesional_id: in
          .order_by(Cita.hora_inicio))
     if sin_id:
         q = q.where(Cita.id != sin_id)
-    return [_cita(c) for c in s.scalars(q)]
+    mios = tramos_de_trabajo(_min(inicio), _min(fin), esperas)
+    pisadas = []
+    for c in s.scalars(q):
+        misma_cabina = bool(set(recurso_ids) & {r.id for r in c.recursos})
+        if not misma_cabina:
+            suyos = tramos_de_trabajo(_min(c.hora_inicio), _min(c.hora_fin or c.hora_inicio), c.esperas)
+            if not _se_pisan(mios, suyos):
+                continue
+        pisadas.append(_cita(c))
+    return pisadas
 
 
 def _rellenar(s: Session, cita: Cita, d: dict) -> None:
@@ -120,12 +164,16 @@ def _rellenar(s: Session, cita: Cita, d: dict) -> None:
         cita.hora_fin = _sumar(cita.hora_inicio, minutos)
     if cita.hora_fin <= cita.hora_inicio:
         raise HTTPException(400, "La hora de fin tiene que ser después de la de inicio")
+    # Las esperas solo valen si la hora de fin es la que suman los servicios (si no, se ocupa todo el rato)
+    previstos = sum(x.duracion_min or 0 for x in cita.servicios) if cita.servicios else 0
+    cita.esperas = (esperas_de(list(cita.servicios), cita.hora_inicio)
+                    if previstos and _min(cita.hora_fin) - _min(cita.hora_inicio) == previstos else None)
 
 
 def _guardar_si_no_choca(s: Session, cita: Cita, forzar: bool) -> dict:
     s.flush()
     pisadas = choques(s, cita.fecha, cita.hora_inicio, cita.hora_fin, cita.profesional_id,
-                      [r.id for r in cita.recursos], sin_id=cita.id)
+                      [r.id for r in cita.recursos], sin_id=cita.id, esperas=cita.esperas)
     if pisadas and not forzar:
         s.rollback()
         raise HTTPException(409, {"mensaje": "Ese hueco ya está ocupado", "choques": pisadas})
@@ -143,8 +191,15 @@ def estados(s: Session = Depends(sesion)) -> list[dict]:
 @router.get("/citas-olivia/choques")
 def ver_choques(fecha: date, hora_inicio: time, hora_fin: time, profesional_id: int | None = None,
                 recurso_ids: list[int] = Query(default=[]), sin_id: int | None = None,
-                s: Session = Depends(sesion)) -> list[dict]:
-    return choques(s, fecha, hora_inicio, hora_fin, profesional_id, recurso_ids, sin_id)
+                servicio_ids: list[int] = Query(default=[]), s: Session = Depends(sesion)) -> list[dict]:
+    """Con `servicio_ids`, los tramos de espera de sus fases dejan libre a la empleada."""
+    esperas = None
+    if servicio_ids:
+        por_id = {x.id: x for x in s.scalars(select(Servicio).where(Servicio.id.in_(servicio_ids)))}
+        lista = [por_id[i] for i in servicio_ids if i in por_id]
+        if _min(hora_fin) - _min(hora_inicio) == sum(x.duracion_min or 0 for x in lista):
+            esperas = esperas_de(lista, hora_inicio)
+    return choques(s, fecha, hora_inicio, hora_fin, profesional_id, recurso_ids, sin_id, esperas)
 
 
 @router.post("/citas-olivia", status_code=201)
