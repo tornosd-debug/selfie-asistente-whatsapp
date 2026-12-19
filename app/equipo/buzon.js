@@ -1,0 +1,170 @@
+// Buzón de documentos (solo administración): sueltas facturas, nóminas o partes de baja (fotos o PDF) y OlivIA los
+// clasifica, los envía a donde toca (inventario, gastos, perfil de la trabajadora) y los archiva por trimestre.
+// Usa las utilidades de app.js y modulos.js ($, $$, esc, api, API, estado, irA, fechaCorta) y reducirFoto de facturas.js.
+(function () {
+  "use strict";
+  const bz = { docs: [], subiendo: false };
+  const TIPOS = { factura_proveedor: "Factura de proveedor", factura_gasto: "Gasto", nomina: "Nómina", parte_baja: "Parte de baja",
+    parte_alta: "Parte de alta", otro_personal: "Documento de personal", otro: "Sin clasificar" };
+  const admin = () => estado.yo && estado.yo.rol === "admin";
+
+  const nav = $(".barra nav");
+  const boton = document.createElement("button");
+  boton.dataset.vista = "buzon";
+  boton.textContent = "Buzón";
+  boton.hidden = true;
+  boton.addEventListener("click", () => irA("buzon"));
+  nav.insertBefore(boton, $("#nav-equipo"));
+  const sincronizar = () => { boton.hidden = !admin(); };
+  new MutationObserver(sincronizar).observe($("#quien"), { childList: true, characterData: true, subtree: true });
+  sincronizar();
+
+  $("#app").insertAdjacentHTML("beforeend", `<section id="vista-buzon" class="vista modulo buzon" hidden><div id="buzon-caja"></div></section>`);
+  CARGAR_VISTA.buzon = () => pintar();
+
+  const pase = () => { const p = localStorage.getItem("pase"); return p ? { Authorization: `Bearer ${p}` } : {}; };
+
+  async function pintar() {
+    const caja = $("#buzon-caja");
+    if (!admin()) { caja.innerHTML = `<p class="error">Solo administración.</p>`; return; }
+    if (!caja.querySelector("#bz-zona")) {
+      caja.innerHTML = `
+        <h2>Buzón de documentos</h2>
+        <p class="nota">Suelta aquí facturas, nóminas, partes de baja… (PDF o foto). OlivIA lee qué es y lo manda a su sitio: las facturas de producto al inventario (las revisas antes de confirmar), los gastos a Caja, y las nóminas y bajas al perfil cifrado de cada trabajadora. El original se archiva renombrado en su carpeta del trimestre.</p>
+        <label id="bz-zona" class="bz-zona" tabindex="0">
+          <b>Arrastra los archivos aquí</b><span>o pulsa para elegirlos (se pueden subir varios a la vez)</span>
+          <input type="file" id="bz-archivos" accept="application/pdf,image/*" multiple hidden>
+        </label>
+        <ul id="bz-progreso" class="bz-progreso"></ul>
+        <div id="bz-lista"></div>
+        <details class="tarjeta"><summary>Carpeta del ordenador que se sube sola</summary>
+          <p class="nota">Si prefieres una carpeta tipo Dropbox en tu ordenador: el script <code>scripts/buzon_carpeta.py</code> del repositorio vigila una carpeta y sube cada archivo nuevo aquí. Se ejecuta con Python 3 y no necesita instalar nada. Instrucciones en <code>docs/buzon.md</code>.</p></details>`;
+      const zona = $("#bz-zona"), entrada = $("#bz-archivos");
+      entrada.addEventListener("change", () => { subir([...entrada.files]); entrada.value = ""; });
+      zona.addEventListener("dragover", (e) => { e.preventDefault(); zona.classList.add("sobre"); });
+      zona.addEventListener("dragleave", () => zona.classList.remove("sobre"));
+      zona.addEventListener("drop", (e) => { e.preventDefault(); zona.classList.remove("sobre"); subir([...e.dataTransfer.files]); });
+    }
+    await recargar();
+  }
+
+  async function recargar() {
+    try { bz.docs = await api("/buzon"); } catch (err) { $("#bz-lista").innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
+    if (!estado.profesionales.length) await cargarProfesionales();
+    lista();
+  }
+
+  async function subir(archivos) {
+    if (bz.subiendo) return;
+    bz.subiendo = true;
+    const ul = $("#bz-progreso");
+    for (const a of archivos) {
+      const li = document.createElement("li");
+      li.textContent = `${a.name}: leyendo…`;
+      ul.prepend(li);
+      try {
+        const f = a.type.startsWith("image/") && a.size > 4.5 * 1048576 ? await reducirFoto(a) : a;
+        const datos = new FormData();
+        datos.append("archivo", f, a.name);
+        const r = await fetch(`${API}/buzon/subir`, { method: "POST", body: datos, headers: pase() });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : "No se pudo subir");
+        li.textContent = j.duplicado ? `${a.name}: ya estaba en el buzón.` : `${a.name} → ${j.tipo_nombre}${j.estado === "hecho" ? "" : " (por revisar)"}`;
+        li.className = j.estado === "hecho" || j.duplicado ? "ok" : "revisar";
+      } catch (err) { li.textContent = `${a.name}: ${err.message}`; li.className = "mal"; }
+      await recargar();
+    }
+    bz.subiendo = false;
+  }
+
+  function accion(d) {
+    const profs = estado.profesionales.filter((p) => p.activa !== false);
+    const selProf = `<select data-prof>${`<option value="">¿De quién es?</option>` + profs.map((p) => `<option value="${p.id ?? p.profesional_id}">${esc(p.nombre)}</option>`).join("")}</select>`;
+    if (d.estado === "hecho") return d.puede_deshacer ? `<button class="secundario" data-deshacer="${d.id}">Deshacer</button>` : "";
+    if (d.factura_id) return `<button data-factura="${d.factura_id}">Revisar y confirmar</button>`;
+    const esPers = ["nomina", "parte_baja", "parte_alta", "otro_personal"].includes(d.tipo);
+    const tipos = `<select data-tipo>${Object.entries(TIPOS).map(([k, v]) => `<option value="${k}"${k === d.tipo ? " selected" : ""}>${v}</option>`).join("")}</select>`;
+    return `<span class="bz-form" data-doc="${d.id}">${tipos}${esPers ? selProf : ""}
+      ${d.tipo === "nomina" ? `<input type="month" data-mes aria-label="Mes de la nómina">` : ""}
+      <button data-asignar="${d.id}">${d.tipo === "otro" ? "Archivar" : "Procesar"}</button></span>`;
+  }
+
+  function fila(d) {
+    return `<li class="bz-doc ${d.estado}"><div><a href="#" data-abrir="${d.id}"><b>${esc(d.nombre)}</b></a>
+      <small>${esc(d.tipo_nombre)}${d.trabajadora ? ` · ${esc(d.trabajadora)}` : ""}${d.emisor && !d.trabajadora ? ` · ${esc(d.emisor)}` : ""}</small>
+      ${d.nota ? `<p class="nota">${esc(d.nota)}</p>` : ""}</div><div class="bz-acciones">${accion(d)}${d.estado !== "hecho" && !d.factura_id ? `<button class="secundario" data-borrar="${d.id}" aria-label="Quitar">✕</button>` : ""}</div></li>`;
+  }
+
+  function lista() {
+    const caja = $("#bz-lista");
+    const revisar = bz.docs.filter((d) => d.estado !== "hecho");
+    const hechos = bz.docs.filter((d) => d.estado === "hecho");
+    const carpetas = {};
+    for (const d of hechos) (carpetas[d.ruta] ||= []).push(d);
+    const trimestres = {};
+    for (const ruta of Object.keys(carpetas).sort().reverse()) {
+      const [anio, t] = ruta.split("/");
+      ((trimestres[`${anio}/${t}`] ||= {})[ruta.split("/").slice(2).join("/")] = carpetas[ruta]);
+    }
+    caja.innerHTML = `
+      ${revisar.length ? `<h3>Por revisar (${revisar.length})</h3><ul class="bz-ul">${revisar.map(fila).join("")}</ul>` : ""}
+      <h3>Archivo</h3>
+      ${Object.keys(trimestres).length ? Object.entries(trimestres).map(([tri, cs]) => {
+        const [anio, t] = tri.split("/");
+        return `<details class="tarjeta" ${tri === Object.keys(trimestres)[0] ? "open" : ""}><summary><b>${anio} · ${t.replace("T", "Trimestre ")}</b></summary>
+          <p><button class="secundario" data-zip="${anio}/${t.slice(1)}">Descargar ZIP para la gestoría</button>
+          <small class="nota">sin nóminas ni bajas</small></p>
+          ${Object.entries(cs).map(([carpeta, ds]) => `<h4>${esc(carpeta)} <small>(${ds.length})</small></h4><ul class="bz-ul">${ds.map(fila).join("")}</ul>`).join("")}</details>`;
+      }).join("") : `<p class="vacio">Todavía no hay documentos archivados.</p>`}`;
+    enlazar(caja);
+  }
+
+  async function abrirArchivo(id) {
+    const r = await fetch(`${API}/buzon/${id}/archivo`, { headers: pase() });
+    if (!r.ok) { alert("No se pudo abrir el archivo"); return; }
+    const url = URL.createObjectURL(await r.blob());
+    window.open(url, "_blank");
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  function enlazar(caja) {
+    $$("[data-abrir]", caja).forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); abrirArchivo(a.dataset.abrir); }));
+    $$("[data-factura]", caja).forEach((b) => b.addEventListener("click", async () => {
+      irA("catalogo");
+      await abrirFacturas();
+      abrirFactura(Number(b.dataset.factura));
+    }));
+    $$("[data-deshacer]", caja).forEach((b) => b.addEventListener("click", async () => {
+      if (!confirm("¿Deshacer este gasto? Dejará de sumar en Caja.")) return;
+      try { await api(`/buzon/${b.dataset.deshacer}/deshacer`, { method: "POST" }); } catch (err) { alert(err.message); }
+      recargar();
+    }));
+    $$("[data-borrar]", caja).forEach((b) => b.addEventListener("click", async () => {
+      try { await api(`/buzon/${b.dataset.borrar}`, { method: "DELETE" }); } catch (err) { alert(err.message); }
+      recargar();
+    }));
+    $$("[data-asignar]", caja).forEach((b) => b.addEventListener("click", async () => {
+      const f = b.closest("[data-doc]");
+      const cuerpo = { tipo: $("[data-tipo]", f).value };
+      const p = $("[data-prof]", f), m = $("[data-mes]", f);
+      if (p && p.value) cuerpo.profesional_id = Number(p.value);
+      if (m && m.value) cuerpo.mes = m.value;
+      b.disabled = true;
+      try { await api(`/buzon/${b.dataset.asignar}/asignar`, { method: "POST", body: JSON.stringify(cuerpo) }); } catch (err) { alert(err.message); }
+      recargar();
+    }));
+    $$("[data-tipo]", caja).forEach((s) => s.addEventListener("change", () => {
+      const d = bz.docs.find((x) => x.id === Number(s.closest("[data-doc]").dataset.doc));
+      if (d) { d.tipo = s.value; lista(); }
+    }));
+    $$("[data-zip]", caja).forEach((b) => b.addEventListener("click", async () => {
+      const [a, t] = b.dataset.zip.split("/");
+      const r = await fetch(`${API}/buzon/trimestre/${a}/${t}.zip`, { headers: pase() });
+      if (!r.ok) { alert("No hay documentos para descargar"); return; }
+      const enlace = document.createElement("a");
+      enlace.href = URL.createObjectURL(await r.blob());
+      enlace.download = `documentos-${a}-T${t}.zip`;
+      enlace.click();
+    }));
+  }
+})();

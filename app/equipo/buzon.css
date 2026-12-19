@@ -1,0 +1,14 @@
+.buzon { padding: 1rem; max-width: 62rem; }
+.bz-zona { display: flex; flex-direction: column; align-items: center; gap: .3rem; padding: 2rem 1rem; margin: .8rem 0; border: 2px dashed #c9b8a6; border-radius: 12px; background: #fffaf5; cursor: pointer; text-align: center; }
+.bz-zona.sobre, .bz-zona:focus { border-color: #7a5c3e; background: #f6ece0; outline: none; }
+.bz-zona span { color: #7a6a5c; font-size: .9rem; }
+.bz-progreso { list-style: none; padding: 0; margin: 0 0 1rem; font-size: .9rem; }
+.bz-progreso .ok { color: #2f7d4f; } .bz-progreso .revisar { color: #a15c00; } .bz-progreso .mal { color: #b3392f; }
+.bz-ul { list-style: none; padding: 0; margin: .3rem 0 1rem; }
+.bz-doc { display: flex; justify-content: space-between; gap: .8rem; align-items: center; padding: .5rem 0; border-top: 1px solid var(--borde, #eee); }
+.bz-doc small { display: block; color: #7a6a5c; }
+.bz-doc.revisar { background: #fff8ec; padding-inline: .5rem; border-radius: 6px; }
+.bz-doc.error { background: #fdf0ee; padding-inline: .5rem; border-radius: 6px; }
+.bz-doc .nota { margin: .2rem 0 0; }
+.bz-acciones, .bz-form { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; justify-content: flex-end; }
+@media (max-width: 640px) { .bz-doc { flex-direction: column; align-items: stretch; } .bz-acciones, .bz-form { justify-content: flex-start; } }
