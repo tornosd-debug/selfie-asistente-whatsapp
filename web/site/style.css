@@ -132,3 +132,7 @@ footer ul{list-style:none;padding:0;margin:0;display:grid;gap:8px}
 
 .logo img{display:block;height:auto;margin:0;border-radius:0}
 nav .logo img{height:50px;width:auto}
+
+.hero-foto img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:22px;margin:0;box-shadow:0 30px 50px -30px rgba(0,0,0,.6)}
+.gift img{width:120px;height:auto;margin:0;border-radius:0}
+.gift+img{margin-top:1.25rem;width:100%;aspect-ratio:16/9;object-fit:cover}

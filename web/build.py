@@ -108,7 +108,7 @@ def pagina(ruta, titulo, desc, cuerpo, schema="", indexar=True):
 <div><div class="logo"><img src="/marca/logo-blanco.png" width="110" height="60" alt="Selfie Beauty" loading="lazy"></div><p class="small">Centro de estética y peluquería en Nervión, Sevilla, desde 2001.</p></div>
 <div><h3>Tratamientos</h3><ul>{fcats}</ul></div>
 <div><h3>Centro</h3><ul><li><a href="/tecnologia/">Tecnología</a></li><li><a href="/nutricion/">Nutrición</a></li><li><a href="/tarifas/">Tarifas 2026</a></li><li><a href="/tarjeta-regalo/">Tarjeta regalo</a></li><li><a href="/centro/">Cómo llegar</a></li><li><a href="{MIS_CITAS}">Mis citas</a></li></ul></div>
-<div><h3>Contacto</h3><ul><li><a href="tel:{TEL}">{TEL_HUMANO}</a></li><li><a href="{wa('Hola, quería información')}">WhatsApp {TEL_HUMANO}</a></li><li><a href="mailto:info@selfie-beauty.com">info@selfie-beauty.com</a></li><li>C/ Luis Montoto 24, 41018 Sevilla</li><li>L–V 10:00–20:30 · S 9:00–14:30</li></ul></div>
+<div><h3>Contacto</h3><ul><li><a href="tel:{TEL}">{TEL_HUMANO}</a></li><li><a href="{wa('Hola, quería información')}">WhatsApp {TEL_HUMANO}</a></li><li><a href="mailto:correo@selfie-beauty.com">correo@selfie-beauty.com</a></li><li>C/ Luis Montoto 24, 41018 Sevilla</li><li>L–V 10:00–20:30 · S 9:00–14:30</li></ul></div>
 </div><p class="small legal-line">© 2026 Espacios Nervión S.L. · <a href="/aviso-legal/">Aviso legal</a> · <a href="/privacidad/">Privacidad</a> · <a href="/cookies/">Cookies</a> · <a href="{IG}">Instagram</a> · <a href="{FB}">Facebook</a></p></div></footer>
 <a class="btn wa wafab" href="{wa('Hola, quería información')}" aria-label="Escríbenos por WhatsApp"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.6-1.3a.4.4 0 0 0 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.7a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3Z"/></svg>WhatsApp</a>
 <script src="/app.js" defer></script></body></html>"""
@@ -124,7 +124,7 @@ def migas(*partes):
 
 SCHEMA_SALON = f"""<script type="application/ld+json">{json.dumps({
     "@context": "https://schema.org", "@type": "BeautySalon", "name": "Selfie Beauty Sevilla", "url": DOMINIO + "/",
-    "logo": DOMINIO + "/marca/logo-negro.png", "image": DOMINIO + "/og.png", "telephone": TEL, "email": "info@selfie-beauty.com", "foundingDate": "2001",
+    "logo": DOMINIO + "/marca/logo-negro.png", "image": DOMINIO + "/og.png", "telephone": TEL, "email": "correo@selfie-beauty.com", "foundingDate": "2001",
     "address": {"@type": "PostalAddress", "streetAddress": "Calle Luis Montoto 24", "postalCode": "41018", "addressLocality": "Sevilla", "addressCountry": "ES"},
     "geo": {"@type": "GeoCoordinates", "latitude": 37.3877374, "longitude": -5.9818724},
     "openingHoursSpecification": [
@@ -132,13 +132,12 @@ SCHEMA_SALON = f"""<script type="application/ld+json">{json.dumps({
         {"@type": "OpeningHoursSpecification", "dayOfWeek": "Saturday", "opens": "09:00", "closes": "14:30"}],
     "sameAs": [IG, FB], "priceRange": "€€"}, ensure_ascii=False)}</script>"""
 
-HERO_ART = (AQUI / "hero.svg").read_text(encoding="utf-8")
 
 
 def visita():
     return f"""<section class="band plum"><div class="in split"><div><h2>En el corazón de Nervión</h2>
 <p><b>Calle Luis Montoto, 24 · 41018 Sevilla</b><br>Lunes a viernes de 10:00 a 20:30<br>Sábados de 9:00 a 14:30 · Domingo cerrado</p>
-<p><a href="tel:{TEL}">{TEL_HUMANO}</a> · info@selfie-beauty.com</p>
+<p><a href="tel:{TEL}">{TEL_HUMANO}</a> · correo@selfie-beauty.com</p>
 <div class="row"><a class="btn" href="{MAPS}">Cómo llegar</a><a class="btn ghost" href="tel:{TEL}">Llamar</a></div></div>
 <div><iframe title="Mapa del centro" loading="lazy" referrerpolicy="no-referrer-when-downgrade" class="mapa" src="https://www.openstreetmap.org/export/embed.html?bbox=-5.9850%2C37.3860%2C-5.9790%2C37.3895&amp;layer=mapnik&amp;marker=37.3877374%2C-5.9818724"></iframe></div></div></section>"""
 
@@ -156,7 +155,7 @@ def inicio():
 <p>Depilación láser, estética facial y corporal, peluquería, mirada y uñas, en un mismo sitio y con más de 20 años de experiencia.</p>
 <div class="row"><a class="btn" href="{RESERVAR}">Reservar cita</a><a class="btn wa" href="{wa('Hola, quería información')}">Escríbenos por WhatsApp</a></div>
 <div class="facts"><div><b>2001</b><span>abrimos en Nervión</span></div><div><b>+700</b><span>reseñas en Google</span></div><div><b>6</b><span>áreas de tratamiento</span></div></div></div>
-<div>{HERO_ART}</div></div></section>
+<div class="hero-foto">{imagen("centro-fachada", "(min-width: 900px) 560px, 100vw", eager=True)}</div></div></section>
 <section class="band"><div class="in"><h2>Qué hacemos</h2><p class="muted">Elige un área para ver tratamientos, precios y preguntas frecuentes.</p><div class="grid">{tarjetas()}</div><p class="mt"><a href="/tarifas/">Ver todas las tarifas 2026 →</a></p></div></section>
 <section class="band blush"><div class="in split"><div><h2>Pregunta y reserva por WhatsApp</h2>
 <p>Escríbenos al {TEL_HUMANO}. Te contesta el asistente de Selfie Beauty: te dice precios y huecos libres y te deja la cita hecha. Si hace falta, te pasa con el equipo.</p>
@@ -199,7 +198,7 @@ def tecnologias():
     items = "".join(f"<details><summary>{e(n)}</summary><p>{e(t)}</p></details>" for n, t in T["tecnologias"])
     cuerpo = f'''<section class="band"><div class="in">{migas(("/", "Inicio"), ("", "Tecnología"))}<h1>Tecnología que usamos</h1>
 <p class="muted">Combinamos aparatología y manos. Te explicamos qué es cada equipo y para qué sirve, y te proponemos el que encaja con tu caso tras valorarte.</p>
-<div class="mt">{items}</div>
+<div class="galeria dos">{imagen("depilacion-laser", "(min-width: 900px) 430px, 50vw")}{imagen("estetica-corporal", "(min-width: 900px) 430px, 50vw")}</div><div class="mt">{items}</div>
 <p class="note">Los resultados varían de una persona a otra. Esta información no sustituye una consulta médica.</p>
 <div class="row mt"><a class="btn" href="{RESERVAR}">Reservar cita</a><a class="btn wa" href="{wa('Hola, quería información sobre vuestra tecnología')}">Preguntar por WhatsApp</a></div></div></section>{visita()}'''
     pagina("/tecnologia/", "Tecnología de estética en Sevilla | Selfie Beauty",
@@ -209,7 +208,7 @@ def tecnologias():
 def nutricion():
     cuerpo = f"""<section class="band blush"><div class="in narrow">{migas(("/", "Inicio"), ("", "Nutrición"))}<h1>Nutrición en Nervión</h1>
 <p>Consulta de nutrición con Efrén Bergmann, dietista y farmacéutico. Una relación más sana con la comida, sin dietas milagro.</p>
-<div class="row"><a class="btn wa" href="{wa('Hola, quería pedir cita de nutrición')}">Pedir cita por WhatsApp</a></div></div></section>
+<div class="row"><a class="btn wa" href="{wa('Hola, quería pedir cita de nutrición')}">Pedir cita por WhatsApp</a></div></div><div class="galeria">{imagen("centro-sala", "(min-width: 900px) 880px, 100vw")}</div></div></section>
 <section class="band"><div class="in narrow"><h2>Cómo trabajamos</h2>
 <p>Buscamos el equilibrio entre lo que te apetece comer y lo que tu cuerpo necesita. Todos los nutrientes cuentan, y la clave está en la proporción y en los hábitos.</p>
 <p>No es solo bajar de peso. También acompañamos a quien quiere comer mejor con colesterol, azúcar o tensión altos, o con alergias e intolerancias. En estos casos el cambio de alimentación complementa siempre el seguimiento de tu médico.</p>
@@ -237,7 +236,7 @@ def regalo():
 <div class="row" id="gamt" role="group" aria-label="Importe">{''.join(f'<button class="chip" data-g="{v}" aria-pressed="{str(v == 50).lower()}">{v} €</button>' for v in (25, 50, 75, 100))}</div>
 <div class="buscar"><label for="gto">Para quién es (opcional)</label><input id="gto" placeholder="Nombre de quien la recibe"></div>
 <div class="row"><a class="btn wa" id="gbtn" href="{wa('Hola, quiero una tarjeta regalo de 50 €')}">Pedirla por WhatsApp</a></div><p class="note">El pago se hace en el centro.</p></div>
-<div class="gift"><div>Selfie Beauty</div><div><div class="small" id="gname">Tarjeta regalo</div><b id="gval">50 €</b></div></div></div></section>"""
+<div><div class="gift"><img src="/marca/logo-blanco.png" width="120" height="65" alt="Selfie Beauty"><div><div class="small" id="gname">Tarjeta regalo</div><b id="gval">50 €</b></div></div>{imagen("centro-salon", "(min-width: 900px) 560px, 100vw")}</div></div></section>"""
     pagina("/tarjeta-regalo/", "Tarjeta regalo | Selfie Beauty Sevilla", "Regala una tarjeta regalo de Selfie Beauty, centro de estética y peluquería en Nervión (Sevilla). Pídela por WhatsApp o en el centro.", cuerpo)
 
 
@@ -259,7 +258,7 @@ def legal(ruta, titulo, desc, html):
 
 def legales():
     legal("/privacidad/", "Política de privacidad", "Cómo trata Selfie Beauty tus datos personales, incluido el asistente de WhatsApp y la reserva online.", f"""
-<h2>Responsable</h2><p>Espacios Nervión S.L., NIF B90429291, calle Luis Montoto 24, 41018 Sevilla. Contacto: info@selfie-beauty.com · {TEL_HUMANO}.</p>
+<h2>Responsable</h2><p>Espacios Nervión S.L., NIF B90429291, calle Luis Montoto 24, 41018 Sevilla. Contacto: correo@selfie-beauty.com · {TEL_HUMANO}.</p>
 <h2>Reserva online</h2><p>Si reservas en la web, tratamos tu nombre, móvil y correo, y los datos de tu cita, para gestionarla y enviarte la confirmación y el recordatorio. Base legal: la prestación del servicio que nos pides (art. 6.1.b RGPD).</p>
 <h2>Asistente de WhatsApp</h2>
 <p>Cuando nos escribes por WhatsApp al {TEL_HUMANO}, te responde en primer lugar un asistente automático que usa inteligencia artificial. Siempre puedes pedir que te atienda una persona del equipo.</p>
@@ -271,11 +270,11 @@ def legales():
 <p>Algunos de estos proveedores pueden tratar datos fuera del Espacio Económico Europeo. En ese caso lo hacen con las garantías del capítulo V del RGPD: el Marco de Privacidad de Datos UE-EE. UU. o las cláusulas contractuales tipo aprobadas por la Comisión Europea.</p>
 <h3>Cuánto tiempo</h3><p>Los mensajes de la conversación se borran del servidor del asistente a los 90 días. Los datos de tus citas se conservan en tu ficha mientras seas clienta y, después, durante los plazos que marca la ley.</p>
 <h3>Datos de salud</h3><p>Por WhatsApp no te pediremos datos de salud. Si alguno es necesario para un tratamiento, lo recogemos en el centro con tu consentimiento por escrito.</p>
-<h2>Tus derechos</h2><p>Puedes pedir acceso, rectificación, supresión, oposición, limitación y portabilidad escribiendo a info@selfie-beauty.com. Si crees que no hemos tratado bien tus datos, puedes reclamar ante la Agencia Española de Protección de Datos (<a href="https://www.aepd.es">aepd.es</a>).</p>
+<h2>Tus derechos</h2><p>Puedes pedir acceso, rectificación, supresión, oposición, limitación y portabilidad escribiendo a correo@selfie-beauty.com. Si crees que no hemos tratado bien tus datos, puedes reclamar ante la Agencia Española de Protección de Datos (<a href="https://www.aepd.es">aepd.es</a>).</p>
 <h2>Menores</h2><p>Solo los mayores de 14 años pueden dar su consentimiento para el tratamiento de sus datos. Para menores de 14 hace falta el de sus padres o tutores.</p>
 <p class="note">Última actualización: diciembre de 2026.</p>""")
     legal("/aviso-legal/", "Aviso legal", "Datos del titular de la web de Selfie Beauty.", f"""
-<p>Esta web es titularidad de Espacios Nervión S.L., NIF B90429291, con domicilio en la calle Luis Montoto 24, 41018 Sevilla. Contacto: info@selfie-beauty.com · {TEL_HUMANO}.</p>
+<p>Esta web es titularidad de Espacios Nervión S.L., NIF B90429291, con domicilio en la calle Luis Montoto 24, 41018 Sevilla. Contacto: correo@selfie-beauty.com · {TEL_HUMANO}.</p>
 <p>Los contenidos de la web (textos, imágenes y marcas) son de su titular o se usan con permiso. Los precios son con IVA incluido y pueden cambiar; vale el que se confirme al reservar.</p>
 <p>Los enlaces a webs de terceros se ofrecen como ayuda y no nos hacemos responsables de su contenido.</p>""")
     legal("/cookies/", "Política de cookies", "Esta web de Selfie Beauty no usa cookies.", """
@@ -284,7 +283,7 @@ def legales():
 
 
 def tecnicos():
-    for f in ("style.css", "app.js", "favicon.svg", "og.png"):
+    for f in ("style.css", "app.js", "og.png"):
         shutil.copy(AQUI / "assets" / f, SALIDA / f)
     shutil.copytree(AQUI / "assets" / "marca", SALIDA / "marca")
     rutas = ["/", "/tratamientos/", "/tecnologia/", "/nutricion/", "/tarifas/", "/tarjeta-regalo/", "/centro/", "/privacidad/", "/aviso-legal/", "/cookies/"] + [f"/tratamientos/{s}/" for s in SLUG.values()]
