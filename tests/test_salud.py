@@ -57,7 +57,9 @@ def test_plantilla_solo_admin_y_versiones(preparado):
                  json={"texto": TEXTO + " Versión revisada."}).json()["version"] == 2
     lista = c.get("/api/v1/consentimientos", headers=h).json()
     assert next(x for x in lista if x["nombre"] == "Láser diodo")["version"] == 2
-    assert len(lista) == 19 and all(not x["servicios"] for x in lista if x["nombre"] != "Láser diodo")  # los 18 cargados, sin servicios
+    assert len(lista) == 20 and all(not x["servicios"] for x in lista if x["nombre"] != "Láser diodo")  # los 19 cargados, sin servicios
+    leaxer = next(x for x in lista if "LEAXER" in x["nombre"])
+    assert len(leaxer["casillas"]) == 4 and [k["obligatoria"] for k in leaxer["casillas"]] == [True, True, False, False]
 
 
 def test_firma_por_enlace_quita_el_aviso_y_da_pdf(preparado):
