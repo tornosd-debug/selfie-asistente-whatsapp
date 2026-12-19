@@ -200,7 +200,7 @@ def buscar_clientas(q: str = Query(min_length=2), s: Session = Depends(sesion)) 
     numero = normalizar_movil(q)
     if len(numero) >= 6:
         condiciones.append(Clienta.movil_normalizado.contains(numero))
-    filas = s.scalars(select(Clienta).where(or_(*condiciones)).order_by(Clienta.nombre).limit(50))
+    filas = s.scalars(select(Clienta).where(Clienta.unida_a_id.is_(None), or_(*condiciones)).order_by(Clienta.nombre).limit(50))
     return [_clienta(c) for c in filas]
 
 

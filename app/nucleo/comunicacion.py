@@ -36,7 +36,7 @@ def clientas_por_telefono(sesion: Session, telefono: str, maximo: int = 10) -> l
     if not numero:
         return []
     return list(sesion.scalars(select(Clienta).where(Clienta.movil_normalizado == numero,
-                                                     Clienta.activa.is_(True))
+                                                     Clienta.activa.is_(True), Clienta.unida_a_id.is_(None))
                                .order_by(Clienta.ficha_leida_en.desc().nulls_last(), Clienta.id).limit(maximo)))
 
 

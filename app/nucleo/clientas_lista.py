@@ -58,7 +58,7 @@ def _consulta(q: str | None, nombre: str | None, apellido1: str | None, apellido
     ingresos = func.coalesce(g.c.total, Clienta.importe_ventas, 0)
     consulta = select(Clienta, ingresos.label("ingresos"), g.c.tickets, g.c.ultima, g.c.primera, g.c.deuda) \
         .outerjoin(g, g.c.cid == Clienta.id)
-    condiciones = []
+    condiciones = [Clienta.unida_a_id.is_(None)]  # las fichas unidas a otra no salen
 
     def texto(campo, valor):
         if valor and valor.strip():
