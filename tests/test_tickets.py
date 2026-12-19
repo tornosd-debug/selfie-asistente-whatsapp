@@ -238,3 +238,20 @@ def test_vender_tarjeta_regalo_y_pack_y_devolver(cliente_api):
     pack = {"concepto": "Pack 3 láser", "tipo": "pack", "precio": 75, "bono_servicios": [{"servicio_id": laser, "sesiones": 3}]}
     assert c.post("/api/v1/tickets/cobrar", headers=ADMIN, json={"clienta_id": eva, "forma_pago": "Efectivo", "lineas": [pack]}).status_code == 201
     assert c.post("/api/v1/tickets/cobrar", headers=ADMIN, json={"forma_pago": "Efectivo", "lineas": [pack]}).status_code == 400
+
+
+def test_imagen_de_la_tarjeta_regalo_tiene_fondo_transparente(cliente_api):
+    import io
+
+    from PIL import Image
+    _, n, c = cliente_api
+    _datos(n)
+    _encender(c)
+    r = c.post("/api/v1/tickets/cobrar", headers=ADMIN, json={"forma_pago": "Tarjeta", "lineas": [
+        {"concepto": "Tarjeta regalo", "tipo": "tarjeta_regalo", "precio": 50, "tarjeta": {"para": "Ana", "de": "Eva"}}]}).json()
+    t = r["tarjetas"][0]
+    img = c.get(f"/api/v1/marketing/tarjetas/{t['id']}/imagen", headers=ADMIN)
+    assert img.status_code == 200 and img.headers["content-type"] == "image/png"
+    im = Image.open(io.BytesIO(img.content))
+    assert im.mode == "RGBA" and im.size == (1004, 650) and im.getpixel((2, 2))[3] == 0 and im.getpixel((500, 600))[3] == 255
+    assert c.get("/api/v1/marketing/tarjetas/9999/imagen", headers=ADMIN).status_code == 404

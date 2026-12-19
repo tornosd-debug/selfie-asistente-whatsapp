@@ -343,7 +343,7 @@ def cobrar(datos: CobroNuevo, q: Quien = Depends(quien), s: Session = Depends(se
                              forma_pago=p["forma"], venta_id=venta.id, profesional_id=profesional,
                              nombre_empleado=q.nombre, origen=ORIGEN_TICKET))
     s.commit()
-    tarjetas = [{"codigo": getattr(l, "_tarjeta_codigo"), "importe": float(l.total)} for l in venta.lineas if hasattr(l, "_tarjeta_codigo")]
+    tarjetas = [{"id": getattr(l, "_tarjeta_id"), "codigo": getattr(l, "_tarjeta_codigo"), "importe": float(l.total)} for l in venta.lineas if hasattr(l, "_tarjeta_codigo")]
     return {"ticket": _ticket_json(t), "deuda": float(deuda), "venta_id": venta.id, "tarjetas": tarjetas}
 
 
