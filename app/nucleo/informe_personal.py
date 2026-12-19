@@ -110,6 +110,29 @@ def _lista(d: dict) -> list[dict]:
             for k, v in sorted(d.items(), key=lambda kv: kv[1][1], reverse=True)]
 
 
+# Tramos sobre lo vendido por la trabajadora (servicios + productos + bonos, con IVA) frente a su objetivo.
+# Solo se aplica el más alto, y solo si el centro ha llegado a su gatillo del mes. Reglas pendientes de confirmar.
+TRAMOS = ((Decimal("1.30"), Decimal("0.03")), (Decimal("1.20"), Decimal("0.02")),
+          (Decimal("1.10"), Decimal("0.015")), (Decimal("1.05"), Decimal("0.01")))
+
+
+def comision(ventas_ella: Decimal, ventas_centro: Decimal, n) -> dict | None:
+    if not n or not n.objetivo_individual or not n.objetivo_centro:
+        return None
+    base, centro = n.objetivo_individual, n.objetivo_centro
+    umbrales = [_r(base * m) for m, _p in reversed(TRAMOS)]
+    r = {"objetivo_centro": _r(centro), "centro_vendio": _r(ventas_centro), "centro_llega": ventas_centro >= centro,
+         "falta_centro": _r(max(centro - ventas_centro, CERO)), "objetivo": _r(base), "umbrales": umbrales,
+         "vendio": _r(ventas_ella), "pct": 0, "importe": 0.0, "falta_umbral": None}
+    tramo = next((p for m, p in TRAMOS if ventas_ella >= base * m), None)
+    if tramo and r["centro_llega"]:
+        r["pct"] = float(tramo * 100)
+        r["importe"] = _r(ventas_ella * tramo)
+    elif not tramo:
+        r["falta_umbral"] = _r(base * TRAMOS[-1][0] - ventas_ella)
+    return r
+
+
 def informe(s: Session, prof: Profesional, mes: str) -> dict:
     cuerpo = resumen_mes(s, mes)
     d = cuerpo.get(prof.id)
@@ -124,6 +147,7 @@ def informe(s: Session, prof: Profesional, mes: str) -> dict:
     coste = (n.bruto + n.ss_empresa + n.gastos_centro + n.comision) if n else CERO
     prod_productos = _suma(d["productos"]) if d else CERO
     vts = ventas(d)
+    vcentro = sum((ventas(x) for x in cuerpo.values()), CERO)
     pct = lambda a, b: round(float((a - b) / b * 100), 1) if b else None
     return {
         "profesional": prof.nombre, "mes": mes,
@@ -135,7 +159,7 @@ def informe(s: Session, prof: Profesional, mes: str) -> dict:
             "bruto": _r(n.bruto), "ss_empresa": _r(n.ss_empresa), "gastos_centro": _r(n.gastos_centro), "comision": _r(n.comision),
             "coste": _r(coste), "margen": _r(sin_iva - coste), "roi": round(float(sin_iva / coste), 2) if coste else None,
             "jornada_horas": n.jornada_horas},
-        "ventas": _r(vts), "producto_pct": round(float(prod_productos / vts * 100), 1) if vts else None,
+        "comision": comision(vts, vcentro, n), "ventas": _r(vts), "producto_pct": round(float(prod_productos / vts * 100), 1) if vts else None,
         "familias": _lista(d["familias"]) if d else [], "productos": _lista(d["productos"]) if d else [],
         "bonos": _lista(d["bonos"]) if d else [], "sesiones": _lista(d["sesiones"]) if d else [],
         "tot": {"familias": _r(_suma(d["familias"])) if d else 0, "productos": _r(prod_productos),

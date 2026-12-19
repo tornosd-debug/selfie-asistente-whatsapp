@@ -133,6 +133,8 @@
         <label>SS empresa <input type="number" step="0.01" min="0" name="ss_empresa"></label>
         <label>Su parte de gastos del centro <input type="number" step="0.01" min="0" name="gastos_centro"></label>
         <label>Comisión <input type="number" step="0.01" min="0" name="comision"></label>
+        <label>Objetivo del centro (gatillo) <input type="number" step="1" min="0" name="objetivo_centro"></label>
+        <label>Su objetivo individual <input type="number" step="1" min="0" name="objetivo_individual"></label>
         <label>Jornada (h) <input type="number" min="1" max="60" name="jornada_horas" value="40"></label>
         <label class="casilla"><input type="checkbox" name="publicado"> Publicado (ella lo ve)</label>
         <button type="submit">Guardar mes</button>
@@ -184,12 +186,17 @@
         </tbody></table>
         <p class="nota">${re.margen >= 0 ? "Aporta beneficio" : "No cubre su coste"} · retorno ${re.roi == null ? "—" : re.roi.toLocaleString("es-ES") + "×"}</p></div>`
         : `<p class="nota">Faltan los costes de la nómina de este mes para calcular la rentabilidad.</p>`}
+      ${r.comision ? (() => { const c = r.comision; return `<div class="tarjeta"><h4>Objetivo y comisión del mes <span>${eur(c.importe)}</span></h4>
+        <p>Objetivo del centro: ${eur(c.objetivo_centro)} · el centro vendió ${eur(c.centro_vendio)}${c.centro_llega ? "" : ` — faltaron ${eur(c.falta_centro)}`}</p>
+        <p>Objetivo individual: ${eur(c.objetivo)} · umbrales +5 / +10 / +20 / +30 %: ${c.umbrales.map(eur).join(" · ")}</p>
+        <p>Vendió (servicios + productos + bonos): <b>${eur(c.vendio)}</b></p>
+        <p class="nota">${!c.centro_llega ? "Este mes no hay comisión: el centro no alcanzó su objetivo." : c.pct ? `Tramo alcanzado: ${c.pct.toLocaleString("es-ES")} % de lo vendido.` : `No llega al primer umbral (faltan ${eur(c.falta_umbral)}).`}</p></div>`; })() : ""}
       ${r.producto_pct != null ? `<p class="nota">Producto: ${r.producto_pct.toLocaleString("es-ES")} % de sus ventas (lo saludable es un 8–12 %).</p>` : ""}
       ${tabla("Servicios trabajados (por familia)", r.familias, r.tot.familias)}
       ${tabla("Productos vendidos", r.productos, r.tot.productos)}
       ${tabla("Bonos vendidos", r.bonos, r.tot.bonos)}
       ${tabla("Sesiones de bono trabajadas", r.sesiones, r.tot.sesiones)}
-      <p class="nota">Producción = servicios + productos + sesiones de bono. Sin IVA (21 %). Sin objetivos ni comisiones por ahora. Documento interno y confidencial.</p></div>`;
+      <p class="nota">Producción = servicios + productos + sesiones de bono. Sin IVA (21 %). Documento interno y confidencial.</p></div>`;
     caja.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -228,6 +235,8 @@
         cf.mes.value = b.dataset.coste;
         ["bruto", "ss_empresa", "gastos_centro", "comision"].forEach((k) => { cf[k].value = x[k] ?? ""; });
         cf.jornada_horas.value = x.jornada_horas || 40;
+        cf.objetivo_centro.value = x.objetivo_centro ?? "";
+        cf.objetivo_individual.value = x.objetivo_individual ?? "";
         cf.publicado.checked = !!x.publicado;
         cf.scrollIntoView({ behavior: "smooth", block: "center" });
       }));
@@ -237,7 +246,7 @@
         try {
           await api(`/personal/${p.profesional_id}/nominas/${cf.mes.value}`, { method: "PUT", body: JSON.stringify({
             bruto: num("bruto"), ss_empresa: num("ss_empresa"), gastos_centro: num("gastos_centro"), comision: num("comision"),
-            jornada_horas: num("jornada_horas") || 40, publicado: cf.publicado.checked }) });
+            jornada_horas: num("jornada_horas") || 40, objetivo_centro: num("objetivo_centro") || null, objetivo_individual: num("objetivo_individual") || null, publicado: cf.publicado.checked }) });
           perfil();
         } catch (e) { $("#pers-coste-error").textContent = e.message; }
       });

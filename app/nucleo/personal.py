@@ -245,7 +245,9 @@ def _nominas(s: Session, profesional_id: int, docs: list[DocumentoPersonal], adm
         doc = next((d for d in docs if d.tipo == "nomina" and d.mes == mes), None)
         salida.append({"mes": mes, "publicado": bool(f and f.publicado), "documento_id": doc.id if doc else None,
                        **({"bruto": float(f.bruto), "ss_empresa": float(f.ss_empresa), "gastos_centro": float(f.gastos_centro),
-                           "comision": float(f.comision), "jornada_horas": f.jornada_horas} if (f and admin) else {})})
+                           "comision": float(f.comision), "jornada_horas": f.jornada_horas,
+                           "objetivo_centro": float(f.objetivo_centro) if f.objetivo_centro else None,
+                           "objetivo_individual": float(f.objetivo_individual) if f.objetivo_individual else None} if (f and admin) else {})})
     return salida
 
 
@@ -255,6 +257,8 @@ class DatosNomina(BaseModel):
     gastos_centro: float = Field(default=0, ge=0, le=100000)
     comision: float = Field(default=0, ge=0, le=100000)
     jornada_horas: int = Field(default=40, ge=1, le=60)
+    objetivo_centro: float | None = Field(default=None, ge=0, le=1000000)
+    objetivo_individual: float | None = Field(default=None, ge=0, le=1000000)
     publicado: bool = False
 
 
@@ -272,6 +276,8 @@ def guardar_nomina(profesional_id: int, mes: str, d: DatosNomina, q: Quien = Dep
         s.add(f)
     f.bruto, f.ss_empresa, f.gastos_centro, f.comision = (Decimal(str(x)) for x in (d.bruto, d.ss_empresa, d.gastos_centro, d.comision))
     f.jornada_horas, f.publicado = d.jornada_horas, d.publicado
+    f.objetivo_centro = Decimal(str(d.objetivo_centro)) if d.objetivo_centro else None
+    f.objetivo_individual = Decimal(str(d.objetivo_individual)) if d.objetivo_individual else None
     _registrar(s, q, profesional_id, f"nómina {mes}" + (" (publicada)" if d.publicado else ""))
     s.commit()
     return {"ok": True}

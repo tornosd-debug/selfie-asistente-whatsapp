@@ -162,3 +162,25 @@ def test_informe_cuenta_produccion_por_familia(cliente_api):
     assert r["centro"] == 221 and r["peso_centro"] == 54.8 and r["producto_pct"] == 17.4
     rb = c.get(f"/api/v1/personal/{b}/informe?mes=2026-09", headers=ADMIN).json()
     assert rb["produccion"] == 100 and rb["ventas"] == 220 and rb["bonos"][0]["importe"] == 120
+
+
+def test_comision_por_tramos_y_gatillo(cliente_api):
+    from datetime import datetime, timezone
+    from decimal import Decimal
+    from app.nucleo.modelos import LineaVenta, Venta
+    _, n, c = cliente_api
+    a, b = _dos(n)
+    f = datetime(2026, 9, 10, 10, 0, tzinfo=timezone.utc)
+    with n.sesiones() as s:
+        v = Venta(ticket="T1", fecha=f, total=Decimal("1100"), cobrada_por_id=a)
+        v.lineas = [LineaVenta(concepto="Cera", categoria="Cera", realizada_por_id=a, total=Decimal("1100"), tipo="servicio")]
+        s.add(v)
+        s.commit()
+    put = lambda centro: c.put(f"/api/v1/personal/{a}/nominas/2026-09", headers=ADMIN,
+                               json={"objetivo_centro": centro, "objetivo_individual": 1000})
+    put(1000)
+    cm = c.get(f"/api/v1/personal/{a}/informe?mes=2026-09", headers=ADMIN).json()["comision"]
+    assert cm["centro_llega"] and cm["pct"] == 1.5 and cm["importe"] == 16.5  # +10 %: 1,5 % de 1.100
+    put(5000)
+    cm = c.get(f"/api/v1/personal/{a}/informe?mes=2026-09", headers=ADMIN).json()["comision"]
+    assert not cm["centro_llega"] and cm["importe"] == 0 and cm["falta_centro"] == 3900

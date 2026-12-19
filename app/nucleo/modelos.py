@@ -255,6 +255,8 @@ class NominaMes(Base):
     gastos_centro: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)  # su parte de los gastos del centro
     comision: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
     jornada_horas: Mapped[int] = mapped_column(Integer, default=40)
+    objetivo_centro: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))  # gatillo mensual: si el centro no llega, no cobra nadie
+    objetivo_individual: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
     publicado: Mapped[bool] = mapped_column(Boolean, default=False)  # ella ve el informe cuando administración lo publica
 
 
