@@ -13,7 +13,7 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
@@ -301,6 +301,16 @@ def tarjetas(buscar: str = "", s: Session = Depends(sesion), _: Quien = Depends(
                                                (LineaVenta.tipo == "") & LineaVenta.concepto.ilike("%tarjeta regalo%")))
                                     .order_by(Venta.fecha.desc()).limit(100)).all()]
     return {"tarjetas": lista, "vendidas_koibox": koibox}
+
+
+@router.get("/tarjetas/{tid}/imagen")
+def imagen_tarjeta(tid: int, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> Response:
+    from .tarjeta_imagen import dibujar
+    t = s.get(TarjetaRegalo, tid)
+    if t is None:
+        raise HTTPException(404, "No existe esa tarjeta")
+    png = dibujar(t.importe, t.saldo, t.codigo, t.servicio, t.para, t.de, t.caduca)
+    return Response(png, media_type="image/png", headers={"Content-Disposition": f'inline; filename="tarjeta-{t.codigo}.png"'})
 
 
 @router.get("/tarjetas/{tid}")

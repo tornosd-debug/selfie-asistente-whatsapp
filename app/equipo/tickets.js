@@ -26,10 +26,11 @@ function tkResultado(caja, r, titulo, alCerrar) {
   const t = r.ticket;
   caja.innerHTML = `<div class="ag-cita-tarjeta tarjeta"><header><h3>${esc(titulo)}</h3></header>
     <p><b>${esc(t.numero_serie)}</b> · ${euros(t.total)}${r.deuda ? ` · <b>queda a deber ${euros(r.deuda)}</b>` : ""}</p>
-    ${(r.tarjetas || []).map((x) => `<p>🎁 Tarjeta regalo: <b>${esc(x.codigo)}</b> · ${euros(x.importe)}</p>`).join("")}
+    ${(r.tarjetas || []).map((x) => `<p>🎁 Tarjeta regalo: <b>${esc(x.codigo)}</b> · ${euros(x.importe)} <button type="button" class="secundario tk-tarjeta" data-id="${x.id}" data-codigo="${esc(x.codigo)}">🖼 Ver imagen</button></p>`).join("")}
     <p class="nota">${t.tipo === "R5" ? "Factura rectificativa simplificada" : "Factura simplificada (ticket)"} emitida.</p>
     <footer><button type="button" class="secundario tk-imprimir">🖨 Imprimir ticket</button><button type="button" class="tk-cerrar">Cerrar</button></footer></div>`;
   $(".tk-imprimir", caja).addEventListener("click", () => tkImprimir(t.id));
+  $$(".tk-tarjeta", caja).forEach((b) => b.addEventListener("click", () => imagenTarjeta(b.dataset.id, b.dataset.codigo)));
   $(".tk-cerrar", caja).addEventListener("click", () => { cerrarNueva(); alCerrar?.(); });
 }
 

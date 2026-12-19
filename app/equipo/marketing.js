@@ -221,11 +221,22 @@ function textoTarjeta(t) {
     + ` ${t.servicio ? "para " + t.servicio : "de " + euros(t.importe)}. Código: ${t.codigo}${t.caduca ? ` · válida hasta el ${fechaCorta(t.caduca)}` : ""}.`;
 }
 
+// Imagen de la tarjeta (diseño de fondo + importe, código y nombres). Se descarga para enviarla o imprimirla.
+async function imagenTarjeta(id, codigo) {
+  const pase = localStorage.getItem("pase");
+  const r = await fetch(`${API}/marketing/tarjetas/${id}/imagen`, { headers: pase ? { Authorization: `Bearer ${pase}` } : {} });
+  if (!r.ok) { alert("No se pudo preparar la imagen"); return; }
+  const url = URL.createObjectURL(await r.blob());
+  return ventanaCaja(`Tarjeta ${esc(codigo)}`, `<img src="${url}" alt="Tarjeta regalo ${esc(codigo)}" style="max-width:100%;border-radius:12px">`,
+    `<a class="boton" href="${url}" download="tarjeta-${esc(codigo)}.png">⬇ Descargar imagen</a>`, "cj-media");
+}
+
 function verTarjeta(t) {
   const caja = $("#mk-detalle-tarjeta");
   const MOV = { alta: "Creada", canje: "Canje", anulacion: "Anulada" };
   caja.innerHTML = `<div class="tarjeta mk-detalle">
     <div class="modulo-cabecera"><h3>${esc(t.codigo)}</h3><span class="mk-estado mk-t-${t.estado}">${ESTADO_TARJETA[t.estado]}</span>
+      <button class="secundario" id="mk-imagen-tarjeta">🖼 Ver imagen</button>
       ${t.movil_para ? botonWhatsApp(t.movil_para, textoTarjeta(t), "Enviar el código por WhatsApp") : ""}
       <button class="enlace" id="mk-cerrar-tarjeta">Cerrar</button></div>
     <p>${t.para ? `Para <b>${esc(t.para)}</b>` : ""}${t.de ? ` · de ${esc(t.de)}` : ""} · ${euros(t.importe)}${t.servicio ? ` (${esc(t.servicio)})` : ""} · le quedan <b>${euros(t.saldo)}</b>${t.caduca ? ` · caduca ${fechaCorta(t.caduca)}` : ""}</p>
@@ -240,6 +251,7 @@ function verTarjeta(t) {
       <td>${euros(m.importe)}</td><td>${esc(m.nota)}</td><td>${esc(m.por)}</td></tr>`).join("")}</tbody></table></div>`;
   caja.scrollIntoView({ block: "nearest" });
   $("#mk-cerrar-tarjeta").addEventListener("click", () => { caja.innerHTML = ""; });
+  $("#mk-imagen-tarjeta").addEventListener("click", () => imagenTarjeta(t.id, t.codigo));
   const recargar = async (nueva) => { await mkTarjetas($("#mk-cuerpo"), $("#mk-buscar-tarjeta")?.value || ""); verTarjeta(nueva); };
   $("#mk-canjear")?.addEventListener("submit", async (e) => {
     e.preventDefault();
