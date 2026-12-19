@@ -49,6 +49,17 @@ FORMA_REGALO = "Tarjeta regalo"
 URL_QR = "https://www2.agenciatributaria.gob.es/wlpl/TIKE-CONT/ValidarQR"
 
 
+def _logo_ticket() -> str:
+    """Logo en blanco y negro (1 bit, para impresora térmica de 80 mm) como imagen incrustada, o vacío si falta."""
+    import base64
+    from pathlib import Path
+    ruta = Path(__file__).parent / "activos" / "logo-ticket.png"
+    return base64.b64encode(ruta.read_bytes()).decode() if ruta.exists() else ""
+
+
+LOGO_TICKET = _logo_ticket()
+
+
 def _c(x) -> Decimal:
     return Decimal(x).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
@@ -643,13 +654,18 @@ def imprimir(ticket_id: int, s: Session = Depends(sesion), _: Quien = Depends(qu
     titulo = "FACTURA RECTIFICATIVA SIMPLIFICADA" if t.tipo == "R5" else "FACTURA SIMPLIFICADA"
     ref = (f"<p>Rectifica: <b>{e(original.numero_serie)}</b> de {original.fecha.strftime('%d/%m/%Y')}<br>Motivo: {e(t.motivo)}</p>"
            if original else "")
+    nombre = t.emisor.get("nombre_comercial", "")
+    if LOGO_TICKET:
+        cabecera = f"<img src='data:image/png;base64,{LOGO_TICKET}' alt='{e(nombre or 'Selfie Beauty')}' style='width:46mm;display:block;margin:0 auto 3px'>"
+    else:
+        cabecera = f"<b style='font-size:15px'>{e(nombre)}</b><br>" if nombre else ""
     cuerpo = f"""<!doctype html><html lang="es"><meta charset="utf-8"><title>{e(t.numero_serie)}</title>
 <style>@page{{size:80mm auto;margin:3mm}}body{{font:12px/1.35 monospace;width:74mm;margin:0 auto;color:#000}}
 h1{{font-size:13px;text-align:center;margin:4px 0}}p{{margin:3px 0}}table{{width:100%;border-collapse:collapse}}td{{vertical-align:top;padding:1px 0}}
 .n{{text-align:right;white-space:nowrap}}hr{{border:0;border-top:1px dashed #000}}.t{{font-size:15px;font-weight:bold}}.c{{text-align:center}}
 .qr{{text-align:center;margin-top:6px}}.qr svg{{width:30mm;height:30mm}}button{{margin:8px 0}}@media print{{button{{display:none}}}}</style>
 <button onclick="print()">Imprimir</button>
-<p class="c">{f"<b style='font-size:15px'>{e(t.emisor['nombre_comercial'])}</b><br>" if t.emisor.get('nombre_comercial') else ""}<b>{e(t.emisor.get('razon_social', ''))}</b><br>NIF {e(t.emisor.get('nif', ''))}<br>{e(t.emisor.get('domicilio', ''))}</p>
+<p class="c">{cabecera}<b>{e(t.emisor.get('razon_social', ''))}</b><br>NIF {e(t.emisor.get('nif', ''))}<br>{e(t.emisor.get('domicilio', ''))}</p>
 <hr><h1>{titulo}</h1><p>Nº <b>{e(t.numero_serie)}</b><br>Fecha {t.fecha.strftime('%d/%m/%Y')} {e(t.fecha_hora[11:16])}</p>{ref}<hr>
 <table>{filas}</table><hr><table><tr class="t"><td>TOTAL</td><td></td><td class="n">{_eur(t.importe_total)}</td></tr></table>
 <p>IVA incluido</p><table>{desg}</table><hr><table>{pagos}</table>
