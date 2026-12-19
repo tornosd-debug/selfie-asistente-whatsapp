@@ -1088,3 +1088,14 @@ def test_completar_ficha_no_pisa_lo_que_ya_hay(entorno):
     a = Asistente(settings, koibox, store, claude=FakeClaude([]), fichas=nucleo)
     a._completar_ficha("34600111222", {"apellido2": "Ruiz", "fecha_nacimiento": "1990-05-17"})
     assert fk.parches == [("/api/clientes/7/", {"apellido2": "Ruiz"})]
+
+
+def test_ficha_nueva_en_koibox_se_ve_aunque_la_copia_solo_tenga_una(entorno):
+    fk, koibox, settings, store = entorno
+    fk.clientes.append({"id": 8, "nombre": "Carmen", "apellido1": "Ruiz", "movil": "600111222"})
+    a = Asistente(settings, koibox, store, claude=FakeClaude([]),
+                  fichas=NucleoDatos({"nacimiento": False, "apellido2": False, "ficha_igual": False}))
+    fichas, _ = a._fichas_y_elegida("34600111222")
+    assert {f["koibox_id"] for f in fichas} == {7, 8}
+    with pytest.raises(ValueError, match="varias fichas"):
+        a._cliente("34600111222")
