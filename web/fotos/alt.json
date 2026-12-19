@@ -1,11 +1,11 @@
 {
- "depilacion-laser": "Sesión de depilación láser en una pierna",
- "peluqueria": "Lavado de cabello en el salón",
+ "depilacion-laser": "Equipo de depilación láser de diodo en cabina",
+ "peluqueria": "Aplicación de color a mechones en el salón de peluquería",
  "estetica-facial": "Tratamiento facial con aparatología en los labios",
- "estetica-corporal": "Utensilios de madera para maderoterapia",
+ "estetica-corporal": "Cabina con presoterapia",
  "cejas-y-pestanas": "Diseño de cejas",
- "unas": "Pedicura en cabina",
+ "unas": "Mostrador de manicura con carta de colores y lámpara",
  "centro-fachada": "Fachada del centro Selfie Beauty en la calle Luis Montoto, Sevilla",
  "centro-sala": "Sala de espera del centro",
- "centro-recepcion": "Zona de productos y recepción del centro"
+ "centro-salon": "Zona de peluquería del centro, con luz natural"
 }

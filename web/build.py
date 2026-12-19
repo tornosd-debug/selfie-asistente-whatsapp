@@ -96,16 +96,16 @@ def pagina(ruta, titulo, desc, cuerpo, schema="", indexar=True):
 <link rel="canonical" href="{url}">{'' if indexar else '<meta name="robots" content="noindex">'}
 <meta property="og:type" content="website"><meta property="og:title" content="{e(titulo)}"><meta property="og:description" content="{e(desc)}">
 <meta property="og:url" content="{url}"><meta property="og:locale" content="es_ES"><meta property="og:site_name" content="Selfie Beauty Sevilla"><meta property="og:image" content="{DOMINIO}/og.png">
-<meta name="theme-color" content="#2d1a24"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#2d1a24"><link rel="icon" href="/marca/favicon-32.png" type="image/png" sizes="32x32"><link rel="apple-touch-icon" href="/marca/apple-touch-icon.png">
 <link rel="stylesheet" href="/style.css">{schema}</head><body>
 <a class="skip" href="#main">Ir al contenido</a>
 <div class="promo">Nueva clienta: 10% de descuento en tu primera visita. <a href="{RESERVAR}">Reserva online</a> o llama al <a href="tel:{TEL}">{TEL_HUMANO}</a></div>
-<header><nav class="nav" aria-label="Principal"><a class="logo" href="/">Selfie <small>Beauty · Sevilla</small></a>
+<header><nav class="nav" aria-label="Principal"><a class="logo" href="/" aria-label="Selfie Beauty Sevilla, inicio"><img src="/marca/logo-negro.png" width="92" height="50" alt="Selfie Beauty"></a>
 <button class="menu" id="menu" aria-expanded="false" aria-controls="links">Menú</button><div class="links" id="links">{nav}</div>
 <a class="btn" href="{RESERVAR}">Reservar cita</a></nav></header>
 <main id="main">{cuerpo}</main>
 <footer class="band"><div class="in"><div class="cols">
-<div><div class="logo">Selfie</div><p class="small">Centro de estética y peluquería en Nervión, Sevilla, desde 2001.</p></div>
+<div><div class="logo"><img src="/marca/logo-blanco.png" width="110" height="60" alt="Selfie Beauty" loading="lazy"></div><p class="small">Centro de estética y peluquería en Nervión, Sevilla, desde 2001.</p></div>
 <div><h3>Tratamientos</h3><ul>{fcats}</ul></div>
 <div><h3>Centro</h3><ul><li><a href="/tecnologia/">Tecnología</a></li><li><a href="/nutricion/">Nutrición</a></li><li><a href="/tarifas/">Tarifas 2026</a></li><li><a href="/tarjeta-regalo/">Tarjeta regalo</a></li><li><a href="/centro/">Cómo llegar</a></li><li><a href="{MIS_CITAS}">Mis citas</a></li></ul></div>
 <div><h3>Contacto</h3><ul><li><a href="tel:{TEL}">{TEL_HUMANO}</a></li><li><a href="{wa('Hola, quería información')}">WhatsApp {TEL_HUMANO}</a></li><li><a href="mailto:info@selfie-beauty.com">info@selfie-beauty.com</a></li><li>C/ Luis Montoto 24, 41018 Sevilla</li><li>L–V 10:00–20:30 · S 9:00–14:30</li></ul></div>
@@ -124,7 +124,7 @@ def migas(*partes):
 
 SCHEMA_SALON = f"""<script type="application/ld+json">{json.dumps({
     "@context": "https://schema.org", "@type": "BeautySalon", "name": "Selfie Beauty Sevilla", "url": DOMINIO + "/",
-    "telephone": TEL, "email": "info@selfie-beauty.com", "foundingDate": "2001",
+    "logo": DOMINIO + "/marca/logo-negro.png", "image": DOMINIO + "/og.png", "telephone": TEL, "email": "info@selfie-beauty.com", "foundingDate": "2001",
     "address": {"@type": "PostalAddress", "streetAddress": "Calle Luis Montoto 24", "postalCode": "41018", "addressLocality": "Sevilla", "addressCountry": "ES"},
     "geo": {"@type": "GeoCoordinates", "latitude": 37.3877374, "longitude": -5.9818724},
     "openingHoursSpecification": [
@@ -145,7 +145,7 @@ def visita():
 
 def tarjetas():
     return "".join(
-        f'<a class="card" href="/tratamientos/{SLUG[c["id"]]}/"><div class="ic">{ICON[c["id"]]}</div><h3>{c["name"]}</h3><p class="muted small">{c["short"]}</p><div class="from">Desde {eur(minimo(c))}</div></a>' for c in C)
+        f'<a class="card" href="/tratamientos/{SLUG[c["id"]]}/">{imagen(SLUG[c["id"]], "(min-width: 900px) 280px, 90vw") or f'<div class="ic">{ICON[c["id"]]}</div>'}<h3>{c["name"]}</h3><p class="muted small">{c["short"]}</p><div class="from">Desde {eur(minimo(c))}</div></a>' for c in C)
 
 
 def inicio():
@@ -247,7 +247,7 @@ def centro():
 <p>Selfie Beauty es un centro de estética y peluquería de barrio, con un equipo de cinco profesionales y clientas que vienen desde hace años. Aquí te puedes hacer las uñas, el color y el láser en la misma tarde.</p>
 <h2>Nuestra historia</h2>
 <ul class="list"><li><b>2001.</b> Abrimos en Nervión, en otro local, con estética básica.</li><li><b>2003.</b> Nos mudamos al local actual de la calle Luis Montoto.</li><li><b>2008.</b> Reformamos el centro por completo para añadir la peluquería.</li><li><b>2019.</b> Dejamos la franquicia con la que trabajábamos y pasamos a la estética avanzada, para ofrecer lo que nos pedían las clientas.</li><li><b>2020.</b> Nace nuestra propia identidad: Selfie Beauty.</li></ul>
-<div class="galeria dos">{imagen("centro-sala", "(min-width: 900px) 430px, 50vw")}{imagen("centro-recepcion", "(min-width: 900px) 430px, 50vw")}</div>
+<div class="galeria dos">{imagen("centro-sala", "(min-width: 900px) 430px, 50vw")}{imagen("centro-salon", "(min-width: 900px) 430px, 50vw")}</div>
 <h2>Cómo trabajamos</h2>
 <p>Investigación, tecnología y calidad en el servicio. Empezamos con una valoración personalizada y te aconsejamos el tratamiento que mejor te va, con una idea de la belleza natural y armoniosa. El equipo se forma de forma continua y trabaja con aparatología moderna y los más altos estándares de seguridad.</p></div></section>{visita()}"""
     pagina("/centro/", "El centro y cómo llegar | Selfie Beauty Sevilla", "Selfie Beauty está en la calle Luis Montoto 24, en Nervión (Sevilla), desde 2003. Conoce nuestra historia, el horario de lunes a sábado y cómo llegar.", cuerpo, SCHEMA_SALON)
@@ -286,6 +286,7 @@ def legales():
 def tecnicos():
     for f in ("style.css", "app.js", "favicon.svg", "og.png"):
         shutil.copy(AQUI / "assets" / f, SALIDA / f)
+    shutil.copytree(AQUI / "assets" / "marca", SALIDA / "marca")
     rutas = ["/", "/tratamientos/", "/tecnologia/", "/nutricion/", "/tarifas/", "/tarjeta-regalo/", "/centro/", "/privacidad/", "/aviso-legal/", "/cookies/"] + [f"/tratamientos/{s}/" for s in SLUG.values()]
     (SALIDA / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "".join(f"<url><loc>{DOMINIO}{r}</loc></url>\n" for r in rutas) + "</urlset>\n", encoding="utf-8")
     (SALIDA / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {DOMINIO}/sitemap.xml\n", encoding="utf-8")

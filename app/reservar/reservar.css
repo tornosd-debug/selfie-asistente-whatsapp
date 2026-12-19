@@ -72,3 +72,5 @@ button#siguiente:disabled { opacity: .45; cursor: not-allowed; }
 .cita .acciones { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
 .boton.peligro { background: #fbe9e7; color: var(--error); }
 .salir { background: none; border: 0; color: var(--suave); font: inherit; text-decoration: underline; cursor: pointer; margin-top: 1rem; }
+
+.cabecera .logo { height: 34px; width: auto; align-self: center; }

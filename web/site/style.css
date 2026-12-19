@@ -127,3 +127,8 @@ footer ul{list-style:none;padding:0;margin:0;display:grid;gap:8px}
 .galeria img{width:100%}
 .galeria.dos{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin:1.5rem 0}
 .galeria.dos img{aspect-ratio:4/3;object-fit:cover;margin:0}
+
+.card img{aspect-ratio:4/3;object-fit:cover;width:100%;margin:0 0 6px;border-radius:14px}
+
+.logo img{display:block;height:auto;margin:0;border-radius:0}
+nav .logo img{height:50px;width:auto}
