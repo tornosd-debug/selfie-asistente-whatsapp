@@ -751,7 +751,7 @@ async function cargarRecursosAdmin() {
       <div><span class="muestra" style="background:${/^#[0-9a-f]{3,8}$/i.test(r.color) ? r.color : "transparent"}"></span>
         <b>${esc(r.nombre)}</b> <small class="nota">capacidad ${r.capacidad}${r.activo ? "" : " · desactivado"}${r.de_koibox ? " · de Koibox" : ""}</small><br>
         <small class="nota">${r.servicios.length ? esc(r.servicios.map((s) => s.nombre).join(", ")) : "Sin servicios asignados"}</small></div>
-      ${r.de_koibox ? `<small class="nota">Se cambia en Koibox</small>` : `<button class="secundario" data-recurso="${r.id}">Editar</button>`}
+      <button class="secundario" data-recurso="${r.id}">Editar</button>
     </div>`).join("") || `<p class="nota">Aún no hay cabinas ni equipos. Llegan solos con la copia de Koibox, o créalos aquí.</p>`;
   $$("[data-recurso]", caja).forEach((b) => b.addEventListener("click", () => editarRecurso(lista.find((r) => r.id === Number(b.dataset.recurso)))));
 }
@@ -766,6 +766,7 @@ function editarRecurso(r) {
   f.color.value = /^#[0-9a-f]{6}$/i.test(r?.color || "") ? r.color : "#8a6d5a";
   f.activo.checked = r ? r.activo : true;
   $(".fila-activa", f).hidden = !r;
+  $("#borrar-recurso").hidden = !r;
   $(".buscar-servicio", f).value = "";
   $("#error-recurso").textContent = "";
   elegidosRecurso = selectorServicios(f, r ? r.servicios.map((s) => s.id) : []);
@@ -774,6 +775,24 @@ function editarRecurso(r) {
 
 $("#nuevo-recurso").addEventListener("click", () => editarRecurso(null));
 $("#cancelar-recurso").addEventListener("click", () => { $("#form-recurso").hidden = true; });
+$("#borrar-recurso").addEventListener("click", async () => {
+  const f = $("#form-recurso");
+  const error = $("#error-recurso");
+  try {
+    const uso = await api(`/recursos/${f.dataset.id}/uso`);
+    const avisos = [];
+    if (uso.consentimientos.length) avisos.push(`Tiene asignados estos consentimientos, que dejarán de pedirse por este equipo: ${uso.consentimientos.join(", ")}.`);
+    if (uso.citas_futuras) avisos.push(`Hay ${uso.citas_futuras} citas de hoy en adelante que lo usan (las citas se quedan, sin el equipo en los avisos de ocupación).`);
+    if (uso.servicios) avisos.push(`Dejará de estar asignado a ${uso.servicios} servicios.`);
+    if (!window.confirm(`¿Borrar «${f.nombre.value}»?\n\n${avisos.join("\n") || "No tiene consentimientos ni citas próximas."}`)) return;
+    await api(`/recursos/${f.dataset.id}?confirmar=true`, { method: "DELETE" });
+    f.hidden = true;
+    servicios = null;
+    cargarRecursosAdmin();
+  } catch (err) {
+    error.textContent = err.message;
+  }
+});
 $("#form-recurso").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = e.target;

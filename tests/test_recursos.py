@@ -71,7 +71,6 @@ def test_api_recursos_propios(cliente_api):
     lista = c.get("/api/v1/recursos", headers=entrar(c)).json()
     de_koibox = next(r for r in lista if r["de_koibox"])
     assert c.post("/api/v1/recursos", headers=entrar(c), json={"nombre": "Cabina 3"}).status_code == 403
-    assert c.patch(f"/api/v1/recursos/{de_koibox['id']}", headers=ADMIN, json={"capacidad": 3}).status_code == 409
     with n.sesiones() as s:
         laser = s.scalar(select(Servicio).where(Servicio.koibox_id == 1)).id
     r = c.post("/api/v1/recursos", headers=ADMIN,
@@ -122,3 +121,36 @@ def test_olivia_no_da_horas_con_la_cabina_llena(cliente_api):
         equipo.capacidad = 5
         s.commit()
     assert n.horas_sin_recurso(MANANA, [1], ["10:00"], 45) == set()
+
+
+def test_editar_y_borrar_equipos_de_koibox_sin_que_la_copia_los_pise(cliente_api):
+    from app.nucleo.modelos import PlantillaConsentimiento, VersionConsentimiento
+    fk, n, c = cliente_api
+    con_recursos(fk)
+    n.sync.lector._http = httpx.Client(transport=httpx.MockTransport(lambda r: fk.handler(r)))
+    n.sync.catalogo()
+    crear(c)
+    lista = c.get("/api/v1/recursos", headers=entrar(c)).json()
+    laser = next(r for r in lista if r["nombre"] == "Láser diodo")
+    assert c.patch(f"/api/v1/recursos/{laser['id']}", headers=entrar(c), json={"capacidad": 3}).status_code == 403
+    r = c.patch(f"/api/v1/recursos/{laser['id']}", headers=ADMIN, json={"nombre": "Láser LXD", "capacidad": 3}).json()
+    assert r["nombre"] == "Láser LXD" and r["gestion_local"] is True
+    n.sync.catalogo()  # la copia no lo renombra ni le cambia la capacidad
+    r = next(x for x in c.get("/api/v1/recursos", headers=ADMIN).json() if x["id"] == laser["id"])
+    assert r["nombre"] == "Láser LXD" and r["capacidad"] == 3
+
+    # Un consentimiento asignado al equipo: borrar pide confirmar y lo desasigna
+    p = c.post("/api/v1/consentimientos", headers=ADMIN,
+               json={"nombre": "Láser equipo", "texto": "Texto del consentimiento de láser por equipo.",
+                     "recurso_ids": [laser["id"]]}).json()
+    uso = c.get(f"/api/v1/recursos/{laser['id']}/uso", headers=ADMIN).json()
+    assert uso["consentimientos"] == ["Láser equipo"]
+    assert c.delete(f"/api/v1/recursos/{laser['id']}", headers=entrar(c)).status_code == 403
+    assert c.delete(f"/api/v1/recursos/{laser['id']}", headers=ADMIN).status_code == 409
+    assert c.delete(f"/api/v1/recursos/{laser['id']}?confirmar=true", headers=ADMIN).json()["ok"] is True
+    assert all(x["id"] != laser["id"] for x in c.get("/api/v1/recursos", headers=ADMIN).json())
+    assert next(x for x in c.get("/api/v1/consentimientos", headers=ADMIN).json() if x["id"] == p["id"])["recursos"] == []
+    assert c.delete(f"/api/v1/recursos/{laser['id']}?confirmar=true", headers=ADMIN).status_code == 404
+    n.sync.catalogo()  # y la copia de Koibox no lo vuelve a crear
+    assert all(x["id"] != laser["id"] for x in c.get("/api/v1/recursos", headers=ADMIN).json())
+    assert all(x["nombre"] != "Láser LXD" for x in c.get("/api/v1/recursos", headers=ADMIN).json())
