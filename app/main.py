@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from .assistant import Asistente
 from .config import Settings
 from .koibox import KoiboxClient
+from .reservas import router as router_reservas
 from .nucleo.api import router as router_nucleo
 from .nucleo.bonos import router as router_bonos
 from .nucleo.buscador import router as router_buscador
@@ -47,6 +48,7 @@ log = logging.getLogger("selfie")
 
 app = FastAPI(title="Selfie Beauty · asistente de WhatsApp y núcleo de gestión")
 app.include_router(router_nucleo)
+app.include_router(router_reservas)
 app.include_router(router_equipo)
 app.include_router(router_centralita)
 app.include_router(router_salud)
@@ -65,6 +67,11 @@ def pagina_firma(token: str) -> Response:
     return FileResponse(os.path.join(os.path.dirname(__file__), "equipo", "firmar.html"),
                         headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
                                  "X-Robots-Tag": "noindex"})
+@app.get("/reservar", include_in_schema=False)
+def reservar_sin_barra() -> RedirectResponse:
+    return RedirectResponse("/reservar/")
+
+
 @app.get("/equipo", include_in_schema=False)
 def equipo_sin_barra() -> RedirectResponse:
     return RedirectResponse("/equipo/")
@@ -75,12 +82,17 @@ app.mount("/equipo", StaticFiles(directory=os.path.join(os.path.dirname(__file__
           name="equipo")
 
 
+# Reservas para clientas (web adaptable, sin tiendas de apps). Habla con /api/reservas.
+app.mount("/reservar", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "reservar"), html=True),
+          name="reservar")
+
+
 @app.middleware("http")
 async def equipo_sin_cache_vieja(request: Request, call_next):
     """La app del equipo se revalida en cada carga: tras un despliegue se ve la versión nueva sin
     tener que forzar la recarga (el navegador solo baja lo que ha cambiado)."""
     respuesta = await call_next(request)
-    if request.url.path.startswith("/equipo/"):
+    if request.url.path.startswith(("/equipo/", "/reservar/")):
         respuesta.headers["Cache-Control"] = "no-cache"
     return respuesta
 
