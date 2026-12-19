@@ -199,6 +199,19 @@ class Bloqueo(Base):
     titulo: Mapped[str] = mapped_column(String(200), default="")
 
 
+class Ausencia(Base):
+    """Días enteros en que una profesional no está (vacaciones, asuntos propios, baja…): `desde` y `hasta`
+    incluidos. Quita sus huecos en la agenda, en WhatsApp y en /reservar/. No toca el registro de jornada
+    (art. 34.9 ET): ese lo confirma cada trabajadora."""
+    __tablename__ = "ausencias"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profesional_id: Mapped[int] = mapped_column(ForeignKey("profesionales.id"), index=True)
+    desde: Mapped[date] = mapped_column(Date, index=True)
+    hasta: Mapped[date] = mapped_column(Date, index=True)
+    tipo: Mapped[str] = mapped_column(String(20), default="vacaciones")  # vacaciones | asuntos | baja | otro
+    nota: Mapped[str] = mapped_column(String(200), default="")
+
+
 DIAS_CLIENTA_NUEVA = 92  # «menos de 3 meses»
 
 

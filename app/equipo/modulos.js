@@ -119,8 +119,10 @@ function error(caja, err) {
         <button id="semana-siguiente" class="secundario" aria-label="Semana siguiente">›</button>
         <button id="semana-hoy" class="secundario">Esta semana</button>
       </div>
-      <p class="nota">Turnos, bloqueos y cuánto del turno está ya ocupado con citas. Se cambian en Koibox mientras la agenda siga allí.</p>
+      <p class="nota">Turnos (también partidos), vacaciones, bloqueos y cuánto del turno está ocupado con citas. Pulsa «Editar» en una profesional para cambiar su semana y repetirla.</p>
+      <div id="editor-horario" class="tarjeta editor-horario" hidden></div>
       <div id="horarios" class="modulo-cuerpo"></div>
+      <div id="ausencias" class="tarjeta ausencias" hidden></div>
       <details class="tarjeta plantilla-equipo" id="caja-plantilla" hidden>
         <summary>Quién trabaja en el centro (administración)</summary>
         <p class="nota">Quita la marca a quien ya no trabaja: desaparece de la agenda, los horarios y el catálogo. No se borra nada; sus citas y ventas pasadas siguen a su nombre y puedes volver a marcarla.</p>
@@ -489,15 +491,16 @@ async function cargarHorarios(conPlantilla = true) {
   const caja = $("#horarios");
   let datos;
   try { datos = await api(`/horarios/semana?fecha=${mod.semana}`); } catch (err) { return error(caja, err); }
+  mod.datosSemana = datos;
   $("#titulo-semana").textContent = `Semana ${datos.semana} · ${fechaCorta(datos.dias[0])} – ${fechaCorta(datos.dias[6])}`;
   const hoy = hoyISO();
   caja.innerHTML = `
     <table class="tabla horarios">
       <thead><tr><th>Profesional</th>${datos.dias.map((d) => `<th class="${d === hoy ? "hoy" : ""}">${esc(fechaLarga(d))}</th>`).join("")}<th>Semana</th></tr></thead>
       <tbody>${datos.profesionales.map((p) => `
-        <tr><td><span class="muestra" style="background:${/^#[0-9a-f]{3,8}$/i.test(p.color) ? p.color : "transparent"}"></span><b>${esc(p.profesional)}</b>${p.sin_horario ? `<br><small class="nota">sin horario copiado</small>` : ""}</td>
+        <tr><td><span class="muestra" style="background:${/^#[0-9a-f]{3,8}$/i.test(p.color) ? p.color : "transparent"}"></span><b>${esc(p.profesional)}</b>${p.sin_horario ? `<br><small class="nota">sin horario</small>` : ""}${esAdmin() ? `<br><button class="secundario pequeno" data-editar-horario="${p.profesional_id}">Editar</button>` : ""}</td>
         ${p.dias.map((d) => `<td class="${d.trabaja ? "" : "libra"} ${d.fecha === hoy ? "hoy" : ""}">
-          ${d.centro ? `<small class="nota">🏬 ${esc(d.centro)}</small><br>` : ""}${d.trabaja ? d.tramos.map((t) => `${esc(t[0])}–${esc(t[1])}`).join("<br>") : `<small class="nota">Libra</small>`}
+          ${d.centro ? `<small class="nota">🏬 ${esc(d.centro)}</small><br>` : ""}${d.ausencia ? `<div class="ausente">🏖 ${esc(TIPOS_AUSENCIA[d.ausencia.tipo] || "Ausente")}${d.ausencia.nota ? ` · ${esc(d.ausencia.nota)}` : ""}</div>` : d.trabaja ? d.tramos.map((t) => `${esc(t[0])}–${esc(t[1])}`).join("<br>") : `<small class="nota">Libra</small>`}
           ${d.bloqueos.map((b) => `<div class="bloqueo">⛔ ${esc(b.inicio || "")}–${esc(b.fin || "")} ${esc(b.titulo)}</div>`).join("")}
           ${d.citas ? `<div class="ocupacion" title="${d.minutos_citas} min de citas de ${d.minutos_turno} min de turno">
             <span style="width:${Math.min(d.ocupacion_pct ?? 100, 100)}%"></span></div><small class="nota">${d.citas} citas${d.ocupacion_pct != null ? ` · ${d.ocupacion_pct} %` : ""}</small>` : ""}
@@ -505,6 +508,7 @@ async function cargarHorarios(conPlantilla = true) {
         <td>${numero(p.horas_semana, 1)} h${p.ocupacion_pct != null ? `<br><small class="nota">${p.ocupacion_pct} % ocupado</small>` : ""}</td></tr>`).join("")}
       </tbody>
     </table>`;
+  if (typeof montarEdicionHorarios === "function") montarEdicionHorarios(caja);
 }
 
 // --- Cifras (estadísticas) ----------------------------------------------------------

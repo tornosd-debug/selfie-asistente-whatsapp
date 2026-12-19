@@ -1,14 +1,16 @@
-"""Horarios del equipo por semana, como en Koibox: turnos de cada profesional, bloqueos (comida, médico,
-formación…) y cuánto de su turno tiene ya ocupado con citas.
+"""Horarios del equipo por semana: turnos de cada profesional (con turnos partidos), bloqueos (comida, médico,
+formación…), ausencias (vacaciones, asuntos propios, baja) y cuánto de su turno tiene ya ocupado con citas.
 
-Solo lectura: mientras la agenda siga en Koibox, los horarios y bloqueos se cambian allí y aquí llegan
-con la copia (semanas próximas cada noche, bloqueos de hoy a 120 días).
+Los turnos y las ausencias se editan aquí (administración) y se pueden repetir varias semanas de golpe. Lo que se
+escribe aquí gana a la copia de Koibox, que sigue llegando cada noche pero solo rellena las semanas sin horario propio.
+Nada de esto rellena el registro de jornada (art. 34.9 ET): ese lo confirma cada trabajadora.
 """
 
 from __future__ import annotations
 
 import re
 from datetime import date, timedelta
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -16,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from .api import Quien, sesion, solo_admin
-from .modelos import Bloqueo, Cita, DiaEspecial, Horario, Profesional
+from .modelos import Ausencia, Bloqueo, Cita, DiaEspecial, Horario, Profesional
 
 router = APIRouter(prefix="/api/v1", tags=["horarios"])
 DIAS = ("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")
@@ -82,15 +84,27 @@ def dia_del_centro(s: Session, dia: date) -> DiaCentro:
                      _min(d.hora_cierre) if d.hora_cierre else None)
 
 
+def _num(x: str) -> int | None:
+    return int(x) if (x or "").strip().isdigit() else None
+
+
 def _horario_de_semana(horarios: list[Horario], anio: int, semana: int) -> Horario | None:
-    """El de esa semana si lo hay; si no, el horario por defecto (sin año ni semana)."""
-    def num(x: str) -> int | None:
-        return int(x) if (x or "").strip().isdigit() else None
-    de_semana = [h for h in horarios if num(h.anio) == anio and num(h.semana) == semana]
-    if de_semana:
-        return de_semana[-1]
-    por_defecto = [h for h in horarios if not (h.anio or "").strip() and not (h.semana or "").strip()]
-    return por_defecto[-1] if por_defecto else None
+    """El horario que vale esa semana. Los escritos en OlivIA (sin id de Koibox) ganan a los copiados; dentro de
+    cada grupo, el de esa semana gana al «por defecto» (sin año ni semana)."""
+    for propios in (True, False):
+        grupo = [h for h in horarios if (h.koibox_id is None) == propios]
+        de_semana = [h for h in grupo if _num(h.anio) == anio and _num(h.semana) == semana]
+        if de_semana:
+            return de_semana[-1]
+        por_defecto = [h for h in grupo if not (h.anio or "").strip() and not (h.semana or "").strip()]
+        if por_defecto:
+            return por_defecto[-1]
+    return None
+
+
+def ausentes_el(s: Session, dia: date) -> set[int]:
+    """Ids de las profesionales con vacaciones, baja o asuntos propios ese día."""
+    return set(s.scalars(select(Ausencia.profesional_id).where(Ausencia.desde <= dia, Ausencia.hasta >= dia)))
 
 
 @router.get("/horarios/semana")
@@ -109,6 +123,12 @@ def semana(fecha: date | None = None, s: Session = Depends(sesion)) -> dict:
     for b in s.scalars(select(Bloqueo).where(Bloqueo.fecha >= dias[0], Bloqueo.fecha <= dias[-1])
                        .order_by(Bloqueo.hora_inicio)):
         bloqueos.setdefault((b.profesional_id, b.fecha), []).append(b)
+    ausencias: dict[tuple[int, date], Ausencia] = {}
+    for a in s.scalars(select(Ausencia).where(Ausencia.desde <= dias[-1], Ausencia.hasta >= dias[0])
+                       .order_by(Ausencia.id)):
+        for d in dias:
+            if a.desde <= d <= a.hasta:
+                ausencias[(a.profesional_id, d)] = a
     ocupado: dict[tuple[int, date], int] = {}
     citas: dict[tuple[int, date], int] = {}
     for c in s.scalars(select(Cita).options(selectinload(Cita.estado), selectinload(Cita.servicios))
@@ -127,7 +147,11 @@ def semana(fecha: date | None = None, s: Session = Depends(sesion)) -> dict:
         celdas, total_turno, total_ocupado = [], 0, 0
         for i, d in enumerate(dias):
             tramos = [t for t in ((h.tramos or {}).get(DIAS[i]) or []) if t and len(t) == 2] if h else []
-            if centro[d].tipo:
+            base = [list(x) for x in tramos]
+            aus = ausencias.get((p.id, d))
+            if aus:
+                tramos = []
+            elif centro[d].tipo:
                 tramos = [[_hhmm_min(a), _hhmm_min(b)] for a, b in centro[d].recortar(
                     [(_min(x[0]), _min(x[1])) for x in tramos if _min(x[0]) is not None and _min(x[1]) is not None])]
             minutos = sum(max((_min(b) or 0) - (_min(a) or 0), 0) for a, b in tramos)
@@ -139,7 +163,8 @@ def semana(fecha: date | None = None, s: Session = Depends(sesion)) -> dict:
             total_turno += disponible
             total_ocupado += oc
             celdas.append({
-                "fecha": d.isoformat(), "tramos": tramos, "trabaja": bool(tramos),
+                "fecha": d.isoformat(), "tramos": tramos, "trabaja": bool(tramos), "tramos_base": base,
+                "ausencia": {"id": aus.id, "tipo": aus.tipo, "nota": aus.nota} if aus else None,
                 "centro": centro[d].texto() or None, "centro_cerrado": centro[d].cerrado,
                 "bloqueos": [{"inicio": b.hora_inicio.strftime("%H:%M") if b.hora_inicio else None,
                               "fin": b.hora_fin.strftime("%H:%M") if b.hora_fin else None, "titulo": b.titulo}
@@ -148,7 +173,7 @@ def semana(fecha: date | None = None, s: Session = Depends(sesion)) -> dict:
                 "ocupacion_pct": round(oc / disponible * 100) if disponible else None,
             })
         filas.append({"profesional_id": p.id, "profesional": p.nombre, "color": p.color,
-                      "sin_horario": h is None, "dias": celdas, "horas_semana": round(total_turno / 60, 1),
+                      "sin_horario": h is None, "horario_propio": bool(h and h.koibox_id is None), "dias": celdas, "horas_semana": round(total_turno / 60, 1),
                       "ocupacion_pct": round(total_ocupado / total_turno * 100) if total_turno else None})
     return {"semana": num_semana, "anio": anio, "dias": [d.isoformat() for d in dias], "profesionales": filas}
 
@@ -168,3 +193,117 @@ def cambiar_profesional(profesional_id: int, d: DatosProfesional, _: Quien = Dep
     p.activa = d.activa
     s.commit()
     return {"id": p.id, "koibox_id": p.koibox_id, "nombre": p.nombre, "color": p.color, "activa": p.activa}
+
+
+# --- Edición (administración) -----------------------------------------------------
+
+TIPOS_AUSENCIA = ("vacaciones", "asuntos", "baja", "otro")
+MAX_TURNOS_DIA = 4
+MAX_SEMANAS = 104
+
+
+class DatosSemana(BaseModel):
+    fecha: date  # cualquier día de la semana que se edita
+    # {"lunes": [["09:00", "14:00"], ["16:00", "20:00"]], ...}: varios turnos por día = horario partido
+    tramos: dict[str, list[list[str]]]
+    semanas: int = 1  # cuántas semanas seguidas lleva este mismo horario (1 = solo esta)
+
+
+def _limpiar_tramos(tramos: dict[str, list[list[str]]]) -> dict[str, list[list[str]]]:
+    limpio: dict[str, list[list[str]]] = {}
+    for dia in DIAS:
+        lista = []
+        for t in tramos.get(dia) or []:
+            if len(t) != 2 or not re.fullmatch(r"\d{1,2}:\d{2}", t[0] or "") or not re.fullmatch(r"\d{1,2}:\d{2}", t[1] or ""):
+                raise HTTPException(400, f"{dia.capitalize()}: usa horas con formato 09:00")
+            a, b = _min(t[0]), _min(t[1])
+            if a is None or b is None or a >= 24 * 60 or b > 24 * 60 or a >= b:
+                raise HTTPException(400, f"{dia.capitalize()}: el turno {t[0]}–{t[1]} no tiene sentido (la salida va después de la entrada)")
+            lista.append((a, b))
+        lista.sort()
+        for (a1, b1), (a2, b2) in zip(lista, lista[1:]):
+            if a2 < b1:
+                raise HTTPException(400, f"{dia.capitalize()}: dos turnos se pisan ({_hhmm_min(a1)}–{_hhmm_min(b1)} y {_hhmm_min(a2)}–{_hhmm_min(b2)})")
+        if len(lista) > MAX_TURNOS_DIA:
+            raise HTTPException(400, f"{dia.capitalize()}: como mucho {MAX_TURNOS_DIA} turnos al día")
+        if lista:
+            limpio[dia] = [[_hhmm_min(a), _hhmm_min(b)] for a, b in lista]
+    return limpio
+
+
+@router.put("/horarios/profesional/{profesional_id}")
+def guardar_semana(profesional_id: int, d: DatosSemana, _: Quien = Depends(solo_admin),
+                   s: Session = Depends(sesion)) -> dict:
+    """Escribe los turnos de una profesional para una semana y, si se pide, para las siguientes (repetir).
+    Una semana sin ningún turno es «libra toda la semana». No cambia las semanas anteriores."""
+    p = s.get(Profesional, profesional_id)
+    if p is None:
+        raise HTTPException(404, "No existe esa profesional")
+    if not 1 <= d.semanas <= MAX_SEMANAS:
+        raise HTTPException(400, f"Repite entre 1 y {MAX_SEMANAS} semanas")
+    tramos = _limpiar_tramos(d.tramos)
+    lunes = d.fecha - timedelta(days=d.fecha.weekday())
+    existentes = list(s.scalars(select(Horario).where(Horario.profesional_id == p.id, Horario.koibox_id.is_(None))))
+    for i in range(d.semanas):
+        anio, num, _d = (lunes + timedelta(weeks=i)).isocalendar()
+        fila = next((h for h in existentes if _num(h.anio) == anio and _num(h.semana) == num), None)
+        if fila is None:
+            fila = Horario(profesional_id=p.id, anio=str(anio), semana=f"{num:02d}")
+            s.add(fila)
+        fila.tramos = tramos
+    s.commit()
+    hasta = lunes + timedelta(weeks=d.semanas) - timedelta(days=1)
+    return {"ok": True, "desde": lunes.isoformat(), "hasta": hasta.isoformat(), "semanas": d.semanas}
+
+
+class DatosAusencia(BaseModel):
+    profesional_id: int
+    desde: date
+    hasta: date
+    tipo: Literal["vacaciones", "asuntos", "baja", "otro"] = "vacaciones"
+    nota: str = ""
+
+
+def _ausencia(a: Ausencia, nombre: str = "") -> dict:
+    return {"id": a.id, "profesional_id": a.profesional_id, "profesional": nombre, "desde": a.desde.isoformat(),
+            "hasta": a.hasta.isoformat(), "tipo": a.tipo, "nota": a.nota}
+
+
+@router.get("/ausencias")
+def listar_ausencias(desde: date | None = None, hasta: date | None = None, s: Session = Depends(sesion)) -> list[dict]:
+    desde = desde or date.today()
+    consulta = select(Ausencia, Profesional.nombre).join(Profesional, Profesional.id == Ausencia.profesional_id).where(
+        Ausencia.hasta >= desde).order_by(Ausencia.desde)
+    if hasta:
+        consulta = consulta.where(Ausencia.desde <= hasta)
+    return [_ausencia(a, n) for a, n in s.execute(consulta)]
+
+
+@router.post("/ausencias")
+def crear_ausencia(d: DatosAusencia, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+    """Marca días de vacaciones (u otra ausencia). Avisa de las citas que ya tiene esa profesional en esas fechas:
+    no se mueven solas, hay que cambiarlas a otra empleada o avisar a la clienta."""
+    if s.get(Profesional, d.profesional_id) is None:
+        raise HTTPException(404, "No existe esa profesional")
+    if d.hasta < d.desde:
+        raise HTTPException(400, "El último día no puede ser anterior al primero")
+    if (d.hasta - d.desde).days > 366:
+        raise HTTPException(400, "Una ausencia no puede pasar de un año")
+    a = Ausencia(profesional_id=d.profesional_id, desde=d.desde, hasta=d.hasta, tipo=d.tipo, nota=d.nota.strip()[:200])
+    s.add(a)
+    citas = [c for c in s.scalars(select(Cita).options(selectinload(Cita.estado)).where(
+        Cita.profesional_id == d.profesional_id, Cita.fecha >= d.desde, Cita.fecha <= d.hasta,
+        Cita.borrada_en_koibox.is_(False))) if not (c.estado and NO_OCUPA.search(c.estado.nombre or ""))]
+    s.commit()
+    return {**_ausencia(a), "citas_afectadas": len(citas),
+            "fechas_con_citas": sorted({c.fecha.isoformat() for c in citas})}
+
+
+@router.delete("/ausencias/{ausencia_id}")
+def borrar_ausencia(ausencia_id: int, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+    a = s.get(Ausencia, ausencia_id)
+    if a is None:
+        raise HTTPException(404, "No existe")
+    s.delete(a)
+    s.commit()
+    return {"ok": True}

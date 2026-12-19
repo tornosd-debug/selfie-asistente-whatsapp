@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..koibox import KoiboxError, Servicio as ServicioAgenda
 from .comunicacion import clientas_por_telefono, reenlazar_conversaciones
-from .horarios import DIAS, _horario_de_semana, _min, dia_del_centro
+from .horarios import DIAS, _horario_de_semana, _min, ausentes_el, dia_del_centro
 from .nuevas import aptas_para, esperas_de, tramos_de_trabajo
 from .modelos import (Bloqueo, Cita, Clienta, EstadoCita, Horario, Profesional, Recurso, Servicio,
                       servicio_profesionales)
@@ -209,8 +209,11 @@ class AgendaOlivia:
         grupos = self._grupos_de_recursos(servicios)
 
         anio, semana, _ = dia.isocalendar()
+        ausentes = ausentes_el(s, dia)
         salida = []
         for p in profesionales:
+            if p.id in ausentes:
+                continue
             h = _horario_de_semana(horarios.get(p.id, []), anio, semana)
             tramos = []
             for t in ((h.tramos or {}).get(DIAS[dia.weekday()]) or []) if h else []:
