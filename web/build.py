@@ -138,7 +138,8 @@ def visita():
     return f"""<section class="band plum"><div class="in split"><div><h2>En el corazón de Nervión</h2>
 <p><b>Calle Luis Montoto, 24 · 41018 Sevilla</b><br>Lunes a viernes de 10:00 a 20:30<br>Sábados de 9:00 a 14:30 · Domingo cerrado</p>
 <p><a href="tel:{TEL}">{TEL_HUMANO}</a> · correo@selfie-beauty.com</p>
-<div class="row"><a class="btn" href="{MAPS}">Cómo llegar</a><a class="btn ghost" href="tel:{TEL}">Llamar</a></div></div>
+<div class="row"><a class="btn" href="{MAPS}">Cómo llegar</a><a class="btn ghost" href="tel:{TEL}">Llamar</a></div>
+<div class="visita-foto">{imagen("centro-fachada", "(min-width: 900px) 540px, 100vw")}</div></div>
 <div><iframe title="Mapa del centro" loading="lazy" referrerpolicy="no-referrer-when-downgrade" class="mapa" src="https://www.openstreetmap.org/export/embed.html?bbox=-5.9850%2C37.3860%2C-5.9790%2C37.3895&amp;layer=mapnik&amp;marker=37.3877374%2C-5.9818724"></iframe></div></div></section>"""
 
 
