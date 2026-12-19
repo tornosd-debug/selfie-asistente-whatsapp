@@ -16,7 +16,8 @@ from sqlalchemy.orm import Session
 from .acceso import cifrar_clave, clave_correcta, emitir_pase
 from .api import Quien, nucleo_actual, quien, sesion, solo_admin
 from .comunicacion import clientas_por_telefono, confirmar_clienta, enlazar_clienta, registrar_mensaje
-from .modelos import ROLES, AccesoDatos, Clienta, Conversacion, Mensaje, Profesional, Usuaria, ahora
+from .modelos import (ROLES, AccesoDatos, Clienta, Conversacion, Llamada, Mensaje, Profesional, Tarea, Usuaria,
+                      ahora)
 from .nucleo import Nucleo
 
 log = logging.getLogger("selfie.nucleo.equipo")
@@ -323,6 +324,33 @@ def cambiar_asistente(conversacion_id: int, datos: CambioAsistente, q: Quien = D
         s.commit()
     log.info("%s %s a OlivIA en la conversación %s", q.nombre, "devuelve el chat" if datos.activo else "pausa", v.id)
     return _estado_asistente(n, v)
+
+
+@router.delete("/conversaciones/{conversacion_id}")
+def borrar_conversacion(conversacion_id: int, q: Quien = Depends(solo_admin), n: Nucleo = Depends(nucleo_actual),
+                        s: Session = Depends(sesion)) -> dict:
+    """Solo administración. Borra la conversación de la app (mensajes y tareas ligadas) y, en WhatsApp, lo que
+    OlivIA recuerda de ese número. En el móvil de la clienta los mensajes siguen estando: WhatsApp no deja
+    borrarlos allí. Si la clienta vuelve a escribir, se crea una conversación nueva."""
+    v = s.get(Conversacion, conversacion_id)
+    if v is None:
+        raise HTTPException(404, "No existe")
+    asistente = False
+    if v.canal == "whatsapp" and n.olvidar_asistente is not None:
+        try:
+            n.olvidar_asistente(v.contacto)
+            asistente = True
+        except Exception as e:  # noqa: BLE001
+            log.exception("No se pudo borrar la memoria del asistente")
+            raise HTTPException(502, "No se pudo borrar lo que OlivIA recuerda. No se ha borrado nada de la app.") from e
+    mensajes = s.query(Mensaje).filter(Mensaje.conversacion_id == v.id).delete(synchronize_session=False)
+    s.query(Tarea).filter(Tarea.conversacion_id == v.id).delete(synchronize_session=False)
+    s.query(Llamada).filter(Llamada.conversacion_id == v.id).update({Llamada.conversacion_id: None})
+    s.delete(v)
+    s.commit()
+    log.info("%s borra la conversación %s (%s, %d mensajes; asistente: %s)", q.nombre, conversacion_id, v.canal,
+             mensajes, "olvidado" if asistente else "no aplica")
+    return {"ok": True, "mensajes": mensajes, "asistente_borrado": asistente}
 
 
 # --- ¿De quién es este chat? (número compartido por varias fichas) ---------------

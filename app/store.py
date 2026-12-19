@@ -160,6 +160,17 @@ class Store:
                              (json.dumps(recortar(mensajes), ensure_ascii=False), telefono))
             self._db.commit()
 
+    def olvidar(self, telefono: str) -> bool:
+        """Borra todo lo que el asistente recuerda de este número (historial, pausa, último mensaje y ficha
+        elegida) para que OlivIA empiece de cero. Los ejemplos de estilo del equipo se conservan: no son
+        de la clienta sino lo que se aprende de cómo contesta el salón. True si había algo."""
+        with self._lock:
+            borradas = 0
+            for tabla in ("conversaciones", "ultimo_de_clienta", "ficha_elegida"):
+                borradas += self._db.execute(f"DELETE FROM {tabla} WHERE telefono = ?", (telefono,)).rowcount
+            self._db.commit()
+        return borradas > 0
+
     def en_manos_humanas(self, telefono: str) -> bool:
         return self.pausa(telefono) is not None
 

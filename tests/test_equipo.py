@@ -501,3 +501,36 @@ def test_el_dni_sale_en_la_ficha_para_todo_el_equipo(cliente_api):
     assert c.get(f"/api/v1/clientas/{ids[1]}/dni", headers=h).json() == {"dni": None}
     assert c.get("/api/v1/clientas/99999/dni", headers=h).status_code == 404
     assert c.get(f"/api/v1/clientas/{ids[0]}/dni").status_code == 401
+
+
+def test_borrar_conversacion_solo_admin_y_olvida_a_la_clienta(cliente_api, tmp_path):
+    from app.nucleo.modelos import Conversacion, Tarea
+    from app.store import Store
+    _, n, c = cliente_api
+    store = Store(str(tmp_path / "asistente.sqlite3"))
+    tel = "34600111222"
+    n.registrar_whatsapp(telefono=tel, sentido="entrante", autor="clienta", texto="Hola", id_externo="w1")
+    n.olvidar_asistente = store.olvidar
+    store.guardar(tel, [{"role": "user", "content": "Hola"}])
+    store.elegir_ficha(tel, 7)
+    store.anotar_mensaje_clienta(tel, "Hola")
+    store.pasar_a_humano(tel)
+    conv = c.get("/api/v1/bandeja", headers=ADMIN).json()["conversaciones"][0]["id"]
+    with n.sesiones() as s:
+        s.add(Tarea(tipo="contestar", titulo="Contestar", conversacion_id=conv))
+        s.commit()
+    crear(c)
+    h = entrar(c)
+    assert c.delete(f"/api/v1/conversaciones/{conv}", headers=h).status_code == 403
+    assert c.delete(f"/api/v1/conversaciones/{conv}").status_code == 401
+    assert store.historial(tel)
+    r = c.delete(f"/api/v1/conversaciones/{conv}", headers=ADMIN)
+    assert r.status_code == 200 and r.json() == {"ok": True, "mensajes": 1, "asistente_borrado": True}
+    assert store.historial(tel) == [] and store.ficha_elegida(tel) is None and not store.en_manos_humanas(tel)
+    assert c.get("/api/v1/bandeja", headers=ADMIN).json()["conversaciones"] == []
+    with n.sesiones() as s:
+        assert s.query(Mensaje).count() == 0 and s.query(Tarea).count() == 0 and s.query(Conversacion).count() == 0
+    assert c.delete(f"/api/v1/conversaciones/{conv}", headers=ADMIN).status_code == 404
+    # Si vuelve a escribir, empieza una conversación nueva
+    n.registrar_whatsapp(telefono=tel, sentido="entrante", autor="clienta", texto="Hola otra vez", id_externo="w2")
+    assert len(c.get("/api/v1/bandeja", headers=ADMIN).json()["conversaciones"]) == 1
