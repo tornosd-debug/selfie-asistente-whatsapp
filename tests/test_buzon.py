@@ -94,7 +94,7 @@ def test_nomina_va_al_perfil_cifrado_de_su_trabajadora(cliente_api):
         s.get(Profesional, a).nombre = "Marga"
         s.commit()
     r = subir(c, {"tipo": "nomina", "trabajadora": "Margarita Prueba", "mes_nomina": "2026-11", "fecha_documento": "2026-11-30"}).json()
-    assert r["estado"] == "hecho" and r["profesional_id"] == a and r["ruta"] == "2026/T4/Laboral"
+    assert r["estado"] == "hecho" and r["profesional_id"] == a and r["ruta"] == "2026/Laboral"
     assert r["nombre"] == "2026-11 Nómina Marga.pdf"
     with n.sesiones() as s:
         doc = s.scalar(select(DocumentoPersonal))
@@ -111,7 +111,7 @@ def test_nomina_sin_trabajadora_se_asigna_a_mano(cliente_api):
     assert r["estado"] == "revisar" and r["profesional_id"] is None
     r = c.post(f"/api/v1/buzon/{r['id']}/asignar", headers=ADMIN, json={"profesional_id": a}).json()
     assert r["estado"] == "hecho" and r["trabajadora"]
-    assert r["ruta"] == "2026/T4/Laboral"
+    assert r["ruta"] == "2026/Laboral"
 
 
 def test_parte_de_baja_crea_la_ausencia_y_sin_clave_no_guarda(cliente_api):
@@ -119,7 +119,7 @@ def test_parte_de_baja_crea_la_ausencia_y_sin_clave_no_guarda(cliente_api):
     a, _ = con_clave(n)
     cl = {"tipo": "parte_baja", "trabajadora": "Marga", "baja_desde": "2026-12-10", "baja_hasta": "2026-12-24"}
     r = subir(c, cl).json()
-    assert r["estado"] == "hecho" and r["ruta"] == "2026/T4/Laboral"
+    assert r["estado"] == "hecho" and r["ruta"] == "2026/Laboral"
     with n.sesiones() as s:
         aus = s.scalar(select(Ausencia))
         assert aus.tipo == "baja" and aus.desde == date(2026, 12, 10) and aus.hasta == date(2026, 12, 24)
@@ -139,17 +139,18 @@ def test_duplicado_desconocido_y_zip_del_trimestre(cliente_api):
     _, n, c = cliente_api
     con_clave(n)
     r = subir(c, {"tipo": "otro"}, nombre="foto.pdf").json()
-    assert r["estado"] == "revisar" and r["ruta"].endswith("/Otros")
+    assert r["estado"] == "revisar" and r["ruta"] == "2026/Otros"
     assert subir(c, {"tipo": "otro"}).json()["duplicado"] is True  # mismo archivo
     assert c.post(f"/api/v1/buzon/{r['id']}/asignar", headers=ADMIN, json={"tipo": "otro"}).json()["estado"] == "hecho"
     subir(c, {"tipo": "factura_gasto"}, GASTO, contenido=PDF + b"g")
     subir(c, {"tipo": "nomina", "trabajadora": "Marga", "mes_nomina": "2026-11"}, contenido=PDF + b"n")
     import io, zipfile
-    z = zipfile.ZipFile(io.BytesIO(c.get("/api/v1/buzon/trimestre/2026/4.zip", headers=ADMIN).content))
-    nombres = z.namelist()
-    assert any("/Gastos/" in x for x in nombres) and not any("/Laboral/" in x for x in nombres)
-    z2 = zipfile.ZipFile(io.BytesIO(c.get("/api/v1/buzon/trimestre/2026/4.zip?incluir_personal=true", headers=ADMIN).content))
-    assert any("/Laboral/" in x for x in z2.namelist())
+    nombres = zipfile.ZipFile(io.BytesIO(c.get("/api/v1/buzon/trimestre/2026/4.zip", headers=ADMIN).content)).namelist()
+    assert any("/Gastos/" in x for x in nombres) and not any("Laboral" in x for x in nombres)
+    anual = zipfile.ZipFile(io.BytesIO(c.get("/api/v1/buzon/anio/2026.zip", headers=ADMIN).content)).namelist()
+    assert any("/Otros/" in x for x in anual) and not any("Laboral" in x for x in anual)
+    con = zipfile.ZipFile(io.BytesIO(c.get("/api/v1/buzon/anio/2026.zip?incluir_personal=true", headers=ADMIN).content)).namelist()
+    assert any("/Laboral/" in x for x in con)
 
 
 def test_solo_administracion_y_archivos_no_validos(cliente_api):

@@ -1,4 +1,4 @@
-"""Buzón: carpetas del archivo reducidas a Gastos, Productos, Laboral y Otros
+"""Buzón: carpetas del archivo: Gastos y Productos por trimestre, Laboral y Otros por año
 
 Revision ID: 0045
 Revises: 0044
@@ -19,6 +19,8 @@ CAMBIOS = [("/Facturas de proveedores", "/Productos"), ("/Personal/Nóminas", "/
 def upgrade() -> None:
     for antes, despues in CAMBIOS:
         op.execute(f"UPDATE buzon_documentos SET ruta = REPLACE(ruta, '{antes}', '{despues}') WHERE ruta LIKE '%{antes}'")
+    for carpeta in ("Laboral", "Otros"):  # «2026/T4/Laboral» → «2026/Laboral»
+        op.execute(f"UPDATE buzon_documentos SET ruta = SUBSTR(ruta, 1, 4) || '/' || SUBSTR(ruta, 9) WHERE ruta LIKE '____/T_/{carpeta}'")
 
 
 def downgrade() -> None:

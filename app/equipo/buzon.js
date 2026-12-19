@@ -130,22 +130,28 @@
     const hechos = bz.docs.filter((d) => d.estado === "hecho");
     const carpetas = {};
     for (const d of hechos) (carpetas[d.ruta] ||= []).push(d);
-    const trimestres = {};
+    const trimestres = {}, anuales = {};
     for (const ruta of Object.keys(carpetas).sort().reverse()) {
-      const [anio, t] = ruta.split("/");
-      ((trimestres[`${anio}/${t}`] ||= {})[ruta.split("/").slice(2).join("/")] = carpetas[ruta]);
+      const partes = ruta.split("/");
+      if (/^T\d$/.test(partes[1])) ((trimestres[`${partes[0]}/${partes[1]}`] ||= {})[partes.slice(2).join("/")] = carpetas[ruta]);
+      else ((anuales[partes[0]] ||= {})[partes.slice(1).join("/")] = carpetas[ruta]);
     }
+    const carpetasHtml = (cs) => Object.entries(cs).map(([carpeta, ds]) => `<h4>${esc(carpeta)} <small>(${ds.length})</small></h4><ul class="bz-ul">${ds.map(fila).join("")}</ul>`).join("");
+    const primero = Object.keys(trimestres)[0];
     caja.innerHTML = `
       ${revisar.length ? `<h3>Por revisar (${revisar.length})</h3><ul class="bz-ul">${revisar.map(fila).join("")}</ul>` : ""}
-      <h3>Archivo</h3>
-      ${Object.keys(trimestres).length ? Object.entries(trimestres).map(([tri, cs]) => {
+      <h3>Archivo por trimestre <small class="nota">Gastos y Productos</small></h3>
+      ${primero ? Object.entries(trimestres).map(([tri, cs]) => {
         const [anio, t] = tri.split("/");
-        return `<details class="tarjeta" ${tri === Object.keys(trimestres)[0] ? "open" : ""}><summary><b>${anio} · ${t.replace("T", "Trimestre ")}</b></summary>
+        return `<details class="tarjeta" ${tri === primero ? "open" : ""}><summary><b>${anio} · ${t.replace("T", "Trimestre ")}</b></summary>
           <p class="bz-gasto" data-gasto="${anio}/${t.slice(1)}"></p>
           <p><button class="secundario" data-zip="${anio}/${t.slice(1)}">Descargar ZIP para la gestoría</button>
-          <small class="nota">sin nóminas ni bajas; las facturas de producto también van en Gastos</small></p>
-          ${Object.entries(cs).map(([carpeta, ds]) => `<h4>${esc(carpeta)} <small>(${ds.length})</small></h4><ul class="bz-ul">${ds.map(fila).join("")}</ul>`).join("")}</details>`;
-      }).join("") : `<p class="vacio">Todavía no hay documentos archivados.</p>`}`;
+          <small class="nota">las facturas de producto también van en Gastos</small></p>${carpetasHtml(cs)}</details>`;
+      }).join("") : `<p class="vacio">Todavía no hay documentos archivados.</p>`}
+      <h3>Archivo anual <small class="nota">Laboral y Otros</small></h3>
+      ${Object.keys(anuales).length ? Object.entries(anuales).map(([anio, cs]) => `<details class="tarjeta"><summary><b>${anio}</b></summary>
+          <p><button class="secundario" data-zip-anio="${anio}">Descargar ZIP del año</button> <small class="nota">sin nóminas ni bajas</small></p>${carpetasHtml(cs)}</details>`).join("")
+        : `<p class="vacio">Sin documentos laborales ni otros.</p>`}`;
     enlazar(caja);
   }
 
@@ -194,14 +200,18 @@
         p.innerHTML = g.total ? `Gastos del trimestre (sin IVA, productos incluidos): <b>${euros(g.total)}</b> · productos ${euros(g.productos)}` : "";
       } catch { p.textContent = ""; }
     });
-    $$("[data-zip]", caja).forEach((b) => b.addEventListener("click", async () => {
-      const [a, t] = b.dataset.zip.split("/");
-      const r = await fetch(`${API}/buzon/trimestre/${a}/${t}.zip`, { headers: pase() });
+    const bajar = async (ruta, nombre) => {
+      const r = await fetch(`${API}${ruta}`, { headers: pase() });
       if (!r.ok) { alert("No hay documentos para descargar"); return; }
       const enlace = document.createElement("a");
       enlace.href = URL.createObjectURL(await r.blob());
-      enlace.download = `documentos-${a}-T${t}.zip`;
+      enlace.download = nombre;
       enlace.click();
+    };
+    $$("[data-zip]", caja).forEach((b) => b.addEventListener("click", () => {
+      const [a, t] = b.dataset.zip.split("/");
+      bajar(`/buzon/trimestre/${a}/${t}.zip`, `documentos-${a}-T${t}.zip`);
     }));
+    $$("[data-zip-anio]", caja).forEach((b) => b.addEventListener("click", () => bajar(`/buzon/anio/${b.dataset.zipAnio}.zip`, `documentos-${b.dataset.zipAnio}.zip`)));
   }
 })();
