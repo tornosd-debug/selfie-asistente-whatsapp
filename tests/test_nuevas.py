@@ -70,3 +70,37 @@ def test_nueva_venta_es_registro_interno(cliente_api):
     assert c.post("/api/v1/ventas-olivia", headers=ADMIN, json={
         "descuento": 50, "tipo_descuento": "importe", "lineas": [{"concepto": "Varios", "precio": 10}]}).status_code == 400
     assert c.delete(f"/api/v1/ventas-olivia/{v['id']}", headers=ADMIN).status_code == 204
+
+
+def test_en_la_espera_la_profesional_queda_libre(cliente_api):
+    """Color 15 + espera 45 + lavado 20: otra clienta entra en la espera, pero no en los tramos de trabajo."""
+    from app.nucleo.modelos import FaseServicio
+    _, n, c = cliente_api
+    maite, eva, laser, _ = _base(n)
+    with n.sesiones() as s:
+        color = Servicio(nombre="Color raíz", precio=Decimal("55"), duracion_min=80, fases=[
+            FaseServicio(orden=0, tipo="trabajo", nombre="Aplicar", duracion_min=15),
+            FaseServicio(orden=1, tipo="espera", nombre="Espera", duracion_min=45),
+            FaseServicio(orden=2, tipo="trabajo", nombre="Lavado", duracion_min=20)])
+        s.add(color)
+        s.commit()
+        color_id = color.id
+    base = {"clienta_id": eva, "profesional_id": maite, "fecha": DIA}
+    r = c.post("/api/v1/citas-olivia", headers=ADMIN, json={**base, "servicio_ids": [color_id], "hora_inicio": "11:00"})
+    assert r.status_code == 201, r.text
+    assert r.json()["cita"]["hora_fin"] == "12:20" and r.json()["cita"]["esperas"] == [["11:15", "12:00"]]
+    # Láser de 15 min dentro de la espera: cabe
+    ok = c.post("/api/v1/citas-olivia", headers=ADMIN, json={**base, "servicio_ids": [laser], "hora_inicio": "11:20"})
+    assert ok.status_code == 201, ok.text
+    # Pisando la aplicación o el lavado: avisa
+    for hora in ("11:05", "12:10"):
+        assert c.post("/api/v1/citas-olivia", headers=ADMIN, json={**base, "servicio_ids": [laser], "hora_inicio": hora}).status_code == 409
+    # Otro color que empieza en medio de la espera del primero solo cuela si su propio trabajo no pisa el del primero
+    assert c.post("/api/v1/citas-olivia", headers=ADMIN, json={**base, "servicio_ids": [color_id], "hora_inicio": "11:30"}).status_code == 409
+    # La vista previa de choques también lo sabe
+    previa = c.get(f"/api/v1/citas-olivia/choques?fecha={DIA}&hora_inicio=11:30&hora_fin=11:45&profesional_id={maite}"
+                   f"&servicio_ids={laser}", headers=ADMIN).json()
+    assert [x["hora_inicio"] for x in previa] == ["11:20"]
+    # Mover la cita deja las esperas al día
+    mov = c.patch(f"/api/v1/citas-olivia/{r.json()['cita']['id']}", headers=ADMIN, json={"hora_inicio": "15:00", "forzar": True})
+    assert mov.json()["cita"]["esperas"] == [["15:15", "16:00"]]

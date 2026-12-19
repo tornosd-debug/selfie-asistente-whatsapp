@@ -199,6 +199,20 @@ def _lineas_desde_ia(s: Session, datos: dict, proveedor: str) -> list[LineaFactu
 
 # --- Cálculos de coste y precio ---------------------------------------------------------
 
+def gasto_producto_del_mes(s: Session, desde: date, hasta: date) -> Decimal | None:
+    """Lo comprado en producto según las facturas confirmadas del mes (sin IVA). None si no hay ninguna:
+    entonces Caja sigue con la cifra mensual puesta a mano."""
+    facturas = list(s.scalars(select(FacturaProveedor).where(
+        FacturaProveedor.estado == "confirmada", FacturaProveedor.categoria == "producto",
+        FacturaProveedor.fecha >= desde, FacturaProveedor.fecha <= hasta).options(selectinload(FacturaProveedor.lineas))))
+    if not facturas:
+        return None
+    total = Decimal(0)
+    for f in facturas:
+        total += f.base if f.base is not None else sum((l.importe or 0 for l in f.lineas), Decimal(0))
+    return total
+
+
 def coste_nuevo(p: Producto, unidades: Decimal, coste_linea: Decimal, metodo: str) -> Decimal:
     """Coste que quedaría en el producto: el de la última factura o el medio ponderado con lo que había."""
     if metodo == "medio" and p.precio_coste is not None and (p.existencias or 0) > 0:
@@ -239,7 +253,7 @@ def _avisos_calculados(f: FacturaProveedor, duplicada: int | None) -> list[str]:
     return av
 
 
-def _factura(s: Session, f: FacturaProveedor, metodo: str = "ultima", detalle: bool = True) -> dict:
+def _factura(s: Session, f: FacturaProveedor, metodo: str = "medio", detalle: bool = True) -> dict:
     dup = _duplicada(s, f) if f.estado == "borrador" else None
     base = {"id": f.id, "estado": f.estado, "proveedor": f.proveedor, "numero": f.numero,
             "fecha": f.fecha.isoformat() if f.fecha else None, "categoria": f.categoria, "base": _f(f.base),
@@ -332,7 +346,7 @@ def listar(estado: str = "", _: Quien = Depends(solo_admin), s: Session = Depend
 
 
 @router.get("/{factura_id}")
-def ver(factura_id: int, metodo: str = Query(default="ultima"), _: Quien = Depends(solo_admin),
+def ver(factura_id: int, metodo: str = Query(default="medio"), _: Quien = Depends(solo_admin),
         s: Session = Depends(sesion)) -> dict:
     return _factura(s, _cargar(s, factura_id), _metodo(metodo))
 
@@ -370,7 +384,7 @@ class FacturaIn(BaseModel):
 
 
 @router.put("/{factura_id}")
-def corregir(factura_id: int, d: FacturaIn, metodo: str = Query(default="ultima"), _: Quien = Depends(solo_admin),
+def corregir(factura_id: int, d: FacturaIn, metodo: str = Query(default="medio"), _: Quien = Depends(solo_admin),
              s: Session = Depends(sesion)) -> dict:
     """Guarda lo que la persona corrige en el borrador. Sustituye las líneas por las enviadas."""
     f = _cargar(s, factura_id)
@@ -397,7 +411,7 @@ def corregir(factura_id: int, d: FacturaIn, metodo: str = Query(default="ultima"
 
 
 class Confirmar(BaseModel):
-    metodo: str = "ultima"  # coste del producto: «ultima» factura o «medio» ponderado con el stock anterior
+    metodo: str = "medio"  # coste del producto: «medio» ponderado con el stock anterior o «ultima» factura
     forzar: bool = False  # confirmar aunque ya haya una factura con ese proveedor y número
 
 

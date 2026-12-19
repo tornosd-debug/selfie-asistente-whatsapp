@@ -62,8 +62,10 @@ def test_lee_empareja_y_propone_precio(cliente_api):
     assert crema["accion"] == "stock" and crema["producto"]["nombre"] == "Crema reafirmante 200ml"
     assert portes["accion"] == "ignorar"
     # coste 8 → 10 (+25 %): el precio sube igual para mantener el margen (20 → 25)
-    assert gel["propuesta_precio"] == 25.0 and gel["subida_coste_pct"] == 25.0
-    assert crema["propuesta_precio"] is None  # el coste no cambia: 10 → 10
+    assert gel["propuesta_precio"] == 22.5 and gel["subida_coste_pct"] == 12.5  # coste medio por defecto: (10×8+10×10)/20
+    ultima = c.get(f"/api/v1/facturas-proveedor/{f['id']}", params={"metodo": "ultima"}, headers=ADMIN).json()["lineas"][0]
+    assert ultima["propuesta_precio"] == 25.0 and ultima["subida_coste_pct"] == 25.0
+    assert crema["propuesta_precio"] is None  # sin stock previo, el coste es el de la factura: 10 → 10
     assert f["avisos"] == []
     # Nada se tocó todavía
     with n.sesiones() as s:
@@ -74,7 +76,7 @@ def test_precio_con_coste_medio_ponderado(cliente_api):
     _, n, c = cliente_api
     productos(n)
     fid = subir(c).json()["id"]
-    gel = c.get(f"/api/v1/facturas-proveedor/{fid}", params={"metodo": "medio"}, headers=ADMIN).json()["lineas"][0]
+    gel = c.get(f"/api/v1/facturas-proveedor/{fid}", headers=ADMIN).json()["lineas"][0]
     assert gel["coste_resultante"] == 9.0  # (10×8 + 10×10) / 20
     assert gel["propuesta_precio"] == 22.5
 
@@ -142,10 +144,31 @@ def test_producto_de_koibox_recibe_stock_y_la_copia_no_lo_pisa(cliente_api):
     assert r.status_code == 200, r.text
     with n.sesiones() as s:
         p = s.get(Producto, 1)
-        assert (p.existencias, p.precio_coste, p.gestion_local) == (20, Decimal("10.0000"), True)
+        assert (p.existencias, p.precio_coste, p.gestion_local) == (20, Decimal("9"), True)
     # La copia nocturna de Koibox trae el stock y el coste antiguos: no los pisa
     with n.sesiones() as s:
         n.sync.guardar_producto(s, {"id": 501, "nombre": "Gel", "precio_coste": 8.0, "stock": {"existencias": 3}})
         s.commit()
         p = s.get(Producto, 1)
-        assert (p.existencias, p.precio_coste) == (20, Decimal("10.0000"))
+        assert (p.existencias, p.precio_coste) == (20, Decimal("9"))
+
+
+def test_facturas_confirmadas_sustituyen_el_producto_del_mes_en_caja(cliente_api):
+    from datetime import date
+    from app.nucleo.beneficio import _gastos_entre, Calendario
+    from app.nucleo.modelos import AjustesBeneficio, GastoNegocio
+    _, n, c = cliente_api
+    f = subir(c).json()  # base 150 €, fecha 15-12-2026
+    with n.sesiones() as s:
+        s.add(GastoNegocio(concepto="Producto", categoria="producto", tipo="producto", importe_mensual=Decimal("999")))
+        s.commit()
+        cal = Calendario(s, AjustesBeneficio(id=1, dias_abiertos=[0, 1, 2, 3, 4]))
+        antes = _gastos_entre(s, date(2026, 12, 1), date(2026, 12, 31), cal)["producto"]
+        assert round(antes) == 999
+    assert c.post(f"/api/v1/facturas-proveedor/{f['id']}/confirmar", headers=ADMIN, json={"metodo": "ultima"}).status_code == 200
+    with n.sesiones() as s:
+        cal = Calendario(s, AjustesBeneficio(id=1, dias_abiertos=[0, 1, 2, 3, 4]))
+        despues = _gastos_entre(s, date(2026, 12, 1), date(2026, 12, 31), cal)["producto"]
+        assert round(despues) == 150
+        # Otro mes sin facturas sigue con la cifra mensual a mano
+        assert round(_gastos_entre(s, date(2026, 11, 1), date(2026, 11, 30), cal)["producto"]) == 999
