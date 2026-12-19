@@ -190,8 +190,9 @@ class KoiboxClient:
         return []
 
     def crear_cliente(self, *, telefono: str, nombre: str, apellido1: str = "", apellido2: str = "",
-                      email: str = "", fecha_nacimiento: str = "", sexo: str = "") -> dict:
-        cuerpo = {"nombre": nombre, "movil": _variantes_movil(telefono)[0], "origen": "WhatsApp",
+                      email: str = "", fecha_nacimiento: str = "", sexo: str = "",
+                      origen: str = "WhatsApp") -> dict:
+        cuerpo = {"nombre": nombre, "movil": _variantes_movil(telefono)[0], "origen": origen,
                   # Sin consentimiento de publicidad: la newsletter se activa solo si lo da
                   "is_suscrito_newsletter": False}
         for campo, valor in (("apellido1", apellido1), ("apellido2", apellido2), ("email", email),

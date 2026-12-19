@@ -1,0 +1,138 @@
+"""Reservas online (/api/reservas): sin red, con una agenda simulada."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app import reservas
+from app.assistant import Asistente
+from app.config import Settings
+from app.koibox import Servicio
+
+
+def _lunes() -> str:
+    d = date.today() + timedelta(days=2)
+    while d.weekday() != 0:
+        d += timedelta(days=1)
+    return d.isoformat()
+
+
+class AgendaFalsa:
+    def __init__(self):
+        self.creadas, self.clientes_nuevos = [], []
+        self.fichas = [{"id": 7, "nombre": "Lucía"}]
+        self.citas = []
+
+    def servicios(self):
+        return [Servicio(1, "Corte", 20.0, 30, "Peluquería"), Servicio(2, "Manicura", 15.0, 45, "Uñas")]
+
+    def servicio(self, i):
+        return next((s for s in self.servicios() if s.id == i), None)
+
+    def horas_disponibles(self, fecha, ids, emp=None):
+        todas = [{"user": 5, "hora": "10:00"}, {"user": 6, "hora": "10:00"}, {"user": 6, "hora": "11:30"},
+                 {"user": 9, "hora": "12:00"}]  # 9 no es profesional visible
+        return [h for h in todas if emp in (None, h["user"])]
+
+    def clientes_por_movil(self, tel, maximo=10):
+        return self.fichas
+
+    def crear_cliente(self, **kw):
+        self.clientes_nuevos.append(kw)
+        return {"id": 99}
+
+    def crear_cita(self, **kw):
+        self.creadas.append(kw)
+        return {"id": 1234}
+
+    def citas_de_cliente(self, cliente_id, desde):
+        return self.citas
+
+
+@pytest.fixture
+def entorno():
+    reservas._golpes.clear()
+    agenda = AgendaFalsa()
+    a = Asistente.__new__(Asistente)
+    a.agenda, a.fichas = agenda, None
+    a.s = Settings(koibox_api_key="k", empleadas={"5": "Marga", "6": "Ana"})
+    a.tz = ZoneInfo("Europe/Madrid")
+    app = FastAPI()
+    app.include_router(reservas.router)
+    app.dependency_overrides[reservas.get_asistente] = lambda: a
+    return TestClient(app), agenda
+
+
+def _datos(**extra):
+    return {"servicio_ids": [1], "fecha": _lunes(), "hora": "10:00", "nombre": "Eva", "apellido1": "Ruiz",
+            "telefono": "600 11 22 33", "email": "eva@ejemplo.es", "fecha_nacimiento": "1990-05-01",
+            "acepta_privacidad": True, **extra}
+
+
+def test_catalogo_y_huecos_agrupados_por_hora(entorno):
+    c, _ = entorno
+    cat = c.get("/api/reservas/catalogo").json()
+    assert [x["nombre"] for x in cat["categorias"]] == ["Peluquería", "Uñas"]
+    assert [p["nombre"] for p in cat["profesionales"]] == ["Marga", "Ana"]
+    r = c.get(f"/api/reservas/huecos?servicios=1,2&fecha={_lunes()}").json()
+    assert [h["hora"] for h in r["horas"]] == ["10:00", "11:30"]  # la 12:00 es de alguien que no se muestra
+    assert r["horas"][0]["profesionales"] == [5, 6] and r["duracion_min"] == 75 and r["precio"] == 35.0
+
+
+def test_huecos_rechaza_domingo_pasado_servicio_raro(entorno):
+    c, _ = entorno
+    domingo = date.today() + timedelta(days=(6 - date.today().weekday()) % 7 or 7)
+    assert c.get(f"/api/reservas/huecos?servicios=1&fecha={domingo}").status_code == 400
+    assert c.get("/api/reservas/huecos?servicios=1&fecha=2020-01-06").status_code == 400
+    assert c.get(f"/api/reservas/huecos?servicios=99&fecha={_lunes()}").status_code == 400
+    assert c.get(f"/api/reservas/huecos?servicios=a&fecha={_lunes()}").status_code == 400
+    lejos = (date.today() + timedelta(days=200)).isoformat()
+    assert c.get(f"/api/reservas/huecos?servicios=1&fecha={lejos}").status_code == 400
+
+
+def test_reserva_ficha_nueva(entorno):
+    c, ag = entorno
+    r = c.post("/api/reservas/reservar", json=_datos())
+    assert r.status_code == 201, r.text
+    assert ag.clientes_nuevos[0]["origen"] == "Reserva online" and ag.clientes_nuevos[0]["telefono"] == "34600112233"
+    cita = ag.creadas[0]
+    assert cita["cliente_id"] == 99 and cita["empleada_id"] == 5 and cita["hora_inicio"] == "10:00"
+    assert r.json()["profesional"] == "Marga" and "Cita reservada" in r.json()["mensaje"]
+
+
+def test_reserva_usa_ficha_existente_con_mismo_nombre_y_profesional_elegida(entorno):
+    c, ag = entorno
+    r = c.post("/api/reservas/reservar", json=_datos(nombre="Lucía", empleada_id=6))
+    assert r.status_code == 201 and not ag.clientes_nuevos
+    assert ag.creadas[0]["cliente_id"] == 7 and ag.creadas[0]["empleada_id"] == 6
+
+
+def test_reserva_validaciones(entorno):
+    c, ag = entorno
+    assert c.post("/api/reservas/reservar", json=_datos(acepta_privacidad=False)).status_code == 400
+    assert c.post("/api/reservas/reservar", json=_datos(telefono="123456789")).status_code == 400
+    assert c.post("/api/reservas/reservar", json=_datos(email="malo")).status_code == 400
+    assert c.post("/api/reservas/reservar", json=_datos(hora="15:00")).status_code == 409
+    assert c.post("/api/reservas/reservar", json=_datos(servicio_ids=[])).status_code == 400
+    assert not ag.creadas
+
+
+def test_trampa_de_robots_y_limite_de_ip(entorno):
+    c, ag = entorno
+    assert c.post("/api/reservas/reservar", json=_datos(web="http://spam")).status_code == 201
+    assert not ag.creadas and not ag.clientes_nuevos
+    for _ in range(reservas.LIMITE_IP[0]):
+        c.post("/api/reservas/reservar", json=_datos(hora="15:00"))
+    assert c.post("/api/reservas/reservar", json=_datos()).status_code == 429
+
+
+def test_muchas_citas_futuras_pasan_a_recepcion(entorno):
+    c, ag = entorno
+    ag.citas = [{"id": i, "fecha": _lunes(), "hora_inicio": "10:00:00", "estado": {"nombre": "Pendiente"}} for i in range(4)]
+    assert c.post("/api/reservas/reservar", json=_datos(nombre="Lucía")).status_code == 409
+    assert not ag.creadas

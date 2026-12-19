@@ -1,0 +1,216 @@
+"""Reservas online para clientas: API pública de /reservar/ (web adaptable que sirve de app y de botón «Reservar»).
+
+Reutiliza la lógica del asistente de WhatsApp: mismos servicios, mismos huecos (Koibox + cabinas y equipos
+del núcleo), misma comprobación justo antes de reservar y mismo alta de ficha. No lleva claves ni cuentas:
+quien reserva da nombre, móvil y correo, como en la reserva de Koibox. No devuelve datos de fichas existentes.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import time
+from collections import defaultdict, deque
+from datetime import date, datetime, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+
+from .assistant import Asistente, _datos_ficha_nueva, _normalizar, _orden_en_cita, mensaje_cita
+from .koibox import KoiboxError
+
+log = logging.getLogger("selfie.reservas")
+router = APIRouter(prefix="/api/reservas", tags=["reservas"])
+
+DIAS_ADELANTE = 60
+MAX_SERVICIOS = 4
+MAX_CITAS_FUTURAS = 4          # por clienta: más de eso lo habla recepción
+LIMITE_IP = (12, 3600)         # reservas por IP y hora
+LIMITE_CONSULTAS = (240, 3600)  # consultas de huecos por IP y hora
+_golpes: dict[str, deque] = defaultdict(deque)
+
+
+def get_asistente() -> Asistente:
+    from .main import componentes  # import tardío: main importa este módulo
+    return componentes()[3]
+
+
+def _limitar(clave: str, limite: tuple[int, int]) -> None:
+    maximo, ventana = limite
+    cola = _golpes[clave]
+    ahora = time.monotonic()
+    while cola and ahora - cola[0] > ventana:
+        cola.popleft()
+    if len(cola) >= maximo:
+        raise HTTPException(429, "Demasiadas peticiones; prueba más tarde o llámanos al 954 42 48 13")
+    cola.append(ahora)
+
+
+def _ip(request: Request) -> str:
+    adelante = request.headers.get("x-forwarded-for", "")
+    return adelante.split(",")[0].strip() or (request.client.host if request.client else "?")
+
+
+def _servicios_ok(a: Asistente, ids: list[int]) -> list:
+    if not ids or len(ids) > MAX_SERVICIOS or len(set(ids)) != len(ids):
+        raise HTTPException(400, f"Elige entre 1 y {MAX_SERVICIOS} servicios")
+    servicios = [a.agenda.servicio(i) for i in ids]
+    if not all(servicios):
+        raise HTTPException(400, "Algún servicio ya no está disponible")
+    return servicios
+
+
+def _fecha_ok(a: Asistente, fecha: str) -> date:
+    try:
+        dia = a._validar_fecha(fecha)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    if dia > datetime.now(a.tz).date() + timedelta(days=DIAS_ADELANTE):
+        raise HTTPException(400, f"Solo se puede reservar con {DIAS_ADELANTE} días de antelación")
+    return dia
+
+
+def _huecos(a: Asistente, fecha: str, ids: list[int], empleada: int | None) -> list[dict]:
+    """Huecos libres de ese día, sin los de hoy ya pasados ni los de cabinas o equipos llenos."""
+    ids = sorted(ids, key=lambda i: _orden_en_cita(a.agenda.servicio(i)))
+    try:
+        huecos = a.agenda.horas_disponibles(fecha, ids, empleada)
+    except KoiboxError:
+        log.exception("Koibox no dio los huecos")
+        raise HTTPException(503, "La agenda no responde ahora; prueba en unos minutos") from None
+    duracion = sum(a.agenda.servicio(i).duracion_min for i in ids)
+    llenas = a._horas_sin_recurso(fecha, ids, sorted({h["hora"] for h in huecos}), duracion)
+    ahora = datetime.now(a.tz)
+    limite = (ahora + timedelta(minutes=30)).strftime("%H:%M") if date.fromisoformat(fecha) == ahora.date() else ""
+    permitidas = set(a.s.empleadas) if a.s.empleadas else None
+    return [h for h in huecos if h["hora"] not in llenas and h["hora"] > limite
+            and (permitidas is None or str(h["user"]) in permitidas)]
+
+
+@router.get("/catalogo")
+def catalogo(a: Asistente = Depends(get_asistente)) -> dict:
+    por_categoria: dict[str, list[dict]] = {}
+    for s in a.agenda.servicios():
+        por_categoria.setdefault(s.categoria or "Otros", []).append(
+            {"id": s.id, "nombre": s.nombre, "precio": s.precio, "duracion_min": s.duracion_min})
+    categorias = [{"nombre": n, "servicios": sorted(v, key=lambda x: x["nombre"])}
+                  for n, v in sorted(por_categoria.items())]
+    equipo = [{"id": int(i), "nombre": n} for i, n in a.s.empleadas.items()]
+    return {"negocio": a.s.nombre_negocio, "categorias": categorias, "profesionales": equipo,
+            "dias_adelante": DIAS_ADELANTE, "horas_minimas_cambio": a.s.horas_minimas_cambio}
+
+
+@router.get("/huecos")
+def huecos(request: Request, servicios: str, fecha: str, empleada: int | None = None,
+           a: Asistente = Depends(get_asistente)) -> dict:
+    _limitar("c:" + _ip(request), LIMITE_CONSULTAS)
+    try:
+        ids = [int(x) for x in servicios.split(",") if x]
+    except ValueError:
+        raise HTTPException(400, "servicios mal indicados") from None
+    lista = _servicios_ok(a, ids)
+    _fecha_ok(a, fecha)
+    libres = _huecos(a, fecha, ids, empleada)
+    # Una sola entrada por hora; con «cualquiera» se queda la profesional que no deja hueco suelto.
+    por_hora: dict[str, dict] = {}
+    for h in sorted(libres, key=lambda h: h["hora"]):
+        por_hora.setdefault(h["hora"], {"hora": h["hora"], "profesionales": []})["profesionales"].append(h["user"])
+    return {"fecha": fecha, "duracion_min": sum(s.duracion_min for s in lista),
+            "precio": sum(s.precio for s in lista), "horas": list(por_hora.values())}
+
+
+@router.get("/dias")
+def dias_con_hueco(request: Request, servicios: str, desde: str, dias: int = 14, empleada: int | None = None,
+                   a: Asistente = Depends(get_asistente)) -> dict:
+    """Qué días de una quincena tienen algún hueco (para pintar el calendario)."""
+    _limitar("d:" + _ip(request), (40, 3600))
+    try:
+        ids = [int(x) for x in servicios.split(",") if x]
+    except ValueError:
+        raise HTTPException(400, "servicios mal indicados") from None
+    _servicios_ok(a, ids)
+    inicio = max(date.fromisoformat(desde), datetime.now(a.tz).date()) if re.match(r"^\d{4}-\d\d-\d\d$", desde) else None
+    if inicio is None:
+        raise HTTPException(400, "fecha con formato incorrecto")
+    salida = []
+    for n in range(max(1, min(dias, 14))):
+        dia = inicio + timedelta(days=n)
+        if dia.weekday() == 6 or dia > datetime.now(a.tz).date() + timedelta(days=DIAS_ADELANTE):
+            continue
+        if _huecos(a, dia.isoformat(), ids, empleada):
+            salida.append(dia.isoformat())
+    return {"dias": salida}
+
+
+class Reserva(BaseModel):
+    servicio_ids: list[int]
+    fecha: str
+    hora: str = Field(pattern=r"^\d\d:\d\d$")
+    empleada_id: int | None = None
+    nombre: str = Field(min_length=1, max_length=60)
+    apellido1: str = Field(min_length=1, max_length=60)
+    apellido2: str = Field(default="", max_length=60)
+    telefono: str = Field(min_length=9, max_length=20)
+    email: str = Field(max_length=120)
+    fecha_nacimiento: str
+    acepta_privacidad: bool
+    web: str = ""  # trampa para robots: una persona no lo rellena
+
+
+def _ficha_existente(a: Asistente, telefono: str, nombre: str) -> dict | None:
+    """Ficha de ese móvil cuyo nombre coincide. Si el número es de otra persona (familia), se abre otra ficha."""
+    for c in a.agenda.clientes_por_movil(telefono):
+        if _normalizar(str(c.get("nombre", ""))).split()[:1] == _normalizar(nombre).split()[:1]:
+            return c
+    return None
+
+
+@router.post("/reservar", status_code=201)
+def reservar(r: Reserva, request: Request, a: Asistente = Depends(get_asistente)) -> dict:
+    if r.web:  # robot: se responde como si fuera bien
+        return {"ok": True, "mensaje": "Cita reservada"}
+    _limitar("r:" + _ip(request), LIMITE_IP)
+    if not r.acepta_privacidad:
+        raise HTTPException(400, "Hay que aceptar la política de privacidad")
+    digitos = re.sub(r"\D", "", r.telefono)
+    if digitos.startswith("0034"):
+        digitos = digitos[2:]
+    if len(digitos) == 9:
+        digitos = "34" + digitos
+    if not re.match(r"^34[6-9]\d{8}$", digitos):
+        raise HTTPException(400, "El móvil no parece válido (9 cifras)")
+    servicios = _servicios_ok(a, r.servicio_ids)
+    _fecha_ok(a, r.fecha)
+    ids = sorted(r.servicio_ids, key=lambda i: _orden_en_cita(a.agenda.servicio(i)))
+    libres = [h for h in _huecos(a, r.fecha, ids, r.empleada_id) if h["hora"] == r.hora]
+    if not libres:
+        raise HTTPException(409, "Esa hora acaba de ocuparse; elige otra")
+    # Con «cualquiera», la primera profesional libre a esa hora
+    empleada = r.empleada_id or libres[0]["user"]
+    try:
+        datos = _datos_ficha_nueva({"nombre": r.nombre, "apellido1": r.apellido1, "apellido2": r.apellido2,
+                                    "email": r.email, "fecha_nacimiento": r.fecha_nacimiento})
+    except ValueError as e:
+        raise HTTPException(400, str(e).split(". Pídeselos")[0].replace("no tiene ficha: para abrírsela ", "")) from None
+    try:
+        cliente = _ficha_existente(a, digitos, r.nombre)
+        if cliente is not None:
+            futuras = a._citas_vigentes(int(cliente["id"]))
+            if len(futuras) >= MAX_CITAS_FUTURAS:
+                raise HTTPException(409, "Ya tienes varias citas próximas; llámanos al 954 42 48 13 para esta")
+        else:
+            cliente = a.agenda.crear_cliente(telefono=digitos, origen="Reserva online", **datos)
+            a._alta_en_nucleo(digitos, cliente)
+        titulo = " + ".join(s.nombre for s in servicios)
+        cita = a.agenda.crear_cita(
+            fecha=r.fecha, hora_inicio=r.hora, servicio_ids=ids, empleada_id=empleada,
+            cliente_id=int(cliente["id"]), titulo=titulo, observaciones="Reservada desde la web de reservas")
+    except KoiboxError:
+        log.exception("No se pudo reservar desde la web")
+        raise HTTPException(503, "No hemos podido reservar ahora; llámanos al 954 42 48 13") from None
+    precio = sum(s.precio for s in servicios)
+    return {"ok": True, "cita_id": cita.get("id"), "fecha": r.fecha, "hora": r.hora, "servicio": titulo,
+            "profesional": a.s.empleadas.get(str(empleada), ""), "precio": precio,
+            "duracion_min": sum(s.duracion_min for s in servicios),
+            "mensaje": mensaje_cita("✅ Cita reservada", r.fecha, r.hora, a.s.empleadas.get(str(empleada), ""),
+                                    [s.nombre for s in servicios], precio, "¡Te esperamos! 😊")}
