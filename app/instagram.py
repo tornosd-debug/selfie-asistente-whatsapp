@@ -68,9 +68,11 @@ def extraer_directos(payload: dict, cuenta_id: str = "") -> tuple[list[dict], li
 
 class InstagramClient:
     def __init__(self, token: str, version: str = "v25.0", http: httpx.Client | None = None,
-                 envio_id: str = "me"):
+                 envio_id: str = "me", host: str = "graph.facebook.com"):
         self._http = http or httpx.Client(timeout=20.0)
-        self._base = f"https://graph.facebook.com/{version}"
+        # graph.facebook.com con token de página o de usuario del sistema; graph.instagram.com con el token
+        # de usuario de Instagram que genera la pantalla «Generar tokens de acceso» de la app de Meta.
+        self._base = f"https://{host}/{version}"
         # Con token de página basta «me». Con el token de usuario del sistema (inicio de sesión unificado)
         # se envía desde el id de la cuenta de Instagram.
         self._envio = envio_id or "me"
