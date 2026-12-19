@@ -97,17 +97,26 @@ def unificar_combinados(s: Session) -> dict:
                 x.fases = [FaseServicio(orden=0, tipo="trabajo", nombre=x.nombre, duracion_min=total)]
         x.gestion_local = True
         resultado["convertidos"].append(x.nombre)
-    # Repaso de los ya convertidos: si quedó algún suelto duplicado sin dar de baja (mismo nombre y tiempo que su
-    # primera fase, misma familia), se da de baja. Lo que ya se trató (gestion_local) no se toca.
+    # Servicios con fases (los de un combinado de Koibox, o ya convertidos arriba) y sus duplicados sueltos:
+    #  - mismo nombre que el unificado: es el mismo servicio, se da de baja;
+    #  - el servicio de su primera fase (el color suelto): ya no se reserva por internet, solo dentro del unificado.
+    # Lo ya tratado (gestion_local) no se vuelve a tocar, así que reactivar uno a mano se respeta.
     for x in todos:
         trabajo = [f for f in x.fases if f.tipo == "trabajo"]
-        if not x.gestion_local or not x.activo or len(x.fases) != 3 or x.fases[1].tipo != "espera" or not trabajo:
+        if not x.activo or not trabajo or not any(f.tipo == "espera" for f in x.fases):
+            continue
+        if not (x.combinado_koibox_id or x.gestion_local):
             continue
         for b in todos:
-            if (b is not x and b.activo and not b.gestion_local and not b.fases and b.categoria_id == x.categoria_id
-                    and not b.combinado_koibox_id and _clave(b.nombre) == _clave(trabajo[0].nombre)
-                    and b.duracion_min == trabajo[0].duracion_min):
+            if b is x or not b.activo or b.gestion_local or b.fases or b.combinado_koibox_id:
+                continue
+            if _clave(b.nombre) == _clave(x.nombre):
                 b.activo = b.online = False
+                b.gestion_local = True
+                resultado["dados_de_baja"].append(b.nombre)
+            elif (b.online and _clave(b.nombre) == _clave(trabajo[0].nombre) and b.categoria_id == x.categoria_id
+                  and b.duracion_min == trabajo[0].duracion_min):
+                b.online = False
                 b.gestion_local = True
                 resultado["dados_de_baja"].append(b.nombre)
     if resultado["convertidos"] or resultado["dados_de_baja"]:
