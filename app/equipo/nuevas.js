@@ -196,6 +196,7 @@ async function abrirNuevaCita(o = {}) {
 
 async function abrirNuevaVenta(o = {}) {
   await datosNuevas();
+  const tk = await tkEstado();
   const caja = cajaNueva();
   const lineas = [];
   const cita = o.cita || null;
@@ -208,8 +209,9 @@ async function abrirNuevaVenta(o = {}) {
   caja.innerHTML = `
     <form class="tarjeta nv-venta" role="dialog" aria-label="Nueva venta" autocomplete="off">
       <section class="nv-ticket">
-        <header><h3>Nueva venta <span class="marca-olivia">OlivIA · No es ticket</span></h3><button type="button" class="enlace nv-cerrar" aria-label="Cerrar">✕</button></header>
-        <p class="nota">Registro interno de OlivIA. El ticket legal y el cobro siguen en Koibox (hasta que OlivIA cobre con Verifactu). No suma en Estadísticas.</p>
+        <header><h3>${tk.activo ? "Cobrar" : `Nueva venta <span class="marca-olivia">OlivIA · No es ticket</span>`}</h3><button type="button" class="enlace nv-cerrar" aria-label="Cerrar">✕</button></header>
+        <p class="nota">${tk.activo ? "Al cobrar se emite el ticket (factura simplificada) con su número. Sin datos del cliente: no es una factura completa."
+          : "Registro interno de OlivIA. El ticket legal y el cobro siguen en Koibox (hasta que OlivIA cobre con Verifactu). No suma en Estadísticas."}</p>
         <div class="nv-fila">
           <div class="nv-campo nv-con-lista"><label>Cliente</label><input class="nv-clienta" placeholder="Nombre, apellidos o móvil"><input type="hidden" name="clienta_id"><ul class="nv-clienta-lista resultados"></ul></div>
           <label>Fecha <input type="date" name="fecha" value="${cita?.fecha || hoyISO()}"></label>
@@ -226,7 +228,7 @@ async function abrirNuevaVenta(o = {}) {
             <div><span class="nota">Total</span><b class="nv-suma">0,00 €</b></div>
             <button type="button" class="secundario" data-pago="Efectivo">Efectivo</button>
             <button type="button" class="secundario" data-pago="Tarjeta">Tarjeta</button>
-            <select class="nv-otros" aria-label="Otras formas de pago"><option value="">Otros ▾</option><option>Bizum</option><option>Transferencia</option><option>Bono</option><option>Tarjeta regalo</option><option>Mixto</option></select>
+            <select class="nv-otros" aria-label="Otras formas de pago"><option value="">Otros ▾</option><option>Bizum</option><option>Transferencia</option><option>Bono</option><option>Tarjeta regalo</option><option>Mixto</option>${tk.activo ? "<option>A deber</option>" : ""}</select>
           </div>
           <p class="error nv-error" role="alert"></p>
         </div>
@@ -308,6 +310,21 @@ async function abrirNuevaVenta(o = {}) {
   const registrar = async (forma) => {
     $(".nv-error", f).textContent = "";
     if (!lineas.length) { $(".nv-error", f).textContent = "Añade al menos un servicio o producto."; return; }
+    if (tk.activo) {
+      const bruto = lineas.reduce((t, l) => t + totalLinea(l), 0);
+      const d = Number(f.descuento.value) || 0;
+      const total = Math.round((f.tipo_descuento.value === "porcentaje" ? bruto * (1 - Math.min(d, 100) / 100) : Math.max(0, bruto - d)) * 100) / 100;
+      const payload = {
+        clienta_id: Number(f.clienta_id.value) || null, vendedora_id: Number(f.vendedora_id.value) || null,
+        descuento: d, tipo_descuento: f.tipo_descuento.value, observaciones: f.observaciones.value.trim(),
+        cita_id: cita?.origen === "olivia" ? cita.id : null,
+        lineas: lineas.map((l) => ({ servicio_id: l.servicio_id || null, producto_id: l.producto_id || null, concepto: l.concepto,
+          cantidad: l.cantidad || 1, precio: l.precio, descuento_pct: l.descuento_pct || 0, profesional_id: l.profesional_id })),
+      };
+      const volver = () => { cerrarNueva(); abrirNuevaVenta({ ...o, cita }); };
+      await tkCobrar(payload, forma, total, caja, volver, () => { if (cita && (estado.vista === "agenda" || vistaDerecha() === "agenda")) cargarAgenda(); });
+      return;
+    }
     try {
       const r = await api("/ventas-olivia", { method: "POST", body: JSON.stringify({
         clienta_id: Number(f.clienta_id.value) || null, fecha: f.fecha.value || null, vendedora_id: Number(f.vendedora_id.value) || null,
