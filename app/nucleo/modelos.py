@@ -270,6 +270,15 @@ class AccesoPersonal(Base):
     cuando: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, index=True)
 
 
+class HorarioPlantilla(Base):
+    """Un horario semanal guardado con nombre («Mañanas», «Partido L-V») para aplicarlo cuando se quiera.
+    `tramos` = {"lunes": [["09:00", "14:00"]], ...}, igual que Horario."""
+    __tablename__ = "horario_plantillas"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nombre: Mapped[str] = mapped_column(String(80), unique=True)
+    tramos: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
 DIAS_CLIENTA_NUEVA = 92  # «menos de 3 meses»
 
 

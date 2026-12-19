@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from .api import Quien, sesion, solo_admin
-from .modelos import Ausencia, Bloqueo, Cita, DiaEspecial, Horario, Profesional
+from .modelos import Ausencia, Bloqueo, Cita, DiaEspecial, Horario, HorarioPlantilla, Profesional
 
 router = APIRouter(prefix="/api/v1", tags=["horarios"])
 DIAS = ("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")
@@ -207,6 +207,11 @@ class DatosSemana(BaseModel):
     # {"lunes": [["09:00", "14:00"], ["16:00", "20:00"]], ...}: varios turnos por día = horario partido
     tramos: dict[str, list[list[str]]]
     semanas: int = 1  # cuántas semanas seguidas lleva este mismo horario (1 = solo esta)
+    # Semanas concretas del año (1–53), p. ej. [1, 3, 8]: cada una es la primera que cae desde la semana editada
+    # (si ya pasó este año, la del año siguiente). Si se dan, `semanas` se ignora; la semana editada se incluye
+    # salvo que `incluir_actual` sea false.
+    numeros_semana: list[int] | None = None
+    incluir_actual: bool = True
 
 
 def _limpiar_tramos(tramos: dict[str, list[list[str]]]) -> dict[str, list[list[str]]]:
@@ -244,16 +249,73 @@ def guardar_semana(profesional_id: int, d: DatosSemana, _: Quien = Depends(solo_
     tramos = _limpiar_tramos(d.tramos)
     lunes = d.fecha - timedelta(days=d.fecha.weekday())
     existentes = list(s.scalars(select(Horario).where(Horario.profesional_id == p.id, Horario.koibox_id.is_(None))))
-    for i in range(d.semanas):
-        anio, num, _d = (lunes + timedelta(weeks=i)).isocalendar()
+    if d.numeros_semana:
+        lunes_de = []
+        for n in sorted(set(d.numeros_semana)):
+            lunes_n = None
+            for anio_n in (lunes.isocalendar()[0], lunes.isocalendar()[0] + 1):
+                try:
+                    cand = date.fromisocalendar(anio_n, n, 1)
+                except ValueError:
+                    continue
+                if cand >= lunes:
+                    lunes_n = cand
+                    break
+            if lunes_n is None:
+                raise HTTPException(400, f"La semana {n} no existe (usa de 1 a 53)")
+            lunes_de.append(lunes_n)
+        if d.incluir_actual and lunes not in lunes_de:
+            lunes_de.append(lunes)
+        lunes_de.sort()
+    else:
+        lunes_de = [lunes + timedelta(weeks=i) for i in range(d.semanas)]
+    for l in lunes_de:
+        anio, num, _d = l.isocalendar()
         fila = next((h for h in existentes if _num(h.anio) == anio and _num(h.semana) == num), None)
         if fila is None:
             fila = Horario(profesional_id=p.id, anio=str(anio), semana=f"{num:02d}")
             s.add(fila)
         fila.tramos = tramos
     s.commit()
-    hasta = lunes + timedelta(weeks=d.semanas) - timedelta(days=1)
-    return {"ok": True, "desde": lunes.isoformat(), "hasta": hasta.isoformat(), "semanas": d.semanas}
+    return {"ok": True, "desde": lunes_de[0].isoformat(), "hasta": (lunes_de[-1] + timedelta(days=6)).isoformat(),
+            "semanas": len(lunes_de), "lunes": [x.isoformat() for x in lunes_de]}
+
+
+class DatosPlantilla(BaseModel):
+    nombre: str
+    tramos: dict[str, list[list[str]]]
+
+
+@router.get("/horarios/plantillas")
+def listar_plantillas(s: Session = Depends(sesion)) -> list[dict]:
+    return [{"id": p.id, "nombre": p.nombre, "tramos": p.tramos}
+            for p in s.scalars(select(HorarioPlantilla).order_by(HorarioPlantilla.nombre))]
+
+
+@router.post("/horarios/plantillas")
+def guardar_plantilla(d: DatosPlantilla, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+    """Guarda un horario semanal con nombre para repetirlo a futuro. Mismo nombre = lo actualiza."""
+    nombre = d.nombre.strip()[:80]
+    if not nombre:
+        raise HTTPException(400, "Ponle un nombre al horario")
+    tramos = _limpiar_tramos(d.tramos)
+    p = s.scalar(select(HorarioPlantilla).where(HorarioPlantilla.nombre == nombre))
+    if p is None:
+        p = HorarioPlantilla(nombre=nombre)
+        s.add(p)
+    p.tramos = tramos
+    s.commit()
+    return {"id": p.id, "nombre": p.nombre, "tramos": p.tramos}
+
+
+@router.delete("/horarios/plantillas/{plantilla_id}")
+def borrar_plantilla(plantilla_id: int, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+    p = s.get(HorarioPlantilla, plantilla_id)
+    if p is None:
+        raise HTTPException(404, "No existe")
+    s.delete(p)
+    s.commit()
+    return {"ok": True}
 
 
 class DatosAusencia(BaseModel):
