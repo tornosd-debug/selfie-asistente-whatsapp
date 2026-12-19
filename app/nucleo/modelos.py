@@ -1049,3 +1049,84 @@ def _inalterable(mapper, conexion, objeto):
 for _modelo in (TicketPropio, EventoSif):
     event.listen(_modelo, "before_update", _inalterable)
     event.listen(_modelo, "before_delete", _inalterable)
+
+
+# --- Histórico de Flowww (programa anterior a Koibox, 2022-2023) ----------------------------------
+# Se guarda aparte de las ventas de Koibox: son otro periodo y otro origen, y no se suman a ellas sin
+# comprobar fechas. Los datos originales se conservan tal cual vinieron.
+
+class FlowwwClienta(Base):
+    """Ficha de Flowww y su enlace (si se pudo hacer con seguridad) con una ficha de OlivIA."""
+    __tablename__ = "flowww_clientas"
+    id_flowww: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    nombre: Mapped[str] = mapped_column(String(120), default="")
+    apellido1: Mapped[str] = mapped_column(String(120), default="")
+    apellido2: Mapped[str] = mapped_column(String(120), default="")
+    email: Mapped[str] = mapped_column(String(200), default="")
+    movil_normalizado: Mapped[str] = mapped_column(String(20), default="", index=True)
+    fecha_nacimiento: Mapped[date | None] = mapped_column(Date)
+    fecha_alta: Mapped[date | None] = mapped_column(Date)
+    facturacion_total: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    notas: Mapped[str] = mapped_column(Text, default="")
+    en_listado: Mapped[bool] = mapped_column(Boolean, default=False)
+    # vinculada | dudosa | sin_vincular
+    estado: Mapped[str] = mapped_column(String(20), default="sin_vincular", index=True)
+    motivo: Mapped[str] = mapped_column(String(200), default="")
+    clienta_id: Mapped[int | None] = mapped_column(ForeignKey("clientas.id"), index=True)
+    candidata_id: Mapped[int | None] = mapped_column(ForeignKey("clientas.id"))
+    # Decisión tomada por una persona del equipo: una nueva importación no la toca
+    manual: Mapped[bool] = mapped_column(Boolean, default=False)
+    revisada_por: Mapped[str] = mapped_column(String(120), default="")
+    revisada_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class FlowwwLinea(Base):
+    """Una línea de ticket de Flowww (un ticket tiene varias: no cuentan como ventas distintas)."""
+    __tablename__ = "flowww_lineas"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticket: Mapped[str] = mapped_column(String(30), index=True)
+    fecha: Mapped[date | None] = mapped_column(Date, index=True)
+    id_flowww: Mapped[int | None] = mapped_column(Integer, index=True)
+    familia: Mapped[str] = mapped_column(String(80), default="")
+    producto: Mapped[str] = mapped_column(String(200), default="")
+    tipo: Mapped[str] = mapped_column(String(40), default="")
+    unidades: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
+    total: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    base: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    iva: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    vendedor: Mapped[str] = mapped_column(String(60), default="")
+    profesional: Mapped[str] = mapped_column(String(60), default="")
+    vendedor_original: Mapped[str] = mapped_column(String(80), default="")
+    profesional_original: Mapped[str] = mapped_column(String(80), default="")
+    sesion: Mapped[int | None] = mapped_column(Integer)
+    rectificada: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class FlowwwPago(Base):
+    __tablename__ = "flowww_pagos"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticket: Mapped[str] = mapped_column(String(30), index=True)
+    fecha: Mapped[date | None] = mapped_column(Date, index=True)
+    id_flowww: Mapped[int | None] = mapped_column(Integer, index=True)
+    forma_pago: Mapped[str] = mapped_column(String(60), default="")
+    total: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+
+
+class FacturacionMensual(Base):
+    """Serie histórica mensual (FACTURACIONES ANUALES.xls), IVA incluido. `fiscal`: no se usa para la serie de ventas."""
+    __tablename__ = "facturacion_mensual"
+    __table_args__ = (UniqueConstraint("anio", "mes", "fiscal"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    anio: Mapped[int] = mapped_column(Integer, index=True)
+    mes: Mapped[int] = mapped_column(Integer)
+    importe: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    fiscal: Mapped[bool] = mapped_column(Boolean, default=False)
+    nota: Mapped[str] = mapped_column(String(200), default="")
+
+
+class FacturacionFamilia(Base):
+    __tablename__ = "facturacion_familia"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    anio: Mapped[int] = mapped_column(Integer, index=True)
+    familia: Mapped[str] = mapped_column(String(40))
+    importe: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
