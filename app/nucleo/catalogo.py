@@ -50,6 +50,7 @@ def _servicio(s: Servicio) -> dict:
             "precio": precio, "duracion_min": s.duracion_min, "activo": s.activo,
             "online": s.online, "descuento_online": s.descuento_online,
             "profesionales": sorted(p.nombre for p in s.profesionales if p.activa),
+            "profesional_ids": sorted(p.id for p in s.profesionales if p.activa),
             "recursos": sorted(r.nombre for r in s.recursos),
             "con_fases": any(f.tipo == "espera" for f in s.fases),
             "coste": coste, "margen_pct": round((precio - coste) / precio * 100, 1) if coste is not None and precio else None}

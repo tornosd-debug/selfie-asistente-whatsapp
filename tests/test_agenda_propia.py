@@ -186,3 +186,21 @@ def test_recordatorios_leen_la_agenda_de_olivia(ag, tmp_path):
     assert len(e) == 1 and e[0]["telefono"] == "34600111222" and e[0]["hora"] == "09:00"
     assert e[0]["servicios"] == "Corte, Color" and e[0]["cita_id"] < 0
     assert preparar_local(n.sesiones, manana.isoformat()) == [] or manana == DIA
+
+
+def test_habilidades_filtran_huecos_y_cambios(ag):
+    a, n, ids = ag
+    with n.sesiones() as s:
+        s.get(Servicio, ids["laser"]).profesionales = [s.get(Profesional, ids["q"])]  # solo Eva
+        s.get(Servicio, ids["corte"]).profesionales = [s.get(Profesional, ids["p"]), s.get(Profesional, ids["q"])]
+        s.commit()
+    users = lambda servs, emp=None: {h["user"] for h in a.horas_disponibles(F, [ids[x] for x in servs], emp)}
+    assert users(["laser"]) == {ids["q"]}
+    assert users(["laser"], ids["p"]) == set()           # Maite no hace láser
+    assert users(["corte", "laser"]) == {ids["q"]}       # combinación: solo quien hace todo
+    assert users(["corte"]) == {ids["p"], ids["q"]}
+    cli = a.crear_cliente(telefono="600111333", nombre="Ana")
+    cita = a.crear_cita(fecha=F, hora_inicio="09:00", servicio_ids=[ids["laser"]], empleada_id=ids["q"],
+                        cliente_id=cli["id"], titulo="Láser")
+    with pytest.raises(KoiboxError):
+        a.actualizar_cita(cita["id"], {"user": ids["p"]})
