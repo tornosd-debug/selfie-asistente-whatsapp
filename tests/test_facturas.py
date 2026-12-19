@@ -172,3 +172,29 @@ def test_facturas_confirmadas_sustituyen_el_producto_del_mes_en_caja(cliente_api
         assert round(despues) == 150
         # Otro mes sin facturas sigue con la cifra mensual a mano
         assert round(_gastos_entre(s, date(2026, 11, 1), date(2026, 11, 30), cal)["producto"]) == 999
+
+
+def test_factura_de_gasto_no_toca_el_inventario_y_sustituye_la_categoria_en_caja(cliente_api):
+    from datetime import date
+    from app.nucleo.beneficio import _gastos_entre, Calendario
+    from app.nucleo.modelos import AjustesBeneficio, GastoNegocio
+    _, n, c = cliente_api
+    productos(n)
+    datos = {"es_factura": True, "categoria_gasto": "suministros", "proveedor": "Vodafone Servicios, S.L.U.",
+             "numero_factura": "ZI26-000431890", "fecha": "2026-11-01", "base_imponible": 104.94, "iva_importe": 22.04,
+             "total": 126.98, "lineas": [{"descripcion": "Móvil Ilimitada + Fibra 600Mbps", "unidades": 1, "importe_neto": 40.49,
+                                          "tipo_linea": "producto"}]}
+    f = subir(c, datos).json()
+    assert f["categoria"] == "suministros" and f["lineas"][0]["accion"] == "ignorar" and f["avisos"] == []
+    assert "suministros" in f["categorias"]
+    r = c.post(f"/api/v1/facturas-proveedor/{f['id']}/confirmar", headers=ADMIN, json={})
+    assert r.status_code == 200 and r.json()["resumen"]["entradas"] == 0 and r.json()["resumen"]["creados"] == 0
+    with n.sesiones() as s:
+        assert s.query(Producto).count() == 2 and s.query(MovimientoStock).count() == 0
+        s.add_all([GastoNegocio(concepto="Teléfono", categoria="suministros", tipo="fijo", importe_mensual=Decimal("500")),
+                   GastoNegocio(concepto="Alquiler", categoria="alquiler", tipo="fijo", importe_mensual=Decimal("1000"))])
+        s.commit()
+        cal = Calendario(s, AjustesBeneficio(id=1, dias_abiertos=[0, 1, 2, 3, 4]))
+        # Noviembre: suministros real (104,94) + alquiler a mano (1000); diciembre sigue con las cifras a mano
+        assert round(_gastos_entre(s, date(2026, 11, 1), date(2026, 11, 30), cal)["fijo"], 2) == Decimal("1104.94")
+        assert round(_gastos_entre(s, date(2026, 12, 1), date(2026, 12, 31), cal)["fijo"]) == 1500

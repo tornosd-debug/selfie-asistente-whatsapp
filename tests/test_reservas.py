@@ -100,6 +100,8 @@ def test_catalogo_y_huecos_agrupados_por_hora(entorno):
     c, _ = entorno
     cat = c.get("/api/reservas/catalogo").json()
     assert [x["nombre"] for x in cat["categorias"]] == ["Peluquería", "Uñas"]
+    assert reservas._nombre_categoria("---") == reservas._nombre_categoria("") == reservas._nombre_categoria(None) == "Otros servicios"
+    assert reservas._nombre_categoria(" Faciales ") == "Faciales"
     assert [p["nombre"] for p in cat["profesionales"]] == ["Marga", "Ana"]
     r = c.get(f"/api/reservas/huecos?servicios=1,2&fecha={_lunes()}").json()
     assert [h["hora"] for h in r["horas"]] == ["10:00", "11:30"]  # la 12:00 es de alguien que no se muestra
