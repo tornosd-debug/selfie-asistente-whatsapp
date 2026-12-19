@@ -94,8 +94,12 @@
         const r = await fetch(`${API}/buzon/subir`, { method: "POST", body: datos, headers: pase() });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : "No se pudo subir");
-        li.textContent = j.duplicado ? `${a.name}: ya estaba en el buzón.` : `${a.name} → ${j.tipo_nombre}${j.estado === "hecho" ? "" : " (por revisar)"}`;
-        li.className = j.estado === "hecho" || j.duplicado ? "ok" : "revisar";
+        const partes = j.documentos || [j];
+        const pend = partes.filter((x) => x.estado !== "hecho" && !x.duplicado).length;
+        li.textContent = j.documentos
+          ? `${a.name}: ${j.paginas} páginas separadas en ${partes.length} documentos (${partes.map((x) => x.tipo_nombre).join(", ")})${pend ? `; ${pend} por revisar` : ""}`
+          : j.duplicado ? `${a.name}: ya estaba en el buzón.` : `${a.name} → ${j.tipo_nombre}${j.estado === "hecho" ? "" : " (por revisar)"}`;
+        li.className = pend ? "revisar" : "ok";
       } catch (err) { li.textContent = `${a.name}: ${err.message}`; li.className = "mal"; }
       await recargar();
     }

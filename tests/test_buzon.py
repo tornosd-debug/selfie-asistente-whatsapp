@@ -19,13 +19,18 @@ GASTO = {"es_factura": True, "categoria_gasto": "suministros", "proveedor": "Vod
 
 class FakeIA:
     """Responde según la herramienta que se le pida: clasificar_documento o registrar_factura."""
-    def __init__(self, clasificacion, factura=None):
-        self.clasificacion, self.factura, self.messages, self.llamadas = clasificacion, factura, self, []
+    def __init__(self, clasificacion, factura=None, segmentos=None):
+        self.clasificacion, self.factura, self.segmentos, self.messages, self.llamadas = clasificacion, factura, segmentos, self, []
 
     def create(self, **kw):
         nombre = kw["tools"][0]["name"]
         self.llamadas.append(nombre)
-        datos = self.clasificacion if nombre == "clasificar_documento" else self.factura
+        if nombre == "separar_documentos":
+            datos = {"documentos": self.segmentos}
+        elif nombre == "clasificar_documento":
+            datos = self.clasificacion.pop(0) if isinstance(self.clasificacion, list) else self.clasificacion
+        else:
+            datos = self.factura
         return SimpleNamespace(content=[SimpleNamespace(type="tool_use", input=datos)])
 
 
@@ -152,3 +157,48 @@ def test_solo_administracion_y_archivos_no_validos(cliente_api):
     assert c.get("/api/v1/buzon").status_code == 401
     r = subir(c, {"tipo": "otro"}, contenido=b"x", nombre="a.txt", mime="text/plain")
     assert r.status_code == 400
+
+
+def _pdf(paginas):
+    from fpdf import FPDF
+    f = FPDF()
+    for i in range(paginas):
+        f.add_page()
+        f.set_font("helvetica", size=12)
+        f.cell(0, 10, f"pagina {i + 1}")
+    return bytes(f.output())
+
+
+def test_pdf_con_varios_documentos_se_separa_y_cada_uno_va_a_su_sitio(cliente_api):
+    _, n, c = cliente_api
+    a, _ = con_clave(n)
+    with n.sesiones() as s:
+        s.get(Profesional, a).nombre = "Marga"
+        s.commit()
+    ia = FakeIA([{"tipo": "factura_gasto"}, {"tipo": "nomina", "trabajadora": "Marga", "mes_nomina": "2026-11"}], GASTO,
+                segmentos=[{"pagina_desde": 1, "pagina_hasta": 2}, {"pagina_desde": 3, "pagina_hasta": 3}])
+    app.dependency_overrides[cliente_claude] = lambda: ia
+    r = c.post("/api/v1/buzon/subir", headers=ADMIN, files={"archivo": ("lote.pdf", _pdf(3), "application/pdf")})
+    assert r.status_code == 201, r.text
+    j = r.json()
+    assert j["paginas"] == 3 and [d["tipo"] for d in j["documentos"]] == ["factura_gasto", "nomina"]
+    assert j["documentos"][1]["estado"] == "hecho" and j["documentos"][0]["estado"] == "hecho"
+    from pypdf import PdfReader
+    import io
+    primero = c.get(f"/api/v1/buzon/{j['documentos'][0]['id']}/archivo", headers=ADMIN).content
+    assert len(PdfReader(io.BytesIO(primero)).pages) == 2  # la factura de dos hojas sigue junta
+    # repetir el mismo lote no duplica nada
+    ia2 = FakeIA([{"tipo": "factura_gasto"}, {"tipo": "nomina"}], GASTO,
+                 segmentos=[{"pagina_desde": 1, "pagina_hasta": 2}, {"pagina_desde": 3, "pagina_hasta": 3}])
+    app.dependency_overrides[cliente_claude] = lambda: ia2
+    r2 = c.post("/api/v1/buzon/subir", headers=ADMIN, files={"archivo": ("lote.pdf", _pdf(3), "application/pdf")}).json()
+    assert all(d["duplicado"] for d in r2["documentos"])
+
+
+def test_pdf_con_separacion_incoherente_se_trata_como_uno(cliente_api):
+    _, n, c = cliente_api
+    con_clave(n)
+    ia = FakeIA({"tipo": "otro"}, segmentos=[{"pagina_desde": 1, "pagina_hasta": 1}, {"pagina_desde": 3, "pagina_hasta": 3}])  # falta la 2
+    app.dependency_overrides[cliente_claude] = lambda: ia
+    r = c.post("/api/v1/buzon/subir", headers=ADMIN, files={"archivo": ("raro.pdf", _pdf(3), "application/pdf")}).json()
+    assert "documentos" not in r and r["tipo"] == "otro"
