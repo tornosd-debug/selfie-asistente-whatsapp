@@ -878,20 +878,29 @@ class Asistente:
 
     # --- ¿Quién escribe? -------------------------------------------------
     def _fichas_y_elegida(self, telefono: str) -> tuple[list[dict], int | None]:
-        """Fichas de Koibox con este número y la que dijo ser (0 = ninguna). Primero el núcleo, que
-        no gasta peticiones a Koibox; si no la tiene (clienta recién creada), Koibox."""
+        """Fichas con este número y la que dijo ser (0 = ninguna). Se parte de la copia del núcleo y se
+        completa con Koibox en tiempo real: una ficha creada hace un momento (o sin citas) aún no está en
+        la copia, y sin esto OlivIA solo vería la primera."""
         elegida = self.store.ficha_elegida(telefono)
+        fichas: list[dict] = []
         if self.fichas is not None:
             try:
                 d = self.fichas.fichas_de_telefono(telefono)
-                if d["fichas"]:
-                    # Lo que eligió el equipo en la bandeja manda sobre lo guardado aquí
-                    return d["fichas"], d["elegida"] or elegida
+                fichas = list(d["fichas"])
+                # Lo que eligió el equipo en la bandeja manda sobre lo guardado aquí
+                elegida = d["elegida"] or elegida if fichas else elegida
             except Exception:  # noqa: BLE001 - sin núcleo se pregunta a Koibox
                 log.exception("No se pudieron leer las fichas del núcleo")
-        fichas = [{"koibox_id": int(c["id"]), "nombre": " ".join(
-                    str(c.get(k) or "").strip() for k in ("nombre", "apellido1") if c.get(k))}
-                  for c in self.agenda.clientes_por_movil(telefono)]
+        try:
+            en_koibox = self.agenda.clientes_por_movil(telefono)
+        except Exception:  # noqa: BLE001 - si Koibox no contesta, vale la copia
+            log.exception("No se pudieron leer las fichas de Koibox")
+            en_koibox = []
+        conocidas = {f["koibox_id"] for f in fichas}
+        for c in en_koibox:
+            if int(c["id"]) not in conocidas:
+                fichas.append({"koibox_id": int(c["id"]), "nombre": " ".join(
+                    str(c.get(k) or "").strip() for k in ("nombre", "apellido1") if c.get(k))})
         return fichas, elegida
 
     def _cliente(self, telefono: str) -> dict | None:
