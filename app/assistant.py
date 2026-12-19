@@ -528,10 +528,19 @@ class Asistente:
                                     entrada.get("empleada_id"), entrada.get("franja"))
         if nombre == "reservar_cita":
             return self._reservar(telefono, entrada)
-        if nombre == "cambiar_cita" and self.s.cambios_citas:
-            return self._cambiar(telefono, entrada)
-        if nombre == "anular_cita" and self.s.cambios_citas and self.s.estado_anulada_id:
-            return self._anular(telefono, entrada)
+        if nombre in ("cambiar_cita", "anular_cita") and self.s.cambios_citas and (
+                nombre == "cambiar_cita" or self.s.estado_anulada_id):
+            accion = self._cambiar if nombre == "cambiar_cita" else self._anular
+            try:
+                return accion(telefono, entrada)
+            except KoiboxError as e:
+                # Koibox ha rechazado el cambio: no se deja a la clienta dando vueltas, lo hace recepción
+                log.error("Koibox rechazó %s de la cita %s: %s", nombre, entrada.get("cita_id"), e)
+                verbo = "cambiar" if nombre == "cambiar_cita" else "anular"
+                self._pasar(telefono, f"No se pudo {verbo} la cita {entrada.get('cita_id')} en Koibox: {e}")
+                return {"ok": False, "pasada_a_recepcion": True,
+                        "nota": f"Koibox no ha dejado {verbo} la cita. No lo intentes otra vez: dile en una frase "
+                                "que una compañera lo hará a mano en horario del centro."}
         if nombre == "mis_citas":
             return self._mis_citas(telefono)
         if nombre == "servicios_ultima_vez":

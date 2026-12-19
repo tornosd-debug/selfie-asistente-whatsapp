@@ -991,3 +991,19 @@ def test_cita_sola_con_parent_igual_a_su_id_si_se_puede_cambiar():
     assert estados == {2: True, 3: False, 4: False}
     a._anular("34600111222", {"cita_id": 2, "confirmado_por_clienta": True})
     assert ag.parches and ag.parches[0][0] == 2
+
+
+def test_si_koibox_rechaza_anular_pasa_a_recepcion_sin_repetir():
+    from app.koibox import KoiboxError
+
+    class Rechaza(AgendaCambios):
+        def actualizar_cita(self, cita_id, cambios):
+            raise KoiboxError("Koibox PATCH agenda/2/ -> 405: Method not allowed")
+
+    ag = Rechaza([_cita(2, 5)])
+    a = _asistente_cambios(ag)
+    avisos = []
+    a.avisar_equipo = lambda tel, motivo: avisos.append(motivo)
+    r = a._ejecutar("34600111222", "anular_cita", {"cita_id": 2, "confirmado_por_clienta": True})
+    assert r["ok"] is False and r["pasada_a_recepcion"] is True
+    assert avisos and "405" in avisos[0]
