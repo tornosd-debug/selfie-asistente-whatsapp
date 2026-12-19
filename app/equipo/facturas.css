@@ -16,3 +16,7 @@
 .fa-aviso { color: #9a5b00; display: block; }
 .fa-precio { min-width: 9rem; }
 .fa-botones { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; align-items: center; }
+.bk-filtros { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0; }
+.bk-filtros .activo { background: #222; color: #fff; }
+.bk-alerta { background: #fff8dc; padding: .5rem .75rem; border-radius: 6px; }
+.bk-sin { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .3rem; }

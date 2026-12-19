@@ -41,7 +41,7 @@ async function pintarListaFacturas() {
   caja.innerHTML = `<p class="nota">Cargando…</p>`;
   try { fa.lista = await api("/facturas-proveedor"); } catch (err) { caja.innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
   caja.innerHTML = `
-    <div class="fa-cabecera"><h3>Facturas de proveedores</h3><button class="secundario" id="fa-cerrar">Volver a productos</button></div>
+    <div class="fa-cabecera"><h3>Facturas de proveedores</h3><span><button class="secundario" id="fa-banco">Conciliar con el banco</button> <button class="secundario" id="fa-cerrar">Volver a productos</button></span></div>
     <p class="nota">Sube la foto (o varias fotos de la misma factura) o el PDF. Claude lee las líneas y tú las revisas: nada entra en el inventario hasta que pulses «Confirmar».</p>
     <form id="fa-subir" class="fa-subir">
       <input type="file" name="archivos" accept="image/*,application/pdf" multiple required>
@@ -53,6 +53,7 @@ async function pintarListaFacturas() {
         <td>${x.total == null ? "" : euros(x.total)}</td><td>${x.estado === "confirmada" ? "Confirmada" : `<b>Por revisar</b>`}</td></tr>`).join("")}</tbody></table>`
       : `<p class="vacio">Aún no hay facturas escaneadas.</p>`}`;
   $("#fa-cerrar").addEventListener("click", cerrarFacturas);
+  $("#fa-banco").addEventListener("click", () => abrirBanco());
   $("#fa-subir").addEventListener("submit", subirFactura);
   $$("[data-factura]", caja).forEach((tr) => tr.addEventListener("click", () => abrirFactura(Number(tr.dataset.factura))));
 }
