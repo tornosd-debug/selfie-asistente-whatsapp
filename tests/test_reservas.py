@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -13,6 +14,7 @@ from app import reservas
 from app.assistant import Asistente
 from app.config import Settings
 from app.koibox import Servicio
+from app.whatsapp import WhatsAppClient
 
 
 def _lunes() -> str:
@@ -54,9 +56,20 @@ class AgendaFalsa:
         return self.citas
 
 
+class WaFalso:
+    def __init__(self):
+        self.enviados, self.falla = [], False
+
+    def enviar_codigo(self, tel, plantilla, codigo):
+        if self.falla:
+            raise RuntimeError("Meta dice que no")
+        self.enviados.append((tel, plantilla, codigo))
+
+
 @pytest.fixture
 def entorno():
     reservas._golpes.clear()
+    reservas._codigos.clear()
     agenda = AgendaFalsa()
     a = Asistente.__new__(Asistente)
     a.agenda, a.fichas = agenda, None
@@ -65,13 +78,22 @@ def entorno():
     app = FastAPI()
     app.include_router(reservas.router)
     app.dependency_overrides[reservas.get_asistente] = lambda: a
-    return TestClient(app), agenda
+    wa = WaFalso()
+    app.dependency_overrides[reservas.get_whatsapp] = lambda: wa
+    c = TestClient(app)
+    c.wa = wa
+    return c, agenda
 
 
-def _datos(**extra):
+def _con_codigo(c, tel="600 11 22 33"):
+    assert c.post("/api/reservas/codigo", json={"telefono": tel}).status_code == 200
+    return c.wa.enviados[-1][2]
+
+
+def _datos(codigo="", **extra):
     return {"servicio_ids": [1], "fecha": _lunes(), "hora": "10:00", "nombre": "Eva", "apellido1": "Ruiz",
             "telefono": "600 11 22 33", "email": "eva@ejemplo.es", "fecha_nacimiento": "1990-05-01",
-            "acepta_privacidad": True, **extra}
+            "acepta_privacidad": True, "codigo": codigo, **extra}
 
 
 def test_catalogo_y_huecos_agrupados_por_hora(entorno):
@@ -97,7 +119,7 @@ def test_huecos_rechaza_domingo_pasado_servicio_raro(entorno):
 
 def test_reserva_ficha_nueva(entorno):
     c, ag = entorno
-    r = c.post("/api/reservas/reservar", json=_datos())
+    r = c.post("/api/reservas/reservar", json=_datos(_con_codigo(c)))
     assert r.status_code == 201, r.text
     assert ag.clientes_nuevos[0]["origen"] == "Reserva online" and ag.clientes_nuevos[0]["telefono"] == "34600112233"
     cita = ag.creadas[0]
@@ -107,18 +129,19 @@ def test_reserva_ficha_nueva(entorno):
 
 def test_reserva_usa_ficha_existente_con_mismo_nombre_y_profesional_elegida(entorno):
     c, ag = entorno
-    r = c.post("/api/reservas/reservar", json=_datos(nombre="Lucía", empleada_id=6))
+    r = c.post("/api/reservas/reservar", json=_datos(_con_codigo(c), nombre="Lucía", empleada_id=6))
     assert r.status_code == 201 and not ag.clientes_nuevos
     assert ag.creadas[0]["cliente_id"] == 7 and ag.creadas[0]["empleada_id"] == 6
 
 
 def test_reserva_validaciones(entorno):
     c, ag = entorno
-    assert c.post("/api/reservas/reservar", json=_datos(acepta_privacidad=False)).status_code == 400
-    assert c.post("/api/reservas/reservar", json=_datos(telefono="123456789")).status_code == 400
-    assert c.post("/api/reservas/reservar", json=_datos(email="malo")).status_code == 400
-    assert c.post("/api/reservas/reservar", json=_datos(hora="15:00")).status_code == 409
-    assert c.post("/api/reservas/reservar", json=_datos(servicio_ids=[])).status_code == 400
+    k = _con_codigo(c)
+    assert c.post("/api/reservas/reservar", json=_datos(k, acepta_privacidad=False)).status_code == 400
+    assert c.post("/api/reservas/reservar", json=_datos(k, telefono="123456789")).status_code == 400
+    assert c.post("/api/reservas/reservar", json=_datos(k, email="malo")).status_code == 400
+    assert c.post("/api/reservas/reservar", json=_datos(k, hora="15:00")).status_code == 409
+    assert c.post("/api/reservas/reservar", json=_datos(k, servicio_ids=[])).status_code == 400
     assert not ag.creadas
 
 
@@ -134,5 +157,44 @@ def test_trampa_de_robots_y_limite_de_ip(entorno):
 def test_muchas_citas_futuras_pasan_a_recepcion(entorno):
     c, ag = entorno
     ag.citas = [{"id": i, "fecha": _lunes(), "hora_inicio": "10:00:00", "estado": {"nombre": "Pendiente"}} for i in range(4)]
-    assert c.post("/api/reservas/reservar", json=_datos(nombre="Lucía")).status_code == 409
+    assert c.post("/api/reservas/reservar", json=_datos(_con_codigo(c), nombre="Lucía")).status_code == 409
     assert not ag.creadas
+
+
+def test_sin_codigo_o_con_codigo_malo_no_se_reserva(entorno):
+    c, ag = entorno
+    assert c.post("/api/reservas/reservar", json=_datos()).status_code == 400
+    k = _con_codigo(c)
+    malo = "000000" if k != "000000" else "111111"
+    assert c.post("/api/reservas/reservar", json=_datos(malo)).status_code == 400
+    # el código es del móvil que lo pidió, no de otro
+    assert c.post("/api/reservas/reservar", json=_datos(k, telefono="611 22 33 44")).status_code == 400
+    assert not ag.creadas
+    assert c.wa.enviados[0][:2] == ("34600112233", "codigo_verificacion")
+
+
+def test_codigo_de_un_solo_uso_y_se_anula_tras_cinco_fallos(entorno):
+    c, ag = entorno
+    k = _con_codigo(c)
+    assert c.post("/api/reservas/reservar", json=_datos(k, hora="15:00")).status_code == 409  # sigue vivo
+    assert c.post("/api/reservas/reservar", json=_datos(k)).status_code == 201
+    assert c.post("/api/reservas/reservar", json=_datos(k)).status_code == 400  # ya gastado
+    reservas._codigos.clear()
+    k = _con_codigo(c)
+    malo = "000000" if k != "000000" else "111111"
+    for _ in range(reservas.CODIGO_INTENTOS):
+        c.post("/api/reservas/reservar", json=_datos(malo))
+    assert c.post("/api/reservas/reservar", json=_datos(k)).status_code == 400
+
+
+def test_limites_y_fallos_al_pedir_codigo(entorno):
+    c, _ = entorno
+    _con_codigo(c)
+    assert c.post("/api/reservas/codigo", json={"telefono": "600112233"}).status_code == 429  # muy seguido
+    reservas._codigos["34600112233"]["enviado"] -= 100
+    reservas._codigos["34600112233"]["envios"] = [time.monotonic()] * reservas.CODIGO_POR_HORA
+    assert c.post("/api/reservas/codigo", json={"telefono": "600112233"}).status_code == 429
+    assert c.post("/api/reservas/codigo", json={"telefono": "123"}).status_code == 422
+    c.wa.falla = True
+    assert c.post("/api/reservas/codigo", json={"telefono": "611223344"}).status_code == 503
+    assert "34611223344" not in reservas._codigos

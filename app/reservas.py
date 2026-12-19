@@ -7,8 +7,12 @@ quien reserva da nombre, móvil y correo, como en la reserva de Koibox. No devue
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import logging
+import os
 import re
+import secrets
 import time
 from collections import defaultdict, deque
 from datetime import date, datetime, timedelta
@@ -18,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from .assistant import Asistente, _datos_ficha_nueva, _normalizar, _orden_en_cita, mensaje_cita
 from .koibox import KoiboxError
+from .whatsapp import WhatsAppClient
 
 log = logging.getLogger("selfie.reservas")
 router = APIRouter(prefix="/api/reservas", tags=["reservas"])
@@ -30,9 +35,42 @@ LIMITE_CONSULTAS = (240, 3600)  # consultas de huecos por IP y hora
 _golpes: dict[str, deque] = defaultdict(deque)
 
 
+CODIGO_VALE_S = 600            # el código caduca a los 10 minutos
+CODIGO_INTENTOS = 5            # fallos antes de anularlo
+CODIGO_ESPERA_S = 45           # entre un envío y el siguiente al mismo móvil
+CODIGO_POR_HORA = 4            # envíos por móvil y hora
+_codigos: dict[str, dict] = {}
+
+
 def get_asistente() -> Asistente:
     from .main import componentes  # import tardío: main importa este módulo
     return componentes()[3]
+
+
+def get_whatsapp() -> WhatsAppClient:
+    from .main import componentes
+    return componentes()[2]
+
+
+def _plantilla_codigo() -> str:
+    return os.environ.get("RESERVA_PLANTILLA_CODIGO", "codigo_verificacion")
+
+
+def _hash(telefono: str, codigo: str, sal: str) -> str:
+    return hashlib.sha256(f"{sal}:{telefono}:{codigo}".encode()).hexdigest()
+
+
+def _comprobar_codigo(telefono: str, codigo: str) -> None:
+    """Valida el código (sin consumirlo: se consume al reservar). 400 si no vale."""
+    c = _codigos.get(telefono)
+    if not c or time.monotonic() > c["caduca"]:
+        raise HTTPException(400, "Pide un código por WhatsApp para verificar tu móvil")
+    if c["fallos"] >= CODIGO_INTENTOS:
+        _codigos.pop(telefono, None)
+        raise HTTPException(400, "Demasiados intentos; pide un código nuevo")
+    if not hmac.compare_digest(c["hash"], _hash(telefono, codigo.strip(), c["sal"])):
+        c["fallos"] += 1
+        raise HTTPException(400, "El código no es correcto")
 
 
 def _limitar(clave: str, limite: tuple[int, int]) -> None:
@@ -154,7 +192,50 @@ class Reserva(BaseModel):
     email: str = Field(max_length=120)
     fecha_nacimiento: str
     acepta_privacidad: bool
+    codigo: str = Field(default="", max_length=10)
     web: str = ""  # trampa para robots: una persona no lo rellena
+
+
+def _movil(texto: str) -> str:
+    digitos = re.sub(r"\D", "", texto)
+    if digitos.startswith("0034"):
+        digitos = digitos[2:]
+    if len(digitos) == 9:
+        digitos = "34" + digitos
+    if not re.match(r"^34[6-9]\d{8}$", digitos):
+        raise HTTPException(400, "El móvil no parece válido (9 cifras)")
+    return digitos
+
+
+class PedirCodigo(BaseModel):
+    telefono: str = Field(min_length=9, max_length=20)
+    web: str = ""
+
+
+@router.post("/codigo")
+def pedir_codigo(p: PedirCodigo, request: Request, wa: WhatsAppClient = Depends(get_whatsapp)) -> dict:
+    """Manda por WhatsApp un código de 6 cifras al móvil de quien reserva, para comprobar que es suyo."""
+    if p.web:
+        return {"ok": True, "vale_s": CODIGO_VALE_S}
+    _limitar("k:" + _ip(request), (10, 3600))
+    tel = _movil(p.telefono)
+    ahora = time.monotonic()
+    previo = _codigos.get(tel)
+    if previo and ahora - previo["enviado"] < CODIGO_ESPERA_S:
+        raise HTTPException(429, "Espera unos segundos antes de pedir otro código")
+    envios = [t for t in (previo or {}).get("envios", []) if ahora - t < 3600]
+    if len(envios) >= CODIGO_POR_HORA:
+        raise HTTPException(429, "Ya te hemos enviado varios códigos; prueba más tarde o llámanos al 954 42 48 13")
+    codigo = f"{secrets.randbelow(10**6):06d}"
+    sal = secrets.token_hex(8)
+    try:
+        wa.enviar_codigo(tel, _plantilla_codigo(), codigo)
+    except Exception:  # noqa: BLE001 - Meta rechaza números sin WhatsApp o plantilla sin aprobar
+        log.exception("No se pudo enviar el código por WhatsApp")
+        raise HTTPException(503, "No hemos podido enviarte el código por WhatsApp; llámanos al 954 42 48 13") from None
+    _codigos[tel] = {"hash": _hash(tel, codigo, sal), "sal": sal, "caduca": ahora + CODIGO_VALE_S,
+                     "fallos": 0, "enviado": ahora, "envios": envios + [ahora]}
+    return {"ok": True, "vale_s": CODIGO_VALE_S}
 
 
 def _ficha_existente(a: Asistente, telefono: str, nombre: str) -> dict | None:
@@ -172,13 +253,8 @@ def reservar(r: Reserva, request: Request, a: Asistente = Depends(get_asistente)
     _limitar("r:" + _ip(request), LIMITE_IP)
     if not r.acepta_privacidad:
         raise HTTPException(400, "Hay que aceptar la política de privacidad")
-    digitos = re.sub(r"\D", "", r.telefono)
-    if digitos.startswith("0034"):
-        digitos = digitos[2:]
-    if len(digitos) == 9:
-        digitos = "34" + digitos
-    if not re.match(r"^34[6-9]\d{8}$", digitos):
-        raise HTTPException(400, "El móvil no parece válido (9 cifras)")
+    digitos = _movil(r.telefono)
+    _comprobar_codigo(digitos, r.codigo)
     servicios = _servicios_ok(a, r.servicio_ids)
     _fecha_ok(a, r.fecha)
     ids = sorted(r.servicio_ids, key=lambda i: _orden_en_cita(a.agenda.servicio(i)))
@@ -208,6 +284,7 @@ def reservar(r: Reserva, request: Request, a: Asistente = Depends(get_asistente)
     except KoiboxError:
         log.exception("No se pudo reservar desde la web")
         raise HTTPException(503, "No hemos podido reservar ahora; llámanos al 954 42 48 13") from None
+    _codigos.pop(digitos, None)  # de un solo uso
     precio = sum(s.precio for s in servicios)
     return {"ok": True, "cita_id": cita.get("id"), "fecha": r.fecha, "hora": r.hora, "servicio": titulo,
             "profesional": a.s.empleadas.get(str(empleada), ""), "precio": precio,
