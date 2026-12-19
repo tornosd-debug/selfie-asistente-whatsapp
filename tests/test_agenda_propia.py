@@ -1,0 +1,167 @@
+"""Modo OlivIA: la agenda del asistente sobre la base de datos propia, sin Koibox."""
+from datetime import date, time
+from decimal import Decimal
+
+import pytest
+
+from app.koibox import KoiboxError
+from app.nucleo.agenda_propia import AgendaOlivia, intervalos_ocupada
+from app.nucleo.modelos import (Cita, Clienta, EstadoCita, FaseServicio, Horario, Profesional, Recurso,
+                                Servicio)
+from tests.test_nucleo import FakeKoibox, entorno  # noqa: F401
+
+DIA = date(2026, 12, 21)  # lunes
+F = DIA.isoformat()
+
+
+@pytest.fixture
+def ag(entorno):
+    _, n = entorno
+    n.modo_olivia = True
+    with n.sesiones() as s:
+        s.add_all([EstadoCita(nombre="Pendiente"), EstadoCita(nombre="Anulada"), EstadoCita(nombre="Realizada")])
+        p = Profesional(nombre="Maite")
+        q = Profesional(nombre="Eva")
+        corte = Servicio(nombre="Corte", precio=Decimal("20"), duracion_min=30, online=True)
+        tinte = Servicio(nombre="Tinte", precio=Decimal("50"), duracion_min=90, online=True)
+        tinte.fases = [FaseServicio(orden=0, tipo="trabajo", duracion_min=20),
+                       FaseServicio(orden=1, tipo="espera", duracion_min=40),
+                       FaseServicio(orden=2, tipo="trabajo", duracion_min=30)]
+        laser = Servicio(nombre="Láser", precio=Decimal("30"), duracion_min=30, online=True)
+        laser.recursos = [Recurso(nombre="Láser diodo", capacidad=1)]
+        s.add_all([p, q, corte, tinte, laser])
+        s.flush()
+        for prof in (p, q):
+            s.add(Horario(profesional_id=prof.id, tramos={"lunes": [["09:00", "11:00"], ["12:00", "13:00"]]}))
+        s.commit()
+        ids = dict(p=p.id, q=q.id, corte=corte.id, tinte=tinte.id, laser=laser.id)
+    return AgendaOlivia(n.sesiones), n, ids
+
+
+def horas(a, ids, servicios, emp=None):
+    return [h["hora"] for h in a.horas_disponibles(F, [ids[x] for x in servicios], emp)]
+
+
+def test_huecos_respetan_turnos_y_descanso(ag):
+    a, _, ids = ag
+    hs = horas(a, ids, ["corte"], ids["p"])
+    assert hs[0] == "09:00" and "10:30" in hs and "11:00" not in hs and "11:30" not in hs and "12:30" in hs
+    assert "12:45" not in hs  # acabaría a las 13:15, fuera de turno
+
+
+def test_cita_ocupa_y_bloqueo_y_anulada_no(ag):
+    a, n, ids = ag
+    with n.sesiones() as s:
+        anulada = s.query(EstadoCita).filter_by(nombre="Anulada").one()
+        s.add(Cita(koibox_id=1, fecha=DIA, hora_inicio=time(9), hora_fin=time(10), profesional_id=ids["p"]))
+        s.add(Cita(koibox_id=2, fecha=DIA, hora_inicio=time(10), hora_fin=time(11), profesional_id=ids["p"],
+                   estado_id=anulada.id))
+        s.commit()
+    hs = horas(a, ids, ["corte"], ids["p"])
+    assert "09:00" not in hs and "09:45" not in hs and "10:00" in hs
+
+
+def test_espera_libera_a_la_profesional(ag):
+    a, n, ids = ag
+    cliente = a.crear_cliente(telefono="600111222", nombre="Ana")
+    cita = a.crear_cita(fecha=F, hora_inicio="09:00", servicio_ids=[ids["tinte"]], empleada_id=ids["p"],
+                        cliente_id=cliente["id"], titulo="Tinte")
+    with n.sesiones() as s:
+        c = s.get(Cita, cita["id"])
+        assert c.hora_fin == time(10, 30) and c.origen == "olivia" and c.koibox_id is None
+        assert intervalos_ocupada(c) == [(540, 560), (600, 630)]
+    # durante la espera (09:20-10:00) puede entrar un corte de 30 min
+    assert "09:20" in horas(a, ids, ["corte"], ids["p"]) or "09:30" in horas(a, ids, ["corte"], ids["p"])
+    assert "09:15" not in horas(a, ids, ["corte"], ids["p"])
+    assert "10:00" not in horas(a, ids, ["corte"], ids["p"])
+    assert "09:30" in horas(a, ids, ["corte"], ids["p"])
+
+
+def test_reservar_cambiar_anular_y_recurso(ag):
+    a, n, ids = ag
+    cl = a.crear_cliente(telefono="+34 600 111 222", nombre="Ana", apellido1="Pérez", fecha_nacimiento="1990-05-02")
+    assert a.clientes_por_movil("34600111222")[0]["id"] == cl["id"]
+    cita = a.crear_cita(fecha=F, hora_inicio="09:00", servicio_ids=[ids["laser"]], empleada_id=ids["p"],
+                        cliente_id=cl["id"], titulo="Láser")
+    # El láser (capacidad 1) queda ocupado para todas, aunque Eva esté libre
+    assert "09:00" not in horas(a, ids, ["laser"], ids["q"]) and "09:30" in horas(a, ids, ["laser"], ids["q"])
+    with pytest.raises(KoiboxError):
+        a.crear_cita(fecha=F, hora_inicio="09:00", servicio_ids=[ids["laser"]], empleada_id=ids["q"],
+                     cliente_id=cl["id"], titulo="Láser")
+    vigentes = a.citas_de_cliente(cl["id"], F)
+    assert vigentes[0]["id"] == cita["id"] and vigentes[0]["servicios"] == [ids["laser"]]
+    assert vigentes[0]["parent"] is None and vigentes[0]["user"]["text"] == "Maite"
+    a.actualizar_cita(cita["id"], {"fecha": F, "hora_inicio": "10:00", "user": ids["q"], "hora_fin": "10:30"})
+    assert a.citas_de_cliente(cl["id"], F)[0]["hora_inicio"] == "10:00"
+    a.actualizar_cita(cita["id"], {"estado": a.estado_anulada_id(), "observaciones": "x"})
+    assert a.citas_de_cliente(cl["id"], F)[0]["estado"]["nombre"] == "Anulada"
+    assert "09:00" in horas(a, ids, ["laser"], ids["q"])  # anulada: el recurso vuelve a estar libre
+
+
+def test_citas_de_koibox_no_se_tocan(ag):
+    a, n, ids = ag
+    with n.sesiones() as s:
+        cl = Clienta(nombre="Lu")
+        s.add(cl)
+        s.flush()
+        s.add(Cita(koibox_id=5, fecha=DIA, hora_inicio=time(9), hora_fin=time(9, 30), profesional_id=ids["p"],
+                   clienta_id=cl.id))
+        s.commit()
+        cid = cl.id
+    c = a.citas_de_cliente(cid, F)[0]
+    assert c["solo_recepcion"] and c["parent"] == -1
+    with pytest.raises(KoiboxError):
+        a.actualizar_cita(c["id"], {"hora_inicio": "10:00"})
+
+
+def test_festivo_cierra(ag):
+    from app.nucleo.modelos import DiaEspecial
+    a, n, ids = ag
+    with n.sesiones() as s:
+        s.add(DiaEspecial(fecha=DIA, tipo="festivo", nombre="x"))
+        s.commit()
+    assert horas(a, ids, ["corte"]) == []
+
+
+def test_fichas_del_nucleo_usan_ids_de_olivia(ag):
+    a, n, ids = ag
+    cl = a.crear_cliente(telefono="600111222", nombre="Ana")
+    d = n.fichas_de_telefono("34600111222")
+    assert d["fichas"][0]["koibox_id"] == cl["id"]
+    assert n.datos_que_faltan(cl["id"]) == {"nacimiento": True, "apellido2": True, "ficha_igual": False}
+    assert n.horas_sin_recurso(F, [ids["laser"]], ["09:00"], 30) == set()
+
+
+def test_asistente_reserva_cambia_y_anula_en_agenda_propia(ag, tmp_path):
+    from dataclasses import replace
+    from datetime import datetime, timedelta
+
+    from app.assistant import Asistente
+    from app.config import Settings
+    from app.nucleo.agenda_propia import EmpleadasOlivia
+    from app.store import Store
+
+    a, n, ids = ag
+    manana = date.today() + timedelta(days=3)
+    while manana.weekday() != 0:  # lunes: es el día con turno
+        manana += timedelta(days=1)
+    f = manana.isoformat()
+    s = replace(Settings(koibox_api_key="k"), modo_olivia=True, cambios_citas=True,
+                estado_anulada_id=a.estado_anulada_id(), empleadas=EmpleadasOlivia(n.sesiones), horas_minimas_cambio=1)
+    asis = Asistente(s, a, Store(str(tmp_path / "c.sqlite3")), claude=object(), fichas=n)
+    tel = "34600999888"
+    h = asis._ver_huecos(tel, [ids["corte"]], f, ids["p"])
+    assert h["huecos"] and h["huecos"][0]["empleada"] == "Maite"
+    r = asis._reservar(tel, {"servicio_ids": [ids["corte"]], "fecha": f, "hora": "09:00", "empleada_id": ids["p"],
+                             "confirmado_por_clienta": True,
+                             "ficha_nueva": {"nombre": "Marta", "apellido1": "Ruiz", "email": "m@x.es", "fecha_nacimiento": "1990-01-02"}})
+    assert r["ok"] and "Cita reservada" in r["mensaje_whatsapp"]
+    cita_id = r["cita_id"]
+    vistos = asis._mis_citas(tel)["citas"]
+    assert vistos[0]["cita_id"] == cita_id and vistos[0]["se_puede_cambiar"]
+    asis._ver_huecos(tel, [ids["corte"]], f, ids["p"])
+    asis._cambiar(tel, {"cita_id": cita_id, "fecha": f, "hora": "10:00", "empleada_id": ids["p"],
+                        "confirmado_por_clienta": True})
+    assert asis._mis_citas(tel)["citas"][0]["hora"] == "10:00"
+    asis._anular(tel, {"cita_id": cita_id, "confirmado_por_clienta": True})
+    assert asis._mis_citas(tel)["citas"] == []

@@ -51,6 +51,8 @@ class Nucleo:
         self.reanudar_asistente: Callable[[str], None] | None = None
         # Borra la memoria del asistente sobre un número (OlivIA empieza de cero con esa clienta)
         self.olvidar_asistente: Callable[[str], None] | None = None
+        # «Modo OlivIA» (agenda_propia.py): el asistente trabaja con los ids de OlivIA, no con los de Koibox
+        self.modo_olivia = False
 
     @classmethod
     def desde_entorno(cls) -> "Nucleo":
@@ -85,8 +87,25 @@ class Nucleo:
         except Exception:  # noqa: BLE001
             log.exception("No se pudo marcar el chat como pasado al equipo")
 
+    # En modo OlivIA el «koibox_id» que ve el asistente es el id de la propia ficha o servicio
+    def _id_clienta(self, c) -> int | None:
+        return c.id if self.modo_olivia else c.koibox_id
+
+    def _id_servicio(self, sv) -> int | None:
+        return sv.id if self.modo_olivia else sv.koibox_id
+
+    def _clienta(self, s, ident: int):
+        from sqlalchemy import select
+
+        from .modelos import Clienta
+        if self.modo_olivia:
+            return s.get(Clienta, ident)
+        return s.scalar(select(Clienta).where(Clienta.koibox_id == ident))
+
     def horas_sin_recurso(self, fecha: str, servicio_ids: list[int], horas: list[str], duracion_min: int) -> set[str]:
         """Horas que OlivIA no debe dar porque la cabina o el equipo del servicio ya está lleno."""
+        if self.modo_olivia:  # la agenda propia ya comprueba cabinas y equipos al dar los huecos
+            return set()
         from datetime import date as _date
 
         from .recursos import horas_sin_recurso
@@ -105,7 +124,7 @@ class Nucleo:
         from .modelos import Cita, Clienta
         no_cuenta = re.compile(r"anulad|perdid|eliminad", re.I)
         with self.sesiones() as s:
-            clienta = s.scalar(select(Clienta).where(Clienta.koibox_id == cliente_koibox_id))
+            clienta = self._clienta(s, cliente_koibox_id)
             if clienta is None:
                 return None
             citas = s.scalars(select(Cita).options(selectinload(Cita.servicios), selectinload(Cita.estado))
@@ -113,7 +132,7 @@ class Nucleo:
                                      Cita.borrada_en_koibox.is_(False))
                               .order_by(Cita.fecha.desc(), Cita.hora_inicio).limit(30)).all()
             validas = [c for c in citas if not (c.estado and no_cuenta.search(c.estado.nombre or ""))
-                       and any(sv.koibox_id for sv in c.servicios)]
+                       and any(self._id_servicio(sv) for sv in c.servicios)]
             if not validas:
                 return None
             dia = validas[0].fecha
@@ -122,14 +141,17 @@ class Nucleo:
                 if c.fecha != dia:
                     break
                 for sv in c.servicios:
-                    if sv.koibox_id and sv.koibox_id not in vistos:
-                        vistos.add(sv.koibox_id)
-                        servicios.append({"id": sv.koibox_id, "nombre": sv.nombre})
+                    sid = self._id_servicio(sv)
+                    if sid and sid not in vistos:
+                        vistos.add(sid)
+                        servicios.append({"id": sid, "nombre": sv.nombre})
             return {"fecha": dia.isoformat(), "servicios": servicios}
 
     def alta_clienta(self, datos_koibox: dict) -> bool:
         """Una clienta recién creada en Koibox (por OlivIA) entra ya en la copia y su chat de WhatsApp
         se une a la ficha, sin esperar a la próxima sincronización. Nunca rompe el flujo del asistente."""
+        if self.modo_olivia:  # la ficha ya se creó en OlivIA y el chat se unió al crearla
+            return bool(datos_koibox.get("id"))
         if self.sync is None or not datos_koibox.get("id"):
             return False
         try:
@@ -147,16 +169,16 @@ class Nucleo:
         Solo fichas que existen en Koibox: el asistente reserva allí."""
         with self.sesiones() as s:
             conv = conversacion(s, "whatsapp", telefono)
-            clientas = [c for c in clientas_por_telefono(s, telefono) if c.koibox_id]
+            clientas = [c for c in clientas_por_telefono(s, telefono) if self._id_clienta(c)]
             # La ficha que el equipo unió a mano en el Chat cuenta aunque su móvil sea otro
-            if conv.clienta and conv.clienta.koibox_id and conv.clienta not in clientas:
+            if conv.clienta and self._id_clienta(conv.clienta) and conv.clienta not in clientas:
                 clientas.insert(0, conv.clienta)
-            fichas = [{"koibox_id": c.koibox_id, "nombre": " ".join(x for x in (c.nombre, c.apellido1) if x),
+            fichas = [{"koibox_id": self._id_clienta(c), "nombre": " ".join(x for x in (c.nombre, c.apellido1) if x),
                        "nombre_pila": (c.nombre or "").strip(),
                        "nombre_completo": " ".join(x.strip() for x in (c.nombre, c.apellido1, c.apellido2)
                                                    if x and x.strip())}
                       for c in clientas]
-            elegida = conv.clienta.koibox_id if conv.clienta_confirmada and conv.clienta else None
+            elegida = self._id_clienta(conv.clienta) if conv.clienta_confirmada and conv.clienta else None
             s.commit()
         return {"elegida": elegida, "fichas": fichas}
 
@@ -167,7 +189,7 @@ class Nucleo:
 
         from .modelos import Clienta
         with self.sesiones() as s:
-            c = s.scalar(select(Clienta).where(Clienta.koibox_id == koibox_id))
+            c = self._clienta(s, koibox_id)
             if c is None:
                 return None
             igual = False
@@ -185,7 +207,7 @@ class Nucleo:
 
         from .modelos import Clienta
         with self.sesiones() as s:
-            c = s.scalar(select(Clienta).where(Clienta.koibox_id == koibox_id))
+            c = self._clienta(s, koibox_id)
             if c is None:
                 return False
             if apellido2 and not (c.apellido2 or "").strip():
@@ -199,7 +221,7 @@ class Nucleo:
         """La clienta ha dicho quién es: la conversación queda unida a esa ficha."""
         with self.sesiones() as s:
             conv = conversacion(s, "whatsapp", telefono)
-            ficha = next((c for c in clientas_por_telefono(s, telefono) if c.koibox_id == koibox_id), None)
+            ficha = next((c for c in clientas_por_telefono(s, telefono) if self._id_clienta(c) == koibox_id), None)
             if ficha is None:
                 return False
             confirmar_clienta(s, conv, ficha)

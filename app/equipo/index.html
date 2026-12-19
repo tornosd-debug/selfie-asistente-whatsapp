@@ -48,7 +48,7 @@
         <button data-vista="bandeja" class="activa">Chat <span id="contador" class="contador" hidden></span></button>
         <button data-vista="agenda">Agenda</button>
         <button data-vista="clientas">Clientes</button>
-        <button data-vista="equipo" data-tambien="catalogo bonos horarios" id="nav-equipo" hidden>Configuración</button>
+        <button data-vista="equipo" data-tambien="catalogo bonos horarios tickets" id="nav-equipo" hidden>Configuración</button>
       </nav>
       <label id="partir" class="partir" hidden title="Ver dos apartados a la vez">Al lado
         <select id="vista2"><option value="">— nada —</option></select>
@@ -263,6 +263,16 @@
         <div class="nota resultado" role="status"></div>
       </form>
 
+      <h2>Histórico de Flowww (2022-2023 y serie desde 2003)</h2>
+      <p class="nota">El programa anterior a Koibox. Se sube el paquete que prepara Claude (un solo archivo .json.gz) y las clientas se enlazan con sus fichas solo cuando es seguro: por email, o por teléfono y nombre sin duda. Un teléfono compartido o el nombre solo nunca unen; esos casos salen abajo para que los revise el equipo. No se modifica ninguna ficha de Koibox.</p>
+      <form id="form-importar-flowww" class="tarjeta importar">
+        <input type="file" name="archivo" accept=".json,.gz" required>
+        <button type="submit">Subir e importar</button>
+        <div class="nota resultado" role="status"></div>
+      </form>
+      <div id="flowww-resumen" class="nota"></div>
+      <div id="flowww-revision" class="plantillas"></div>
+
       <h2>Cabinas y equipos</h2>
       <p class="nota">Como en Koibox: cada servicio lleva la cabina o el equipo que necesita, y cada cita ocupa los suyos. «Capacidad» es cuántas citas admite a la vez; si se pasa, la cita sale con ⛔ en la agenda. Puedes crearlos, editarlos y borrarlos aquí, también los que vienen de Koibox: lo que cambies o borres aquí no lo pisa la copia de Koibox.</p>
       <div id="recursos" class="plantillas"></div>
@@ -313,5 +323,6 @@
   <script src="servicios.js"></script>
   <script src="facturas.js"></script>
   <script src="marketing.js"></script>
+  <script src="tickets.js"></script>
 </body>
 </html>

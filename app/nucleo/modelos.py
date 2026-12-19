@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
 
-from sqlalchemy import (JSON, false, Boolean, Column, Date, DateTime, ForeignKey, Integer, LargeBinary, Numeric, String,
+from sqlalchemy import (JSON, event, false, Boolean, Column, Date, DateTime, ForeignKey, Integer, LargeBinary, Numeric, String,
                         Table, Text, Time, UniqueConstraint)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -972,3 +972,161 @@ class VinculoClienta(Base):
     nota: Mapped[str] = mapped_column(String(300), default="")
     por: Mapped[str] = mapped_column(String(120), default="")
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
+# --- Tickets propios (factura simplificada) y registro de eventos del sistema de facturación ---------
+# Requisitos del RD 1007/2023 (sistemas informáticos de facturación): registros que no se pueden modificar ni
+# borrar, encadenados con una huella SHA-256, y un registro de eventos también encadenado. Ver app/nucleo/tickets.py.
+
+class AjustesTickets(Base):
+    """Una sola fila (id 1). `activo` es el interruptor de emisión de tickets propios (apagado hasta el corte con Koibox)."""
+    __tablename__ = "ajustes_tickets"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    activo: Mapped[bool] = mapped_column(Boolean, default=False)
+    nif: Mapped[str] = mapped_column(String(20), default="")
+    razon_social: Mapped[str] = mapped_column(String(200), default="")
+    domicilio: Mapped[str] = mapped_column(String(300), default="")
+    serie_ticket: Mapped[str] = mapped_column(String(6), default="T")
+    serie_rectificativa: Mapped[str] = mapped_column(String(6), default="R")
+    pie: Mapped[str] = mapped_column(String(300), default="")
+    con_qr: Mapped[bool] = mapped_column(Boolean, default=False)
+    activado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ContadorTicket(Base):
+    """Último número de cada serie (y una fila «_cadena» que serializa la cadena de huellas)."""
+    __tablename__ = "contadores_ticket"
+    serie: Mapped[str] = mapped_column(String(10), primary_key=True)
+    ultimo: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class TicketPropio(Base):
+    """Registro de facturación de un ticket (F2, factura simplificada) o de su rectificativa (R5). Inalterable:
+    no se actualiza ni se borra nunca (lo impiden el ORM y, en la base de datos, un disparador)."""
+    __tablename__ = "tickets_propios"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    serie: Mapped[str] = mapped_column(String(10))
+    numero: Mapped[int] = mapped_column(Integer)
+    numero_serie: Mapped[str] = mapped_column(String(30), unique=True)  # «T-000123»
+    tipo: Mapped[str] = mapped_column(String(4))  # F2 | R5
+    fecha: Mapped[date] = mapped_column(Date, index=True)  # fecha de expedición
+    fecha_hora: Mapped[str] = mapped_column(String(40))  # momento de generación con huso: «2026-12-19T15:25:26+01:00»
+    venta_id: Mapped[int | None] = mapped_column(ForeignKey("ventas.id", ondelete="RESTRICT"), index=True)
+    rectifica_id: Mapped[int | None] = mapped_column(ForeignKey("tickets_propios.id", ondelete="RESTRICT"), index=True)
+    motivo: Mapped[str] = mapped_column(String(300), default="")
+    importe_total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    cuota_total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    desglose: Mapped[list] = mapped_column(JSON, default=list)  # [{iva, base, cuota}]
+    lineas: Mapped[list] = mapped_column(JSON, default=list)
+    pagos: Mapped[list] = mapped_column(JSON, default=list)
+    emisor: Mapped[dict] = mapped_column(JSON, default=dict)  # {nif, razon_social, domicilio}
+    emitido_por: Mapped[str] = mapped_column(String(120), default="")
+    huella_anterior: Mapped[str] = mapped_column(String(64), default="")
+    huella: Mapped[str] = mapped_column(String(64))
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+    __table_args__ = (UniqueConstraint("serie", "numero", name="uq_ticket_serie_numero"),)
+
+
+class EventoSif(Base):
+    """Registro de eventos del sistema de facturación (activación, cambios de datos, cierres, verificaciones...).
+    Inalterable y encadenado como los tickets."""
+    __tablename__ = "eventos_sif"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fecha_hora: Mapped[str] = mapped_column(String(40))
+    tipo: Mapped[str] = mapped_column(String(40), index=True)
+    detalle: Mapped[str] = mapped_column(Text, default="")
+    usuaria: Mapped[str] = mapped_column(String(120), default="")
+    huella_anterior: Mapped[str] = mapped_column(String(64), default="")
+    huella: Mapped[str] = mapped_column(String(64))
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
+def _inalterable(mapper, conexion, objeto):
+    raise ValueError("Los registros de facturación no se pueden modificar ni borrar")
+
+
+for _modelo in (TicketPropio, EventoSif):
+    event.listen(_modelo, "before_update", _inalterable)
+    event.listen(_modelo, "before_delete", _inalterable)
+
+
+# --- Histórico de Flowww (programa anterior a Koibox, 2022-2023) ----------------------------------
+# Se guarda aparte de las ventas de Koibox: son otro periodo y otro origen, y no se suman a ellas sin
+# comprobar fechas. Los datos originales se conservan tal cual vinieron.
+
+class FlowwwClienta(Base):
+    """Ficha de Flowww y su enlace (si se pudo hacer con seguridad) con una ficha de OlivIA."""
+    __tablename__ = "flowww_clientas"
+    id_flowww: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    nombre: Mapped[str] = mapped_column(String(120), default="")
+    apellido1: Mapped[str] = mapped_column(String(120), default="")
+    apellido2: Mapped[str] = mapped_column(String(120), default="")
+    email: Mapped[str] = mapped_column(String(200), default="")
+    movil_normalizado: Mapped[str] = mapped_column(String(20), default="", index=True)
+    fecha_nacimiento: Mapped[date | None] = mapped_column(Date)
+    fecha_alta: Mapped[date | None] = mapped_column(Date)
+    facturacion_total: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    notas: Mapped[str] = mapped_column(Text, default="")
+    en_listado: Mapped[bool] = mapped_column(Boolean, default=False)
+    # vinculada | dudosa | sin_vincular
+    estado: Mapped[str] = mapped_column(String(20), default="sin_vincular", index=True)
+    motivo: Mapped[str] = mapped_column(String(200), default="")
+    clienta_id: Mapped[int | None] = mapped_column(ForeignKey("clientas.id"), index=True)
+    candidata_id: Mapped[int | None] = mapped_column(ForeignKey("clientas.id"))
+    # Decisión tomada por una persona del equipo: una nueva importación no la toca
+    manual: Mapped[bool] = mapped_column(Boolean, default=False)
+    revisada_por: Mapped[str] = mapped_column(String(120), default="")
+    revisada_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class FlowwwLinea(Base):
+    """Una línea de ticket de Flowww (un ticket tiene varias: no cuentan como ventas distintas)."""
+    __tablename__ = "flowww_lineas"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticket: Mapped[str] = mapped_column(String(30), index=True)
+    fecha: Mapped[date | None] = mapped_column(Date, index=True)
+    id_flowww: Mapped[int | None] = mapped_column(Integer, index=True)
+    familia: Mapped[str] = mapped_column(String(80), default="")
+    producto: Mapped[str] = mapped_column(String(200), default="")
+    tipo: Mapped[str] = mapped_column(String(40), default="")
+    unidades: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
+    total: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    base: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    iva: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    vendedor: Mapped[str] = mapped_column(String(60), default="")
+    profesional: Mapped[str] = mapped_column(String(60), default="")
+    vendedor_original: Mapped[str] = mapped_column(String(80), default="")
+    profesional_original: Mapped[str] = mapped_column(String(80), default="")
+    sesion: Mapped[int | None] = mapped_column(Integer)
+    rectificada: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class FlowwwPago(Base):
+    __tablename__ = "flowww_pagos"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticket: Mapped[str] = mapped_column(String(30), index=True)
+    fecha: Mapped[date | None] = mapped_column(Date, index=True)
+    id_flowww: Mapped[int | None] = mapped_column(Integer, index=True)
+    forma_pago: Mapped[str] = mapped_column(String(60), default="")
+    total: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+
+
+class FacturacionMensual(Base):
+    """Serie histórica mensual (FACTURACIONES ANUALES.xls), IVA incluido. `fiscal`: no se usa para la serie de ventas."""
+    __tablename__ = "facturacion_mensual"
+    __table_args__ = (UniqueConstraint("anio", "mes", "fiscal"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    anio: Mapped[int] = mapped_column(Integer, index=True)
+    mes: Mapped[int] = mapped_column(Integer)
+    importe: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    fiscal: Mapped[bool] = mapped_column(Boolean, default=False)
+    nota: Mapped[str] = mapped_column(String(200), default="")
+
+
+class FacturacionFamilia(Base):
+    __tablename__ = "facturacion_familia"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    anio: Mapped[int] = mapped_column(Integer, index=True)
+    familia: Mapped[str] = mapped_column(String(40))
+    importe: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))

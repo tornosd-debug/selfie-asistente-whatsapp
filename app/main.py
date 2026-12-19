@@ -35,7 +35,9 @@ from .nucleo.horarios import router as router_horarios
 from .nucleo.agenda import router as router_agenda
 from .nucleo.clientas_lista import router as router_clientas_lista
 from .nucleo.duplicados import router as router_duplicados
+from .nucleo.flowww import router as router_flowww
 from .nucleo.nuevas import router as router_nuevas
+from .nucleo.tickets import router as router_tickets
 from .nucleo.caja import router as router_caja
 from .nucleo.marketing import router as router_marketing
 from .nucleo.beneficio import router as router_beneficio
@@ -60,7 +62,8 @@ app.include_router(router_recursos)
 app.include_router(router_buscador)
 # Módulos copiados de Koibox (catálogo y stock, bonos, horarios, estadísticas)
 for _r in (router_catalogo, router_facturas, router_bonos, router_horarios, router_estadisticas, router_agenda, router_clientas_lista,
-           router_nuevas, router_caja, router_beneficio, router_marketing, router_duplicados):
+           router_nuevas, router_tickets, router_caja, router_beneficio, router_marketing, router_duplicados,
+           router_flowww):
     app.include_router(_r)
 
 
@@ -111,6 +114,19 @@ def componentes() -> tuple[Settings, Store, WhatsAppClient, Asistente]:
     store = Store(s.db_path)
     wa = WhatsAppClient(s.wa_token, s.wa_phone_number_id, s.graph_api_version)
     koibox = KoiboxClient(s.koibox_api_key, s.koibox_base_url)
+    n = nucleo_global()
+    if s.modo_olivia and n is not None:
+        # Modo OlivIA: la agenda es la base de datos propia; no se escribe nada en Koibox
+        from dataclasses import replace
+
+        from .nucleo.agenda_propia import AgendaOlivia, EmpleadasOlivia
+        n.modo_olivia = True
+        agenda = AgendaOlivia(n.sesiones, EmpleadasOlivia(n.sesiones, s.empleadas))
+        s = replace(s, cambios_citas=True, estado_anulada_id=agenda.estado_anulada_id(), empleadas=agenda.empleadas)
+        koibox = agenda
+        log.info("Modo OlivIA activo: el asistente no escribe en Koibox")
+    elif s.modo_olivia:
+        log.warning("MODO_OLIVIA sin núcleo (NUCLEO=no): el asistente sigue con Koibox")
 
     def avisar_equipo(telefono: str, motivo: str) -> None:
         n = nucleo_global()

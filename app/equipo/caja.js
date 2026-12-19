@@ -450,7 +450,7 @@ async function cargarVentasCaja() {
 
 async function verVentaCaja(id, imprimir = false) {
   let v;
-  try { v = await api(`/caja/ventas/${id}`); } catch (err) { alert(err.message); return; }
+  try { v = await api(`/caja/ventas/${id}`); await tkEstado(); } catch (err) { alert(err.message); return; }
   const caja = ventanaCaja(`Venta ${esc(v.ticket)} ${v.de_olivia ? `<span class="marca-olivia">OlivIA · No es ticket</span>` : ""}`, `
     <div class="cj-venta-cabecera"><div><b>${esc(v.cliente)}</b><br><span class="nota">${new Date(v.fecha).toLocaleString("es-ES")} · cobró ${esc(v.empleado || "—")}</span></div>
       <div class="cj-total-venta">${euros(v.total)}</div></div>
@@ -463,12 +463,18 @@ async function verVentaCaja(id, imprimir = false) {
       ${v.pagos.map((p) => `<tr><td>Pagado · ${esc(p.forma_pago)}</td><td class="num">${euros(p.importe)}</td></tr>`).join("") || `<tr><td>Forma de pago</td><td class="num">${esc(v.forma_pago)}</td></tr>`}
       ${v.deuda ? `<tr><td>Deuda</td><td class="num">${euros(v.deuda)}</td></tr>` : ""}</table>
     ${v.observaciones ? `<p><b>Observaciones:</b> ${esc(v.observaciones)}</p>` : ""}
-    <p class="nota cj-solo-impresion">Copia informativa de OlivIA. No es factura${v.de_olivia ? " ni ticket" : "; el ticket legal lo emite Koibox"}.</p>`,
-    `${v.clienta_id ? `<button type="button" class="secundario cj-ficha">👤 Ficha del cliente</button>` : ""}<button type="button" class="cj-imprimir">🖨 Imprimir ticket</button>`, "cj-media");
+    <p class="nota cj-solo-impresion">${v.ticket_propio ? "Ticket de OlivIA (factura simplificada)." : `Copia informativa de OlivIA. No es factura${v.de_olivia ? " ni ticket" : "; el ticket legal lo emite Koibox"}.`}</p>`,
+    `${v.ticket_propio && !v.devolucion ? `<button type="button" class="secundario tk-dev">↩ Devolver</button>` : ""}${v.deuda > 0 && !v.de_olivia && tkCache?.activo ? `<button type="button" class="secundario tk-deuda">💶 Cobrar deuda</button>` : ""}${v.clienta_id ? `<button type="button" class="secundario cj-ficha">👤 Ficha del cliente</button>` : ""}<button type="button" class="cj-imprimir">🖨 Imprimir ticket</button>`, "cj-media");
   const ventana = $(".cj-ventana", caja);
-  $(".cj-imprimir", caja).addEventListener("click", () => imprimirCaja(ventana, `Ticket ${v.ticket}`));
+  const imprimirPropio = async () => {
+    const t = await api(`/tickets/venta/${v.id}`).catch(() => null);
+    return t ? tkImprimir(t.id) : imprimirCaja(ventana, `Ticket ${v.ticket}`);
+  };
+  $(".cj-imprimir", caja).addEventListener("click", () => (v.ticket_propio ? imprimirPropio() : imprimirCaja(ventana, `Ticket ${v.ticket}`)));
   $(".cj-ficha", caja)?.addEventListener("click", () => { cerrarNueva(); irA("clientas"); abrirFichaClienta(v.clienta_id); });
-  if (imprimir) imprimirCaja(ventana, `Ticket ${v.ticket}`);
+  $(".tk-dev", caja)?.addEventListener("click", () => tkDevolver(v.id));
+  $(".tk-deuda", caja)?.addEventListener("click", () => tkCobrarDeuda(v.id, v.deuda));
+  if (imprimir) (v.ticket_propio ? imprimirPropio() : imprimirCaja(ventana, `Ticket ${v.ticket}`));
 }
 
 // --- Buscar movimientos ------------------------------------------------------------------
