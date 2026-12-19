@@ -212,6 +212,45 @@ class Ausencia(Base):
     nota: Mapped[str] = mapped_column(String(200), default="")
 
 
+class PerfilPersonal(Base):
+    """Ficha laboral de una trabajadora: derecho anual de vacaciones y asuntos propios (en claro, para poder contar
+    los días) y sus datos personales (NIF, teléfono, contrato…), que van cifrados con NUCLEO_CLAVE_CIFRADO."""
+    __tablename__ = "perfiles_personal"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profesional_id: Mapped[int] = mapped_column(ForeignKey("profesionales.id"), unique=True)
+    dias_vacaciones: Mapped[int] = mapped_column(Integer, default=30)  # días naturales al año (30 por ley)
+    dias_asuntos: Mapped[int] = mapped_column(Integer, default=0)
+    datos_cifrados: Mapped[str | None] = mapped_column(Text)
+
+
+class DocumentoPersonal(Base):
+    """Documento escaneado de una trabajadora (parte de baja, justificante, contrato, nómina…). Datos de salud
+    incluidos: el archivo se guarda cifrado y solo lo abren administración y la propia trabajadora."""
+    __tablename__ = "documentos_personal"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profesional_id: Mapped[int] = mapped_column(ForeignKey("profesionales.id"), index=True)
+    tipo: Mapped[str] = mapped_column(String(20), default="otro")  # baja | alta | justificante | nomina | contrato | otro
+    titulo: Mapped[str] = mapped_column(String(200), default="")
+    fecha: Mapped[date | None] = mapped_column(Date)
+    ausencia_id: Mapped[int | None] = mapped_column(ForeignKey("ausencias.id", ondelete="SET NULL"))
+    nombre_archivo: Mapped[str] = mapped_column(String(200), default="")
+    tipo_mime: Mapped[str] = mapped_column(String(80), default="")
+    bytes_originales: Mapped[int] = mapped_column(Integer, default=0)
+    datos_cifrados: Mapped[bytes] = mapped_column(LargeBinary)
+    subido_por: Mapped[str] = mapped_column(String(80), default="")
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
+class AccesoPersonal(Base):
+    """Quién vio o tocó el perfil y los documentos de una trabajadora."""
+    __tablename__ = "accesos_personal"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuaria: Mapped[str] = mapped_column(String(80))
+    profesional_id: Mapped[int] = mapped_column(ForeignKey("profesionales.id"), index=True)
+    que: Mapped[str] = mapped_column(String(120))
+    cuando: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, index=True)
+
+
 DIAS_CLIENTA_NUEVA = 92  # «menos de 3 meses»
 
 
