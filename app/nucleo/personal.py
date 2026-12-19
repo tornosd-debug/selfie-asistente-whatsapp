@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from datetime import date
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel, Field
@@ -20,7 +21,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .api import Quien, nucleo_actual, quien, sesion, solo_admin
-from .modelos import (AccesoPersonal, Ausencia, DocumentoPersonal, PerfilPersonal, Profesional, Usuaria, ahora)
+from .informe_personal import informe as _informe
+from .informe_personal import rango as _rango
+from .modelos import (AccesoPersonal, Ausencia, DocumentoPersonal, NominaMes, PerfilPersonal, Profesional, Usuaria, ahora)
 from .nucleo import Nucleo
 
 router = APIRouter(prefix="/api/v1/personal", tags=["personal"])
@@ -86,7 +89,7 @@ def _datos(n: Nucleo, p: PerfilPersonal) -> dict:
 
 def _doc(d: DocumentoPersonal) -> dict:
     return {"id": d.id, "tipo": d.tipo, "titulo": d.titulo, "fecha": d.fecha.isoformat() if d.fecha else None,
-            "ausencia_id": d.ausencia_id, "nombre_archivo": d.nombre_archivo, "tipo_mime": d.tipo_mime,
+            "ausencia_id": d.ausencia_id, "mes": d.mes, "nombre_archivo": d.nombre_archivo, "tipo_mime": d.tipo_mime,
             "bytes": d.bytes_originales, "subido_por": d.subido_por, "creado": d.creado.isoformat()}
 
 
@@ -98,7 +101,7 @@ def _prof(s: Session, profesional_id: int) -> Profesional:
 
 
 @router.get("")
-def lista(q: Quien = Depends(quien), s: Session = Depends(sesion)) -> list[dict]:
+def lista(q: Quien = Depends(quien), s: Session = Depends(sesion), n: Nucleo = Depends(nucleo_actual)) -> list[dict]:
     """Administración: todas las trabajadoras con lo gastado del año. Una empleada: solo la suya."""
     anio = date.today().year
     profs = list(s.scalars(select(Profesional).where(Profesional.activa.is_(True)).order_by(Profesional.nombre)))
@@ -111,7 +114,8 @@ def lista(q: Quien = Depends(quien), s: Session = Depends(sesion)) -> list[dict]
                                                      Ausencia.desde <= date(anio, 12, 31))))
         r = _resumen(aus, anio)
         docs = s.scalar(select(func.count()).select_from(DocumentoPersonal).where(DocumentoPersonal.profesional_id == p.id)) or 0
-        salida.append({"profesional_id": p.id, "nombre": p.nombre, "color": p.color,
+        datos = _datos(n, fila) if fila else {}
+        salida.append({"profesional_id": p.id, "nombre": p.nombre, "color": p.color, "puesto": datos.get("puesto", ""),
                        "dias_vacaciones": fila.dias_vacaciones if fila else 30, "vacaciones_usadas": r["vacaciones"],
                        "dias_asuntos": fila.dias_asuntos if fila else 0, "asuntos_usados": r["asuntos"],
                        "baja": r["baja"], "documentos": docs})
@@ -226,6 +230,70 @@ def importar_guardar(filas: list[FilaImportar], q: Quien = Depends(solo_admin), 
     return {"ok": True, "guardadas": len(filas)}
 
 
+def _nominas(s: Session, profesional_id: int, docs: list[DocumentoPersonal], admin: bool) -> list[dict]:
+    """Meses con nómina o informe. La trabajadora solo ve los que administración ha publicado."""
+    filas = list(s.scalars(select(NominaMes).where(NominaMes.profesional_id == profesional_id).order_by(NominaMes.mes.desc())))
+    meses = {f.mes: f for f in filas}
+    for d in docs:
+        if d.tipo == "nomina" and d.mes and d.mes not in meses:
+            meses[d.mes] = None
+    salida = []
+    for mes in sorted(meses, reverse=True):
+        f = meses[mes]
+        if not admin and not (f and f.publicado):
+            continue
+        doc = next((d for d in docs if d.tipo == "nomina" and d.mes == mes), None)
+        salida.append({"mes": mes, "publicado": bool(f and f.publicado), "documento_id": doc.id if doc else None,
+                       **({"bruto": float(f.bruto), "ss_empresa": float(f.ss_empresa), "gastos_centro": float(f.gastos_centro),
+                           "comision": float(f.comision), "jornada_horas": f.jornada_horas} if (f and admin) else {})})
+    return salida
+
+
+class DatosNomina(BaseModel):
+    bruto: float = Field(default=0, ge=0, le=100000)
+    ss_empresa: float = Field(default=0, ge=0, le=100000)
+    gastos_centro: float = Field(default=0, ge=0, le=100000)
+    comision: float = Field(default=0, ge=0, le=100000)
+    jornada_horas: int = Field(default=40, ge=1, le=60)
+    publicado: bool = False
+
+
+@router.put("/{profesional_id}/nominas/{mes}")
+def guardar_nomina(profesional_id: int, mes: str, d: DatosNomina, q: Quien = Depends(solo_admin),
+                   s: Session = Depends(sesion)) -> dict:
+    _prof(s, profesional_id)
+    try:
+        _rango(mes)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    f = s.scalar(select(NominaMes).where(NominaMes.profesional_id == profesional_id, NominaMes.mes == mes))
+    if f is None:
+        f = NominaMes(profesional_id=profesional_id, mes=mes)
+        s.add(f)
+    f.bruto, f.ss_empresa, f.gastos_centro, f.comision = (Decimal(str(x)) for x in (d.bruto, d.ss_empresa, d.gastos_centro, d.comision))
+    f.jornada_horas, f.publicado = d.jornada_horas, d.publicado
+    _registrar(s, q, profesional_id, f"nómina {mes}" + (" (publicada)" if d.publicado else ""))
+    s.commit()
+    return {"ok": True}
+
+
+@router.get("/{profesional_id}/informe")
+def informe_mensual(profesional_id: int, mes: str, q: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
+    _acceso(q, s, profesional_id)
+    prof = _prof(s, profesional_id)
+    try:
+        _rango(mes)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if q.rol != "admin":
+        f = s.scalar(select(NominaMes).where(NominaMes.profesional_id == profesional_id, NominaMes.mes == mes))
+        if not (f and f.publicado):
+            raise HTTPException(403, "Ese informe todavía no está publicado")
+    _registrar(s, q, profesional_id, f"ver informe {mes}")
+    s.commit()
+    return _informe(s, prof, mes)
+
+
 @router.get("/{profesional_id}")
 def ver(profesional_id: int, anio: int | None = None, q: Quien = Depends(quien), s: Session = Depends(sesion),
         n: Nucleo = Depends(nucleo_actual)) -> dict:
@@ -241,6 +309,8 @@ def ver(profesional_id: int, anio: int | None = None, q: Quien = Depends(quien),
                           .order_by(DocumentoPersonal.creado.desc())))
     _registrar(s, q, profesional_id, "ver perfil")
     s.commit()
+    publicados = {x.mes for x in s.scalars(select(NominaMes).where(NominaMes.profesional_id == profesional_id,
+                                                                    NominaMes.publicado.is_(True)))}
     r = _resumen(del_anio, anio)
     return {
         "profesional_id": prof.id, "nombre": prof.nombre, "anio": anio, "cifrado_listo": n.cifrador is not None,
@@ -250,7 +320,8 @@ def ver(profesional_id: int, anio: int | None = None, q: Quien = Depends(quien),
         "datos": _datos(n, fila),
         "ausencias": [{"id": a.id, "desde": a.desde.isoformat(), "hasta": a.hasta.isoformat(), "tipo": a.tipo, "nota": a.nota,
                        "dias": _dias_del_anio(a, anio)} for a in todas if a.hasta.year >= anio - 1],
-        "documentos": [_doc(d) for d in docs],
+        "documentos": [_doc(d) for d in docs if q.rol == "admin" or d.tipo != "nomina" or d.mes in publicados],
+        "nominas": _nominas(s, profesional_id, docs, q.rol == "admin"),
         "es_admin": q.rol == "admin",
     }
 
@@ -285,7 +356,7 @@ def guardar(profesional_id: int, d: DatosPerfil, q: Quien = Depends(solo_admin),
 
 @router.post("/{profesional_id}/documentos")
 async def subir(profesional_id: int, archivo: UploadFile = File(...), tipo: str = Form("otro"), titulo: str = Form(""),
-                fecha: str = Form(""), ausencia_id: str = Form(""), q: Quien = Depends(solo_admin),
+                fecha: str = Form(""), mes: str = Form(""), ausencia_id: str = Form(""), q: Quien = Depends(solo_admin),
                 s: Session = Depends(sesion), n: Nucleo = Depends(nucleo_actual)) -> dict:
     _prof(s, profesional_id)
     if n.cifrador is None:
@@ -305,6 +376,11 @@ async def subir(profesional_id: int, archivo: UploadFile = File(...), tipo: str 
         f = date.fromisoformat(fecha) if fecha else None
     except ValueError:
         raise HTTPException(400, "Fecha no válida")
+    if mes:
+        try:
+            _rango(mes)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
     aus = None
     if ausencia_id:
         aus = s.get(Ausencia, int(ausencia_id)) if ausencia_id.isdigit() else None
@@ -312,7 +388,7 @@ async def subir(profesional_id: int, archivo: UploadFile = File(...), tipo: str 
             raise HTTPException(400, "Esa ausencia no es de esta trabajadora")
     nombre = re.sub(r"[^\w .()\-]", "_", archivo.filename or f"documento.{MIMES[archivo.content_type]}")[:200]
     d = DocumentoPersonal(profesional_id=profesional_id, tipo=tipo, titulo=titulo.strip()[:200], fecha=f,
-                          ausencia_id=aus.id if aus else None, nombre_archivo=nombre, tipo_mime=archivo.content_type,
+                          ausencia_id=aus.id if aus else None, mes=mes or None, nombre_archivo=nombre, tipo_mime=archivo.content_type,
                           bytes_originales=len(datos), datos_cifrados=n.cifrador.cifrar_bytes(datos), subido_por=q.nombre)
     s.add(d)
     s.flush()
@@ -333,6 +409,10 @@ def abrir(profesional_id: int, doc_id: int, q: Quien = Depends(quien), s: Sessio
           n: Nucleo = Depends(nucleo_actual)) -> Response:
     _acceso(q, s, profesional_id)
     d = _documento(s, profesional_id, doc_id)
+    if q.rol != "admin" and d.tipo == "nomina":
+        f = s.scalar(select(NominaMes).where(NominaMes.profesional_id == profesional_id, NominaMes.mes == d.mes))
+        if not (f and f.publicado):
+            raise HTTPException(403, "Esa nómina todavía no está publicada")
     if n.cifrador is None:
         raise HTTPException(503, "Falta NUCLEO_CLAVE_CIFRADO en el servidor")
     try:
