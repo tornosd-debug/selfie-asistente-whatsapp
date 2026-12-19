@@ -93,3 +93,17 @@ class WhatsAppClient:
                 }],
             },
         })
+
+    def enviar_codigo(self, telefono: str, plantilla: str, codigo: str, idioma: str = "es") -> dict:
+        """Código de un solo uso con una plantilla de categoría «Autenticación» (lleva botón de copiar código)."""
+        return self._post({
+            "messaging_product": "whatsapp", "to": telefono, "type": "template",
+            "template": {
+                "name": plantilla, "language": {"code": idioma},
+                "components": [
+                    {"type": "body", "parameters": [{"type": "text", "text": codigo}]},
+                    {"type": "button", "sub_type": "url", "index": "0",
+                     "parameters": [{"type": "text", "text": codigo}]},
+                ],
+            },
+        })
