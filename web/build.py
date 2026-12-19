@@ -163,7 +163,7 @@ def inicio():
 <div class="row"><a class="btn wa" href="{wa('Hola, quiero pedir cita')}">Abrir WhatsApp</a><a class="btn ghost" href="{RESERVAR}">Prefiero reservar en la web</a></div></div>
 <div class="phone"><div class="screen"><div class="wah"><i>S</i><div><b>Selfie Beauty</b><br><span>en línea</span></div></div><div class="msgs">
 <div class="m c">Hola! tenéis hueco el jueves por la tarde para semipermanente?</div><div class="m a">¡Hola, Lucía! 👋 El jueves tengo a las 17:30 y a las 18:15. ¿Te reservo alguna?</div><div class="m c">17:30 perfecto</div><div class="m a">Hecho: jueves a las 17:30. Te escribo el día antes para recordártela.</div></div></div><p class="note">Conversación de ejemplo.</p></div></div></section>
-<section class="band"><div class="in split"><div class="gift" aria-hidden="true"><div>Selfie Beauty</div><div><div class="small">Tarjeta regalo</div><b>50 €</b></div></div>
+<section class="band"><div class="in split"><div class="gift"><img src="/marca/tarjeta-regalo.webp" width="1004" height="650" alt="Tarjeta regalo Selfie Beauty" loading="lazy"></div>
 <div><span class="badge">Nueva clienta</span><h2>10% de descuento en tu primera visita</h2><p>Para cualquier tratamiento. No acumulable con otras ofertas.</p><div class="row"><a class="btn" href="{RESERVAR}">Reservar mi primera cita</a><a class="btn ghost" href="/tarjeta-regalo/">Regalar una tarjeta</a></div></div></div></section>
 <section class="band blush2"><div class="in"><h2>Lo que dicen nuestras clientas</h2><p class="muted">Reseñas publicadas en Google.</p><div class="revs" id="revs" tabindex="0" aria-label="Reseñas">{revs}</div>
 <div class="row"><button class="chip" id="rprev" aria-label="Reseña anterior">←</button><button class="chip" id="rnext" aria-label="Reseña siguiente">→</button><a href="{GOOGLE}">Ver todas en Google</a></div></div></section>{visita()}"""
@@ -236,7 +236,7 @@ def regalo():
 <div class="row" id="gamt" role="group" aria-label="Importe">{''.join(f'<button class="chip" data-g="{v}" aria-pressed="{str(v == 50).lower()}">{v} €</button>' for v in (25, 50, 75, 100))}</div>
 <div class="buscar"><label for="gto">Para quién es (opcional)</label><input id="gto" placeholder="Nombre de quien la recibe"></div>
 <div class="row"><a class="btn wa" id="gbtn" href="{wa('Hola, quiero una tarjeta regalo de 50 €')}">Pedirla por WhatsApp</a></div><p class="note">El pago se hace en el centro.</p></div>
-<div><div class="gift"><img src="/marca/logo-blanco.png" width="120" height="65" alt="Selfie Beauty"><div><div class="small" id="gname">Tarjeta regalo</div><b id="gval">50 €</b></div></div>{imagen("centro-salon", "(min-width: 900px) 560px, 100vw")}</div></div></section>"""
+<div><div class="gift"><img src="/marca/tarjeta-regalo.webp" width="1004" height="650" alt="Tarjeta regalo Selfie Beauty"><div class="gift-datos"><div class="small" id="gname">Tarjeta regalo</div><b id="gval">50 €</b></div></div>{imagen("centro-sala", "(min-width: 900px) 560px, 100vw")}</div></div></section>"""
     pagina("/tarjeta-regalo/", "Tarjeta regalo | Selfie Beauty Sevilla", "Regala una tarjeta regalo de Selfie Beauty, centro de estética y peluquería en Nervión (Sevilla). Pídela por WhatsApp o en el centro.", cuerpo)
 
 

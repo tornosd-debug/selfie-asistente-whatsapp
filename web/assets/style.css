@@ -136,3 +136,7 @@ nav .logo img{height:50px;width:auto}
 .hero-foto img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:22px;margin:0;box-shadow:0 30px 50px -30px rgba(0,0,0,.6)}
 .gift img{width:120px;height:auto;margin:0;border-radius:0}
 .gift+img{margin-top:1.25rem;width:100%;aspect-ratio:16/9;object-fit:cover}
+.gift{position:relative;display:block;aspect-ratio:auto;background:none;padding:0;border-radius:0;box-shadow:none;filter:drop-shadow(0 24px 24px rgba(45,26,36,.28))}
+.gift img{display:block;width:100%;height:auto;margin:0;border-radius:0}
+.gift-datos{position:absolute;left:9%;bottom:12%;color:#fff;text-shadow:0 1px 6px rgba(80,50,10,.55)}
+.gift-datos b{font:600 clamp(28px,5vw,46px) Georgia,serif}
