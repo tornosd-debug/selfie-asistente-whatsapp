@@ -128,6 +128,11 @@ def _huecos(a: Asistente, fecha: str, ids: list[int], empleada: int | None) -> l
 CATEGORIA_OTROS = "Otros servicios"
 
 
+def _url_privacidad() -> str:
+    url = os.environ.get("POLITICA_PRIVACIDAD_URL", "").strip()
+    return url if url.startswith("https://") else ""
+
+
 def _nombre_categoria(nombre: str | None) -> str:
     """Koibox tiene una categoría llamada «---»: de cara a las clientas sale como «Otros servicios»."""
     limpio = (nombre or "").strip()
@@ -145,7 +150,9 @@ def catalogo(a: Asistente = Depends(get_asistente)) -> dict:
                   for n, v in sorted(por_categoria.items(), key=lambda kv: (kv[0] == CATEGORIA_OTROS, kv[0]))]
     equipo = [{"id": int(i), "nombre": n} for i, n in a.s.empleadas.items()]
     return {"negocio": a.s.nombre_negocio, "categorias": categorias, "profesionales": equipo,
-            "dias_adelante": DIAS_ADELANTE, "horas_minimas_cambio": a.s.horas_minimas_cambio}
+            "dias_adelante": DIAS_ADELANTE, "horas_minimas_cambio": a.s.horas_minimas_cambio,
+            # Página de la política de privacidad (web nueva); sin ella, solo se enseña el texto de la casilla
+            "privacidad_url": _url_privacidad()}
 
 
 @router.get("/huecos")
