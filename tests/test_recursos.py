@@ -61,7 +61,8 @@ def test_aviso_cuando_se_pasa_la_capacidad(cliente_api):
     assert citas[102]["avisos"]["recursos_ocupados"] == ["Láser diodo"]
     assert citas[103]["avisos"] is None and citas[100]["recursos"] == ["Cabina 1", "Láser diodo"]
     # El catálogo dice qué recursos usa cada servicio
-    assert c.get("/api/v1/servicios", headers=ADMIN).json()[0]["recursos"] == ["Cabina 1", "Láser diodo"]
+    assert next(s for s in c.get("/api/v1/servicios", headers=ADMIN).json()
+                                              if s["nombre"] == "Láser piernas")["recursos"] == ["Cabina 1", "Láser diodo"]
 
 
 def test_api_recursos_propios(cliente_api):
