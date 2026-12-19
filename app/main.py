@@ -31,6 +31,8 @@ from .nucleo.catalogo import router as router_catalogo
 from .nucleo.centralita import router as router_centralita
 from .nucleo.equipo import router as router_equipo
 from .nucleo.estadisticas import router as router_estadisticas
+from .nucleo.buzon import router as router_buzon
+from .nucleo.banco import router as router_banco
 from .nucleo.facturas import router as router_facturas
 from .nucleo.horarios import router as router_horarios
 from .nucleo.personal import router as router_personal
@@ -67,7 +69,7 @@ app.include_router(router_consultas)
 # Módulos copiados de Koibox (catálogo y stock, bonos, horarios, estadísticas)
 for _r in (router_catalogo, router_facturas, router_bonos, router_horarios, router_estadisticas, router_agenda, router_clientas_lista,
            router_nuevas, router_tickets, router_caja, router_beneficio, router_marketing, router_duplicados,
-           router_flowww, router_personal):
+           router_flowww, router_personal, router_banco, router_buzon):
     app.include_router(_r)
 
 
@@ -81,6 +83,12 @@ def pagina_firma(token: str) -> Response:
 @app.get("/reservar", include_in_schema=False)
 def reservar_sin_barra() -> RedirectResponse:
     return RedirectResponse("/reservar/")
+
+
+@app.post("/equipo/compartir", include_in_schema=False)
+def compartir_sin_sw() -> RedirectResponse:
+    """«Compartir» desde el móvil lo recoge el service worker; si aún no está instalado, se abre la app sin más."""
+    return RedirectResponse("/equipo/", status_code=303)
 
 
 @app.get("/equipo", include_in_schema=False)

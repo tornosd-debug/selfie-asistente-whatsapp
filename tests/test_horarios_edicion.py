@@ -77,3 +77,34 @@ def test_vacaciones_quitan_huecos_y_avisan_de_citas(ag):
     assert c.post("/api/v1/ausencias", headers=ADMIN, json={"profesional_id": ids["p"], "desde": "2026-12-22",
                                                              "hasta": F}).status_code == 400
     app.dependency_overrides.clear()
+
+
+def test_repetir_en_semanas_concretas_y_plantillas(cliente_api):
+    _, n, c = cliente_api
+    n.sync.profesionales()
+    with n.sesiones() as s:
+        pid = s.scalar(select(Profesional.id).where(Profesional.nombre == "Marga"))
+    t = {"lunes": [["09:00", "14:00"], ["16:00", "20:00"]]}
+    # Editando la semana 52 de 2026: la 1 y la 3 caen en 2027, la 52 es la actual
+    r = c.put(f"/api/v1/horarios/profesional/{pid}", headers=ADMIN,
+              json={"fecha": "2026-12-23", "tramos": t, "numeros_semana": [1, 3, 8]})
+    assert r.status_code == 200, r.text
+    assert r.json()["lunes"] == ["2026-12-21", "2027-01-04", "2027-01-18", "2027-02-22"]
+    for fecha, esperado in (("2027-01-18", 9), ("2027-01-11", None)):
+        fila = next(p for p in c.get(f"/api/v1/horarios/semana?fecha={fecha}", headers=ADMIN).json()["profesionales"]
+                    if p["profesional"] == "Marga")
+        assert (fila["horas_semana"] if esperado else fila["horario_propio"]) == (esperado or False)
+    # Sin la semana actual y con una semana que no existe
+    r = c.put(f"/api/v1/horarios/profesional/{pid}", headers=ADMIN,
+              json={"fecha": "2026-12-23", "tramos": t, "numeros_semana": [3], "incluir_actual": False})
+    assert r.json()["lunes"] == ["2027-01-18"]
+    assert c.put(f"/api/v1/horarios/profesional/{pid}", headers=ADMIN,
+                 json={"fecha": "2026-12-23", "tramos": t, "numeros_semana": [60]}).status_code == 400
+    # Plantillas
+    assert c.post("/api/v1/horarios/plantillas", headers=ADMIN, json={"nombre": " ", "tramos": t}).status_code == 400
+    p1 = c.post("/api/v1/horarios/plantillas", headers=ADMIN, json={"nombre": "Partido", "tramos": t}).json()
+    c.post("/api/v1/horarios/plantillas", headers=ADMIN, json={"nombre": "Partido", "tramos": {"martes": [["10:00", "12:00"]]}})
+    lista = c.get("/api/v1/horarios/plantillas", headers=ADMIN).json()
+    assert len(lista) == 1 and lista[0]["tramos"] == {"martes": [["10:00", "12:00"]]}
+    assert c.delete(f"/api/v1/horarios/plantillas/{p1['id']}", headers=ADMIN).status_code == 200
+    assert c.get("/api/v1/horarios/plantillas", headers=ADMIN).json() == []

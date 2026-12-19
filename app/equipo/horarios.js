@@ -7,6 +7,7 @@ const DIAS_ED = [["lunes", "Lunes"], ["martes", "Martes"], ["miercoles", "Miérc
 const TIPOS_AUSENCIA = { vacaciones: "Vacaciones", asuntos: "Asuntos propios", baja: "Baja", otro: "Ausente" };
 const REPETIR_HORARIO = [[1, "Solo esta semana"], [4, "Las próximas 4 semanas"], [8, "Las próximas 8 semanas"],
   [13, "Las próximas 13 semanas (3 meses)"], [26, "Las próximas 26 semanas (6 meses)"], [52, "Todo un año"]];
+let plantillasH = [];
 let edH = null; // { id, nombre, dias: {lunes: [[ini, fin], ...]} }
 
 function montarEdicionHorarios(caja) {
@@ -25,6 +26,7 @@ function abrirEditorHorario(id) {
   const p = mod.datosSemana.profesionales.find((x) => x.profesional_id === id);
   if (!p) return;
   edH = { id, nombre: p.profesional, dias: tramosBase(p) };
+  api("/horarios/plantillas").then((l) => { plantillasH = l; pintarEditorHorario(); }).catch(() => {});
   pintarEditorHorario();
   $("#editor-horario").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
@@ -66,7 +68,15 @@ function pintarEditorHorario() {
       ${otras.length ? `<select id="ed-copiar"><option value="">Copiar de otra…</option>${otras.map((p) => `<option value="${p.profesional_id}">${esc(p.profesional)}</option>`).join("")}</select>` : ""}
     </div>
     <div class="barra-acciones">
-      <label>Repetir <select id="ed-repetir">${REPETIR_HORARIO.map(([n, t]) => `<option value="${n}">${esc(t)}</option>`).join("")}</select></label>
+      ${plantillasH.length ? `<select id="ed-plantilla"><option value="">Usar un horario guardado…</option>${plantillasH.map((x) => `<option value="${x.id}">${esc(x.nombre)}</option>`).join("")}</select>
+        <button type="button" class="secundario" id="ed-borrar-plantilla" hidden>Borrar este guardado</button>` : ""}
+      <input id="ed-nombre-plantilla" maxlength="80" placeholder="Nombre (p. ej. Partido L-V)">
+      <button type="button" class="secundario" id="ed-guardar-plantilla">Guardar para repetir a futuro</button>
+    </div>
+    <div class="barra-acciones">
+      <label>Repetir <select id="ed-repetir">${REPETIR_HORARIO.map(([n, t]) => `<option value="${n}">${esc(t)}</option>`).join("")}<option value="concretas">Solo en las semanas que elija…</option></select></label>
+      <label id="ed-concretas" hidden>Semanas nº <input id="ed-numeros" placeholder="1, 3, 8" size="14" inputmode="numeric"></label>
+      <small class="nota" id="ed-concretas-nota" hidden>Número de semana del año (1–53): se aplica a la próxima vez que llegue cada una, y a la semana que estás editando.</small>
       <button type="button" id="ed-guardar">Guardar horario</button>
       <button type="button" class="secundario" id="ed-cerrar">Cancelar</button>
     </div>
@@ -113,6 +123,38 @@ function pintarEditorHorario() {
     const p = d.profesionales.find((x) => String(x.profesional_id) === otra.value);
     if (p) { edH.dias = tramosBase(p); pintarEditorHorario(); }
   });
+  $("#ed-repetir").addEventListener("change", (ev) => {
+    const c = ev.target.value === "concretas";
+    $("#ed-concretas").hidden = !c;
+    $("#ed-concretas-nota").hidden = !c;
+  });
+  const sel = $("#ed-plantilla");
+  if (sel) sel.addEventListener("change", () => {
+    const x = plantillasH.find((q) => String(q.id) === sel.value);
+    $("#ed-borrar-plantilla").hidden = !x;
+    if (!x) return;
+    leerEditor();
+    edH.dias = Object.fromEntries(DIAS_ED.map(([k]) => [k, (x.tramos[k] || []).map((tr) => [...tr])]));
+    pintarEditorHorario();
+  });
+  const borrar = $("#ed-borrar-plantilla");
+  if (borrar) borrar.addEventListener("click", async () => {
+    const x = plantillasH.find((q) => String(q.id) === sel.value);
+    if (!x) return;
+    try { await api(`/horarios/plantillas/${x.id}`, { method: "DELETE" }); plantillasH = plantillasH.filter((q) => q.id !== x.id); leerEditor(); pintarEditorHorario(); }
+    catch (err) { $("#ed-error").textContent = err.message; }
+  });
+  $("#ed-guardar-plantilla").addEventListener("click", async () => {
+    leerEditor();
+    const nombre = $("#ed-nombre-plantilla").value.trim();
+    if (!nombre) { $("#ed-error").textContent = "Ponle un nombre al horario para guardarlo."; return; }
+    try {
+      await api("/horarios/plantillas", { method: "POST", body: JSON.stringify({ nombre, tramos: edH.dias }) });
+      plantillasH = await api("/horarios/plantillas");
+      pintarEditorHorario();
+      $("#ed-error").textContent = `Guardado como «${nombre}». Lo encontrarás en «Usar un horario guardado».`;
+    } catch (err) { $("#ed-error").textContent = err.message; }
+  });
   $("#ed-cerrar").addEventListener("click", cerrarEditorHorario);
   $("#ed-guardar").addEventListener("click", async (ev) => {
     leerEditor();
@@ -120,8 +162,13 @@ function pintarEditorHorario() {
     boton.disabled = true;
     $("#ed-error").textContent = "";
     try {
-      const semanas = +$("#ed-repetir").value;
-      const r = await api(`/horarios/profesional/${edH.id}`, { method: "PUT", body: JSON.stringify({ fecha: d.dias[0], tramos: edH.dias, semanas }) });
+      const cuerpo = { fecha: d.dias[0], tramos: edH.dias, semanas: 1 };
+      if ($("#ed-repetir").value === "concretas") {
+        const nums = ($("#ed-numeros").value.match(/\d+/g) || []).map(Number);
+        if (!nums.length) throw new Error("Escribe los números de semana, por ejemplo 1, 3, 8.");
+        cuerpo.numeros_semana = nums;
+      } else cuerpo.semanas = +$("#ed-repetir").value;
+      const r = await api(`/horarios/profesional/${edH.id}`, { method: "PUT", body: JSON.stringify(cuerpo) });
       cerrarEditorHorario();
       await cargarHorarios(false);
       $("#titulo-semana").title = `Guardado: ${r.desde} a ${r.hasta}`;

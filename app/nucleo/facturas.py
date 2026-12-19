@@ -335,6 +335,29 @@ def _metodo(m: str) -> str:
 
 # --- API ------------------------------------------------------------------------------------
 
+def borrador_desde_archivos(s: Session, claude: anthropic.Anthropic, leidos: list[tuple[str, str, bytes]],
+                            creada_por: str) -> FacturaProveedor:
+    """Lee los archivos con la IA y deja la factura como borrador (con sus archivos). Lo usan este módulo y el Buzón."""
+    datos = leer_con_ia(claude, leidos)
+    if datos.get("es_factura") is False:
+        raise HTTPException(422, "Eso no parece una factura ni un albarán de proveedor")
+    proveedor = str(datos.get("proveedor") or "").strip()[:160]
+    f = FacturaProveedor(proveedor=proveedor, numero=str(datos.get("numero_factura") or "").strip()[:80],
+                         fecha=_fecha(datos.get("fecha")), base=_dec(datos.get("base_imponible"), 2),
+                         iva_importe=_dec(datos.get("iva_importe"), 2), total=_dec(datos.get("total"), 2),
+                         avisos=[str(a)[:300] for a in (datos.get("avisos") or [])][:20], creada_por=creada_por)
+    cat = datos.get("categoria_gasto")
+    f.categoria = cat if cat in CATEGORIAS else "producto"
+    f.lineas = _lineas_desde_ia(s, datos, proveedor)
+    if f.categoria != "producto":  # un gasto (teléfono, luz…) no mueve el inventario
+        for l in f.lineas:
+            l.accion, l.producto_id, l.dudosa = "ignorar", None, False
+    f.archivos = [ArchivoFactura(nombre=n, tipo_mime=m, datos=d) for n, m, d in leidos]
+    s.add(f)
+    s.commit()
+    return f
+
+
 @router.post("/leer", status_code=201)
 def leer(archivos: list[UploadFile] = File(...), q: Quien = Depends(solo_admin), s: Session = Depends(sesion),
          claude: anthropic.Anthropic = Depends(cliente_claude)) -> dict:
@@ -354,23 +377,7 @@ def leer(archivos: list[UploadFile] = File(...), q: Quien = Depends(solo_admin),
         if not datos:
             raise HTTPException(400, f"{a.filename} está vacío")
         leidos.append(((a.filename or "factura")[:200], mime, datos))
-    datos = leer_con_ia(claude, leidos)
-    if datos.get("es_factura") is False:
-        raise HTTPException(422, "Eso no parece una factura ni un albarán de proveedor")
-    proveedor = str(datos.get("proveedor") or "").strip()[:160]
-    f = FacturaProveedor(proveedor=proveedor, numero=str(datos.get("numero_factura") or "").strip()[:80],
-                         fecha=_fecha(datos.get("fecha")), base=_dec(datos.get("base_imponible"), 2),
-                         iva_importe=_dec(datos.get("iva_importe"), 2), total=_dec(datos.get("total"), 2),
-                         avisos=[str(a)[:300] for a in (datos.get("avisos") or [])][:20], creada_por=q.nombre)
-    cat = datos.get("categoria_gasto")
-    f.categoria = cat if cat in CATEGORIAS else "producto"
-    f.lineas = _lineas_desde_ia(s, datos, proveedor)
-    if f.categoria != "producto":  # un gasto (teléfono, luz…) no mueve el inventario
-        for l in f.lineas:
-            l.accion, l.producto_id, l.dudosa = "ignorar", None, False
-    f.archivos = [ArchivoFactura(nombre=n, tipo_mime=m, datos=d) for n, m, d in leidos]
-    s.add(f)
-    s.commit()
+    f = borrador_desde_archivos(s, claude, leidos, q.nombre)
     return _factura(s, _cargar(s, f.id))
 
 
@@ -506,6 +513,12 @@ def confirmar(factura_id: int, d: Confirmar, q: Quien = Depends(solo_admin), s: 
         resumen["entradas"] += 1
     f.estado, f.confirmada_en = "confirmada", ahora()
     s.commit()
+    try:  # si el cargo ya estaba en el banco esperando esta factura, se une solo
+        from .banco import conciliar_factura
+        conciliar_factura(s, f)
+    except Exception:
+        log.exception("No se pudo emparejar la factura %s con el banco", f.id)
+        s.rollback()
     return {"factura": _factura(s, _cargar(s, f.id)), "resumen": resumen}
 
 

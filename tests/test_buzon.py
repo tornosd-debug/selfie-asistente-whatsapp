@@ -1,0 +1,154 @@
+"""Buzón de documentos: clasificación (IA simulada), encaminado a facturas o personal, archivado por trimestre."""
+from datetime import date
+from types import SimpleNamespace
+
+from sqlalchemy import select
+
+from app.main import app
+from app.nucleo.buscador import cliente_claude
+from app.nucleo.cifrado import Cifrador
+from app.nucleo.modelos import Ausencia, DocumentoBuzon, DocumentoPersonal, FacturaProveedor, Profesional
+from tests.test_equipo import ADMIN
+from tests.test_facturas import FACTURA
+from tests.test_nucleo import cliente_api, entorno  # noqa: F401
+
+PDF = b"%PDF-1.4 documento de prueba"
+GASTO = {"es_factura": True, "categoria_gasto": "suministros", "proveedor": "Vodafone", "numero_factura": "V-77", "fecha": "2026-11-20",
+         "base_imponible": 100.0, "iva_importe": 21.0, "total": 121.0, "lineas": [], "avisos": []}
+
+
+class FakeIA:
+    """Responde según la herramienta que se le pida: clasificar_documento o registrar_factura."""
+    def __init__(self, clasificacion, factura=None):
+        self.clasificacion, self.factura, self.messages, self.llamadas = clasificacion, factura, self, []
+
+    def create(self, **kw):
+        nombre = kw["tools"][0]["name"]
+        self.llamadas.append(nombre)
+        datos = self.clasificacion if nombre == "clasificar_documento" else self.factura
+        return SimpleNamespace(content=[SimpleNamespace(type="tool_use", input=datos)])
+
+
+def subir(c, clasificacion, factura=None, contenido=PDF, nombre="scan.pdf", mime="application/pdf"):
+    ia = FakeIA(clasificacion, factura)
+    app.dependency_overrides[cliente_claude] = lambda: ia
+    r = c.post("/api/v1/buzon/subir", headers=ADMIN, files={"archivo": (nombre, contenido, mime)})
+    return r
+
+
+def con_clave(n):
+    n.sync.profesionales()
+    n.cifrador = Cifrador("una-clave-de-pruebas-larga-y-aleatoria-123")
+    with n.sesiones() as s:
+        return [x for x in s.scalars(select(Profesional.id).order_by(Profesional.id))]
+
+
+def test_factura_de_producto_queda_en_borrador_y_archivada_por_trimestre(cliente_api):
+    _, n, c = cliente_api
+    con_clave(n)
+    r = subir(c, {"tipo": "factura_proveedor"}, FACTURA)
+    assert r.status_code == 201, r.text
+    d = r.json()
+    assert d["tipo"] == "factura_proveedor" and d["estado"] == "revisar" and d["factura_id"]
+    assert d["ruta"] == "2026/T4/Facturas de proveedores"
+    assert d["nombre"] == "2026-12-15 Cosmética Sur S.L. F-2026 118.pdf"
+    with n.sesiones() as s:
+        assert s.get(FacturaProveedor, d["factura_id"]).estado == "borrador"
+        assert s.scalar(select(DocumentoBuzon.datos)) != PDF  # guardado cifrado
+    # al confirmarla en el escáner, el buzón la da por hecha
+    r = c.post(f"/api/v1/facturas-proveedor/{d['factura_id']}/confirmar", headers=ADMIN, json={"metodo": "medio"})
+    assert r.status_code == 200, r.text
+    assert c.get("/api/v1/buzon", headers=ADMIN).json()[0]["estado"] == "hecho"
+    assert c.get(f"/api/v1/buzon/{d['id']}/archivo", headers=ADMIN).content == PDF
+
+
+def test_gasto_limpio_se_suma_solo_y_se_puede_deshacer(cliente_api):
+    _, n, c = cliente_api
+    r = subir(c, {"tipo": "factura_gasto"}, GASTO).json()
+    assert r["estado"] == "hecho" and r["tipo"] == "factura_gasto" and r["ruta"] == "2026/T4/Gastos" and r["puede_deshacer"]
+    from app.nucleo.facturas import gastos_reales_del_mes
+    with n.sesiones() as s:
+        assert gastos_reales_del_mes(s, date(2026, 11, 1), date(2026, 11, 30)) == {"suministros": 100}
+    assert c.post(f"/api/v1/buzon/{r['id']}/deshacer", headers=ADMIN).json()["estado"] == "revisar"
+    with n.sesiones() as s:
+        assert gastos_reales_del_mes(s, date(2026, 11, 1), date(2026, 11, 30)) == {}
+
+
+def test_gasto_que_no_cuadra_queda_por_revisar(cliente_api):
+    _, n, c = cliente_api
+    r = subir(c, {"tipo": "factura_gasto"}, {**GASTO, "total": 200.0}).json()
+    assert r["estado"] == "revisar" and "no coincide" in r["nota"]
+    with n.sesiones() as s:
+        assert s.scalar(select(FacturaProveedor.estado)) == "borrador"
+
+
+def test_nomina_va_al_perfil_cifrado_de_su_trabajadora(cliente_api):
+    _, n, c = cliente_api
+    a, b = con_clave(n)
+    with n.sesiones() as s:
+        s.get(Profesional, a).nombre = "Marga"
+        s.commit()
+    r = subir(c, {"tipo": "nomina", "trabajadora": "Margarita Prueba", "mes_nomina": "2026-11", "fecha_documento": "2026-11-30"}).json()
+    assert r["estado"] == "hecho" and r["profesional_id"] == a and r["ruta"] == "2026/T4/Personal/Nóminas"
+    assert r["nombre"] == "2026-11 Nómina Marga.pdf"
+    with n.sesiones() as s:
+        doc = s.scalar(select(DocumentoPersonal))
+        assert doc.tipo == "nomina" and doc.mes == "2026-11" and doc.profesional_id == a
+    # misma nómina otra vez (otro archivo): no se duplica en el perfil
+    r2 = subir(c, {"tipo": "nomina", "trabajadora": "Marga", "mes_nomina": "2026-11"}, contenido=PDF + b"2").json()
+    assert r2["estado"] == "revisar" and "ya tiene" in r2["nota"]
+
+
+def test_nomina_sin_trabajadora_se_asigna_a_mano(cliente_api):
+    _, n, c = cliente_api
+    a, _ = con_clave(n)
+    r = subir(c, {"tipo": "nomina", "mes_nomina": "2026-10"}).json()
+    assert r["estado"] == "revisar" and r["profesional_id"] is None
+    r = c.post(f"/api/v1/buzon/{r['id']}/asignar", headers=ADMIN, json={"profesional_id": a}).json()
+    assert r["estado"] == "hecho" and r["trabajadora"]
+    assert r["ruta"] == "2026/T4/Personal/Nóminas"
+
+
+def test_parte_de_baja_crea_la_ausencia_y_sin_clave_no_guarda(cliente_api):
+    _, n, c = cliente_api
+    a, _ = con_clave(n)
+    cl = {"tipo": "parte_baja", "trabajadora": "Marga", "baja_desde": "2026-12-10", "baja_hasta": "2026-12-24"}
+    r = subir(c, cl).json()
+    assert r["estado"] == "hecho" and r["ruta"] == "2026/T4/Personal/Bajas y altas"
+    with n.sesiones() as s:
+        aus = s.scalar(select(Ausencia))
+        assert aus.tipo == "baja" and aus.desde == date(2026, 12, 10) and aus.hasta == date(2026, 12, 24)
+    # confirmación de la misma baja (otro archivo): no crea una segunda ausencia
+    subir(c, cl, contenido=PDF + b"2")
+    with n.sesiones() as s:
+        assert len(list(s.scalars(select(Ausencia)))) == 1
+    # sin clave de cifrado los documentos de personal no se guardan
+    n.cifrador = None
+    r = subir(c, cl, contenido=PDF + b"3").json()
+    assert r["estado"] == "error" and "NUCLEO_CLAVE_CIFRADO" in r["nota"]
+    with n.sesiones() as s:
+        assert s.get(DocumentoBuzon, r["id"]).datos == b""
+
+
+def test_duplicado_desconocido_y_zip_del_trimestre(cliente_api):
+    _, n, c = cliente_api
+    con_clave(n)
+    r = subir(c, {"tipo": "otro"}, nombre="foto.pdf").json()
+    assert r["estado"] == "revisar" and r["ruta"].endswith("Sin clasificar")
+    assert subir(c, {"tipo": "otro"}).json()["duplicado"] is True  # mismo archivo
+    assert c.post(f"/api/v1/buzon/{r['id']}/asignar", headers=ADMIN, json={"tipo": "otro"}).json()["estado"] == "hecho"
+    subir(c, {"tipo": "factura_gasto"}, GASTO, contenido=PDF + b"g")
+    subir(c, {"tipo": "nomina", "trabajadora": "Marga", "mes_nomina": "2026-11"}, contenido=PDF + b"n")
+    import io, zipfile
+    z = zipfile.ZipFile(io.BytesIO(c.get("/api/v1/buzon/trimestre/2026/4.zip", headers=ADMIN).content))
+    nombres = z.namelist()
+    assert any("/Gastos/" in x for x in nombres) and not any("Personal" in x for x in nombres)
+    z2 = zipfile.ZipFile(io.BytesIO(c.get("/api/v1/buzon/trimestre/2026/4.zip?incluir_personal=true", headers=ADMIN).content))
+    assert any("Personal" in x for x in z2.namelist())
+
+
+def test_solo_administracion_y_archivos_no_validos(cliente_api):
+    _, n, c = cliente_api
+    assert c.get("/api/v1/buzon").status_code == 401
+    r = subir(c, {"tipo": "otro"}, contenido=b"x", nombre="a.txt", mime="text/plain")
+    assert r.status_code == 400
