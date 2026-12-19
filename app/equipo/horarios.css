@@ -1,0 +1,15 @@
+.tabla.horarios .ausente { background: #fff4d6; border-radius: 6px; padding: .15rem .35rem; font-size: .78rem; }
+.tabla.horarios button.pequeno { padding: .1rem .5rem; font-size: .75rem; margin-top: .25rem; }
+.editor-horario, .ausencias { margin-top: 1rem; }
+.editor-horario h4, .ausencias h4 { margin: 0 0 .5rem; }
+.editor-horario .fila-dia { display: grid; grid-template-columns: 6.5rem 1fr; gap: .4rem .6rem; padding: .45rem 0; border-top: 1px solid var(--borde, #eee); align-items: start; }
+.editor-horario .turnos { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.editor-horario .turno { display: inline-flex; gap: .25rem; align-items: center; background: var(--acento-claro, #f6efe9); border-radius: 8px; padding: .2rem .4rem; }
+.editor-horario .turno input { width: 6.2rem; }
+.editor-horario .rapidos { display: flex; flex-wrap: wrap; gap: .3rem; }
+.editor-horario .rapidos button, .editor-horario .turno button { padding: .15rem .5rem; font-size: .78rem; }
+.editor-horario .barra-acciones { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .6rem; }
+.ausencias form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; }
+.ausencias ul { list-style: none; padding: 0; margin: .6rem 0 0; }
+.ausencias li { display: flex; gap: .6rem; align-items: center; padding: .3rem 0; border-top: 1px solid var(--borde, #eee); }
+@media (max-width: 640px) { .editor-horario .fila-dia { grid-template-columns: 1fr; } }
