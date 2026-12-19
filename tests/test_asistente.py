@@ -57,6 +57,10 @@ class FakeKoibox:
             movil = req.url.params.get("movil")
             res = [c for c in self.clientes if c["movil"] == movil]
             return httpx.Response(200, json={"count": len(res), "next": None, "results": res})
+        if p.startswith("/api/clientes/") and req.method == "PATCH":
+            cuerpo = json.loads(req.content)
+            self.parches = getattr(self, "parches", []) + [(p, cuerpo)]
+            return httpx.Response(200, json={"id": 7, **cuerpo})
         if p == "/api/clientes/" and req.method == "POST":
             nuevo = {"id": 99, **json.loads(req.content)}
             self.clientes.append(nuevo)
@@ -1022,3 +1026,65 @@ def test_anular_reintenta_con_el_estado_solo_si_koibox_rechaza_las_observaciones
     a = _asistente_cambios(ag)
     r = a._anular("34600111222", {"cita_id": 2, "confirmado_por_clienta": True})
     assert r["ok"] and ag.parches == [(2, {"estado": 4})]
+
+
+class NucleoDatos:
+    def __init__(self, faltan):
+        self.faltan, self.guardado = faltan, None
+
+    def fichas_de_telefono(self, tel):
+        return {"elegida": None, "fichas": [{"koibox_id": 7, "nombre": "Lucía", "nombre_pila": "Lucía"}]}
+
+    def datos_que_faltan(self, kid):
+        return self.faltan
+
+    def completar_ficha(self, kid, **datos):
+        self.guardado = datos
+
+
+def test_pregunta_datos_una_sola_vez_y_con_motivos_ciertos(entorno):
+    _, koibox, settings, store = entorno
+    nucleo = NucleoDatos({"nacimiento": True, "apellido2": True, "ficha_igual": False})
+    a = Asistente(settings, koibox, store, claude=FakeClaude([]), fichas=nucleo)
+    q = a._pregunta_datos(7)
+    assert "opcional" in q and "estadísticas" in q and "cumple" in q and "no te confundimos con nadie" in q
+    assert "otra ficha" not in q
+    assert a._pregunta_datos(7) == ""  # ya se pidió: no se repite
+
+
+def test_pregunta_datos_menciona_otra_ficha_solo_si_existe(entorno):
+    _, koibox, settings, store = entorno
+    a = Asistente(settings, koibox, store, claude=FakeClaude([]),
+                  fichas=NucleoDatos({"nacimiento": False, "apellido2": True, "ficha_igual": True}))
+    q = a._pregunta_datos(7)
+    assert "otra ficha con tu mismo nombre" in q and "estadísticas" not in q
+
+
+def test_no_pregunta_si_la_ficha_esta_completa_o_sin_nucleo(entorno):
+    _, koibox, settings, store = entorno
+    completa = Asistente(settings, koibox, store, claude=FakeClaude([]),
+                         fichas=NucleoDatos({"nacimiento": False, "apellido2": False, "ficha_igual": False}))
+    assert completa._pregunta_datos(7) == ""
+    assert not store.datos_ya_pedidos(7)
+    sin = Asistente(settings, koibox, store, claude=FakeClaude([]))
+    assert sin._pregunta_datos(7) == ""
+
+
+def test_completar_ficha_guarda_en_koibox_y_nucleo(entorno):
+    fk, koibox, settings, store = entorno
+    nucleo = NucleoDatos({"nacimiento": True, "apellido2": True, "ficha_igual": False})
+    a = Asistente(settings, koibox, store, claude=FakeClaude([]), fichas=nucleo)
+    r = a._completar_ficha("34600111222", {"apellido2": "García", "fecha_nacimiento": "1990-05-17"})
+    assert r["guardado"] == ["apellido2", "fecha_nacimiento"]
+    assert fk.parches == [("/api/clientes/7/", {"apellido2": "García", "fecha_nacimiento": "1990-05-17"})]
+    assert nucleo.guardado["apellido2"] == "García"
+    with pytest.raises(ValueError):
+        a._completar_ficha("34600111222", {"apellido2": "", "fecha_nacimiento": "1850-01-01"})
+
+
+def test_completar_ficha_no_pisa_lo_que_ya_hay(entorno):
+    fk, koibox, settings, store = entorno
+    nucleo = NucleoDatos({"nacimiento": False, "apellido2": True, "ficha_igual": False})
+    a = Asistente(settings, koibox, store, claude=FakeClaude([]), fichas=nucleo)
+    a._completar_ficha("34600111222", {"apellido2": "Ruiz", "fecha_nacimiento": "1990-05-17"})
+    assert fk.parches == [("/api/clientes/7/", {"apellido2": "Ruiz"})]

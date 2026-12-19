@@ -52,6 +52,11 @@ class Store:
                     cliente_id INTEGER NOT NULL,
                     ts REAL NOT NULL
                 );
+                -- Fichas a las que OlivIA ya pidió fecha de nacimiento / segundo apellido (se pide una sola vez)
+                CREATE TABLE IF NOT EXISTS datos_pedidos (
+                    cliente_id INTEGER PRIMARY KEY,
+                    ts REAL NOT NULL
+                );
                 -- Respuestas reales del equipo desde el móvil: de aquí se aprende el estilo
                 CREATE TABLE IF NOT EXISTS ejemplos_equipo (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -79,6 +84,17 @@ class Store:
             self._db.execute("INSERT INTO ficha_elegida (telefono, cliente_id, ts) VALUES (?, ?, ?) "
                              "ON CONFLICT(telefono) DO UPDATE SET cliente_id = excluded.cliente_id, ts = excluded.ts",
                              (telefono, cliente_id, time.time()))
+            self._db.commit()
+
+    # --- Datos opcionales de la ficha (fecha de nacimiento, segundo apellido) --
+    def datos_ya_pedidos(self, cliente_id: int) -> bool:
+        with self._lock:
+            return self._db.execute("SELECT 1 FROM datos_pedidos WHERE cliente_id = ?",
+                                    (cliente_id,)).fetchone() is not None
+
+    def marcar_datos_pedidos(self, cliente_id: int) -> None:
+        with self._lock:
+            self._db.execute("INSERT OR IGNORE INTO datos_pedidos VALUES (?, ?)", (cliente_id, time.time()))
             self._db.commit()
 
     # --- Deduplicación (Meta puede reenviar el mismo mensaje) -------------
