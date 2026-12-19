@@ -156,3 +156,14 @@ def test_comision_por_tramos_y_gatillo(cliente_api):
     put(5000)
     cm = c.get(f"/api/v1/personal/{a}/informe?mes=2026-09", headers=ADMIN).json()["comision"]
     assert not cm["centro_llega"] and cm["importe"] == 0 and cm["falta_centro"] == 3900
+
+
+def test_activa_desde_personal(cliente_api):
+    _, n, c = cliente_api
+    a, b = _dos(n)
+    assert c.put(f"/api/v1/personal/{a}", headers=ADMIN, json={"activa": False}).status_code == 200
+    lista = c.get("/api/v1/personal", headers=ADMIN).json()
+    fila = next(x for x in lista if x["profesional_id"] == a)
+    assert fila["activa"] is False and lista[-1]["profesional_id"] == a  # las no activas van al final
+    assert not next(p for p in c.get("/api/v1/profesionales", headers=ADMIN).json() if p["id"] == a)["activa"]
+    assert c.put(f"/api/v1/personal/{a}", headers=ADMIN, json={"activa": True}).status_code == 200

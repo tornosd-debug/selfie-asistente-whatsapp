@@ -104,7 +104,10 @@ def _prof(s: Session, profesional_id: int) -> Profesional:
 def lista(q: Quien = Depends(quien), s: Session = Depends(sesion), n: Nucleo = Depends(nucleo_actual)) -> list[dict]:
     """Administración: todas las trabajadoras con lo gastado del año. Una empleada: solo la suya."""
     anio = date.today().year
-    profs = list(s.scalars(select(Profesional).where(Profesional.activa.is_(True)).order_by(Profesional.nombre)))
+    consulta = select(Profesional).order_by(Profesional.activa.desc(), Profesional.nombre)
+    if q.rol != "admin":
+        consulta = consulta.where(Profesional.activa.is_(True))
+    profs = list(s.scalars(consulta))
     salida = []
     for p in profs:
         if not _puede(q, s, p.id):
@@ -115,7 +118,7 @@ def lista(q: Quien = Depends(quien), s: Session = Depends(sesion), n: Nucleo = D
         r = _resumen(aus, anio)
         docs = s.scalar(select(func.count()).select_from(DocumentoPersonal).where(DocumentoPersonal.profesional_id == p.id)) or 0
         datos = _datos(n, fila) if fila else {}
-        salida.append({"profesional_id": p.id, "nombre": p.nombre, "color": p.color, "puesto": datos.get("puesto", ""),
+        salida.append({"profesional_id": p.id, "nombre": p.nombre, "color": p.color, "activa": p.activa, "puesto": datos.get("puesto", ""),
                        "dias_vacaciones": fila.dias_vacaciones if fila else 30, "vacaciones_usadas": r["vacaciones"],
                        "dias_asuntos": fila.dias_asuntos if fila else 0, "asuntos_usados": r["asuntos"],
                        "baja": r["baja"], "documentos": docs})
@@ -230,7 +233,7 @@ def ver(profesional_id: int, anio: int | None = None, q: Quien = Depends(quien),
                                                                     NominaMes.publicado.is_(True)))}
     r = _resumen(del_anio, anio)
     return {
-        "profesional_id": prof.id, "nombre": prof.nombre, "anio": anio, "cifrado_listo": n.cifrador is not None,
+        "profesional_id": prof.id, "nombre": prof.nombre, "activa": prof.activa, "anio": anio, "cifrado_listo": n.cifrador is not None,
         "dias_vacaciones": fila.dias_vacaciones, "dias_asuntos": fila.dias_asuntos,
         "usados": r, "quedan_vacaciones": fila.dias_vacaciones - r["vacaciones"],
         "quedan_asuntos": fila.dias_asuntos - r["asuntos"],
@@ -247,13 +250,17 @@ class DatosPerfil(BaseModel):
     dias_vacaciones: int | None = Field(default=None, ge=0, le=60)
     dias_asuntos: int | None = Field(default=None, ge=0, le=30)
     datos: dict[str, str] | None = None
+    activa: bool | None = None  # en activo (sale en agenda, horarios y catálogo) o ya no trabaja
 
 
 @router.put("/{profesional_id}")
 def guardar(profesional_id: int, d: DatosPerfil, q: Quien = Depends(solo_admin), s: Session = Depends(sesion),
             n: Nucleo = Depends(nucleo_actual)) -> dict:
-    _prof(s, profesional_id)
+    prof = _prof(s, profesional_id)
     fila = _perfil_fila(s, profesional_id)
+    if d.activa is not None and d.activa != prof.activa:
+        prof.activa = d.activa
+        _registrar(s, q, profesional_id, "marcar en activo" if d.activa else "marcar como no activa")
     if d.dias_vacaciones is not None:
         fila.dias_vacaciones = d.dias_vacaciones
     if d.dias_asuntos is not None:
