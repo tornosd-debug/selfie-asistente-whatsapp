@@ -34,6 +34,8 @@ log = logging.getLogger("selfie.nucleo.facturas")
 router = APIRouter(prefix="/api/v1/facturas-proveedor", tags=["facturas"])
 
 MODELO = os.environ.get("FACTURAS_MODEL", "claude-sonnet-5-5")
+# Si ese modelo no existe o la clave no llega a él, se usa el del asistente, que ya se sabe que responde
+MODELO_RESPALDO = os.environ.get("CLAUDE_MODEL", "claude-haiku-5-5")
 IMAGENES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
 MAX_IMAGEN = 5 * 1024 * 1024  # límite de la API de Claude por imagen
 MAX_PDF = 30 * 1024 * 1024
@@ -44,7 +46,7 @@ TOLERANCIA = Decimal("0.10")
 MIN_SUBIDA = Decimal("0.005")  # por debajo de un 0,5 % de subida de coste no se propone cambiar el precio
 
 INSTRUCCIONES = """Lees facturas y albaranes de proveedores de un centro de estética (Selfie Beauty, Sevilla) para dar entrada a su inventario.
-Registra lo que ves con la herramienta registrar_factura.
+Responde únicamente llamando a la herramienta registrar_factura con lo que ves.
 - «categoria_gasto» dice en qué se gasta: «producto» solo si compran mercancía para vender o gastar en cabina (cosméticos, tintes, consumibles, cremas, material); para el resto elige la categoría que mejor encaje (luz, agua, teléfono e internet = suministros; alquiler; etc.).
 - En una factura que no es de producto (teléfono, luz, alquiler…) no hace falta que detalles cada línea: solo el proveedor, número, fecha, base, IVA y total.
 - «proveedor» es quien EMITE el documento (su nombre comercial o razón social), nunca Selfie Beauty ni el cliente.
@@ -64,20 +66,20 @@ HERRAMIENTA = {
         "properties": {
             "categoria_gasto": {"type": "string", "enum": list(CATEGORIAS)},
             "es_factura": {"type": "boolean", "description": "false si el documento no es una factura, albarán o ticket de compra"},
-            "proveedor": {"type": ["string", "null"]},
-            "numero_factura": {"type": ["string", "null"]},
-            "fecha": {"type": ["string", "null"], "description": "AAAA-MM-DD"},
-            "base_imponible": {"type": ["number", "null"]},
-            "iva_importe": {"type": ["number", "null"]},
-            "total": {"type": ["number", "null"]},
+            "proveedor": {"type": "string"},
+            "numero_factura": {"type": "string"},
+            "fecha": {"type": "string", "description": "AAAA-MM-DD; omítelo si no se lee"},
+            "base_imponible": {"type": "number"},
+            "iva_importe": {"type": "number"},
+            "total": {"type": "number"},
             "lineas": {"type": "array", "items": {"type": "object", "properties": {
                 "descripcion": {"type": "string"},
-                "referencia": {"type": ["string", "null"], "description": "código o referencia del proveedor"},
-                "unidades": {"type": ["number", "null"]},
-                "precio_unitario": {"type": ["number", "null"], "description": "antes de descuento y sin IVA"},
-                "descuento_pct": {"type": ["number", "null"]},
-                "importe_neto": {"type": ["number", "null"]},
-                "iva_pct": {"type": ["number", "null"]},
+                "referencia": {"type": "string", "description": "código o referencia del proveedor"},
+                "unidades": {"type": "number"},
+                "precio_unitario": {"type": "number", "description": "antes de descuento y sin IVA"},
+                "descuento_pct": {"type": "number"},
+                "importe_neto": {"type": "number"},
+                "iva_pct": {"type": "number"},
                 "tipo_linea": {"type": "string", "enum": ["producto", "cargo", "descuento"]},
             }, "required": ["descripcion", "tipo_linea"]}},
             "avisos": {"type": "array", "items": {"type": "string"}},
@@ -125,17 +127,40 @@ def _bloques_archivo(nombre: str, mime: str, datos: bytes) -> dict:
                                      "data": base64.standard_b64encode(datos).decode()}}
 
 
+def _motivo(e: anthropic.APIError) -> str:
+    """Por qué falló la IA, en una frase para quien usa la pantalla (sin claves ni datos del documento)."""
+    if isinstance(e, anthropic.APIConnectionError):
+        return "no se pudo conectar con la IA"
+    estado = getattr(e, "status_code", None)
+    cuerpo = getattr(e, "body", None)
+    msg = ((cuerpo or {}).get("error", {}) if isinstance(cuerpo, dict) else {}).get("message") or getattr(e, "message", "") or str(e)
+    razones = {401: "la clave de la IA no es válida", 403: "la clave no tiene permiso para este modelo",
+               404: "el modelo de IA no existe o no está disponible", 413: "el archivo es demasiado grande",
+               429: "se ha superado el límite de uso de la IA; prueba en un minuto", 529: "la IA está saturada; prueba en un rato"}
+    return f"{razones.get(estado, 'la IA rechazó la petición')} (código {estado}): {str(msg)[:300]}"
+
+
+def _pedir(claude: anthropic.Anthropic, modelo: str, contenido: list[dict]):
+    return claude.messages.create(model=modelo, max_tokens=8000, system=INSTRUCCIONES,
+                                  tools=[HERRAMIENTA], messages=[{"role": "user", "content": contenido}])
+
+
 def leer_con_ia(claude: anthropic.Anthropic, archivos: list[tuple[str, str, bytes]]) -> dict:
     contenido = [_bloques_archivo(*a) for a in archivos]
     contenido.append({"type": "text", "text": "Lee este documento de proveedor y regístralo."
                       if len(archivos) == 1 else "Estas imágenes son las páginas de un mismo documento de proveedor: regístralo."})
-    try:
-        resp = claude.messages.create(model=MODELO, max_tokens=8000, system=INSTRUCCIONES,
-                                      tools=[HERRAMIENTA], tool_choice={"type": "tool", "name": HERRAMIENTA["name"]},
-                                      messages=[{"role": "user", "content": contenido}])
-    except anthropic.APIError as e:
-        log.exception("Error de Claude leyendo una factura: %s", e)
-        raise HTTPException(502, "La IA no responde ahora mismo; prueba en un rato") from e
+    modelos = [MODELO] + ([MODELO_RESPALDO] if MODELO_RESPALDO != MODELO else [])
+    for i, modelo in enumerate(modelos):
+        try:
+            resp = _pedir(claude, modelo, contenido)
+            break
+        except (anthropic.NotFoundError, anthropic.PermissionDeniedError, anthropic.BadRequestError) as e:
+            log.warning("Modelo %s no sirve para facturas (%s)", modelo, e)
+            if i + 1 == len(modelos):
+                raise HTTPException(502, f"No se pudo leer la factura: {_motivo(e)}") from e
+        except anthropic.APIError as e:
+            log.exception("Error de Claude leyendo una factura (%s): %s", modelo, e)
+            raise HTTPException(502, f"No se pudo leer la factura: {_motivo(e)}") from e
     for b in resp.content:
         if b.type == "tool_use":
             return dict(b.input or {})
