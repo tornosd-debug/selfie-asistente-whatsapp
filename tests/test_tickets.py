@@ -12,6 +12,17 @@ from tests.test_equipo import ADMIN
 from tests.test_nucleo import FakeKoibox, cliente_api, entorno  # noqa: F401
 
 
+@pytest.fixture(autouse=True)
+def _tickets_apagados(cliente_api):
+    """La migración 0049 enciende los tickets en producción; las pruebas parten del estado de fábrica."""
+    _, n, _ = cliente_api
+    with n.sesiones() as s:
+        s.execute(text("UPDATE ajustes_tickets SET activo = :f, nif = '', razon_social = '', domicilio = '', activado_en = NULL"),
+                  {"f": False})
+        s.commit()
+    yield
+
+
 def _datos(n):
     with n.sesiones() as s:
         maite, eva = Profesional(nombre="Maite"), Clienta(nombre="Eva")

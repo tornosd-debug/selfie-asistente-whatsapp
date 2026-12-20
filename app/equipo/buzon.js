@@ -58,9 +58,17 @@
           <input type="file" id="bz-camara" accept="image/*" capture="environment" hidden>
         </label>
         <ul id="bz-progreso" class="bz-progreso"></ul>
+        <div class="tarjeta bz-carpeta">
+          <b>Guardar en una carpeta de mi ordenador</b>
+          <p class="nota">Elige una carpeta y OlivIA copia ahí los archivos ya clasificados y renombrados, en sus carpetas (2026/T4/Gastos, 2026/T4/Productos, 2026/Laboral, 2026/Otros). Solo copia los que aún no están. Funciona en Chrome o Edge desde el ordenador.</p>
+          <label class="bz-check"><input type="checkbox" id="bz-con-laboral"> Incluir Laboral (nóminas y bajas: datos de salud, quedarán sin cifrar en tu ordenador)</label>
+          <button id="bz-guardar">Elegir carpeta y guardar</button>
+          <p class="nota" id="bz-guardar-estado" role="status"></p>
+        </div>
         <div id="bz-lista"></div>
         <details class="tarjeta"><summary>Carpeta del ordenador que se sube sola</summary>
           <p class="nota">Si prefieres una carpeta tipo Dropbox en tu ordenador: el script <code>scripts/buzon_carpeta.py</code> del repositorio vigila una carpeta, sube cada archivo nuevo aquí y baja los ya clasificados y renombrados como ficheros normales, en sus carpetas (Archivo/2026/T4/Gastos…). Se ejecuta con Python 3 y no necesita instalar nada. Instrucciones en <code>docs/buzon.md</code>.</p></details>`;
+      $("#bz-guardar").addEventListener("click", guardarEnCarpeta);
       const zona = $("#bz-zona"), entrada = $("#bz-archivos");
       entrada.addEventListener("change", () => { subir([...entrada.files]); entrada.value = ""; });
       const camara = $("#bz-camara");
@@ -153,6 +161,34 @@
           <p><button class="secundario" data-zip-anio="${anio}">Descargar ZIP del año</button> <small class="nota">sin nóminas ni bajas</small></p>${carpetasHtml(cs)}</details>`).join("")
         : `<p class="vacio">Sin documentos laborales ni otros.</p>`}`;
     enlazar(caja);
+  }
+
+  // Escribe los archivos archivados en una carpeta real del ordenador (File System Access API: Chrome/Edge de escritorio)
+  async function guardarEnCarpeta() {
+    const estadoEl = $("#bz-guardar-estado");
+    if (!window.showDirectoryPicker) { estadoEl.textContent = "Este navegador no puede escribir en carpetas: usa Chrome o Edge en el ordenador."; return; }
+    let raiz;
+    try { raiz = await window.showDirectoryPicker({ mode: "readwrite" }); } catch { return; }  // cancelado
+    const conLaboral = $("#bz-con-laboral").checked;
+    const docs = bz.docs.filter((d) => d.estado === "hecho" && (conLaboral || !/(^|\/)Laboral(\/|$)/.test(d.ruta)));
+    let nuevos = 0, ya = 0, fallos = 0;
+    $("#bz-guardar").disabled = true;
+    for (const d of docs) {
+      try {
+        let dir = raiz;
+        for (const parte of d.ruta.split("/")) dir = await dir.getDirectoryHandle(parte, { create: true });
+        try { await dir.getFileHandle(d.nombre); ya++; continue; } catch (e) { if (e.name !== "NotFoundError") throw e; }
+        estadoEl.textContent = `Guardando ${nuevos + ya + fallos + 1} de ${docs.length}…`;
+        const r = await fetch(`${API}/buzon/${d.id}/archivo`, { headers: pase() });
+        if (!r.ok) throw new Error(String(r.status));
+        const f = await (await dir.getFileHandle(d.nombre, { create: true })).createWritable();
+        await f.write(await r.blob());
+        await f.close();
+        nuevos++;
+      } catch { fallos++; }
+    }
+    $("#bz-guardar").disabled = false;
+    estadoEl.textContent = `Hecho: ${nuevos} archivos nuevos guardados en «${raiz.name}», ${ya} ya estaban${fallos ? `, ${fallos} no se pudieron guardar` : ""}.`;
   }
 
   async function abrirArchivo(id) {
