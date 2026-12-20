@@ -73,7 +73,7 @@ def agregar_alias(s: Session, p: Proveedor, contraparte: str) -> str | None:
 
 
 def _fila(p: Proveedor, n_facturas: int, cargos: int = 0) -> dict:
-    return {"id": p.id, "nombre": p.nombre, "tipo": p.tipo, "categoria": p.categoria, "alias": list(p.alias or []),
+    return {"id": p.id, "nombre": p.nombre, "tipo": p.tipo, "frecuencia": p.frecuencia or "estable", "cif": p.cif or "", "categoria": p.categoria, "alias": list(p.alias or []),
             "categoria_nombre": CATEGORIAS.get(p.categoria, (p.categoria, ""))[0], "facturas": n_facturas, "cargos": cargos}
 
 
@@ -91,6 +91,16 @@ class ProveedorIn(BaseModel):
     nombre: str = Field(min_length=1, max_length=160)
     tipo: str = "inventario"
     categoria: str = "otros"
+    frecuencia: str | None = None  # «estable» o «paso»; sin enviar, se queda como está
+    cif: str | None = Field(default=None, max_length=20)
+
+
+def _frecuencia(v: str | None) -> str | None:
+    if v is None:
+        return None
+    if v not in ("estable", "paso"):
+        raise HTTPException(400, "Frecuencia: «estable» o «paso»")
+    return v
 
 
 def _validar(tipo: str, categoria: str) -> str:
@@ -108,7 +118,7 @@ def crear(d: ProveedorIn, _: Quien = Depends(solo_admin), s: Session = Depends(s
     categoria = _validar(d.tipo, d.categoria)
     if buscar(s, d.nombre) is not None:
         raise HTTPException(409, "Ya existe un proveedor con ese nombre")
-    p = Proveedor(nombre=d.nombre.strip(), clave=clave(d.nombre), tipo=d.tipo, categoria=categoria)
+    p = Proveedor(nombre=d.nombre.strip(), clave=clave(d.nombre), tipo=d.tipo, categoria=categoria, frecuencia=_frecuencia(d.frecuencia) or "estable")
     s.add(p)
     s.commit()
     return _fila(p, 0)
@@ -121,6 +131,10 @@ def cambiar(proveedor_id: int, d: ProveedorIn, _: Quien = Depends(solo_admin), s
         raise HTTPException(404, "No existe ese proveedor")
     p.categoria = _validar(d.tipo, d.categoria)
     p.tipo = d.tipo
+    if d.frecuencia is not None:
+        p.frecuencia = _frecuencia(d.frecuencia)
+    if d.cif is not None:
+        p.cif = "".join(c for c in d.cif.upper() if c.isalnum())[:20]
     nuevo = clave(d.nombre)
     if nuevo != p.clave:
         if s.scalar(select(Proveedor.id).where(Proveedor.clave == nuevo, Proveedor.id != p.id)):
