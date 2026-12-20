@@ -80,6 +80,15 @@ def _sacado(s: Session, sobre_id: int) -> Decimal:
         MovimientoReserva.tipo == "extraccion", MovimientoReserva.sobre_id == sobre_id))), CERO)
 
 
+def sobre_con_saldo(s: Session, importe: Decimal) -> MovimientoReserva | None:
+    """El sobre pendiente (aún no llevado al banco) más antiguo con saldo para sacar `importe`: de ahí salen los pagos."""
+    for sobre in s.scalars(select(MovimientoReserva).where(MovimientoReserva.tipo == "sobre", MovimientoReserva.llevado_banco.is_(None))
+                           .order_by(MovimientoReserva.fecha, MovimientoReserva.id)):
+        if sobre.importe - _sacado(s, sobre.id) >= importe:
+            return sobre
+    return None
+
+
 def _composicion(s: Session) -> tuple[Counter, Decimal]:
     """Billetes y monedas de cambio que hay en la caja 2 y el importe total del cambio (con o sin recuento)."""
     comp: Counter = Counter()

@@ -24,7 +24,8 @@ from sqlalchemy.orm import Session
 from .api import Quien, sesion, solo_admin, permiso
 from .beneficio import CATEGORIAS
 from .facturas import _norm
-from .modelos import FacturaProveedor, MovimientoBanco, Profesional, ReglaBanco
+from .proveedores import agregar_alias, alias_map, buscar as buscar_proveedor
+from .modelos import FacturaProveedor, MovimientoBanco, Profesional, Proveedor, ReglaBanco
 
 router = APIRouter(prefix="/api/v1/banco", tags=["banco"])
 
@@ -199,18 +200,28 @@ def _libres(s: Session) -> list[FacturaProveedor]:
     """Facturas confirmadas que aún no tienen ningún cargo unido."""
     con_cargo = select(MovimientoBanco.factura_id).where(MovimientoBanco.factura_id.is_not(None))
     return list(s.scalars(select(FacturaProveedor).where(FacturaProveedor.estado == "confirmada",
-                                                         FacturaProveedor.pago_caja_id.is_(None),  # pagadas en efectivo: no hay cargo
+                                                         FacturaProveedor.pago_caja_id.is_(None), FacturaProveedor.pago_reserva_id.is_(None),  # pagadas en efectivo: no hay cargo
                                                          FacturaProveedor.id.not_in(con_cargo))))
 
 
-def candidatas(m: MovimientoBanco, facturas: list[FacturaProveedor], solo_importe: bool = True) -> list[tuple[float, FacturaProveedor]]:
+def _parecido_factura(f: FacturaProveedor, texto: str, alias: dict[str, list[str]]) -> float:
+    """Parecido del nombre del proveedor con el concepto del banco; si el proveedor tiene alias bancarios, vale el mejor."""
+    from .proveedores import clave as clave_proveedor
+    mejor = parecido(f.proveedor, texto)
+    for a in alias.get(clave_proveedor(f.proveedor), []):
+        mejor = max(mejor, parecido(a, texto))
+    return mejor
+
+
+def candidatas(m: MovimientoBanco, facturas: list[FacturaProveedor], solo_importe: bool = True,
+               alias: dict[str, list[str]] | None = None) -> list[tuple[float, FacturaProveedor]]:
     gasto = -m.importe
     texto = f"{m.contraparte} {m.concepto}"
     salida = []
     for f in facturas:
         if f.total is None or abs(f.total - gasto) > CENTIMO or not _en_ventana(m, f):
             continue
-        salida.append((parecido(f.proveedor, texto), f))
+        salida.append((_parecido_factura(f, texto, alias or {}), f))
     salida.sort(key=lambda x: (-x[0], x[1].fecha or date.min))
     return salida
 
@@ -220,6 +231,7 @@ def conciliar(s: Session, solo_pendientes: bool = True) -> dict:
     reglas = {r.contraparte for r in s.scalars(select(ReglaBanco))}
     pendientes = list(s.scalars(select(MovimientoBanco).where(MovimientoBanco.estado == "pendiente").order_by(MovimientoBanco.fecha)))
     libres = _libres(s)
+    alias = alias_map(s)
     n_reglas = n_auto = 0
     for m in pendientes:
         if _clave(m.contraparte) in reglas:
@@ -227,7 +239,7 @@ def conciliar(s: Session, solo_pendientes: bool = True) -> dict:
             m.estado, m.categoria, m.automatico = "sin_factura", r.categoria, True
             n_reglas += 1
             continue
-        cand = candidatas(m, libres)
+        cand = candidatas(m, libres, alias=alias)
         if cand and cand[0][0] >= 0.5 and (len(cand) == 1 or cand[0][0] > cand[1][0]):
             f = cand[0][1]
             m.estado, m.factura_id, m.automatico = "emparejado", f.id, True
@@ -242,7 +254,8 @@ def conciliar_factura(s: Session, f: FacturaProveedor) -> None:
     if f.total is None or s.scalar(select(MovimientoBanco.id).where(MovimientoBanco.factura_id == f.id)):
         return
     pendientes = s.scalars(select(MovimientoBanco).where(MovimientoBanco.estado == "pendiente"))
-    mejores = [(c[0][0], m) for m in pendientes if (c := candidatas(m, [f]))]
+    alias = alias_map(s)
+    mejores = [(c[0][0], m) for m in pendientes if (c := candidatas(m, [f], alias=alias))]
     mejores.sort(key=lambda x: -x[0])
     if mejores and mejores[0][0] >= 0.5 and (len(mejores) == 1 or mejores[0][0] > mejores[1][0]):
         m = mejores[0][1]
@@ -348,8 +361,9 @@ def movimientos(estado: str = Query("pendiente", pattern="^(pendiente|emparejado
     lista = list(s.scalars(q))
     facturas = {f.id: f for f in s.scalars(select(FacturaProveedor).where(FacturaProveedor.id.in_([m.factura_id for m in lista if m.factura_id])))}
     libres = _libres(s) if estado in ("pendiente", "todos") else []
+    alias = alias_map(s)
     return [_mov(m, facturas.get(m.factura_id),
-                 [_sug(f, p) for p, f in candidatas(m, libres)[:5]] if m.estado == "pendiente" else None) for m in lista]
+                 [_sug(f, p) for p, f in candidatas(m, libres, alias=alias)[:5]] if m.estado == "pendiente" else None) for m in lista]
 
 
 @router.get("/facturas-sin-cargo")
@@ -386,8 +400,13 @@ def emparejar(mid: int, d: Emparejar, _: Quien = Depends(solo_admin), s: Session
     if m.importe > 0:
         raise HTTPException(400, "Eso es un ingreso, no un cargo")
     m.estado, m.factura_id, m.automatico, m.categoria = "emparejado", f.id, False, ""
+    # Lo que la propietaria une a mano, se aprende: si el banco lo llama distinto, queda como alias del proveedor
+    aprendido = None
+    prov = buscar_proveedor(s, f.proveedor)
+    if prov is not None and parecido(f.proveedor, f"{m.contraparte} {m.concepto}") < 0.5:
+        aprendido = agregar_alias(s, prov, m.contraparte)
     s.commit()
-    return {"resumen": _resumen(s)}
+    return {"resumen": _resumen(s), "alias_aprendido": aprendido}
 
 
 class SinFactura(BaseModel):

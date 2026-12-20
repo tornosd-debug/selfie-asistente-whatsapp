@@ -33,3 +33,10 @@
 .ct-out { background: #d9a3b4; }
 .ct-leyenda { display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; vertical-align: middle; margin: 0 .2rem 0 .5rem; }
 .ct-dia { margin-top: 1.5rem; padding-top: 1rem; border-top: 2px solid var(--linea); }
+.ct-subtabs { display: flex; gap: .4rem; margin: 0 0 1rem; flex-wrap: wrap; }
+.ct-subtabs button.activa { background: var(--acento); color: #fff; }
+.ct-totales { margin: .2rem 0 .8rem; }
+.ct-lista .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ct-alias { display: inline-block; background: var(--acento-claro); border-radius: 99px; padding: .05rem .2rem .05rem .6rem; margin: 0 .3rem .2rem 0; font-size: .85rem; }
+.ct-alias button { padding: 0 .3rem; }
+.ct-nuevo-alias { min-width: 11rem; padding: .25rem .5rem; font-size: .85rem; }

@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session, selectinload
 from .api import Quien, quien, sesion
 from .beneficio import CATEGORIAS, IVA_GENERAL
 from .caja import CERO, ZONA, _inicio
-from .modelos import (AjustesBeneficio, FacturaProveedor, GastoNegocio, MovimientoBanco, MovimientoCaja, MovimientoReserva, Venta)
+from .modelos import (AjustesBeneficio, DocumentoBuzon, FacturaProveedor, GastoNegocio, MovimientoBanco, MovimientoCaja, MovimientoReserva, Venta)
 
 router = APIRouter(prefix="/api/v1", tags=["control"])
 CIEN = Decimal("100")
@@ -90,12 +90,13 @@ def _efectivo_mes(s: Session, desde: date, hasta: date) -> Decimal:
     ya cuentan por la factura) y pagos varios desde los sobres de la caja 2. Los adelantos a trabajadoras no son
     gasto: se descuentan de su nómina."""
     pagadas = select(FacturaProveedor.pago_caja_id).where(FacturaProveedor.pago_caja_id.is_not(None))
+    pagadas_sobre = select(FacturaProveedor.pago_reserva_id).where(FacturaProveedor.pago_reserva_id.is_not(None))
     caja = s.scalar(select(func.coalesce(func.sum(func.abs(MovimientoCaja.importe)), 0)).where(
         MovimientoCaja.tipo == "extraccion", MovimientoCaja.fecha >= _inicio(desde),
         MovimientoCaja.fecha < _inicio(hasta + timedelta(days=1)), MovimientoCaja.id.not_in(pagadas),
         func.coalesce(MovimientoCaja.origen, "") != "olivia"))
     sobres = s.scalar(select(func.coalesce(func.sum(MovimientoReserva.importe), 0)).where(
-        MovimientoReserva.tipo == "extraccion", MovimientoReserva.motivo != "adelanto",
+        MovimientoReserva.tipo == "extraccion", MovimientoReserva.motivo != "adelanto", MovimientoReserva.id.not_in(pagadas_sobre),
         MovimientoReserva.fecha >= desde, MovimientoReserva.fecha <= hasta))
     return Decimal(str(caja)) + Decimal(str(sobres))
 
@@ -234,3 +235,32 @@ def control(vista: str = "mes", fecha: date | None = None, s: Session = Depends(
             "margen": _r((ingresos - total) / ingresos * CIEN) if ingresos else None,
             "iva": {"repercutido": _r(iva_rep), "soportado": _r(iva_sop), "a_pagar": _r(iva_rep - iva_sop)},
             "gastos": lineas, "para_ordenar": _para_ordenar(s, desde, hasta, gastos), "serie": serie}
+
+
+@router.get("/control/gastos")
+def lista_gastos(vista: str = "mes", fecha: date | None = None, s: Session = Depends(sesion),
+                 _: Quien = Depends(_solo_propietaria_o_gestoria)) -> dict:
+    """Los gastos del periodo: todas las facturas de proveedores (las que llegan del Buzón y las escaneadas), con su
+    categoría, su IVA y cómo se pagaron (cargo del banco, efectivo de caja o sin pago localizado)."""
+    if vista not in PERIODOS:
+        raise HTTPException(422, "vista: mes, trimestre o año")
+    desde, hasta = _rango(vista, fecha or datetime.now(ZONA).date())
+    facturas = list(s.scalars(select(FacturaProveedor).where(FacturaProveedor.fecha >= desde, FacturaProveedor.fecha <= hasta)
+                              .options(selectinload(FacturaProveedor.lineas)).order_by(FacturaProveedor.fecha.desc(), FacturaProveedor.id.desc())))
+    ids = [f.id for f in facturas]
+    banco = {m.factura_id: m for m in s.scalars(select(MovimientoBanco).where(MovimientoBanco.factura_id.in_(ids)))} if ids else {}
+    del_buzon = set(s.scalars(select(DocumentoBuzon.ref_id).where(DocumentoBuzon.ref_tipo == "factura", DocumentoBuzon.ref_id.in_(ids)))) if ids else set()
+    filas, total_base, total_iva, total = [], CERO, CERO, CERO
+    for f in facturas:
+        base = f.base if f.base is not None else sum((l.importe or CERO for l in f.lineas), CERO)
+        iva = f.iva_importe if f.iva_importe is not None else ((f.total - base) if f.total is not None else CERO)
+        pago = "banco" if f.id in banco else "efectivo" if (f.pago_caja_id or f.pago_reserva_id) else "sin_cargo"
+        if f.estado == "confirmada":
+            total_base, total_iva, total = total_base + base, total_iva + (iva or CERO), total + (f.total or base)
+        filas.append({"id": f.id, "fecha": f.fecha.isoformat() if f.fecha else None, "proveedor": f.proveedor, "numero": f.numero,
+                      "categoria": f.categoria, "categoria_nombre": CATEGORIAS.get(f.categoria, (f.categoria, ""))[0],
+                      "base": _r(base), "iva": _r(iva), "total": _r(f.total if f.total is not None else base), "estado": f.estado,
+                      "pago": pago, "origen": "buzón" if f.id in del_buzon else "escáner"})
+    return {"vista": vista, "desde": desde.isoformat(), "hasta": hasta.isoformat(), "facturas": filas,
+            "totales": {"base": _r(total_base), "iva": _r(total_iva), "total": _r(total),
+                        "por_revisar": sum(1 for f in facturas if f.estado != "confirmada")}}

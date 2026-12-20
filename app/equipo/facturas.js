@@ -167,8 +167,8 @@ function pintarRevision() {
         <div class="fa-tabla" ${f.categoria === "producto" ? "" : "hidden"}><table class="tabla">
           <thead><tr><th>Línea</th><th>Uds.</th><th>Coste ud.</th><th>Producto</th><th>Precio de venta</th><th>Neto</th><th></th></tr></thead>
           <tbody>${f.lineas.map((l, i) => filaLinea(l, i, solo)).join("")}</tbody></table></div>
-        ${solo ? `<p class="nota" id="fa-efectivo">${f.pago_caja_id ? `Pagada en efectivo de la caja (extracción nº ${f.pago_caja_id}). <button type="button" class="enlace" id="fa-efectivo-b">Deshacer</button>` : `<button type="button" class="secundario" id="fa-efectivo-b">Marcar como pagada en efectivo de la caja</button>`}</p>` : ""}
-        ${solo ? "" : `<label class="casilla"><input type="checkbox" name="efectivo"> Pagada en efectivo de la caja (saca el total de la caja; el gasto no se cuenta dos veces)</label>
+        ${solo ? `<p class="nota" id="fa-efectivo">${f.pago_efectivo ? `Pagada en efectivo ${f.pago_efectivo === "sobre" ? "desde un sobre de la caja 2" : "de la caja del día (no se ve en Caja; el arqueo la descuenta)"}. <button type="button" class="enlace" id="fa-efectivo-b">Deshacer</button>` : `<button type="button" class="secundario" id="fa-efectivo-b">Marcar como pagada en efectivo (sale de un sobre de la caja 2)</button>`}</p>` : ""}
+        ${solo ? "" : `<label class="casilla"><input type="checkbox" name="efectivo"> Pagada en efectivo (sale de un sobre de la caja 2; el gasto no se cuenta dos veces)</label>
         ${f.categoria === "producto" ? `<p class="nota">Si el coste sube, se propone subir el precio de venta el mismo %, para mantener el margen. Cámbialo o desmarca «aplicar» si no quieres tocarlo.</p>` : ""}
         <div class="fa-botones"><button type="button" id="fa-guardar" class="secundario">Guardar borrador</button>
           <button type="submit" id="fa-confirmar">${f.categoria === "producto" ? "Confirmar y dar entrada al stock" : "Confirmar gasto"}</button>
@@ -181,9 +181,10 @@ function pintarRevision() {
   const bEf = $("#fa-efectivo-b");
   if (bEf) bEf.addEventListener("click", async () => {
     try {
-      const r = await api(`/facturas-proveedor/${f.id}/pago-efectivo`, { method: f.pago_caja_id ? "DELETE" : "POST" });
+      const r = await api(`/facturas-proveedor/${f.id}/pago-efectivo`, { method: f.pago_efectivo ? "DELETE" : "POST" });
       fa.f = r.factura;
       pintarRevision();
+      if (r.salio_de === "caja1") $("#fa-error").textContent = "No había ningún sobre con saldo: salió de la caja del día (el arqueo la descuenta, no se ve en Caja).";
     } catch (x) { $("#fa-error").textContent = x.message; }
   });
   if (solo) return;

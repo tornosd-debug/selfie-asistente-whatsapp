@@ -57,3 +57,18 @@ def test_control_solo_propietaria_y_gestoria(cliente_api):
         crear(c, usuario=f"u-{rol}", rol=rol)
         assert c.get("/api/v1/control", headers=entrar(c, f"u-{rol}")).status_code == esperado, rol
     assert c.get("/api/v1/control").status_code in (401, 403)
+
+
+def test_control_gastos_lista_facturas_con_su_pago(cliente_api):
+    _, n, c = cliente_api
+    _datos(n)
+    with n.sesiones() as s:
+        f = s.query(FacturaProveedor).filter_by(proveedor="Luz").one()
+        s.add(MovimientoBanco(fecha=DIA, concepto="Recibo Luz", contraparte="Luz", importe=Decimal("-121"), huella="h9",
+                              estado="emparejado", factura_id=f.id))
+        s.commit()
+    r = c.get("/api/v1/control/gastos", params={"fecha": DIA.isoformat()}, headers=ADMIN).json()
+    por = {x["proveedor"]: x for x in r["facturas"]}
+    assert por["Luz"]["pago"] == "banco" and por["Luz"]["categoria_nombre"] == "Luz, agua, teléfono e internet" and por["Luz"]["iva"] == 21.0
+    assert por["X"]["estado"] == "borrador" and por["X"]["pago"] == "sin_cargo" and por["Luz"]["origen"] == "escáner"
+    assert r["totales"] == {"base": 100.0, "iva": 21.0, "total": 121.0, "por_revisar": 1}

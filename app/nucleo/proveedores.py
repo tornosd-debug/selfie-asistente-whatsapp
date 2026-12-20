@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from .api import Quien, sesion, solo_admin
 from .beneficio import CATEGORIAS
-from .modelos import FacturaProveedor, Proveedor
+from .modelos import FacturaProveedor, MovimientoBanco, Proveedor
 
 router = APIRouter(prefix="/api/v1/proveedores", tags=["proveedores"])
 TIPOS = ("inventario", "gastos")
@@ -53,16 +53,37 @@ def aprender(s: Session, nombre: str, categoria: str, cif: str = "") -> None:
         p.tipo, p.categoria = tipo, categoria
 
 
-def _fila(p: Proveedor, n_facturas: int) -> dict:
-    return {"id": p.id, "nombre": p.nombre, "tipo": p.tipo, "categoria": p.categoria,
-            "categoria_nombre": CATEGORIAS.get(p.categoria, (p.categoria, ""))[0], "facturas": n_facturas}
+def alias_map(s: Session) -> dict[str, list[str]]:
+    """clave del proveedor → nombres con que aparece en el banco (para emparejar cargos con sus facturas)."""
+    return {p.clave: list(p.alias or []) for p in s.scalars(select(Proveedor)) if p.alias}
+
+
+def _clave_banco(contraparte: str) -> str:
+    from .banco import _clave  # aquí para no cargar el banco al importar proveedores
+    return _clave(contraparte)
+
+
+def agregar_alias(s: Session, p: Proveedor, contraparte: str) -> str | None:
+    """Apunta el nombre del banco como alias del proveedor. Devuelve el alias nuevo, o None si ya estaba o no sirve."""
+    a = _clave_banco(contraparte)
+    if not a or a in (p.alias or []):
+        return None
+    p.alias = [*(p.alias or []), a]
+    return a
+
+
+def _fila(p: Proveedor, n_facturas: int, cargos: int = 0) -> dict:
+    return {"id": p.id, "nombre": p.nombre, "tipo": p.tipo, "categoria": p.categoria, "alias": list(p.alias or []),
+            "categoria_nombre": CATEGORIAS.get(p.categoria, (p.categoria, ""))[0], "facturas": n_facturas, "cargos": cargos}
 
 
 @router.get("")
 def listar(_: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
     cuentas = {clave(n): c for n, c in s.execute(select(FacturaProveedor.proveedor, func.count())
                                                  .where(FacturaProveedor.estado == "confirmada").group_by(FacturaProveedor.proveedor))}
-    filas = [_fila(p, cuentas.get(p.clave, 0)) for p in s.scalars(select(Proveedor).order_by(Proveedor.nombre))]
+    cargos = {clave(n): c for n, c in s.execute(select(FacturaProveedor.proveedor, func.count(MovimientoBanco.id))
+              .join(MovimientoBanco, MovimientoBanco.factura_id == FacturaProveedor.id).group_by(FacturaProveedor.proveedor))}
+    filas = [_fila(p, cuentas.get(p.clave, 0), cargos.get(p.clave, 0)) for p in s.scalars(select(Proveedor).order_by(Proveedor.nombre))]
     return {"proveedores": filas, "categorias": {k: v[0] for k, v in CATEGORIAS.items() if k != "producto"}}
 
 
@@ -115,3 +136,62 @@ def borrar(proveedor_id: int, _: Quien = Depends(solo_admin), s: Session = Depen
     if p is not None:
         s.delete(p)
         s.commit()
+
+
+# --- Alias bancarios: unir cada proveedor con el nombre con que sale en el banco --------------------------
+
+@router.get("/banco-sin-asignar")
+def banco_sin_asignar(_: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> list[dict]:
+    """Cargos del banco que esperan factura, agrupados por quién cobra, para asignarlos a un proveedor. Propone el
+    proveedor cuyo nombre más se parece (sin cambiar nada hasta que se confirme)."""
+    from .banco import _clave, parecido
+    grupos: dict[str, dict] = {}
+    for m in s.scalars(select(MovimientoBanco).where(MovimientoBanco.estado == "pendiente", MovimientoBanco.importe < 0)
+                       .order_by(MovimientoBanco.fecha.desc())):
+        k = _clave(m.contraparte)
+        if not k:
+            continue
+        g = grupos.setdefault(k, {"clave": k, "contraparte": m.contraparte, "cargos": 0, "total": 0.0, "ultimo": m.fecha.isoformat()})
+        g["cargos"] += 1
+        g["total"] += float(-m.importe)
+    proveedores = list(s.scalars(select(Proveedor)))
+    salida = []
+    for g in grupos.values():
+        mejor = max(((parecido(p.nombre, g["contraparte"]), p) for p in proveedores), key=lambda x: x[0], default=(0, None))
+        g["total"] = round(g["total"], 2)
+        g["sugerido"] = {"id": mejor[1].id, "nombre": mejor[1].nombre} if mejor[1] is not None and mejor[0] >= 0.3 else None
+        salida.append(g)
+    return sorted(salida, key=lambda g: -g["total"])
+
+
+class AliasIn(BaseModel):
+    contraparte: str = Field(min_length=1, max_length=200)
+
+
+@router.post("/{proveedor_id}/alias")
+def anadir_alias(proveedor_id: int, d: AliasIn, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+    """Une el nombre del banco con este proveedor y vuelve a emparejar los cargos que esperaban su factura."""
+    from .banco import conciliar
+    p = s.get(Proveedor, proveedor_id)
+    if p is None:
+        raise HTTPException(404, "No existe ese proveedor")
+    a = _clave_banco(d.contraparte)
+    if not a:
+        raise HTTPException(400, "Ese nombre del banco no sirve de alias (solo trae números)")
+    otro = next((x for x in s.scalars(select(Proveedor)) if x.id != p.id and a in (x.alias or [])), None)
+    if otro is not None:
+        raise HTTPException(409, f"Ese nombre del banco ya es de «{otro.nombre}»")
+    agregar_alias(s, p, d.contraparte)
+    s.commit()
+    r = conciliar(s)
+    return {"proveedor": _fila(p, 0), "emparejados": r["emparejados"]}
+
+
+@router.delete("/{proveedor_id}/alias")
+def quitar_alias(proveedor_id: int, valor: str, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+    p = s.get(Proveedor, proveedor_id)
+    if p is None:
+        raise HTTPException(404, "No existe ese proveedor")
+    p.alias = [a for a in (p.alias or []) if a != valor]
+    s.commit()
+    return _fila(p, 0)

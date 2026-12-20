@@ -3,14 +3,16 @@
 // Usa las utilidades de app.js y modulos.js ($, $$, esc, euros, api, API, fechaCorta).
 "use strict";
 
-const bk = { estado: "pendiente", res: null, msg: "" };
+const bk = { estado: "pendiente", res: null, msg: "", destino: "#facturas" };
 const ETIQUETA_ESTADO = { pendiente: "Sin factura", emparejado: "Con factura", sin_factura: "No la necesita", no_aplica: "Ingresos" };
 const CATS_BANCO = { otros: "Otros gastos", personal: "Nóminas y Seguridad Social", impuestos: "Tasas e impuestos", banco: "Banco y comisiones",
   software: "Programas e IA", suministros: "Luz, agua, teléfono", marketing: "Marketing", producto: "Productos", seguros: "Seguros", gestoria: "Gestoría",
   alquiler: "Alquiler", equipos: "Equipos y reparaciones" };
 
-async function abrirBanco() {
-  const caja = $("#facturas");
+// `destino`: dónde se pinta. Por defecto el panel de facturas del Catálogo; Configuración › Control › Banco usa el suyo.
+async function abrirBanco(destino = "#facturas") {
+  bk.destino = destino;
+  const caja = $(bk.destino);
   caja.innerHTML = `<p class="nota">Cargando…</p>`;
   try {
     bk.res = await api("/banco/resumen");
@@ -21,12 +23,13 @@ async function abrirBanco() {
 }
 
 function pintarBanco(lista, sinCargo) {
-  const caja = $("#facturas");
+  const caja = $(bk.destino);
+  const enFacturas = bk.destino === "#facturas";
   const e = bk.res.estados;
   const n = (k) => (e[k] ? e[k].n : 0);
   const pend = e.pendiente ? Math.abs(e.pendiente.importe) : 0;
   caja.innerHTML = `
-    <div class="fa-cabecera"><h3>Banco y facturas</h3><button class="secundario" id="bk-volver">Volver a facturas</button></div>
+    <div class="fa-cabecera"><h3>Banco y facturas</h3>${enFacturas ? `<button class="secundario" id="bk-volver">Volver a facturas</button>` : ""}</div>
     <p class="nota">Sube el extracto que descargas de la banca online (Excel o CSV). OlivIA une cada cargo con su factura por importe, fecha y nombre; las nóminas, la Seguridad Social, los impuestos y los ingresos del TPV no piden factura. Si subes un extracto que se solapa con otro, solo entra lo nuevo.</p>
     <form id="bk-subir" class="fa-subir"><input type="file" name="archivo" accept=".xlsx,.csv" required><button type="submit">Subir extracto</button>
       <span class="nota" id="bk-estado" role="status">${esc(bk.msg)}</span></form>
@@ -39,9 +42,9 @@ function pintarBanco(lista, sinCargo) {
     ${bk.estado === "emparejado" ? `<h4>Facturas sin cargo en el banco (${sinCargo.length})</h4>
       <p class="nota">Facturas confirmadas dentro del periodo del extracto que no tienen ningún cargo unido: ¿están sin pagar, o se pagaron por otra vía?</p>
       ${sinCargo.length ? `<table class="tabla"><tbody>${sinCargo.map((f) => `<tr><td>${f.fecha ? fechaCorta(f.fecha) : ""}</td><td>${esc(f.proveedor)} ${esc(f.numero)}</td><td>${euros(f.total)}</td></tr>`).join("")}</tbody></table>` : `<p class="vacio">Todas tienen su cargo.</p>`}` : ""}`;
-  $("#bk-volver").addEventListener("click", pintarListaFacturas);
+  $("#bk-volver")?.addEventListener("click", pintarListaFacturas);
   $("#bk-subir").addEventListener("submit", subirExtracto);
-  $$("[data-estado]", caja).forEach((b) => b.addEventListener("click", () => { bk.estado = b.dataset.estado; bk.msg = ""; abrirBanco(); }));
+  $$("[data-estado]", caja).forEach((b) => b.addEventListener("click", () => { bk.estado = b.dataset.estado; bk.msg = ""; abrirBanco(bk.destino); }));
   $$("[data-acc]", caja).forEach((b) => b.addEventListener("click", () => accionBanco(b)));
 }
 
@@ -64,11 +67,13 @@ function filaBanco(m) {
 async function accionBanco(b) {
   const id = b.dataset.id;
   try {
-    if (b.dataset.acc === "unir") await api(`/banco/movimientos/${id}/emparejar`, { method: "POST", body: JSON.stringify({ factura_id: Number(b.dataset.factura) }) });
+    let r = null;
+    if (b.dataset.acc === "unir") r = await api(`/banco/movimientos/${id}/emparejar`, { method: "POST", body: JSON.stringify({ factura_id: Number(b.dataset.factura) }) });
     else if (b.dataset.acc === "sin") await api(`/banco/movimientos/${id}/sin-factura`, { method: "POST", body: JSON.stringify({
       categoria: $(`[data-cat="${id}"]`).value, recordar: $(`[data-recordar="${id}"]`).checked }) });
     else await api(`/banco/movimientos/${id}/deshacer`, { method: "POST" });
-    abrirBanco();
+    if (r && r.alias_aprendido) bk.msg = `Aprendido: «${r.alias_aprendido}» es de ese proveedor; la próxima vez se unirá solo.`;
+    abrirBanco(bk.destino);
   } catch (err) { alert(err.message); }
 }
 
@@ -87,6 +92,6 @@ async function subirExtracto(e) {
     if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : "No se pudo leer el extracto");
     bk.msg = `${j.nuevos} movimientos nuevos (${j.repetidos} ya estaban). ${j.emparejados} unidos solos a su factura.`;
     bk.estado = "pendiente";
-    abrirBanco();
+    abrirBanco(bk.destino);
   } catch (err) { estado.textContent = err.message; boton.disabled = false; }
 }

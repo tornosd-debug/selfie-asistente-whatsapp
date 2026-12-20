@@ -878,6 +878,8 @@ class FacturaProveedor(Base):
     confirmada_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Pagada en efectivo de la caja: la extracción de caja enlazada (no cuenta dos veces como gasto ni espera cargo en el banco)
     pago_caja_id: Mapped[int | None] = mapped_column(ForeignKey("movimientos_caja.id", ondelete="SET NULL"))
+    # Pagada en efectivo desde un sobre de la caja 2 (extracción «pago» de movimientos_reserva): la salida por defecto
+    pago_reserva_id: Mapped[int | None] = mapped_column(Integer)
     lineas: Mapped[list[LineaFactura]] = relationship(cascade="all, delete-orphan", order_by="LineaFactura.orden")
     archivos: Mapped[list[ArchivoFactura]] = relationship(cascade="all, delete-orphan", order_by="ArchivoFactura.id")
 
@@ -1416,4 +1418,6 @@ class Proveedor(Base):
     tipo: Mapped[str] = mapped_column(String(12), default="inventario")  # inventario | gastos
     categoria: Mapped[str] = mapped_column(String(40), default="producto")  # categoría de gasto (fija «producto» en inventario)
     cif: Mapped[str] = mapped_column(String(20), default="")  # se aprende de las facturas confirmadas
+    # Nombres con que este proveedor aparece en el extracto del banco (claves sin números, como las reglas del banco)
+    alias: Mapped[list] = mapped_column(JSON, default=list)
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)

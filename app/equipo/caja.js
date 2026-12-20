@@ -261,6 +261,7 @@ async function abrirCierreCaja(fecha) {
     <p class="nota">En el arqueo/cierre de caja cuentan todos los movimientos de caja en efectivo: ventas, abonos de deudas, apertura de caja, ingresos y extracciones (los de Koibox).</p>
     ${a.caja_inicial_origen === "koibox" ? "" : `<p class="nota">Koibox no da la caja inicial a otros programas: OlivIA usa la «caja siguiente jornada» del último cierre hecho aquí, o la que escribas en «Caja inicial».</p>`}
     <p class="nota"><span class="marca-olivia">OlivIA</span> El cierre se guarda solo en OlivIA; mientras se cobre en Koibox, ciérrala también allí.${c ? ` Último guardado por ${esc(c.hecho_por)}.` : ""}</p>
+    ${a.pagos_proveedor ? `<p class="nota">La cantidad teórica ya descuenta ${euros(a.pagos_proveedor)} pagados a proveedores en efectivo desde esta caja (se ven en Control › Gastos).</p>` : ""}
     <div class="cj-cifras">
       <div class="tarjeta"><span class="nota">Cantidad teórica</span><b class="cj-teorico-valor">${euros(a.efectivo_teorico)}</b></div>
       <div class="tarjeta"><span class="nota cj-descuadre-titulo">Descuadre</span><b class="cj-descuadre-valor"></b></div>
