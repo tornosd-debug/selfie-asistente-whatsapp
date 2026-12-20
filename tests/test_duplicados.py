@@ -136,3 +136,15 @@ def test_la_ia_no_recibe_telefono_email_dni_ni_salud(cliente_api):
         texto = str(datos_para_ia(s, s.get(Clienta, a), s.get(Clienta, b)))
     for prohibido in ("secreto@x.es", "600999888", "DNI-CIFRADO", "CLINICA", "SALUD"):
         assert prohibido not in texto
+
+
+def test_erratas_en_nombre_y_apellido_no_impiden_el_emparejado(cliente_api):
+    _, n, c = cliente_api
+    a, b, lucy, lucia = _fichas(
+        n,
+        dict(nombre="Esperanza", apellido1="Rodríguez", email="espe@x.es"),
+        dict(nombre="Esperansa", apellido1="Rodriguez", email="espe@x.es"),
+        dict(nombre="Lucy", apellido1="Gil", email="gil@x.es"), dict(nombre="Lucía", apellido1="Gil", email="gil@x.es"))
+    pares = {(p["a"]["id"], p["b"]["id"]): p for p in _propuestas(c)["propuestas"]}
+    assert pares[(a, b)]["nivel"] == "fuerte"
+    assert pares[(lucy, lucia)]["nivel"] != "fuerte"  # nombres de pila distintos: nunca se igualan

@@ -12,6 +12,7 @@ nombre, apellidos, fecha de nacimiento y cifras de actividad: nunca teléfono, e
 """
 from __future__ import annotations
 
+import difflib
 import json
 import re
 import unicodedata
@@ -81,15 +82,38 @@ def _email(c: Clienta) -> str:
     return e if "@" in e and "." in e.split("@")[-1] else ""
 
 
+def _distancia_uno(a: str, b: str) -> bool:
+    """¿Se pasa de una a otra cambiando, quitando o poniendo una sola letra?"""
+    if abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        return sum(x != y for x, y in zip(a, b)) == 1
+    corta, larga = sorted((a, b), key=len)
+    return any(larga[:i] + larga[i + 1:] == corta for i in range(len(larga)))
+
+
+def casi_iguales(a: str, b: str, umbral: float = 0.85) -> bool:
+    """Mismas palabras con una errata (una letra cambiada, de más o de menos). Con palabras cortas (menos de 5
+    letras) solo vale la igualdad exacta; Lucy y Lucía (0,67) siguen siendo personas distintas, y también
+    María y Mario, o Marta y Marto: cambiar la vocal final suele cambiar de persona, no de grafía."""
+    if a == b:
+        return True
+    if min(len(a), len(b)) < 5 or a[0] != b[0]:
+        return False
+    if _distancia_uno(a, b):
+        return not (a[-1] != b[-1] and a[-1] in "aoe" and b[-1] in "aoe" and len(a) == len(b))
+    return difflib.SequenceMatcher(None, a, b).ratio() >= umbral
+
+
 def _compatibles(c1: Clienta, c2: Clienta) -> tuple[bool, str]:
     """¿Pueden ser la misma persona por nombre y apellidos? Nombres de pila distintos: nunca (Lucy ≠ Lucía)."""
     n1, n2 = _nombre(c1), _nombre(c2)
     if not n1 or not n2:
         return False, "falta el nombre en una de las fichas"
-    if n1 != n2:
+    if not casi_iguales(n1, n2):
         return False, f"nombres distintos ({c1.nombre.strip()} / {c2.nombre.strip()})"
     a1, a2 = _apellido(c1), _apellido(c2)
-    if a1 and a2 and a1 != a2:
+    if a1 and a2 and not casi_iguales(a1, a2):
         return False, f"primer apellido distinto ({c1.apellido1.strip()} / {c2.apellido1.strip()})"
     return True, ""
 
@@ -120,7 +144,7 @@ def comparar(c1: Clienta, c2: Clienta) -> dict | None:
     if compatibles and not _nacimientos_distintos(c1, c2):
         if mismo_email or mismo_nacimiento:
             return {"nivel": "fuerte", "motivos": motivos + ["mismo nombre y primer apellido"]}
-        mismo_nombre = _nombre(c1) == _nombre(c2) and _apellido(c1) and _apellido(c1) == _apellido(c2)
+        mismo_nombre = casi_iguales(_nombre(c1), _nombre(c2)) and _apellido(c1) and casi_iguales(_apellido(c1), _apellido(c2))
         if mismo_telefono and mismo_nombre:
             # Mismo teléfono y mismo nombre y apellido, sin más datos: parece la misma, pero el teléfono solo no basta
             return {"nivel": "dudosa", "motivos": motivos + ["mismo nombre y primer apellido"]}
