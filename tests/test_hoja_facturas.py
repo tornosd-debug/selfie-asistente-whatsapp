@@ -106,3 +106,24 @@ def test_credenciales_con_bom_o_comillas(monkeypatch):
         assert hoja._credenciales()["client_email"].startswith("sa@")
     monkeypatch.setenv("GOOGLE_SHEETS_CREDENCIALES", "C:\\Users\\torno\\Downloads\\clave.json")
     assert hoja._credenciales() is None and "no hay llaves" in hoja._ultimo["error"]
+
+
+def test_subir_clave_desde_la_app_la_guarda_cifrada_y_vuelca(cliente_api, monkeypatch):
+    _, n, c = cliente_api
+    from app.nucleo.cifrado import Cifrador
+    n.cifrador = Cifrador("una-clave-de-pruebas-larga-y-aleatoria-123")
+    monkeypatch.delenv("GOOGLE_SHEETS_CREDENCIALES", raising=False)
+    g = activar(monkeypatch)
+    monkeypatch.delenv("GOOGLE_SHEETS_CREDENCIALES", raising=False)
+    confirmar(c, FACTURA)
+    crudo = json.dumps({"client_email": "sa@p.iam.gserviceaccount.com", "private_key": clave_pem()})
+    r = c.post("/api/v1/hoja-facturas/credenciales", headers=ADMIN, files={"archivo": ("k.json", crudo.encode(), "application/json")})
+    assert r.status_code == 200, r.text
+    assert r.json()["filas"] == 1 and r.json()["correo_cuenta"].startswith("sa@") and g.valores
+    with n.sesiones() as s:
+        from app.nucleo.modelos import AjustesHoja
+        guardado = s.get(AjustesHoja, 1).credenciales
+        assert "private_key" not in guardado and "sa@p.iam" not in guardado  # cifrado en la base de datos
+    assert c.get("/api/v1/hoja-facturas", headers=ADMIN).json()["activa"] is True
+    mal = c.post("/api/v1/hoja-facturas/credenciales", headers=ADMIN, files={"archivo": ("k.json", b"b0123456789", "application/json")})
+    assert mal.status_code == 400

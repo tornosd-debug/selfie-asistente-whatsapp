@@ -1168,6 +1168,14 @@ class AjustesTickets(Base):
     activado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class AjustesHoja(Base):
+    """Una sola fila (id 1): clave de la cuenta de servicio de Google (JSON cifrado) para la hoja de la gestoría."""
+    __tablename__ = "ajustes_hoja"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    credenciales: Mapped[str] = mapped_column(Text, default="")
+    subida_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class ContadorTicket(Base):
     """Último número de cada serie (y una fila «_cadena» que serializa la cadena de huellas)."""
     __tablename__ = "contadores_ticket"

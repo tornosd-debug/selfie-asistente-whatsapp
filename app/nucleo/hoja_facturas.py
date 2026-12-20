@@ -27,12 +27,12 @@ from decimal import Decimal
 import httpx
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .api import Quien, sesion, solo_admin
-from .modelos import FacturaProveedor, Proveedor
+from .api import Quien, nucleo_actual, sesion, solo_admin
+from .modelos import AjustesHoja, FacturaProveedor, Proveedor, ahora
 from .nucleo import Nucleo
 from . import proveedores as prov
 
@@ -49,8 +49,8 @@ _acceso: tuple[str, float] = ("", 0.0)
 _ultimo: dict = {"huella": "", "error": "", "filas": 0, "cuando": ""}
 
 
-def _credenciales() -> dict | None:
-    crudo = os.environ.get("GOOGLE_SHEETS_CREDENCIALES", "").strip()
+def _leer_json(crudo: str) -> dict | None:
+    crudo = (crudo or "").strip()
     if not crudo:
         return None
     i, j = crudo.find("{"), crudo.rfind("}")  # tolera BOM, comillas de envoltorio o texto antes y después
@@ -59,11 +59,24 @@ def _credenciales() -> dict | None:
             raise ValueError(f"no hay llaves; {len(crudo)} caracteres, empieza por el código {ord(crudo[0])}")
         d = json.loads(crudo[i:j + 1], strict=False)  # Railway puede dejar saltos de línea reales dentro de la clave privada
     except ValueError as e:
-        _ultimo["error"] = f"GOOGLE_SHEETS_CREDENCIALES no es un JSON válido ({e})"[:300]
+        _ultimo["error"] = f"La clave de Google no es un JSON válido ({e})"[:300]
         return None
     if not (isinstance(d, dict) and d.get("client_email") and d.get("private_key")):
-        _ultimo["error"] = "GOOGLE_SHEETS_CREDENCIALES no trae client_email y private_key"
+        _ultimo["error"] = "La clave de Google no trae client_email y private_key"
         return None
+    return d
+
+
+def _credenciales(s: Session | None = None, n: Nucleo | None = None) -> dict | None:
+    """Primero la variable de Railway; si no es válida o no está, la clave subida desde la app (cifrada en la base de datos)."""
+    d = _leer_json(os.environ.get("GOOGLE_SHEETS_CREDENCIALES", ""))
+    if d is None and s is not None and n is not None and n.cifrador is not None:
+        fila = s.get(AjustesHoja, 1)
+        if fila is not None and fila.credenciales:
+            try:
+                d = _leer_json(n.cifrador.descifrar(fila.credenciales))
+            except Exception:  # noqa: BLE001
+                _ultimo["error"] = "No se pudo descifrar la clave de Google guardada"
     return d
 
 
@@ -131,11 +144,11 @@ def filas(s: Session) -> list[list]:
             for f in utiles]
 
 
-def sincronizar(s: Session, forzar: bool = False) -> dict:
+def sincronizar(s: Session, forzar: bool = False, n: Nucleo | None = None) -> dict:
     """Reescribe la hoja si las facturas cambiaron desde la última vez. Devuelve el estado."""
-    cred = _credenciales()
+    cred = _credenciales(s, n)
     if cred is None:
-        return {"activa": False, "motivo": "Falta GOOGLE_SHEETS_CREDENCIALES en Railway"}
+        return {"activa": False, "motivo": _ultimo["error"] or "Falta la clave de Google: súbela en /equipo/hoja-facturas.html"}
     datos = filas(s)
     huella = hashlib.sha256(json.dumps(datos, default=str).encode()).hexdigest()
     if not forzar and huella == _ultimo["huella"]:
@@ -162,26 +175,45 @@ def sincronizar(s: Session, forzar: bool = False) -> dict:
 
 
 def ciclo_en_segundo_plano(n: Nucleo) -> None:
-    if _credenciales() is None:
-        if os.environ.get("GOOGLE_SHEETS_CREDENCIALES", "").strip():
-            log.warning("Hoja de facturas: %s", _ultimo["error"])
-        return
     try:
         with n.sesiones() as s:
-            sincronizar(s)
+            if _credenciales(s, n) is None:
+                return
+            sincronizar(s, n=n)
     except Exception:  # noqa: BLE001
         log.exception("Hoja de facturas: fallo en la pasada")
 
 
 @router.get("")
-def estado(_: Quien = Depends(solo_admin)) -> dict:
-    cred = _credenciales()
+def estado(_: Quien = Depends(solo_admin), s: Session = Depends(sesion), n: Nucleo = Depends(nucleo_actual)) -> dict:
+    cred = _credenciales(s, n)
     sid, pestana = _hoja()
     return {"activa": cred is not None, "correo_cuenta": cred["client_email"] if cred else "", "hoja_id": sid, "pestana": pestana,
             "enlace": f"https://docs.google.com/spreadsheets/d/{sid}/edit", "ultimo_error": _ultimo["error"],
-            "filas": _ultimo["filas"], "ultima": _ultimo["cuando"]}
+            "filas": _ultimo["filas"], "ultima": _ultimo["cuando"], "cifrado": n.cifrador is not None}
 
 
 @router.post("/sincronizar")
-def sincronizar_ahora(_: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
-    return sincronizar(s, forzar=True)
+def sincronizar_ahora(_: Quien = Depends(solo_admin), s: Session = Depends(sesion), n: Nucleo = Depends(nucleo_actual)) -> dict:
+    return sincronizar(s, forzar=True, n=n)
+
+
+@router.post("/credenciales")
+async def subir_credenciales(archivo: UploadFile = File(...), _: Quien = Depends(solo_admin), s: Session = Depends(sesion),
+                             n: Nucleo = Depends(nucleo_actual)) -> dict:
+    """Recibe el .json de la cuenta de servicio, lo guarda cifrado y vuelca la hoja al momento."""
+    if n.cifrador is None:
+        raise HTTPException(409, "Falta NUCLEO_CLAVE_CIFRADO en el servidor: sin ella no se guarda la clave")
+    datos = (await archivo.read(200_001)).decode("utf-8", errors="ignore")
+    if len(datos) > 200_000:
+        raise HTTPException(413, "El archivo es demasiado grande")
+    d = _leer_json(datos)
+    if d is None:
+        raise HTTPException(400, _ultimo["error"] or "Ese archivo no es la clave JSON de Google")
+    fila = s.get(AjustesHoja, 1) or AjustesHoja(id=1)
+    fila.credenciales, fila.subida_en = n.cifrador.cifrar(json.dumps(d)), ahora()
+    s.add(fila)
+    s.commit()
+    global _acceso
+    _acceso = ("", 0.0)
+    return {"correo_cuenta": d["client_email"], **sincronizar(s, forzar=True, n=n)}
