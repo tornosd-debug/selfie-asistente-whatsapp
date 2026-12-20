@@ -258,21 +258,17 @@ def legal(ruta, titulo, desc, html):
 
 
 def legales():
-    legal("/privacidad/", "Política de privacidad", "Cómo trata Selfie Beauty tus datos personales, incluido el asistente de WhatsApp y la reserva online.", f"""
-<h2>Responsable</h2><p>Espacios Nervión S.L., NIF B90429291, calle Luis Montoto 24, 41018 Sevilla. Contacto: correo@selfie-beauty.com · {TEL_HUMANO}.</p>
-<h2>Reserva online</h2><p>Si reservas en la web, tratamos tu nombre, móvil y correo, y los datos de tu cita, para gestionarla y enviarte la confirmación y el recordatorio. Base legal: la prestación del servicio que nos pides (art. 6.1.b RGPD).</p>
-<h2>Asistente de WhatsApp</h2>
-<p>Cuando nos escribes por WhatsApp al {TEL_HUMANO}, te responde en primer lugar un asistente automático que usa inteligencia artificial. Siempre puedes pedir que te atienda una persona del equipo.</p>
-<h3>Qué datos tratamos</h3><p>Tu número de teléfono y nombre de perfil de WhatsApp, el contenido de los mensajes que nos envías y, si reservas, los datos de tu cita (servicio, día, hora y profesional) y tu ficha de clienta.</p>
-<h3>Para qué</h3><p>Para responder tus consultas, darte precios y disponibilidad, reservar, cambiar o anular tu cita y enviarte el recordatorio.</p>
-<h3>Base legal</h3><p>La aplicación de medidas precontractuales y la prestación del servicio que nos pides (art. 6.1.b RGPD). Solo te enviaremos ofertas o promociones si nos das tu consentimiento expreso, que puedes retirar cuando quieras escribiendo BAJA.</p>
-<h3>Decisiones automatizadas</h3><p>El asistente no toma decisiones con efectos jurídicos sobre ti ni elabora perfiles. Lo que no puede resolver lo pasa al equipo.</p>
-<h3>Quién trata los datos por nuestra cuenta</h3><ul class="list"><li>Meta Platforms Ireland Ltd. (WhatsApp Business Platform), para recibir y enviar los mensajes.</li><li>Anthropic, proveedor del modelo de inteligencia artificial que redacta las respuestas.</li><li>Koibox, nuestro programa de agenda y fichas de clientas.</li><li>Railway Corporation, alojamiento del servidor del asistente y de la reserva online.</li></ul>
-<p>Algunos de estos proveedores pueden tratar datos fuera del Espacio Económico Europeo. En ese caso lo hacen con las garantías del capítulo V del RGPD: el Marco de Privacidad de Datos UE-EE. UU. o las cláusulas contractuales tipo aprobadas por la Comisión Europea.</p>
-<h3>Cuánto tiempo</h3><p>Los mensajes de la conversación se borran del servidor del asistente a los 90 días. Los datos de tus citas se conservan en tu ficha mientras seas clienta y, después, durante los plazos que marca la ley.</p>
-<h3>Datos de salud</h3><p>Por WhatsApp no te pediremos datos de salud. Si alguno es necesario para un tratamiento, lo recogemos en el centro con tu consentimiento por escrito.</p>
-<h2>Tus derechos</h2><p>Puedes pedir acceso, rectificación, supresión, oposición, limitación y portabilidad escribiendo a correo@selfie-beauty.com. Si crees que no hemos tratado bien tus datos, puedes reclamar ante la Agencia Española de Protección de Datos (<a href="https://www.aepd.es">aepd.es</a>).</p>
-<h2>Menores</h2><p>Solo los mayores de 14 años pueden dar su consentimiento para el tratamiento de sus datos. Para menores de 14 hace falta el de sus padres o tutores.</p>
+    legal("/privacidad/", "Política de privacidad", "Cómo usa Selfie Beauty tus datos: solo para atenderte y gestionar tus citas. Puedes verlos, corregirlos o borrarlos cuando quieras.", f"""
+<p class="lead">En pocas palabras: usamos tus datos solo para atenderte y gestionar tus citas, y puedes verlos, corregirlos o pedir que los borremos cuando quieras.</p>
+<h2>Quiénes somos</h2><p>Espacios Nervión S.L., NIF B90429291, calle Luis Montoto 24, 41018 Sevilla. Escríbenos a correo@selfie-beauty.com o llama al {TEL_HUMANO}.</p>
+<h2>Qué datos usamos y para qué</h2>
+<p>Si reservas en la web o nos escribes por WhatsApp, usamos tu nombre, móvil y correo, el contenido de tus mensajes y los datos de tu cita. Es para responderte, reservar, cambiar o anular tu cita y enviarte la confirmación y el recordatorio. Nos basamos en que nos pides ese servicio (art. 6.1.b RGPD).</p>
+<p>En WhatsApp te atiende primero un asistente automático con inteligencia artificial. No toma decisiones sobre ti y siempre puedes pedir que te atienda una persona del equipo.</p>
+<p>Ofertas y novedades solo si nos lo permites, y puedes dejar de recibirlas escribiendo BAJA. No te pedimos datos de salud por WhatsApp: si hacen falta para un tratamiento, los recogemos en el centro con tu consentimiento por escrito.</p>
+<h2>Quién nos ayuda con ellos</h2><ul class="list"><li>Meta Platforms Ireland Ltd. (WhatsApp), para enviar y recibir los mensajes.</li><li>Anthropic, el modelo de inteligencia artificial que redacta las respuestas.</li><li>Koibox, nuestro programa de agenda y fichas.</li><li>Railway Corporation, el alojamiento del asistente y de la reserva online.</li></ul>
+<p>Algunos pueden tratar datos fuera del Espacio Económico Europeo, siempre con las garantías del RGPD: el Marco de Privacidad de Datos UE-EE. UU. o las cláusulas contractuales tipo de la Comisión Europea.</p>
+<h2>Cuánto tiempo los guardamos</h2><p>Los mensajes del asistente se borran a los 90 días. Los datos de tus citas, mientras seas clienta y, después, durante los plazos que marca la ley.</p>
+<h2>Tus derechos</h2><p>Puedes pedir acceso, rectificación, supresión, oposición, limitación y portabilidad escribiendo a correo@selfie-beauty.com. Si crees que no hemos tratado bien tus datos, puedes reclamar ante la Agencia Española de Protección de Datos (<a href="https://www.aepd.es">aepd.es</a>). Los menores de 14 años necesitan la autorización de sus padres o tutores.</p>
 <p class="note">Última actualización: diciembre de 2026.</p>""")
     legal("/aviso-legal/", "Aviso legal", "Datos del titular de la web de Selfie Beauty.", f"""
 <p>Esta web es titularidad de Espacios Nervión S.L., NIF B90429291, con domicilio en la calle Luis Montoto 24, 41018 Sevilla. Contacto: correo@selfie-beauty.com · {TEL_HUMANO}.</p>
