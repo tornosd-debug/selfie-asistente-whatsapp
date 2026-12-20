@@ -351,7 +351,7 @@ def plantillas_meta(waba: str | None = None) -> dict:
 
 
 @app.get("/diagnostico/waba")
-def datos_waba(waba: str | None = None) -> dict:
+def datos_waba(waba: str | None = None, campos: str | None = None) -> dict:
     """Datos de la WABA que Meta devuelve por API (moneda, cuenta de pago, revisión, verificación). Solo lectura."""
     waba = (waba or os.environ.get("WA_WABA_ID", "")).strip()
     token = os.environ.get("WA_TOKEN", "").strip()
@@ -359,13 +359,11 @@ def datos_waba(waba: str | None = None) -> dict:
         raise HTTPException(503, "Falta WA_WABA_ID o WA_TOKEN")
     version = os.environ.get("GRAPH_API_VERSION", Settings.graph_api_version)
     salida: dict = {"waba": waba}
-    for clave, campos in (("cuenta", "name,currency,account_review_status,business_verification_status,"
-                                     "country,health_status,message_template_namespace,"
-                                     "primary_funding_id,purchase_order_number,"
-                                     "on_behalf_of_business_info"),
-                          ("numeros", None)):
-        ruta = f"{waba}" if campos else f"{waba}/phone_numbers"
-        params = {"fields": campos} if campos else {
+    pedidos = [c for c in (campos or "name,currency,account_review_status,business_verification_status").split(",")
+               if c.strip().replace("_", "").isalnum()]
+    for clave, campos_ in (("cuenta", ",".join(pedidos)), ("numeros", None)):
+        ruta = f"{waba}" if campos_ else f"{waba}/phone_numbers"
+        params = {"fields": campos_} if campos_ else {
             "fields": "display_phone_number,verified_name,quality_rating,status,code_verification_status,messaging_limit_tier"}
         r = httpx.get(f"https://graph.facebook.com/{version}/{ruta}", params=params,
                       headers={"Authorization": f"Bearer {token}"}, timeout=15)
