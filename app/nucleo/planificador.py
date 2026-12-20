@@ -80,6 +80,8 @@ async def bucle(nucleo: Nucleo, zona: str = "Europe/Madrid") -> None:
                 noche = proxima_noche(datetime.now(tz))
             elif nucleo.sync_activo and nucleo.sync:
                 await asyncio.to_thread(nucleo.sync.repaso_corto)
+            from .dropbox import ciclo_en_segundo_plano  # carpetas de Dropbox: entrada → Buzón y Buzón → salida
+            await asyncio.to_thread(ciclo_en_segundo_plano, nucleo)
         except Exception:  # noqa: BLE001 - se registra y se reintenta en la siguiente vuelta
             log.exception("Falló una tarea periódica del núcleo")
         await asyncio.sleep(MINUTOS_REPASO_CORTO * 60)

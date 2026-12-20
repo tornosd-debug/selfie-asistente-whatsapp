@@ -1321,6 +1321,31 @@ class DocumentoBuzon(Base):
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
 
 
+class DropboxConexion(Base):
+    """Cuenta de Dropbox conectada al Buzón. rol «entrada»: carpeta que OlivIA vigila (llegan los documentos);
+    rol «salida»: carpeta donde OlivIA deja los documentos ya renombrados y archivados. Puede haber varias de cada.
+    El refresh token va cifrado."""
+    __tablename__ = "dropbox_conexion"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    rol: Mapped[str] = mapped_column(String(10), default="salida")
+    refresh_token: Mapped[str] = mapped_column(Text, default="")
+    cuenta: Mapped[str] = mapped_column(String(160), default="")
+    carpeta: Mapped[str] = mapped_column(String(300), default="")
+    estado_oauth: Mapped[str] = mapped_column(String(60), default="")
+    estado_oauth_hasta: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    conectada_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ultimo_error: Mapped[str] = mapped_column(String(300), default="")
+
+
+class DropboxEnvio(Base):
+    """Documento del Buzón ya copiado a una cuenta de salida."""
+    __tablename__ = "dropbox_envios"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    documento_id: Mapped[int] = mapped_column(ForeignKey("buzon_documentos.id", ondelete="CASCADE"), index=True)
+    conexion_id: Mapped[int] = mapped_column(ForeignKey("dropbox_conexion.id", ondelete="CASCADE"), index=True)
+    enviado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
 class PagoRedsys(Base):
     """Enlace de pago del TPV virtual (Redsys): señal, bono, tarjeta regalo… El estado lo fija la notificación firmada del banco."""
     __tablename__ = "pagos_redsys"

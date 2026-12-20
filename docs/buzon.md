@@ -29,3 +29,17 @@ En Buzón, «Elegir carpeta y guardar» (Chrome o Edge de escritorio) copia los 
 
 `scripts/buzon_carpeta.py` vigila una carpeta y sube cada archivo nuevo, y además **baja** lo ya clasificado y renombrado como ficheros normales (sin ZIP) a `Archivo/AAAA/Tn/Gastos|Productos` y `Archivo/AAAA/Laboral|Otros`. Laboral solo con `--con-laboral` (son datos de salud y quedarían sin cifrar en el ordenador). Ver su cabecera. Necesita `OLIVIA_URL` y `OLIVIA_TOKEN`
 (el token de administración, `NUCLEO_API_TOKEN`; trátalo como una contraseña y no lo guardes en la carpeta compartida).
+
+## Dropbox (cuentas de entrada y de salida)
+
+El Buzón puede vigilar una carpeta de Dropbox (entrada) y dejar lo archivado en otra (salida), desde el servidor. Código en
+`app/nucleo/dropbox.py`; el planificador lo revisa cada 15 min y hay «Revisar ahora» en el Buzón.
+
+1. En dropbox.com/developers crear una app «Scoped access» con acceso «Full Dropbox» y permisos `files.content.read`,
+   `files.content.write`, `files.metadata.read`, `account_info.read`. Redirect URI:
+   `https://selfie-asistente-whatsapp-production.up.railway.app/api/v1/dropbox/callback`.
+2. En Railway: `DROPBOX_APP_KEY` y `DROPBOX_APP_SECRET` (y `NUCLEO_CLAVE_CIFRADO`, ya puesta).
+3. En Buzón › Dropbox: «Conectar cuenta de entrada» / «de salida» (una vez por cuenta; sirve la misma app) y elegir la carpeta.
+
+Reglas: la entrada mueve lo procesado a `Procesados/AAAA-MM` (no borra); la salida usa modo «add» con renombrado automático
+(nunca sobrescribe) y no sube Laboral; entrada y salida de una misma cuenta no pueden solaparse.

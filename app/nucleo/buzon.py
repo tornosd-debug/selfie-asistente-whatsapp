@@ -23,16 +23,16 @@ import zipfile
 from datetime import date
 
 import anthropic
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, selectinload
 
 from . import facturas as fac
 from .api import Quien, nucleo_actual, sesion, solo_admin, permiso
 from .buscador import cliente_claude
 from .informe_personal import rango as _rango_mes
-from .modelos import (AccesoPersonal, Ausencia, DocumentoBuzon, DocumentoPersonal, FacturaProveedor, Profesional, ahora)
+from .modelos import (AccesoPersonal, Ausencia, DocumentoBuzon, DocumentoPersonal, DropboxEnvio, FacturaProveedor, Profesional, ahora)
 from .nucleo import Nucleo
 from .personal import MIMES, _pareja
 
@@ -139,6 +139,8 @@ def _fecha(v) -> date | None:
 
 
 def _archivar(s: Session, doc: DocumentoBuzon, base: str, fecha: date | None) -> None:
+    if doc.id is not None:  # si cambia de sitio o de nombre, se vuelve a copiar a Dropbox (sin tocar la copia anterior)
+        s.execute(delete(DropboxEnvio).where(DropboxEnvio.documento_id == doc.id))
     doc.fecha_doc = fecha
     doc.ruta = _ruta(fecha, doc.tipo)
     doc.nombre_final = _nombre_unico(s, doc.ruta, _limpio(base, 110) or "Documento", _ext(doc.nombre_original, doc.tipo_mime), doc.id)
@@ -390,7 +392,7 @@ def _extraer(lector, ini: int, fin: int) -> bytes:
 
 
 @router.post("/subir", status_code=201)
-async def subir(archivo: UploadFile = File(...), q: Quien = Depends(permiso("documentos")), s: Session = Depends(sesion),
+async def subir(segundo_plano: BackgroundTasks, archivo: UploadFile = File(...), q: Quien = Depends(permiso("documentos")), s: Session = Depends(sesion),
                 n: Nucleo = Depends(nucleo_actual), claude: anthropic.Anthropic = Depends(cliente_claude)) -> dict:
     """Un archivo. Si es un PDF con varias páginas se separa en sus documentos y cada uno sigue su camino; la
     respuesta lleva entonces «documentos» (uno por cada parte) además de los datos del primero."""
@@ -403,6 +405,13 @@ async def subir(archivo: UploadFile = File(...), q: Quien = Depends(permiso("doc
     if len(datos) > MAX_ARCHIVO:
         raise HTTPException(400, "El archivo pasa de 30 MB")
     nombre = _limpio(archivo.filename or "documento", 200) or "documento"
+    from .dropbox import sincronizar_en_segundo_plano
+    segundo_plano.add_task(sincronizar_en_segundo_plano, n)  # copia a las cuentas de salida de Dropbox (sin Laboral)
+    return procesar_archivo(s, n, claude, q, nombre, mime, datos)
+
+
+def procesar_archivo(s: Session, n: Nucleo, claude: anthropic.Anthropic, q: Quien, nombre: str, mime: str, datos: bytes) -> dict:
+    """Un archivo entero (subido a mano o recogido de la carpeta de entrada de Dropbox)."""
     if mime == "application/pdf" and len(datos) <= fac.MAX_PDF:
         try:
             lector = _paginas(datos)

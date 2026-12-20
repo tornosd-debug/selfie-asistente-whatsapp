@@ -65,6 +65,7 @@
           <button id="bz-guardar">Elegir carpeta y guardar</button>
           <p class="nota" id="bz-guardar-estado" role="status"></p>
         </div>
+        <div class="tarjeta" id="bz-dropbox"></div>
         <div id="bz-lista"></div>
         <details class="tarjeta"><summary>Carpeta del ordenador que se sube sola</summary>
           <p class="nota">Si prefieres una carpeta tipo Dropbox en tu ordenador: el script <code>scripts/buzon_carpeta.py</code> del repositorio vigila una carpeta, sube cada archivo nuevo aquí y baja los ya clasificados y renombrados como ficheros normales, en sus carpetas (Archivo/2026/T4/Gastos…). Se ejecuta con Python 3 y no necesita instalar nada. Instrucciones en <code>docs/buzon.md</code>.</p></details>`;
@@ -77,8 +78,67 @@
       zona.addEventListener("dragleave", () => zona.classList.remove("sobre"));
       zona.addEventListener("drop", (e) => { e.preventDefault(); zona.classList.remove("sobre"); subir([...e.dataTransfer.files]); });
     }
+    pintarDropbox();
     await recargar();
     if (bz.compartido) recogerCompartidos();
+  }
+
+  // Dropbox: cuentas de ENTRADA (llegan los documentos) y de SALIDA (se guardan ya renombrados y archivados)
+  async function pintarDropbox() {
+    const caja = $("#bz-dropbox");
+    if (!caja) return;
+    let d;
+    try { d = await api("/dropbox"); } catch (err) { caja.innerHTML = `<b>Dropbox</b><p class="error">${esc(err.message)}</p>`; return; }
+    const fila = (c) => `<li data-cuenta="${c.id}"><b>${c.rol === "entrada" ? "Entrada" : "Salida"}</b> · ${esc(c.cuenta || "cuenta de Dropbox")} ·
+      ${c.carpeta ? `carpeta <code>${esc(c.carpeta)}</code>${c.rol === "salida" ? ` · ${c.pendientes} por copiar` : ""}` : `<b>falta elegir la carpeta</b>`}
+      <button type="button" class="secundario" data-carpeta="${c.id}">Elegir carpeta</button>
+      <button type="button" class="enlace" data-quitar="${c.id}">Desconectar</button>
+      ${c.ultimo_error ? `<span class="error">${esc(c.ultimo_error)}</span>` : ""}
+      <div class="bz-explorador" data-explorador="${c.id}" hidden></div></li>`;
+    caja.innerHTML = `<b>Dropbox</b>
+      <p class="nota"><b>Entrada</b>: carpeta de Dropbox donde ya llegan tus documentos; OlivIA los lee, los clasifica y los registra, y los aparta en la subcarpeta «Procesados» (no borra nada). <b>Salida</b>: carpeta donde OlivIA deja cada documento ya renombrado y archivado (2026/T4/Gastos…); nunca sobrescribe y la carpeta Laboral no se sube. Se revisa cada 15 minutos aunque tengas el ordenador apagado. Entrada y salida deben ser carpetas distintas.</p>
+      ${!d.configurada ? `<p class="error">Falta crear la app de Dropbox y poner DROPBOX_APP_KEY y DROPBOX_APP_SECRET en Railway (Redirect URI: <code>${esc(d.redirect_uri)}</code>).</p>`
+        : !d.cifrado ? `<p class="error">Falta NUCLEO_CLAVE_CIFRADO en el servidor.</p>` : ""}
+      ${d.cuentas.length ? `<ul class="bz-cuentas">${d.cuentas.map(fila).join("")}</ul>` : `<p class="nota">Aún no hay cuentas conectadas.</p>`}
+      <div class="fa-botones"><button type="button" id="bz-dbx-entrada" ${d.configurada && d.cifrado ? "" : "disabled"}>Conectar cuenta de entrada</button>
+        <button type="button" id="bz-dbx-salida" class="secundario" ${d.configurada && d.cifrado ? "" : "disabled"}>Conectar cuenta de salida</button>
+        ${d.cuentas.length ? `<button type="button" id="bz-dbx-ahora" class="secundario">Revisar ahora</button>` : ""}</div>
+      <p class="nota" id="bz-dbx-estado" role="status"></p>`;
+    const msg = (x) => { $("#bz-dbx-estado").textContent = x; };
+    const conectar = async (rol) => {
+      try { const r = await api("/dropbox/conectar", { method: "POST", body: JSON.stringify({ rol }) }); location.href = r.url; } catch (err) { msg(err.message); }
+    };
+    $("#bz-dbx-entrada").addEventListener("click", () => conectar("entrada"));
+    $("#bz-dbx-salida").addEventListener("click", () => conectar("salida"));
+    const ahora = $("#bz-dbx-ahora");
+    if (ahora) ahora.addEventListener("click", async () => {
+      msg("Revisando…");
+      try { const r = await api("/dropbox/sincronizar", { method: "POST" }); msg(`Hecho: ${r.entrada} documentos recogidos de la entrada, ${r.salida} copiados a la salida.`); await recargar(); pintarDropbox(); } catch (err) { msg(err.message); }
+    });
+    $$("[data-quitar]", caja).forEach((b) => b.addEventListener("click", async () => {
+      if (!confirm("¿Desconectar esta cuenta? No se toca nada de lo que ya está en Dropbox.")) return;
+      try { await api(`/dropbox/${b.dataset.quitar}`, { method: "DELETE" }); pintarDropbox(); } catch (err) { msg(err.message); }
+    }));
+    $$("[data-carpeta]", caja).forEach((b) => b.addEventListener("click", () => explorar(b.dataset.carpeta, "", msg)));
+  }
+
+  // Elegir la carpeta entre las que ya existen en esa cuenta (o escribir la ruta)
+  async function explorar(id, ruta, msg) {
+    const caja = document.querySelector(`[data-explorador="${id}"]`);
+    caja.hidden = false;
+    caja.innerHTML = `<p class="nota">Cargando…</p>`;
+    let d;
+    try { d = await api(`/dropbox/${id}/carpetas?ruta=${encodeURIComponent(ruta)}`); } catch (err) { caja.innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
+    const sube = d.ruta.includes("/", 1) ? d.ruta.slice(0, d.ruta.lastIndexOf("/")) : "";
+    caja.innerHTML = `<p class="nota">Estás en <code>${esc(d.ruta || "/")}</code></p>
+      <ul>${d.ruta ? `<li><button type="button" class="enlace" data-ir="${esc(sube)}">⬆ Subir un nivel</button></li>` : ""}
+      ${d.carpetas.map((c) => `<li><button type="button" class="enlace" data-ir="${esc(d.ruta + "/" + c)}">📁 ${esc(c)}</button></li>`).join("")}</ul>
+      <label>O escribe la ruta <input data-ruta value="${esc(d.ruta)}" placeholder="/Mi Dropbox/Contabilidad"></label>
+      <button type="button" data-usar>Usar esta carpeta</button>`;
+    $$("[data-ir]", caja).forEach((b) => b.addEventListener("click", () => explorar(id, b.dataset.ir, msg)));
+    caja.querySelector("[data-usar]").addEventListener("click", async () => {
+      try { await api(`/dropbox/${id}/carpeta`, { method: "PUT", body: JSON.stringify({ carpeta: caja.querySelector("[data-ruta]").value }) }); pintarDropbox(); } catch (err) { msg(err.message); }
+    });
   }
 
   async function recargar() {
