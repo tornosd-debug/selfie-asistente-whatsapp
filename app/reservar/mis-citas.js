@@ -1,5 +1,5 @@
 "use strict";
-// Mis citas: entrar con el móvil y un código por WhatsApp, ver las citas próximas, cambiarlas o anularlas.
+// Mi cuenta: crear cuenta, entrar con el móvil y un código por WhatsApp, ver las citas próximas, cambiarlas o anularlas.
 const app = document.getElementById("app");
 const S = { pase: sessionStorage.getItem("clienta-pase"), fichas: [], ficha: null, citas: [] };
 
@@ -33,8 +33,9 @@ function entrar(aviso = "") {
   const ir = el("button", { class: "boton", type: "submit", hidden: true }, "Entrar");
   const form = el("form", { class: "tarjeta", novalidate: true },
     el("label", { class: "campo" }, "Tu móvil", tel), pedir, campoCod, ir, msg);
-  app.replaceChildren(el("h1", {}, "Mis citas"),
-    el("p", { class: "nota" }, "Entra con tu móvil. Te mandamos un código por WhatsApp para comprobar que eres tú."), form);
+  app.replaceChildren(el("h1", {}, "Mi cuenta"),
+    el("p", { class: "nota" }, "Entra con tu móvil. Te mandamos un código por WhatsApp para comprobar que eres tú."), form,
+    el("p", { class: "nota" }, "¿Primera vez? ", el("button", { class: "salir", type: "button", style: "margin-top:0", onclick: registro }, "Crear mi cuenta")));
   pedir.onclick = async () => {
     msg.className = "nota"; msg.textContent = "";
     if (!tel.value.trim()) { msg.className = "error"; msg.textContent = "Escribe tu móvil."; return; }
@@ -93,7 +94,8 @@ function lista(aviso = "") {
     aviso ? el("p", { class: "nota", role: "status", style: "color:var(--ok)" }, aviso) : null,
     tarjetas.length ? tarjetas : el("div", { class: "tarjeta" }, el("p", {}, "No tienes citas próximas."),
       el("a", { class: "boton", href: "./", style: "display:inline-block;text-decoration:none" }, "Reservar cita")),
-    S.extras, el("button", { class: "salir", type: "button", onclick: salir }, "Salir")].flat().filter(Boolean));
+    S.extras, el("button", { class: "boton sec", type: "button", onclick: perfilVista }, "Mis datos y privacidad"),
+    el("br"), el("button", { class: "salir", type: "button", onclick: salir }, "Salir")].flat().filter(Boolean));
   if (!S.extrasCargados) cargarExtras();
 }
 
@@ -189,6 +191,111 @@ async function cambiar(c) {
     } catch (e) { aviso.className = "error"; aviso.textContent = e.message; ok.disabled = false; ok.textContent = "Confirmar el cambio"; }
   };
   cargarDias();
+}
+
+// Crear cuenta: móvil + código por WhatsApp + datos + política de privacidad (la publicidad es aparte y va desmarcada).
+async function registro() {
+  let privacidad = "";
+  try { privacidad = (await llamar("/api/clienta", "/info")).privacidad_url; } catch { /* sin enlace */ }
+  const campo = (etiqueta, nombre, extra = {}) => { const i = el("input", { name: nombre, ...extra }); return [el("label", { class: "campo" }, etiqueta, i), i]; };
+  const [lTel, tel] = campo("Tu móvil", "telefono", { type: "tel", autocomplete: "tel", inputmode: "tel", placeholder: "600 000 000" });
+  const [lCod, cod] = campo("Código de 6 cifras (te llega por WhatsApp)", "codigo", { inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6" });
+  const [lNom, nom] = campo("Nombre", "nombre", { autocomplete: "given-name", maxlength: "60" });
+  const [lA1, a1] = campo("Primer apellido", "apellido1", { autocomplete: "family-name", maxlength: "60" });
+  const [lA2, a2] = campo("Segundo apellido (opcional)", "apellido2", { maxlength: "60" });
+  const [lMail, mail] = campo("Correo electrónico", "email", { type: "email", autocomplete: "email", maxlength: "120" });
+  const [lNac, nac] = campo("Fecha de nacimiento", "fecha_nacimiento", { type: "date", autocomplete: "bday" });
+  const priv = el("input", { type: "checkbox", name: "privacidad" });
+  const pub = el("input", { type: "checkbox", name: "publicidad" });
+  const trampa = el("input", { name: "web", tabindex: "-1", autocomplete: "off", style: "position:absolute;left:-9999px", "aria-hidden": "true" });
+  const msg = el("p", { class: "error", role: "alert" });
+  const pedir = el("button", { class: "boton sec", type: "button" }, "Enviarme el código por WhatsApp");
+  const crear = el("button", { class: "boton", type: "submit" }, "Crear mi cuenta");
+  const form = el("form", { class: "tarjeta", novalidate: true }, lTel, pedir, lCod, lNom, lA1, lA2, lMail, lNac,
+    el("label", { class: "campo", style: "display:flex;gap:.5rem;align-items:flex-start" }, priv,
+      el("span", {}, "He leído y acepto la ", privacidad ? el("a", { href: privacidad, target: "_blank", rel: "noopener" }, "política de privacidad") : "política de privacidad",
+        ". Selfie Beauty guardará mis datos para gestionar mis citas; puedo verlos, corregirlos o pedir que se borren cuando quiera.")),
+    el("label", { class: "campo", style: "display:flex;gap:.5rem;align-items:flex-start" }, pub,
+      el("span", {}, "(Opcional) Quiero recibir ofertas y novedades por correo y SMS. Puedo retirarlo cuando quiera.")),
+    trampa, crear, msg);
+  app.replaceChildren(el("button", { class: "atras", type: "button", onclick: () => entrar() }, "‹ Volver"),
+    el("h1", {}, "Crear mi cuenta"), el("p", { class: "nota" }, "Tu cuenta es tu ficha en Selfie Beauty: sin contraseñas, entras siempre con tu móvil."), form);
+  pedir.onclick = async () => {
+    msg.textContent = "";
+    if (!tel.value.trim()) { msg.textContent = "Escribe tu móvil."; return; }
+    pedir.disabled = true;
+    try {
+      await llamar("/api/clienta", "/codigo-alta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ telefono: tel.value, web: trampa.value }) });
+      pedir.textContent = "Enviar otro código"; cod.focus();
+    } catch (e) { msg.textContent = e.message; }
+    setTimeout(() => { pedir.disabled = false; }, 45000);
+  };
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault(); msg.textContent = "";
+    if (!priv.checked) { msg.textContent = "Hay que aceptar la política de privacidad."; return; }
+    crear.disabled = true;
+    try {
+      const r = await llamar("/api/clienta", "/alta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+        telefono: tel.value, codigo: cod.value.trim(), nombre: nom.value, apellido1: a1.value, apellido2: a2.value, email: mail.value,
+        fecha_nacimiento: nac.value, acepta_privacidad: true, acepta_publicidad: pub.checked, web: trampa.value }) });
+      S.pase = r.pase; S.fichas = r.fichas; S.ficha = r.fichas[0].id;
+      sessionStorage.setItem("clienta-pase", r.pase); localStorage.setItem("clienta-tel", tel.value);
+      cargar("¡Cuenta creada! Ya puedes reservar cuando quieras.");
+    } catch (e) { msg.textContent = e.message; }
+    crear.disabled = false;
+  });
+}
+
+// Mis datos: ver y corregir, publicidad, descargar y pedir borrado (RGPD).
+async function perfilVista(aviso = "") {
+  app.replaceChildren(el("p", { class: "nota" }, "Cargando tus datos…"));
+  let p;
+  try { p = await api(`/perfil?ficha=${S.ficha}`); }
+  catch (e) { app.replaceChildren(el("p", { class: "error" }, e.message), el("button", { class: "boton sec", onclick: () => cargar() }, "Volver")); return; }
+  const campo = (etiqueta, nombre, valor, extra = {}) => { const i = el("input", { name: nombre, value: valor || "", ...extra }); return [el("label", { class: "campo" }, etiqueta, i), i]; };
+  const [lNom, nom] = campo("Nombre", "nombre", p.nombre, { maxlength: "60" });
+  const [lA1, a1] = campo("Primer apellido", "apellido1", p.apellido1, { maxlength: "60" });
+  const [lA2, a2] = campo("Segundo apellido", "apellido2", p.apellido2, { maxlength: "60" });
+  const [lMail, mail] = campo("Correo electrónico", "email", p.email, { type: "email", maxlength: "120" });
+  const [lNac, nac] = campo("Fecha de nacimiento", "fecha_nacimiento", p.fecha_nacimiento, { type: "date" });
+  const pub = el("input", { type: "checkbox", name: "publicidad" }); pub.checked = p.acepta_publicidad;
+  const msg = el("p", { class: aviso ? "nota" : "error", role: "status", style: aviso ? "color:var(--ok)" : "" }, aviso);
+  const guardar = el("button", { class: "boton", type: "submit" }, "Guardar cambios");
+  const form = el("form", { class: "tarjeta", novalidate: true }, lNom, lA1, lA2, lMail, lNac,
+    el("p", { class: "nota" }, `Móvil: ${p.movil}. Para cambiarlo, llámanos al 954 42 48 13.`),
+    el("label", { class: "campo", style: "display:flex;gap:.5rem;align-items:flex-start" }, pub,
+      el("span", {}, "Quiero recibir ofertas y novedades por correo y SMS.")), guardar, msg);
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault(); msg.className = "error"; msg.style.color = ""; msg.textContent = ""; guardar.disabled = true;
+    try {
+      await api("/perfil", { method: "PUT", body: JSON.stringify({ ficha: S.ficha, nombre: nom.value, apellido1: a1.value, apellido2: a2.value,
+        email: mail.value, fecha_nacimiento: nac.value, acepta_publicidad: pub.checked }) });
+      msg.className = "nota"; msg.style.color = "var(--ok)"; msg.textContent = "Datos guardados.";
+    } catch (e) { msg.textContent = e.message; }
+    guardar.disabled = false;
+  });
+  const estado = el("p", { class: "nota", role: "status" });
+  const descargar = el("button", { class: "boton sec", type: "button", onclick: async (ev) => {
+    ev.currentTarget.disabled = true; estado.textContent = "";
+    try {
+      const d = await api(`/datos?ficha=${S.ficha}`);
+      const url = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: "application/json" }));
+      el("a", { href: url, download: "mis-datos-selfie-beauty.json" }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch (e) { estado.className = "error"; estado.textContent = e.message; }
+    ev.currentTarget.disabled = false;
+  } }, "Descargar mis datos");
+  const pedirX = (tipo, texto) => el("button", { class: "boton sec", type: "button", onclick: async (ev) => {
+    if (!confirm(texto)) return;
+    ev.currentTarget.disabled = true;
+    try { estado.className = "nota"; estado.textContent = (await post("/solicitud-privacidad", { ficha: S.ficha, tipo })).mensaje; }
+    catch (e) { estado.className = "error"; estado.textContent = e.message; ev.currentTarget.disabled = false; }
+  } }, texto);
+  app.replaceChildren(el("button", { class: "atras", type: "button", onclick: () => cargar() }, "‹ Volver"), el("h1", {}, "Mis datos"), form,
+    el("h2", {}, "Privacidad"),
+    el("p", { class: "nota" }, "Tienes derecho a recibir una copia de tus datos, a pedir que se borren o a limitar su uso. Algunos datos (facturas, consentimientos firmados y datos de salud) debemos conservarlos por ley durante un tiempo."),
+    el("div", { class: "acciones" }, descargar, pedirX("datos_salud", "Recibir mis datos de salud y DNI"),
+      pedirX("limitar", "Limitar o oponerme al uso de mis datos"), pedirX("borrar", "Borrar mi cuenta y mis datos")), estado);
 }
 
 // Con pase guardado se pide entrar de nuevo la primera vez (las fichas no se guardan en el navegador).
