@@ -60,7 +60,7 @@
         <ul id="bz-progreso" class="bz-progreso"></ul>
         <div id="bz-lista"></div>
         <details class="tarjeta"><summary>Carpeta del ordenador que se sube sola</summary>
-          <p class="nota">Si prefieres una carpeta tipo Dropbox en tu ordenador: el script <code>scripts/buzon_carpeta.py</code> del repositorio vigila una carpeta y sube cada archivo nuevo aquí. Se ejecuta con Python 3 y no necesita instalar nada. Instrucciones en <code>docs/buzon.md</code>.</p></details>`;
+          <p class="nota">Si prefieres una carpeta tipo Dropbox en tu ordenador: el script <code>scripts/buzon_carpeta.py</code> del repositorio vigila una carpeta, sube cada archivo nuevo aquí y baja los ya clasificados y renombrados como ficheros normales, en sus carpetas (Archivo/2026/T4/Gastos…). Se ejecuta con Python 3 y no necesita instalar nada. Instrucciones en <code>docs/buzon.md</code>.</p></details>`;
       const zona = $("#bz-zona"), entrada = $("#bz-archivos");
       entrada.addEventListener("change", () => { subir([...entrada.files]); entrada.value = ""; });
       const camara = $("#bz-camara");

@@ -23,5 +23,5 @@ Un archivo idéntico (misma huella) no se sube dos veces.
 
 ## Carpeta del ordenador (tipo Dropbox)
 
-`scripts/buzon_carpeta.py` vigila una carpeta y sube cada archivo nuevo (ver su cabecera). Necesita `OLIVIA_URL` y `OLIVIA_TOKEN`
+`scripts/buzon_carpeta.py` vigila una carpeta y sube cada archivo nuevo, y además **baja** lo ya clasificado y renombrado como ficheros normales (sin ZIP) a `Archivo/AAAA/Tn/Gastos|Productos` y `Archivo/AAAA/Laboral|Otros`. Laboral solo con `--con-laboral` (son datos de salud y quedarían sin cifrar en el ordenador). Ver su cabecera. Necesita `OLIVIA_URL` y `OLIVIA_TOKEN`
 (el token de administración, `NUCLEO_API_TOKEN`; trátalo como una contraseña y no lo guardes en la carpeta compartida).
