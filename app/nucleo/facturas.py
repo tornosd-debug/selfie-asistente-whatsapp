@@ -55,7 +55,7 @@ INSTRUCCIONES = """Lees facturas y albaranes de proveedores de un centro de est�
 Responde únicamente llamando a la herramienta registrar_factura con lo que ves.
 - «categoria_gasto» dice en qué se gasta: «producto» solo si compran mercancía para vender o gastar en cabina (cosméticos, tintes, consumibles, cremas, material); para el resto elige la categoría que mejor encaje (luz, agua, teléfono e internet = suministros; alquiler; etc.).
 - En una factura que no es de producto (teléfono, luz, alquiler…) no hace falta que detalles cada línea: solo el proveedor, número, fecha, base, IVA y total.
-- «cif_proveedor» es el CIF/NIF del emisor, sin espacios ni guiones; nunca el del cliente.
+- «cif_proveedor» es OBLIGATORIO si aparece en cualquier parte del documento: cabecera, pie, datos fiscales o registro mercantil, junto a «CIF», «NIF», «N.I.F.», «VAT» o «NIF-IVA» (formato español: letra + 7 cifras + dígito/letra, o 8 cifras + letra; con prefijo ES si es intracomunitario). Es el del EMISOR, sin espacios ni guiones; nunca el de Selfie Beauty (el cliente). Búscalo siempre antes de dejarlo vacío; si de verdad no está, añade en «avisos» «Falta el CIF del proveedor».
 - «proveedor» es quien EMITE el documento (su nombre comercial o razón social), nunca Selfie Beauty ni el cliente.
 - Importes en euros, con punto decimal, sin símbolo. Fecha en AAAA-MM-DD.
 - Si algo no se lee o no está, usa null: no inventes ni deduzcas cifras que no aparezcan.
@@ -75,7 +75,7 @@ HERRAMIENTA = {
             "es_factura": {"type": "boolean", "description": "false si el documento no es una factura, albarán o ticket de compra"},
             "proveedor": {"type": "string"},
             "numero_factura": {"type": "string"},
-            "cif_proveedor": {"type": "string", "description": "CIF o NIF de quien emite la factura (no el de Selfie Beauty); omítelo si no se lee"},
+            "cif_proveedor": {"type": "string", "description": "CIF/NIF de quien EMITE la factura (no el de Selfie Beauty). Búscalo en cabecera, pie o datos fiscales; es obligatorio rellenarlo si aparece en el documento"},
             "fecha": {"type": "string", "description": "AAAA-MM-DD; omítelo si no se lee"},
             "base_imponible": {"type": "number"},
             "iva_importe": {"type": "number"},
@@ -92,7 +92,7 @@ HERRAMIENTA = {
             }, "required": ["descripcion", "tipo_linea"]}},
             "avisos": {"type": "array", "items": {"type": "string"}},
         },
-        "required": ["es_factura", "lineas"],
+        "required": ["es_factura", "cif_proveedor", "lineas"],
     },
 }
 
@@ -365,6 +365,10 @@ def borrador_desde_archivos(s: Session, claude: anthropic.Anthropic, leidos: lis
     cat = datos.get("categoria_gasto")
     f.categoria = cat if cat in CATEGORIAS else "producto"
     conocido = prov.buscar(s, proveedor)
+    if not f.cif and conocido is not None and conocido.cif:
+        f.cif = conocido.cif  # proveedor ya conocido: se reutiliza su CIF
+    if not f.cif:
+        f.avisos = list(f.avisos or []) + ["Falta el CIF del proveedor: escríbelo antes de confirmar"]
     if conocido is not None:  # el tipo del proveedor (inventario o gastos) manda sobre lo que opine la IA
         f.categoria = prov.categoria_para(conocido, f.categoria)
     f.lineas = _lineas_desde_ia(s, datos, proveedor)
@@ -375,6 +379,32 @@ def borrador_desde_archivos(s: Session, claude: anthropic.Anthropic, leidos: lis
     s.add(f)
     s.commit()
     return f
+
+
+@router.post("/completar-cif")
+def completar_cif(q: Quien = Depends(solo_admin), s: Session = Depends(sesion),
+                  claude: anthropic.Anthropic = Depends(cliente_claude)) -> dict:
+    """Vuelve a leer con la IA los originales de facturas sin CIF (las escaneadas antes de que se leyera) y lo rellena."""
+    sin = list(s.scalars(select(FacturaProveedor).options(selectinload(FacturaProveedor.archivos))
+                         .where(func.coalesce(FacturaProveedor.cif, "") == "")))
+    hechas, faltan = 0, []
+    for f in sin:
+        if not f.archivos:
+            faltan.append(f.id)
+            continue
+        try:
+            cif = _cif(leer_con_ia(claude, [(a.nombre, a.tipo_mime, a.datos) for a in f.archivos]).get("cif_proveedor"))
+        except HTTPException:
+            cif = ""
+        if cif:
+            f.cif = cif
+            if f.estado == "confirmada":
+                prov.aprender(s, f.proveedor, f.categoria, cif)
+            hechas += 1
+        else:
+            faltan.append(f.id)
+    s.commit()
+    return {"rellenadas": hechas, "sin_cif": faltan}
 
 
 @router.post("/leer", status_code=201)
@@ -492,6 +522,11 @@ def confirmar(factura_id: int, d: Confirmar, q: Quien = Depends(permiso("documen
         raise HTTPException(409, "Esta factura ya está confirmada")
     if not f.proveedor.strip() or not f.numero.strip():
         raise HTTPException(400, "Falta el proveedor o el número de factura")
+    if not f.cif:
+        c = prov.buscar(s, f.proveedor)
+        f.cif = c.cif if c is not None and c.cif else ""
+    if not f.cif:
+        raise HTTPException(400, "Falta el CIF del proveedor: la gestoría lo necesita en cada factura")
     dup = _duplicada(s, f)
     if dup and not d.forzar:
         raise HTTPException(409, {"mensaje": f"Ya hay una factura confirmada de {f.proveedor} con el número {f.numero}.",

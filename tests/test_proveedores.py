@@ -9,7 +9,7 @@ from tests.test_equipo import ADMIN
 from tests.test_facturas import FACTURA, productos, subir
 from tests.test_nucleo import cliente_api, entorno  # noqa: F401
 
-GASTO = {"es_factura": True, "categoria_gasto": "suministros", "proveedor": "Vodafone", "numero_factura": "V-1",
+GASTO = {"es_factura": True, "cif_proveedor": "B41234567", "categoria_gasto": "suministros", "proveedor": "Vodafone", "numero_factura": "V-1",
          "fecha": "2026-12-10", "base_imponible": 100.0, "iva_importe": 21.0, "total": 121.0, "lineas": [], "avisos": []}
 F = "/api/v1/facturas-proveedor"
 

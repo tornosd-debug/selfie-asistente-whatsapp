@@ -13,7 +13,7 @@ from tests.test_facturas import FACTURA
 from tests.test_nucleo import cliente_api, entorno  # noqa: F401
 
 PDF = b"%PDF-1.4 documento de prueba"
-GASTO = {"es_factura": True, "categoria_gasto": "suministros", "proveedor": "Vodafone", "numero_factura": "V-77", "fecha": "2026-11-20",
+GASTO = {"es_factura": True, "cif_proveedor": "B41234567", "categoria_gasto": "suministros", "proveedor": "Vodafone", "numero_factura": "V-77", "fecha": "2026-11-20",
          "base_imponible": 100.0, "iva_importe": 21.0, "total": 121.0, "lineas": [], "avisos": []}
 
 

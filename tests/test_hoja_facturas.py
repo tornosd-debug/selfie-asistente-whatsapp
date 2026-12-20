@@ -64,8 +64,8 @@ def test_vuelca_confirmadas_sin_duplicadas_y_solo_si_cambia(cliente_api, monkeyp
     _, n, c = cliente_api
     g = activar(monkeypatch)
     confirmar(c, {**FACTURA, "cif_proveedor": "b-41.123 456"})
-    confirmar(c, FACTURA)  # misma factura otra vez (forzada): sale una sola vez
-    confirmar(c, {**FACTURA, "numero_factura": "F-2026/119", "fecha": "2026-11-02", "base_imponible": 10, "iva_importe": 2.1, "total": 12.1})
+    confirmar(c, {**FACTURA, "cif_proveedor": ""})  # misma factura otra vez (forzada): sale una sola vez
+    confirmar(c, {**FACTURA, "cif_proveedor": "", "numero_factura": "F-2026/119", "fecha": "2026-11-02", "base_imponible": 10, "iva_importe": 2.1, "total": 12.1})
     subir(c, {**FACTURA, "numero_factura": "BORRADOR"})  # sin confirmar: no entra
     with n.sesiones() as s:
         r = hoja.sincronizar(s)
