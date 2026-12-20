@@ -1,14 +1,14 @@
 """Buzón: carpetas del archivo: Gastos y Productos por trimestre, Laboral y Otros por año
 
-Revision ID: 0045
-Revises: 0044
+Revision ID: 0047
+Revises: 0046
 Create Date: 2026-12-20
 """
 from alembic import op
 
 
-revision = '0045'
-down_revision = '0044'
+revision = '0047'
+down_revision = '0046'
 branch_labels = None
 depends_on = None
 
