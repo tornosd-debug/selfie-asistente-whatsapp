@@ -25,6 +25,7 @@ const TIPO_MOV = { apertura: "Apertura de caja", venta: "Venta", deuda: "Abono d
         <div class="cj-acciones">
           <button type="button" data-accion="ingreso"><span class="cj-ico cj-verde">⬇</span>Ingreso</button>
           <button type="button" data-accion="extraccion"><span class="cj-ico cj-naranja">⬆</span>Extracción</button>
+          <button type="button" data-accion="caja2"><span class="cj-ico cj-azul">🗄</span>Caja 2</button>
           <button type="button" data-accion="resumen"><span class="cj-ico cj-azul">👁</span>Resumen</button>
           <button type="button" data-accion="cierre"><span class="cj-ico cj-verde-osc">🔒</span>Arqueo / Cierre</button>
           <button type="button" data-accion="ventas"><span class="cj-ico cj-gris">🔍</span>Buscar venta</button>
@@ -70,6 +71,7 @@ function rangoCaja() {
 
 function accionCaja(accion) {
   if (accion === "ingreso" || accion === "extraccion") return ventanaMovimiento(accion);
+  if (accion === "caja2") return abrirCaja2();
   if (accion === "resumen") return abrirResumenCaja(hoyISO());
   if (accion === "cierre") return abrirCierreCaja(hoyISO());
   if (accion === "ventas") return abrirBuscarVentas();
@@ -271,9 +273,11 @@ async function abrirCierreCaja(fecha) {
             <h5>Billetes</h5><div class="cj-billetes">${BILLETES.filter(esBillete).map(fila).join("")}</div>
             <h5>Monedas</h5><div class="cj-billetes">${BILLETES.filter((b) => !esBillete(b)).map(fila).join("")}</div>
           </div>
-          <label>Retirada (efectivo sacado de la caja) <input type="number" name="retirada" min="0" step="0.01" value="${c ? c.retirada : 0}"></label>
+          <label>Retirada (el sobre va a la caja 2 hasta llevarlo al banco) <input type="number" name="retirada" min="0" step="0.01" value="${c ? c.retirada : 0}"></label>
           <table class="tabla cj-suma"><tr><td>Billetes</td><td class="num cj-s-billetes"></td></tr><tr><td>Monedas</td><td class="num cj-s-monedas"></td></tr>
-            <tr><td>Retirada</td><td class="num cj-s-retirada"></td></tr><tr><th>Cantidad real (suma)</th><th class="num cj-s-real"></th></tr></table>
+            <tr><td>Retirada (sobre a la caja 2)</td><td class="num cj-s-retirada"></td></tr>
+            ${a.traspaso_caja2 ? `<tr><td>Cambio pasado a la caja 2 hoy</td><td class="num">${euros(a.traspaso_caja2)}</td></tr>` : ""}
+            <tr><th>Cantidad real (suma)</th><th class="num cj-s-real"></th></tr></table>
           <label>Caja siguiente jornada <input type="number" name="siguiente_jornada" min="0" step="0.01" value="${c ? c.siguiente_jornada : 0}" required></label>
         </div>
         <h4>Ventas y abonos con tarjeta</h4>
@@ -304,7 +308,7 @@ async function abrirCierreCaja(fecha) {
       if (esBillete(i.dataset.b)) bi += Number(i.dataset.b) * n; else mo += Number(i.dataset.b) * n;
     });
     const re = Math.max(0, Number(form.retirada.value || 0));
-    return { bi: redondeo(bi), mo: redondeo(mo), re: redondeo(re), real: redondeo(bi + mo + re) };
+    return { bi: redondeo(bi), mo: redondeo(mo), re: redondeo(re), real: redondeo(bi + mo + re + (a.traspaso_caja2 || 0)) };
   };
   const descuadre = () => {
     const s = sumas();
@@ -331,6 +335,75 @@ async function abrirCierreCaja(fecha) {
       if (estado.vista === "caja") cargarDiasCaja();
     } catch (err) { $(".error", form).textContent = err.message; }
   });
+}
+
+// --- Caja 2: cambio y sobres ---------------------------------------------------------
+
+const nombreBillete = (b) => `${b.replace(".", ",")} €`;
+
+async function abrirCaja2() {
+  const caja = ventanaCaja("Caja 2", `<p class="nota">Cargando…</p>`, "", "cj-media");
+  const pintar = async () => {
+    let r;
+    try { r = await api("/caja2"); } catch (err) { $(".cj-cuerpo", caja).innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
+    const comp = Object.entries(r.composicion).sort((x, y) => Number(y[0]) - Number(x[0]));
+    const puede = tienePermiso("caja");
+    const campo = (b) => `<label class="cj-billete"><span>${b.replace(".", ",")}</span><input type="number" min="0" step="1" data-t="${b}" placeholder="0"></label>`;
+    $(".cj-cuerpo", caja).innerHTML = `
+      <p class="nota">La caja 2 apoya a la caja del día: guarda el cambio que sobra (monedas y billetes) y los sobres de retirada hasta que los llevas al banco. Los sobres salen del arqueo (campo «Retirada»).</p>
+      <div class="cj-cifras">
+        <div class="tarjeta"><span class="nota">Total en caja 2</span><b>${euros(r.total)}</b></div>
+        <div class="tarjeta"><span class="nota">Cambio</span><b>${euros(r.cambio)}</b></div>
+        <div class="tarjeta"><span class="nota">Sobres sin llevar al banco</span><b>${euros(r.en_sobres)}</b></div>
+      </div>
+      <h4>Sobres pendientes de llevar al banco</h4>
+      ${r.sobres_pendientes.length ? `<table class="tabla"><tbody>${r.sobres_pendientes.map((m) => `<tr>
+        <td>${esc(fechaCaja(m.fecha))}</td><td>${esc(m.hecho_por)}</td><td class="num"><b>${euros(m.importe)}</b></td>
+        <td>${puede ? `<button type="button" class="secundario" data-banco="${m.id}">Llevado al banco</button>` : ""}</td></tr>`).join("")}</tbody></table>`
+        : `<p class="vacio">No hay sobres pendientes.</p>`}
+      ${r.sobres_llevados.length ? `<details><summary>Sobres ya llevados al banco (últimos ${r.sobres_llevados.length})</summary><table class="tabla"><tbody>${r.sobres_llevados.map((m) => `<tr>
+        <td>${esc(fechaCaja(m.fecha))}</td><td class="num">${euros(m.importe)}</td><td>Banco el ${new Date(m.llevado_banco + "T12:00:00").toLocaleDateString("es-ES")}${m.llevado_por ? ` · ${esc(m.llevado_por)}` : ""}</td>
+        <td>${puede ? `<button type="button" class="enlace" data-deshacer="${m.id}">Deshacer</button>` : ""}</td></tr>`).join("")}</tbody></table></details>` : ""}
+      <h4>Cambio en la caja 2</h4>
+      ${comp.length ? `<p>${comp.map(([k, n]) => `<span class="marca-olivia">${n} × ${nombreBillete(k)}</span>`).join(" ")}</p>` : `<p class="vacio">Sin billetes ni monedas contados.</p>`}
+      ${puede ? `<form id="cj-form-traspaso" class="cj-form">
+        <label>Movimiento <select name="sentido"><option value="a_caja2">Pasar de la caja 1 a la caja 2 (me sobra cambio)</option>
+          <option value="a_caja1">Pasar de la caja 2 a la caja 1 (necesito cambio)</option></select></label>
+        <label>Fecha <input type="date" name="fecha" value="${hoyISO()}" required></label>
+        <div class="cj-recuento"><h5>Billetes</h5><div class="cj-billetes">${BILLETES.filter(esBillete).map(campo).join("")}</div>
+        <h5>Monedas</h5><div class="cj-billetes">${BILLETES.filter((b) => !esBillete(b)).map(campo).join("")}</div></div>
+        <p>Total: <b class="cj-t-total">0,00 €</b></p>
+        <p class="nota">Si ese día ya hiciste el arqueo, se recalcula solo.</p>
+        <p class="error" role="alert"></p>
+        <button type="submit">💾 Apuntar</button></form>` : ""}
+      ${r.traspasos.length ? `<details><summary>Últimos pasos de cambio</summary><table class="tabla"><tbody>${r.traspasos.map((m) => `<tr>
+        <td>${new Date(m.fecha + "T12:00:00").toLocaleDateString("es-ES")}</td><td>${m.tipo === "cambio_entra" ? "A caja 2" : "A caja 1"}</td><td class="num">${euros(m.importe)}</td>
+        <td>${esc(Object.entries(m.recuento).map(([k, n]) => `${n}×${k.replace(".", ",")}`).join(" "))}</td>
+        <td>${puede ? `<button type="button" class="enlace" data-quitar="${m.id}">Quitar</button>` : ""}</td></tr>`).join("")}</tbody></table></details>` : ""}`;
+    const accion = async (fn) => { try { await fn(); await pintar(); if (estado.vista === "caja") cargarDiasCaja(); } catch (err) { const e = $(".error", caja); if (e) e.textContent = err.message; } };
+    $$("[data-banco]", caja).forEach((b) => b.addEventListener("click", () => accion(() =>
+      api(`/caja2/sobres/${b.dataset.banco}/banco`, { method: "PUT", body: JSON.stringify({ fecha: hoyISO() }) }))));
+    $$("[data-deshacer]", caja).forEach((b) => b.addEventListener("click", () => accion(() =>
+      api(`/caja2/sobres/${b.dataset.deshacer}/banco`, { method: "DELETE" }))));
+    $$("[data-quitar]", caja).forEach((b) => b.addEventListener("click", () => accion(() =>
+      api(`/caja2/traspasos/${b.dataset.quitar}`, { method: "DELETE" }))));
+    const form = $("#cj-form-traspaso", caja);
+    if (!form) return;
+    const cuenta = () => {
+      const rec = {};
+      let total = 0;
+      $$("[data-t]", form).forEach((i) => { const n = Math.max(0, Math.floor(Number(i.value || 0))); if (n) { rec[i.dataset.t] = n; total += Number(i.dataset.t) * n; } });
+      return { rec, total: Math.round(total * 100) / 100 };
+    };
+    form.addEventListener("input", () => { $(".cj-t-total", form).textContent = euros(cuenta().total); });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const { rec, total } = cuenta();
+      if (!total) { $(".error", form).textContent = "Cuenta los billetes y monedas que pasas."; return; }
+      accion(() => api("/caja2/traspasos", { method: "POST", body: JSON.stringify({ sentido: form.sentido.value, fecha: form.fecha.value, recuento: rec }) }));
+    });
+  };
+  pintar();
 }
 
 // --- Buscar ventas (pantalla aparte, como Koibox) -------------------------------------------

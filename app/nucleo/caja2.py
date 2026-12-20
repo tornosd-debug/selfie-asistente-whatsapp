@@ -1,0 +1,187 @@
+"""Caja 2 (reserva): apoya a la caja del día para no tener tantas monedas y billetes en ella y guarda los sobres
+de retirada hasta que se llevan al banco.
+
+- Cambio: lo que se pasa de la caja 1 a la caja 2 (o al revés) con su recuento de billetes y monedas. Cuenta en el
+  arqueo del día: el efectivo real de la caja 1 suma lo traspasado a la caja 2 (está fuera pero no se ha perdido).
+- Sobres: la «retirada» del arqueo de cada día se guarda aquí como un sobre pendiente hasta que se marca como
+  llevado al banco. Se crean y cambian solo desde el arqueo (ya contaban como efectivo contado).
+Registro interno de OlivIA: no toca Koibox ni los totales de Caja.
+"""
+from __future__ import annotations
+
+from collections import Counter
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .api import Quien, permiso, quien, sesion
+from .modelos import CierreCaja, MovimientoReserva
+
+router = APIRouter(prefix="/api/v1", tags=["caja2"])
+ZONA = ZoneInfo("Europe/Madrid")
+CERO = Decimal("0")
+BILLETES = ("0.01", "0.02", "0.05", "0.1", "0.2", "0.5", "1", "2", "5", "10", "20", "50", "100", "200", "500")
+CAMBIO = ("cambio_entra", "cambio_sale")
+
+
+def _e(v) -> float:
+    return float(Decimal(v or 0).quantize(Decimal("0.01")))
+
+
+def suma_recuento(rec: dict) -> Decimal:
+    return sum((Decimal(k) * v for k, v in (rec or {}).items()), CERO)
+
+
+def traspaso_neto(s: Session, fecha: date) -> Decimal:
+    """Efectivo pasado a la caja 2 ese día (entra − sale): falta en la caja 1 pero hay que contarlo en su arqueo."""
+    movs = s.scalars(select(MovimientoReserva).where(MovimientoReserva.fecha == fecha, MovimientoReserva.tipo.in_(CAMBIO)))
+    return sum(((m.importe if m.tipo == "cambio_entra" else -m.importe) for m in movs), CERO)
+
+
+def recalcular_cierre(s: Session, fecha: date) -> None:
+    """Si el día ya tiene cierre, su efectivo real vuelve a sumar billetes + monedas + retirada + traspaso."""
+    c = s.scalar(select(CierreCaja).where(CierreCaja.fecha == fecha))
+    if c is not None:
+        c.efectivo_real = (c.retirada or CERO) + suma_recuento(c.recuento) + traspaso_neto(s, fecha)
+
+
+def sincronizar_sobre(s: Session, fecha: date, retirada: Decimal, quien_: str) -> None:
+    """Deja en la caja 2 el sobre de la retirada de ese cierre (lo crea, lo cambia o lo quita)."""
+    sobre = s.scalar(select(MovimientoReserva).where(MovimientoReserva.cierre_fecha == fecha))
+    retirada = Decimal(retirada or 0).quantize(Decimal("0.01"))
+    if sobre is not None and sobre.llevado_banco is not None:
+        if sobre.importe != retirada:
+            raise HTTPException(409, "El sobre de ese día ya se llevó al banco: desmárcalo en Caja 2 antes de cambiar la retirada")
+        return
+    if retirada <= 0:
+        if sobre is not None:
+            s.delete(sobre)
+        return
+    if sobre is None:
+        sobre = MovimientoReserva(fecha=fecha, tipo="sobre", cierre_fecha=fecha)
+        s.add(sobre)
+    sobre.importe = retirada
+    sobre.descripcion = f"Sobre del cierre del {fecha.strftime('%d/%m/%Y')}"
+    sobre.hecho_por = quien_[:120]
+
+
+def _composicion(s: Session) -> tuple[Counter, Decimal]:
+    """Billetes y monedas de cambio que hay en la caja 2 y el importe total del cambio (con o sin recuento)."""
+    comp: Counter = Counter()
+    total = CERO
+    for m in s.scalars(select(MovimientoReserva).where(MovimientoReserva.tipo.in_(CAMBIO))):
+        signo = 1 if m.tipo == "cambio_entra" else -1
+        total += signo * (m.importe or CERO)
+        for k, v in (m.recuento or {}).items():
+            comp[k] += signo * v
+    return comp, total
+
+
+def _mov(m: MovimientoReserva) -> dict:
+    return {"id": m.id, "fecha": m.fecha.isoformat(), "tipo": m.tipo, "importe": _e(m.importe), "recuento": m.recuento or {},
+            "descripcion": m.descripcion, "hecho_por": m.hecho_por, "cierre_fecha": m.cierre_fecha.isoformat() if m.cierre_fecha else None,
+            "llevado_banco": m.llevado_banco.isoformat() if m.llevado_banco else None, "llevado_por": m.llevado_por}
+
+
+@router.get("/caja2", dependencies=[Depends(permiso("caja_ver"))])
+def ver_caja2(s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
+    comp, cambio = _composicion(s)
+    sobres = list(s.scalars(select(MovimientoReserva).where(MovimientoReserva.tipo == "sobre")
+                            .order_by(MovimientoReserva.fecha.desc(), MovimientoReserva.id.desc())))
+    pendientes = [m for m in sobres if m.llevado_banco is None]
+    llevados = [m for m in sobres if m.llevado_banco is not None][:20]
+    cambios = list(s.scalars(select(MovimientoReserva).where(MovimientoReserva.tipo.in_(CAMBIO))
+                             .order_by(MovimientoReserva.fecha.desc(), MovimientoReserva.id.desc()).limit(40)))
+    en_sobres = sum((m.importe for m in pendientes), CERO)
+    return {"total": _e(cambio + en_sobres), "cambio": _e(cambio), "en_sobres": _e(en_sobres),
+            "composicion": {k: comp[k] for k in BILLETES if comp[k]},
+            "sobres_pendientes": [_mov(m) for m in pendientes], "sobres_llevados": [_mov(m) for m in llevados],
+            "traspasos": [_mov(m) for m in cambios]}
+
+
+class Traspaso(BaseModel):
+    sentido: str = Field(pattern="^(a_caja2|a_caja1)$")
+    fecha: date | None = None
+    importe: Decimal | None = Field(None, gt=0, le=100000)  # solo si no se cuenta billete a billete
+    recuento: dict[str, int] = Field(default_factory=dict)
+    descripcion: str = Field("", max_length=300)
+
+
+@router.post("/caja2/traspasos", status_code=201, dependencies=[Depends(permiso("caja"))])
+def nuevo_traspaso(d: Traspaso, s: Session = Depends(sesion), q: Quien = Depends(quien)) -> dict:
+    if any(k not in BILLETES or not 0 <= v <= 100000 for k, v in d.recuento.items()):
+        raise HTTPException(422, "Recuento de billetes y monedas no válido")
+    rec = {k: v for k, v in d.recuento.items() if v}
+    importe = suma_recuento(rec) if rec else d.importe
+    if not importe or importe <= 0:
+        raise HTTPException(422, "Cuenta los billetes y monedas o escribe el importe")
+    if rec and d.importe is not None and d.importe != importe:
+        raise HTTPException(422, "El importe no coincide con los billetes y monedas contados")
+    importe = Decimal(importe).quantize(Decimal("0.01"))
+    fecha = d.fecha or datetime.now(ZONA).date()
+    if fecha > datetime.now(ZONA).date() + timedelta(days=1):
+        raise HTTPException(422, "La fecha no puede ser futura")
+    if d.sentido == "a_caja1":
+        comp, total = _composicion(s)
+        if importe > total:
+            raise HTTPException(409, f"En la caja 2 solo hay {_e(total)} € de cambio")
+        falta = [k for k, v in rec.items() if v > comp[k]]
+        if falta:
+            raise HTTPException(409, "En la caja 2 no hay tantos billetes o monedas de " + ", ".join(k.replace(".", ",") + " €" for k in falta))
+    m = MovimientoReserva(fecha=fecha, tipo="cambio_entra" if d.sentido == "a_caja2" else "cambio_sale", importe=importe,
+                          recuento=rec, hecho_por=q.nombre[:120],
+                          descripcion=d.descripcion.strip() or ("Cambio pasado a la caja 2" if d.sentido == "a_caja2" else "Cambio pasado a la caja 1"))
+    s.add(m)
+    s.flush()
+    recalcular_cierre(s, fecha)
+    s.commit()
+    s.refresh(m)
+    return _mov(m)
+
+
+@router.delete("/caja2/traspasos/{mid}", status_code=204, dependencies=[Depends(permiso("caja"))])
+def borrar_traspaso(mid: int, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> None:
+    m = s.get(MovimientoReserva, mid)
+    if m is None or m.tipo not in CAMBIO:
+        raise HTTPException(404, "No existe")
+    fecha, entra = m.fecha, m.tipo == "cambio_entra"
+    s.delete(m)
+    s.flush()
+    if entra:  # quitar una entrada no puede dejar la caja 2 en negativo
+        comp, total = _composicion(s)
+        if total < 0 or any(v < 0 for v in comp.values()):
+            s.rollback()
+            raise HTTPException(409, "No se puede borrar: después ya se pasó cambio de la caja 2 a la caja 1")
+    recalcular_cierre(s, fecha)
+    s.commit()
+
+
+class Banco(BaseModel):
+    fecha: date | None = None
+
+
+@router.put("/caja2/sobres/{mid}/banco", dependencies=[Depends(permiso("caja"))])
+def llevar_al_banco(mid: int, d: Banco, s: Session = Depends(sesion), q: Quien = Depends(quien)) -> dict:
+    m = s.get(MovimientoReserva, mid)
+    if m is None or m.tipo != "sobre":
+        raise HTTPException(404, "No existe")
+    m.llevado_banco = d.fecha or datetime.now(ZONA).date()
+    m.llevado_por = q.nombre[:120]
+    s.commit()
+    return _mov(m)
+
+
+@router.delete("/caja2/sobres/{mid}/banco", dependencies=[Depends(permiso("caja"))])
+def desmarcar_banco(mid: int, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
+    m = s.get(MovimientoReserva, mid)
+    if m is None or m.tipo != "sobre":
+        raise HTTPException(404, "No existe")
+    m.llevado_banco = None
+    m.llevado_por = ""
+    s.commit()
+    return _mov(m)
