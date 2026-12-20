@@ -109,7 +109,7 @@ def _vigente(b: BonoVendido, hoy: date) -> bool:
 
 def _bono(b: BonoVendido, nombres: dict[int, str], hoy: date) -> dict:
     return {"id": b.id, "koibox_id": b.koibox_id, "nombre": b.nombre, "clienta_id": b.clienta_id,
-            "clienta": b.clienta.nombre_completo if b.clienta else None,
+            "clienta": b.clienta.etiqueta if b.clienta else None,
             "fecha": b.fecha.isoformat() if b.fecha else None,
             "caducidad": b.caducidad.isoformat() if b.caducidad else None,
             "dias_para_caducar": (b.caducidad - hoy).days if b.caducidad else None,

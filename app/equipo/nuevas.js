@@ -47,7 +47,7 @@ function buscadorClienta(raiz, inicial) {
     espera = setTimeout(async () => {
       try {
         const r = await api(`/clientas-lista?q=${encodeURIComponent(q)}&activa=todas&orden=nombre`);
-        lista.innerHTML = r.clientas.slice(0, 12).map((c) => `<li data-id="${c.id}" data-nombre="${esc(c.nombre_completo)}">${esc(c.nombre_completo)} <small>${esc(c.movil || "")}</small></li>`).join("")
+        lista.innerHTML = r.clientas.slice(0, 12).map((c) => `<li data-id="${c.id}" data-nombre="${esc(c.nombre_completo)}">${esc(c.etiqueta || c.nombre_completo)} <small>${esc(c.movil || "")}</small></li>`).join("")
           || `<li class="vacio">Sin resultados.</li>`;
         $$("li[data-id]", lista).forEach((li) => li.addEventListener("click", () => {
           oculto.value = li.dataset.id;

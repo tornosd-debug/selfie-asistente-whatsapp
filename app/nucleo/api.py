@@ -104,6 +104,7 @@ def _cita(c: Cita) -> dict:
         "profesional_id": c.profesional_id, "clienta_id": c.clienta_id,
         "clienta": c.clienta.nombre_completo if c.clienta else None,
         "clienta_movil": c.clienta.movil if c.clienta else "",
+        "clienta_codigo": (c.clienta.codigo or "").strip() if c.clienta else "",
         "clienta_nueva": bool(c.clienta and c.clienta.es_nueva),
         "observaciones": c.observaciones or "", "notas": c.notas or "", "origen": c.origen or "",
         "estado": c.estado.nombre if c.estado else None, "titulo": c.titulo,
@@ -119,7 +120,7 @@ def _cita(c: Cita) -> dict:
 
 def _clienta(c: Clienta) -> dict:
     return {
-        "id": c.id, "koibox_id": c.koibox_id, "nombre": c.nombre_completo, "movil": c.movil, "email": c.email,
+        "id": c.id, "koibox_id": c.koibox_id, "nombre": c.nombre_completo, "codigo": (c.codigo or "").strip(), "etiqueta": c.etiqueta, "movil": c.movil, "email": c.email,
         "fecha_nacimiento": c.fecha_nacimiento.isoformat() if c.fecha_nacimiento else None, "notas": c.notas,
         "acepta_sms": c.acepta_sms, "acepta_email": c.acepta_email, "activa": c.activa,
         "total_citas_realizadas": c.total_citas_realizadas, "importe_ventas": float(c.importe_ventas or 0),
@@ -290,7 +291,7 @@ def bandeja(estado: str = "abierta", canal: str | None = None, s: Session = Depe
         pendiente = v.pasada_al_equipo_en is not None and pausa in ("asistente", "?")
         salida.append({
             "id": v.id, "canal": v.canal, "contacto": v.contacto,
-            "nombre": v.clienta.nombre_completo if v.clienta else v.nombre_contacto,
+            "nombre": v.clienta.etiqueta if v.clienta else v.nombre_contacto,
             "clienta_id": v.clienta_id, "clienta_confirmada": v.clienta_confirmada, "estado": v.estado,
             "olivia_atiende": atiende,
             "pasada_al_equipo": pendiente, "parpadea": pendiente and pide_atencion(v), "asignada_a": v.asignada_a,

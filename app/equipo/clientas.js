@@ -107,7 +107,7 @@ async function cargarListaClientas() {
     $("#cl-total").textContent = `${r.total.toLocaleString("es-ES")} ${r.total === 1 ? "cliente" : "clientes"}`;
     cuerpo.innerHTML = r.clientas.map((c) => `<tr data-id="${c.id}" class="${c.activa ? "" : "inactiva"} ${c.nueva ? "nueva" : ""} ${c.deuda > 0 ? "deuda" : ""}"
         ${c.deuda > 0 ? `title="Debe ${euros(c.deuda)}"` : c.nueva ? `title="Cliente nuevo${c.alta ? ": alta el " + fechaCorta(c.alta) : ""}"` : ""}>
-        <td>${esc(c.nombre)}</td><td>${esc(c.apellido1)}</td><td>${esc(c.apellido2)}</td>
+        <td>${c.codigo ? `<b class="cl-codigo">${esc(c.codigo)}</b> · ` : ""}${esc(c.nombre)}</td><td>${esc(c.apellido1)}</td><td>${esc(c.apellido2)}</td>
         <td>${esc(c.movil)}</td><td>${esc(c.codigo)}</td><td class="cl-email" title="${esc(c.email)}">${esc(c.email)}</td>
         <td class="num">${euros(c.ingresos)}</td><td>${c.ultima_visita ? esc(fechaCorta(c.ultima_visita)) : ""}</td></tr>`).join("")
       || `<tr><td colspan="8" class="vacio">No hay clientes con esa búsqueda.</td></tr>`;

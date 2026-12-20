@@ -232,7 +232,7 @@ function pasaFiltros(c) {
 
 function citasVisibles() {
   return ag.citas.filter((c) => (ag.verOtras || !esDeOtra(c)) && pasaFiltros(c) &&
-    (!ag.buscar || `${c.clienta || ""} ${c.clienta_movil || ""} ${c.titulo || ""} ${c.servicios.join(" ")} ${c.profesional || ""} ${c.recursos.join(" ")}`
+    (!ag.buscar || `${c.clienta_codigo || ""} ${c.clienta || ""} ${c.clienta_movil || ""} ${c.titulo || ""} ${c.servicios.join(" ")} ${c.profesional || ""} ${c.recursos.join(" ")}`
       .toLowerCase().includes(ag.buscar)));
 }
 
@@ -282,6 +282,11 @@ function ajustarHoras(dias, citas) {
 }
 
 // ¿Trabaja ese día? null = no tiene horario puesto en Configuración › Horarios
+// El código de clienta siempre delante del nombre
+function conCodigo(c) {
+  return c.clienta_codigo ? `${c.clienta_codigo} · ${c.clienta}` : c.clienta;
+}
+
 function trabajaEseDia(nombre, iso) {
   const tramos = tramosDe(nombre, iso);
   return tramos === null ? null : tramos.length > 0;
@@ -438,7 +443,7 @@ function bloqueCita(x, otra) {
   const realizada = /realizad/i.test(c.estado || "");
   const color = clase !== "recurso-ocupado" && /^#[0-9a-f]{6}$/i.test(c.color || "") ? `;background:${realizada ? oscurecer(c.color) : c.color}` : "";
   const ancho = 100 / (x.de || 1);
-  const quien = c.clienta ? `[${c.clienta}${c.clienta_movil ? ` - ${c.clienta_movil}` : ""}]` : "";
+  const quien = c.clienta ? `[${conCodigo(c)}${c.clienta_movil ? ` - ${c.clienta_movil}` : ""}]` : "";
   // N roja: cliente nuevo (alta hace menos de 3 meses) y también la cita sin ficha («Anónimo» en Koibox)
   const anonima = !c.clienta_id || /an[oó]nim/i.test(c.clienta || "");
   const nueva = c.clienta_nueva || anonima
@@ -821,7 +826,7 @@ function pintarMes() {
     return `<div class="mes-dia ${fuera ? "fuera" : ""} ${iso === hoyISO() ? "es-hoy" : ""}">
       <button class="enlace mes-numero" data-ir-dia="${iso}">${fechaDe(iso).getDate()}</button>
       ${l.slice(0, 10).map((c) => `<div class="mes-cita ${ANULADA.test(c.estado || "") ? "anulada" : ""}" data-cita="${c.id}"
-          style="${/^#[0-9a-f]{6}$/i.test(c.color || "") ? `background:${c.color}` : ""}">${c.hora_inicio || ""} ${esc(c.clienta || c.titulo || "")}</div>`).join("")}
+          style="${/^#[0-9a-f]{6}$/i.test(c.color || "") ? `background:${c.color}` : ""}">${c.hora_inicio || ""} ${esc(c.clienta ? conCodigo(c) : c.titulo || "")}</div>`).join("")}
       ${l.length > 10 ? `<button class="enlace" data-ir-dia="${iso}">Ver todas (${l.length})</button>` : ""}
     </div>`;
   }).join("");
@@ -854,7 +859,7 @@ function abrirCita(id) {
     <div class="ag-cita-tarjeta tarjeta" role="dialog" aria-label="Cita">
       <header><h3>Cita</h3><button class="enlace" id="ag-cerrar-cita" aria-label="Cerrar">✕</button></header>
       <div class="ag-cita-datos">
-        ${fila("Cliente", (c.clienta_movil && !ANULADA.test(c.estado || "") ? botonWhatsApp(c.clienta_movil, textoRecordatorio(c)) + " " : "") + esc(c.clienta || "—") + (c.clienta_movil ? ` · ${esc(c.clienta_movil)}` : "") + (c.clienta_nueva ? ' <span class="clienta-nueva">N</span> cliente nuevo' : ""))}
+        ${fila("Cliente", (c.clienta_movil && !ANULADA.test(c.estado || "") ? botonWhatsApp(c.clienta_movil, textoRecordatorio(c)) + " " : "") + esc(c.clienta ? conCodigo(c) : "—") + (c.clienta_movil ? ` · ${esc(c.clienta_movil)}` : "") + (c.clienta_nueva ? ' <span class="clienta-nueva">N</span> cliente nuevo' : ""))}
         ${fila("Profesional", esc(c.profesional || "Sin asignar"))}
         ${fila("Servicios", c.servicios.map((s) => `<span class="chip" ${/^#[0-9a-f]{6}$/i.test(c.color || "") ? `style="background:${c.color}"` : ""}>${esc(s)}</span>`).join(" "))}
         ${fila("Cabina o equipo", esc(c.recursos.join(", ")))}

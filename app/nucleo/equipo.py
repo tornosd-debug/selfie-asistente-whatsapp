@@ -376,7 +376,7 @@ class EleccionFicha(BaseModel):
 def _fichas(s: Session, v: Conversacion) -> dict:
     posibles = clientas_por_telefono(s, v.contacto) if v.canal in ("whatsapp", "telefono") else []
     return {"clienta_id": v.clienta_id, "confirmada": v.clienta_confirmada,
-            "posibles": [{"id": c.id, "nombre": c.nombre_completo, "fecha_ultima_cita": c.fecha_ultima_cita or None}
+            "posibles": [{"id": c.id, "nombre": c.etiqueta, "fecha_ultima_cita": c.fecha_ultima_cita or None}
                          for c in posibles]}
 
 

@@ -78,7 +78,7 @@ PANTALLAS_ADMIN = {"cifras": "Estadísticas", "equipo": "Configuración", "catal
                    "horarios": "Horarios"}
 
 HERRAMIENTAS = [
-    {"name": "buscar_clientes", "description": "Busca clientes por nombre, apellidos, móvil o email (trozo de texto).",
+    {"name": "buscar_clientes", "description": "Busca clientes por nombre, apellidos, móvil, email o código de clienta (trozo de texto).",
      "input_schema": {"type": "object", "properties": {"texto": {"type": "string"}}, "required": ["texto"]}},
     {"name": "ficha_cliente", "description": "Resumen de un cliente: contacto, próximas citas, últimas citas y "
                                              "últimas compras.",
@@ -130,14 +130,14 @@ def _fecha(texto: str | None) -> date | None:
 
 
 def _cliente_corto(c: Clienta) -> dict:
-    return {"cliente_id": c.id, "nombre": c.nombre_completo, "movil": c.movil or "", "email": c.email or "",
+    return {"cliente_id": c.id, "nombre": c.etiqueta, "movil": c.movil or "", "email": c.email or "",
             "ultima_visita": c.fecha_ultima_cita or None, "nuevo": c.es_nueva}
 
 
 def _cita_corta(c: Cita) -> dict:
     return {"fecha": c.fecha.isoformat(), "hora": c.hora_inicio.strftime("%H:%M") if c.hora_inicio else None,
             "empleada": c.profesional.nombre if c.profesional else None,
-            "cliente": c.clienta.nombre_completo if c.clienta else None, "cliente_id": c.clienta_id,
+            "cliente": c.clienta.etiqueta if c.clienta else None, "cliente_id": c.clienta_id,
             "servicios": [x.nombre for x in c.servicios], "estado": c.estado.nombre if c.estado else None,
             "de_olivia": (c.origen or "") == "olivia"}
 
@@ -166,7 +166,9 @@ def buscar_clientes(s: Session, texto: str) -> list[dict]:
                                  (Clienta.nombre, Clienta.apellido1, Clienta.apellido2, Clienta.email))))
     numero = normalizar_movil(texto)
     q = select(Clienta).where(Clienta.unida_a_id.is_(None))
-    if len(numero) >= 6:
+    if texto.isdigit() and len(texto) < 6:
+        q = q.where(Clienta.codigo == texto)  # el código de clienta que ve el equipo
+    elif len(numero) >= 6:
         q = q.where(Clienta.movil_normalizado.contains(numero))
     else:
         q = q.where(and_(*condiciones))
