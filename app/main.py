@@ -211,6 +211,27 @@ def instagram_cliente() -> InstagramClient | None:
                            host=os.environ.get("IG_HOST", "").strip() or "graph.facebook.com")
 
 
+def _suscribir_cuenta_instagram(cuenta: str) -> dict:
+    """Con el token de usuario del sistema, Meta manda los avisos de la CUENTA de Instagram solo si la app está
+    suscrita a ella (POST /{cuenta}/subscribed_apps). Idempotente."""
+    ig = instagram_cliente()
+    if ig is None:
+        return {"error": "falta IG_TOKEN"}
+    try:
+        r = ig._http.post(f"{ig._base}/{cuenta}/subscribed_apps", headers=ig._headers,
+                          params=ig._p({"subscribed_fields": "messages,messaging_postbacks,comments"}))
+        return {"codigo": r.status_code, "respuesta": r.text[:300]}
+    except httpx.HTTPError as e:
+        return {"error": type(e).__name__}
+
+
+@app.on_event("startup")
+def suscribir_cuenta_instagram() -> None:
+    cuenta = os.environ.get("IG_CUENTA_ID", "").strip()
+    if cuenta.isdigit():
+        log.info("Suscripción de la cuenta de Instagram %s: %s", cuenta, _suscribir_cuenta_instagram(cuenta))
+
+
 @app.on_event("startup")
 def suscribir_pagina_instagram() -> None:
     """Idempotente: pide a Meta que mande a esta app los mensajes de la página de Facebook (IG_PAGE_ID)."""
@@ -328,7 +349,7 @@ _AVISOS_RECIBIDOS: list[dict] = []  # últimos avisos de Meta al /webhook (objet
 
 
 @app.get("/diagnostico/instagram")
-def diagnostico_instagram() -> dict:
+def diagnostico_instagram(suscribir: bool = False) -> dict:
     """Por qué no llegan los mensajes de Instagram: variables, token, suscripción de la página y avisos recibidos.
     Solo lectura, sin mostrar claves."""
     version = os.environ.get("GRAPH_API_VERSION", Settings.graph_api_version)
@@ -343,6 +364,8 @@ def diagnostico_instagram() -> dict:
     if not token:
         return salida
     cab = {"Authorization": f"Bearer {token}"}
+    if suscribir and cuenta.isdigit():
+        salida["suscripcion_cuenta"] = _suscribir_cuenta_instagram(cuenta)
 
     def get(ruta: str, **params) -> dict:
         try:
@@ -363,6 +386,7 @@ def diagnostico_instagram() -> dict:
         salida["pagina"] = get(pagina, fields="name,instagram_business_account")
     if cuenta.isdigit():
         salida["cuenta_instagram"] = get(cuenta, fields="username,followers_count")
+        salida["cuenta_suscrita"] = get(f"{cuenta}/subscribed_apps")
     return salida
 
 
