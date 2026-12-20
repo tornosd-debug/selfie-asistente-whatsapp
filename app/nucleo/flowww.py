@@ -222,6 +222,7 @@ def emparejar(s: Session, manuales: dict | None = None) -> dict:
             f.motivo = "misma persona de contacto, otra persona (posible familiar): " + "; ".join(r["motivos"])
         else:
             f.estado, f.motivo = "sin_vincular", "sin coincidencia"
+        f.motivo = f.motivo[:200]
         cuenta[f.estado] += 1
     return {"vinculadas": cuenta["vinculada"], "dudosas": cuenta["dudosa"], "sin_vincular": cuenta["sin_vincular"]}
 
@@ -256,7 +257,8 @@ def _nombre_servicio(t: str | None) -> str:
 
 def familia_olivia(familia: str | None) -> str:
     """'09. Servicios Tecnicos' → 'S. Técnicos Peluquería'; '02. Cera Mujer' → 'Cera Mujer'."""
-    limpia = re.sub(r"^\s*\d+\.?\s*", "", (familia or "").strip()).strip()
+    # Hay líneas con varias familias juntas («01. Laser Mujer,01. Laser Mujer,6 PROMOCIONES…»): vale la primera
+    limpia = re.sub(r"^\s*\d+\.?\s*", "", (familia or "").split(",")[0].strip()).strip()
     return FAMILIAS.get(_sin(limpia), limpia)
 
 

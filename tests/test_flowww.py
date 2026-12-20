@@ -243,3 +243,12 @@ def test_rechaza_paquete_sin_anio_de_ticket(cliente_api):
             assert "Paquete antiguo" in str(e)
         else:
             raise AssertionError("debía rechazar el paquete sin año")
+
+
+def test_columnas_caben_los_datos_reales_de_flowww():
+    """En producción (PostgreSQL) un texto largo falla: familia llegó a 159 letras y producto a 293."""
+    from app.nucleo.flowww import familia_olivia
+    assert FlowwwLinea.__table__.c.familia.type.length >= 159 and FlowwwLinea.__table__.c.producto.type.length >= 293
+    assert FlowwwEquivalencia.__table__.c.familia.type.length >= 159
+    assert FlowwwEquivalencia.__table__.c.producto.type.length >= 293
+    assert familia_olivia("01. Laser Mujer,01. Laser Mujer,6 PROMOCIONES y OTROS") == "Laser Mujer"
