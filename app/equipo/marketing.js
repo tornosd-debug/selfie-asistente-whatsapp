@@ -495,7 +495,10 @@ function mkAbrirCampana(caja, c, desplazar = true) {
         <label class="mk-ancho">Subtítulo <input name="subtitulo" maxlength="200" value="${esc(c.subtitulo)}"></label>
         <label>Qué se anuncia <input name="foco" maxlength="160" value="${esc(c.foco)}"></label>
         <label>Oferta (la decides tú) <input name="oferta" maxlength="120" value="${esc(c.oferta)}" placeholder="p. ej. 2.ª sesión −20 %"></label>
-        <label>Foto <select name="foto">${mkc.datos.fotos.map((f) => `<option value="${f.clave}" ${f.clave === c.foto ? "selected" : ""}>${esc(f.nombre)}</option>`).join("")}</select></label>
+        <label class="mk-ancho">Mi foto para esta campaña <span class="mkc-botones"><input type="file" id="mkc-archivo" accept="image/*">
+          ${c.foto_propia ? `<button type="button" class="secundario" id="mkc-quitar-foto">Quitar mi foto</button>` : ""}</span>
+          <small class="nota">${c.foto_propia ? "Se usa tu foto en el post, story, cartel, banner y vídeo." : "Sin foto propia se usa la del centro elegida abajo."}</small></label>
+        <label>Foto del centro <select name="foto">${mkc.datos.fotos.map((f) => `<option value="${f.clave}" ${f.clave === c.foto ? "selected" : ""}>${esc(f.nombre)}</option>`).join("")}</select></label>
         <label class="mk-ancho">Tu diseño de esta campaña en Canva (opcional) <input name="canva" type="url" maxlength="300" value="${esc(c.canva)}" placeholder="https://www.canva.com/design/..."></label>
         <label class="mk-ancho">Texto del post / mensaje <textarea name="texto" rows="7" maxlength="2000">${esc(c.texto)}</textarea></label>
         <label class="mk-ancho"><span><input type="checkbox" name="web" ${c.web ? "checked" : ""} ${c.estado === "aprobada" ? "" : "disabled"}> Mostrar banner en la web mientras dure (solo aprobada)</span></label>
@@ -514,6 +517,23 @@ function mkAbrirCampana(caja, c, desplazar = true) {
         <div id="mkc-img" class="mkc-img nota">Cargando…</div>
         <div class="mkc-botones" id="mkc-acciones"></div>
       </div></div></div>`;
+  $("#mkc-archivo").addEventListener("change", async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    $("#mkc-err").textContent = "Subiendo la foto…";
+    try {
+      const r = await fetch(`${API}/marketing/campanas/${c.id}/foto`, { method: "POST", body: f, headers: { Authorization: `Bearer ${localStorage.getItem("pase")}`, "Content-Type": f.type || "application/octet-stream" } });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || `Error ${r.status}`);
+      const n = await r.json();
+      await mkCampanas(caja, mkc.mes);
+      mkAbrirCampana(caja, n, false);
+    } catch (err) { $("#mkc-err").textContent = err.message; }
+  });
+  $("#mkc-quitar-foto")?.addEventListener("click", async () => {
+    const n = await api(`/marketing/campanas/${c.id}/foto`, { method: "DELETE" });
+    await mkCampanas(caja, mkc.mes);
+    mkAbrirCampana(caja, n, false);
+  });
   $("#mkc-cerrar").addEventListener("click", () => { mkc.abierta = null; cuerpo.innerHTML = ""; });
   $("#mkc-form").addEventListener("submit", async (e) => {
     e.preventDefault();

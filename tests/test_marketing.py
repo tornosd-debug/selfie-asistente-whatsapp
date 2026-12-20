@@ -184,3 +184,21 @@ def test_campana_enlace_canva(cliente_api):
     r = c.put(url, headers=ADMIN, json={"canva": "https://www.canva.com/design/DAHeT1BVNxM/edit"})
     assert r.status_code == 200 and r.json()["canva"].endswith("/edit")
     assert c.put(url, headers=ADMIN, json={"gancho": "Hola"}).json()["canva"].endswith("/edit")  # no se pierde al editar otra cosa
+
+
+def test_campana_foto_propia(cliente_api):
+    import io
+    from PIL import Image
+    _, n, c = cliente_api
+    crear(c)
+    cid = c.post("/api/v1/marketing/campanas", headers=ADMIN, json={
+        "titulo": "Día de la Madre", "inicio": HOY.isoformat(), "fin": HOY.isoformat(), "gancho": "Regala belleza"}).json()["id"]
+    url = f"/api/v1/marketing/campanas/{cid}"
+    assert c.post(f"{url}/foto", headers=ADMIN, content=b"no soy una foto").status_code == 422
+    buf = io.BytesIO()
+    Image.new("RGB", (3000, 2000), (200, 30, 90)).save(buf, "PNG")
+    r = c.post(f"{url}/foto", headers=ADMIN, content=buf.getvalue())
+    assert r.status_code == 200 and r.json()["foto_propia"] is True
+    story = c.get(f"{url}/anuncio?formato=story", headers=ADMIN)
+    assert story.status_code == 200 and Image.open(io.BytesIO(story.content)).size == (1080, 1920)
+    assert c.delete(f"{url}/foto", headers=ADMIN).json()["foto_propia"] is False

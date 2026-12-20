@@ -7,6 +7,7 @@ sale mientras dure una campaña aprobada con «Mostrar en la web» marcado.
 """
 from __future__ import annotations
 
+import io
 import json
 import logging
 import os
@@ -18,7 +19,8 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 import anthropic
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -312,7 +314,7 @@ def _dic(c: Campana) -> dict:
     return {"id": c.id, "clave": c.clave, "tipo": c.tipo, "titulo": c.titulo, "evento": c.evento.isoformat() if c.evento else None,
             "inicio": c.inicio.isoformat(), "fin": c.fin.isoformat(), "foco": c.foco, "foto": c.foto, "gancho": c.gancho,
             "subtitulo": (c.datos or {}).get("subtitulo", ""), "texto": c.texto, "oferta": c.oferta, "motivo": c.motivo,
-            "estado": c.estado, "web": c.web, "canva": (c.datos or {}).get("canva", "")}
+            "estado": c.estado, "web": c.web, "foto_propia": c.foto_propia is not None, "canva": (c.datos or {}).get("canva", "")}
 
 
 @router.get("", dependencies=[Depends(permiso("marketing"))])
@@ -400,6 +402,33 @@ def editar(cid: int, datos: CampanaDatos, s: Session = Depends(sesion)) -> dict:
     return _dic(c)
 
 
+@router.post("/{cid}/foto", dependencies=[Depends(permiso("marketing"))])
+async def subir_foto(cid: int, request: Request, s: Session = Depends(sesion)) -> dict:
+    """Foto propia para los anuncios de esta campaña: el cuerpo es la imagen (JPEG, PNG o WebP, hasta 12 MB)."""
+    c = _campana(s, cid)
+    crudo = await request.body()
+    if not crudo or len(crudo) > 12_000_000:
+        raise HTTPException(413, "La foto debe pesar menos de 12 MB")
+    try:
+        im = ImageOps.exif_transpose(Image.open(io.BytesIO(crudo))).convert("RGB")
+    except Exception:
+        raise HTTPException(422, "Eso no parece una foto (usa JPG, PNG o WebP)")
+    im.thumbnail((1600, 1600))
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=88)
+    c.foto_propia = buf.getvalue()
+    s.commit()
+    return _dic(c)
+
+
+@router.delete("/{cid}/foto", dependencies=[Depends(permiso("marketing"))])
+def quitar_foto(cid: int, s: Session = Depends(sesion)) -> dict:
+    c = _campana(s, cid)
+    c.foto_propia = None
+    s.commit()
+    return _dic(c)
+
+
 @router.get("/{cid}/anuncio", dependencies=[Depends(permiso("marketing"))])
 def anuncio(cid: int, formato: str = Query(pattern="^(feed|story|cartel|web)$"), s: Session = Depends(sesion)) -> Response:
     c = _campana(s, cid)
@@ -419,7 +448,7 @@ def video(cid: int, s: Session = Depends(sesion)) -> Response:
 
 def _para_anuncio(c: Campana) -> dict:
     return {"titulo": c.titulo, "gancho": c.gancho, "subtitulo": (c.datos or {}).get("subtitulo", ""),
-            "foco": "" if c.foco == TARJETA else c.foco, "oferta": c.oferta, "foto": c.foto}
+            "foco": "" if c.foco == TARJETA else c.foco, "oferta": c.oferta, "foto": c.foto, "foto_bytes": c.foto_propia}
 
 
 INSTRUCCIONES_REDACTAR = (

@@ -39,7 +39,12 @@ FORMATOS = {  # nombre → (ancho, alto)
 }
 
 
-def foto_para(clave: str) -> Image.Image:
+def foto_para(clave: str, propia: bytes | None = None) -> Image.Image:
+    if propia:
+        try:
+            return ImageOps.exif_transpose(Image.open(io.BytesIO(propia))).convert("RGB")
+        except Exception:
+            log.warning("Foto propia ilegible; se usa la del centro")
     base = FOTOS.get(clave) or "centro-salon"
     candidatos = sorted((WEB / "img").glob(f"{base}-*.webp"), key=lambda p: int(p.stem.rsplit("-", 1)[1]), reverse=True)
     if not candidatos:
@@ -49,6 +54,18 @@ def foto_para(clave: str) -> Image.Image:
 
 def _fuente(semi: bool, tam: int) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(str(ACTIVOS / ("Inter-SemiBold.otf" if semi else "Inter-Regular.otf")), tam)
+
+
+def _serif(tam: int) -> ImageFont.FreeTypeFont:
+    """Playfair Display (OFL): tipografía de contraste alto, como el «Selfie» del logo."""
+    f = ImageFont.truetype(str(ACTIVOS / "PlayfairDisplay.ttf"), tam)
+    f.set_variation_by_name("SemiBold")
+    return f
+
+
+def _script(tam: int) -> ImageFont.FreeTypeFont:
+    """Allura (OFL): caligráfica, como el «Beauty» del logo. Solo para frases cortas."""
+    return ImageFont.truetype(str(ACTIVOS / "Allura-Regular.ttf"), tam)
 
 
 def _lineas(d: ImageDraw.ImageDraw, texto: str, f: ImageFont.FreeTypeFont, ancho: int) -> list[str]:
@@ -65,18 +82,18 @@ def _lineas(d: ImageDraw.ImageDraw, texto: str, f: ImageFont.FreeTypeFont, ancho
     return salida
 
 
-def _bloque(d, texto: str, semi: bool, tam: int, ancho: int, max_lineas: int, minimo: int = 28):
+def _bloque(d, texto: str, semi: bool, tam: int, ancho: int, max_lineas: int, minimo: int = 28, serif: bool = False):
     """Texto que se achica hasta caber en `max_lineas` líneas: (fuente, líneas)."""
     while True:
-        f = _fuente(semi, tam)
+        f = _serif(tam) if serif else _fuente(semi, tam)
         lineas = _lineas(d, texto, f, ancho)
         if len(lineas) <= max_lineas or tam <= minimo:
             return f, lineas[:max_lineas]
         tam -= 4
 
 
-def _fondo(clave_foto: str, w: int, h: int, oscuro: float = 0.0) -> Image.Image:
-    im = ImageOps.fit(foto_para(clave_foto), (w, h), Image.LANCZOS, centering=(0.5, 0.4)).convert("RGBA")
+def _fondo(clave_foto: str, w: int, h: int, oscuro: float = 0.0, propia: bytes | None = None) -> Image.Image:
+    im = ImageOps.fit(foto_para(clave_foto, propia), (w, h), Image.LANCZOS, centering=(0.5, 0.4)).convert("RGBA")
     degradado = Image.new("L", (1, h))
     for y in range(h):
         t = y / (h - 1)
@@ -101,9 +118,11 @@ def _pildora(d: ImageDraw.ImageDraw, texto: str, x: int, y: int, tam: int):
     return y + int(tam * 1.9)
 
 
-def _vertical(c: dict, w: int, h: int, *, margen_sup: int, margen_inf: int, escena: str = "todo") -> Image.Image:
+def _vertical(c: dict, w: int, h: int, *, margen_sup: int, margen_inf: int, escena: str = "todo",
+              foto: str | None = None, propia: bytes | None = None) -> Image.Image:
     """Feed, story y cartel: logo arriba, titular grande abajo, oferta y datos de reserva."""
-    im = _fondo(c["foto"], w, h)
+    pb = propia if propia is not None else (c.get("foto_bytes") if foto is None else None)
+    im = _fondo(foto or c["foto"], w, h, propia=pb)
     d = ImageDraw.Draw(im)
     m = int(w * 0.075)
     _logo(im, int(w * 0.30), m, margen_sup)
@@ -133,25 +152,30 @@ def _vertical(c: dict, w: int, h: int, *, margen_sup: int, margen_inf: int, esce
             for i, l in enumerate(l_s):
                 d.text((m, y + i * int(f_s.size * 1.3)), l, font=f_s, fill=(240, 226, 232))
             y -= int(w * 0.035)
-        f_g, l_g = _bloque(d, c.get("gancho") or c.get("titulo") or "", True, int(w * 0.105), ancho, 4)
+        f_g, l_g = _bloque(d, c.get("gancho") or c.get("titulo") or "", True, int(w * 0.105), ancho, 4, serif=True)
         paso = int(f_g.size * 1.12)
         y -= paso * len(l_g)
         for i, l in enumerate(l_g):
             d.text((m, y + i * paso), l, font=f_g, fill=BLANCO)
+        # nombre de la fecha en caligrafía, como el «Beauty» del logo
+        acento = (c.get("titulo") or "").strip()
+        if acento and acento.lower() != (c.get("gancho") or "").strip().lower() and len(acento) <= 32:
+            f_c = _script(int(w * 0.11))
+            d.text((m, y - int(f_c.size * 1.05)), acento, font=f_c, fill=(255, 190, 207))
     if escena == "cierre":
-        f_g, l_g = _bloque(d, "Te esperamos", True, int(w * 0.11), ancho, 2)
+        f_g, l_g = _bloque(d, "Te esperamos", True, int(w * 0.11), ancho, 2, serif=True)
         y -= int(f_g.size * 1.15)
         d.text((m, y), l_g[0], font=f_g, fill=BLANCO)
     return im.convert("RGB")
 
 
 def _banner(c: dict, w: int, h: int) -> Image.Image:
-    im = _fondo(c["foto"], w, h, oscuro=0.25)
+    im = _fondo(c["foto"], w, h, oscuro=0.25, propia=c.get("foto_bytes"))
     d = ImageDraw.Draw(im)
     m = int(h * 0.12)
     _logo(im, int(h * 0.48), m, m)
     ancho = int(w * 0.62)
-    f_g, l_g = _bloque(d, c.get("gancho") or c.get("titulo") or "", True, int(h * 0.15), ancho, 2)
+    f_g, l_g = _bloque(d, c.get("gancho") or c.get("titulo") or "", True, int(h * 0.15), ancho, 2, serif=True)
     paso = int(f_g.size * 1.12)
     pildora = int(h * 0.075 * 1.9)
     y = h - m - paso * len(l_g) - ((pildora + int(h * 0.05)) if c.get("oferta") else 0)
@@ -207,11 +231,15 @@ def video(c: dict) -> bytes:
         raise RuntimeError("Este servidor no tiene ffmpeg")
     w, h = FORMATOS["story"]
     escenas = ["gancho", "oferta" if (c.get("oferta") or c.get("foco")) else "cierre", "cierre"]
+    # cada escena con una foto distinta: la de la campaña (o la propia), el interior del centro y la fachada
+    segunda = "centro-sala" if c["foto"] == "centro-salon" else "centro-salon"
+    fotos = [c["foto"], segunda, "centro-fachada"]
     with tempfile.TemporaryDirectory() as tmp:
         entradas = []
         for i, e in enumerate(escenas):
             ruta = os.path.join(tmp, f"e{i}.jpg")
-            _vertical(c, w, h, margen_sup=250, margen_inf=380, escena=e).save(ruta, "JPEG", quality=90)
+            _vertical(c, w, h, margen_sup=250, margen_inf=380, escena=e, foto=fotos[i],
+                      propia=c.get("foto_bytes") if i == 0 else None).save(ruta, "JPEG", quality=90)
             entradas += ["-loop", "1", "-t", "3.5", "-framerate", "25", "-i", ruta]
         # Cada escena: ampliada un 8 % y barrida despacio; las tres se funden entre sí medio segundo
         zoom = [f"[{i}:v]scale=1166:2074,crop=1080:1920:x='43*t/3.5':y='77-77*t/3.5',setsar=1,format=yuv420p[v{i}]"

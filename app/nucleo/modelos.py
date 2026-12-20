@@ -1452,4 +1452,5 @@ class Campana(Base):
     datos: Mapped[dict] = mapped_column(JSON, default=dict)
     estado: Mapped[str] = mapped_column(String(12), default="propuesta")  # propuesta | aprobada | descartada
     web: Mapped[bool] = mapped_column(Boolean, default=False)  # banner en la web mientras dura
+    foto_propia: Mapped[bytes | None] = mapped_column(LargeBinary)  # foto subida por el equipo (JPEG ≤ 1600 px)
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
