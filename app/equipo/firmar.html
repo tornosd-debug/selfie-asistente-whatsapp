@@ -79,7 +79,7 @@
           <p class="nota">Marca las casillas para confirmar.${d.casillas.some((c) => !c.obligatoria) ? " Las que dicen «opcional» puedes dejarlas sin marcar." : ""}</p>
           ${d.casillas.map((c, i) => `<label class="casilla" style="margin-bottom:.5rem"><input type="checkbox" name="casilla" value="${i}" data-obligatoria="${c.obligatoria ? 1 : 0}"> ${esc(c.texto)}</label>`).join("")}
           <hr style="border:0;border-top:1px solid var(--linea);margin:1rem 0">` : ""}
-        <label class="campo">Nombre y apellidos de quien firma <input type="text" id="nombre" required minlength="3" maxlength="200" autocomplete="name"></label>
+        <label class="campo">Nombre y apellidos de quien firma <input type="text" id="nombre" required minlength="3" maxlength="200" autocomplete="name" value="${esc(d.nombre_completo || "")}"></label>
         <div>Firma</div>
         <div class="lienzo"><canvas id="lienzo"></canvas><div class="pista" id="pista">Firma aquí con el dedo</div></div>
         <div class="fila"><span class="nota">Puedes borrarla y repetirla.</span><button type="button" class="secundario" id="borrar">Borrar firma</button></div>
