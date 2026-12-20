@@ -22,6 +22,13 @@ function salir() {
   entrar();
 }
 
+// Alternativa gratuita al código por plantilla: la clienta escribe «Quiero entrar» al WhatsApp del centro y se le contesta con el código.
+async function enlaceWhatsApp() {
+  let url = "";
+  try { url = (await llamar("/api/clienta", "/info")).whatsapp_enlace; } catch { /* sin enlace */ }
+  return url ? el("a", { href: url, target: "_blank", rel: "noopener" }, "pídelo por WhatsApp escribiéndonos «Quiero entrar»") : "";
+}
+
 // Entrada
 function entrar(aviso = "") {
   const tel = el("input", { type: "tel", name: "telefono", autocomplete: "tel", inputmode: "tel", placeholder: "600 000 000",
@@ -45,6 +52,7 @@ function entrar(aviso = "") {
       campoCod.hidden = false; ir.hidden = false; cod.focus();
       pedir.textContent = "Enviar otro código";
       msg.textContent = "Si ese móvil está en nuestra agenda, te llega ahora un código por WhatsApp. Vale 10 minutos.";
+      msg.append(" ", await enlaceWhatsApp());
     } catch (e) { msg.className = "error"; msg.textContent = e.message; }
     setTimeout(() => { pedir.disabled = false; }, 45000);
   };
@@ -227,6 +235,7 @@ async function registro() {
     try {
       await llamar("/api/clienta", "/codigo-alta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ telefono: tel.value, web: trampa.value }) });
       pedir.textContent = "Enviar otro código"; cod.focus();
+      msg.append("Si no te llega, ", await enlaceWhatsApp());
     } catch (e) { msg.textContent = e.message; }
     setTimeout(() => { pedir.disabled = false; }, 45000);
   };

@@ -236,8 +236,8 @@ class PedirCodigo(BaseModel):
     web: str = ""
 
 
-def mandar_codigo(tel: str, wa: WhatsAppClient) -> None:
-    """Manda un código de 6 cifras por WhatsApp al móvil `tel` (ya normalizado), con sus límites."""
+def _ritmo(tel: str) -> tuple[float, list[float]]:
+    """Límites de peticiones de código por móvil: (ahora, envíos de la última hora). 429 si se pasa."""
     ahora = time.monotonic()
     previo = _codigos.get(tel)
     if previo and ahora - previo["enviado"] < CODIGO_ESPERA_S:
@@ -245,15 +245,42 @@ def mandar_codigo(tel: str, wa: WhatsAppClient) -> None:
     envios = [t for t in (previo or {}).get("envios", []) if ahora - t < 3600]
     if len(envios) >= CODIGO_POR_HORA:
         raise HTTPException(429, "Ya te hemos enviado varios códigos; prueba más tarde o llámanos al 954 42 48 13")
-    codigo = f"{secrets.randbelow(10**6):06d}"
+    return ahora, envios
+
+
+def _guardar_codigo(tel: str, codigo: str, ahora: float, envios: list[float]) -> None:
     sal = secrets.token_hex(8)
+    _codigos[tel] = {"hash": _hash(tel, codigo, sal), "sal": sal, "caduca": ahora + CODIGO_VALE_S,
+                     "fallos": 0, "enviado": ahora, "envios": envios + [ahora]}
+
+
+def mandar_codigo(tel: str, wa: WhatsAppClient) -> None:
+    """Manda un código de 6 cifras por WhatsApp al móvil `tel` (ya normalizado), con sus límites."""
+    ahora, envios = _ritmo(tel)
+    codigo = f"{secrets.randbelow(10**6):06d}"
     try:
         wa.enviar_codigo(tel, _plantilla_codigo(), codigo)
     except Exception:  # noqa: BLE001 - Meta rechaza números sin WhatsApp o plantilla sin aprobar
         log.exception("No se pudo enviar el código por WhatsApp")
         raise HTTPException(503, "No hemos podido enviarte el código por WhatsApp; llámanos al 954 42 48 13") from None
-    _codigos[tel] = {"hash": _hash(tel, codigo, sal), "sal": sal, "caduca": ahora + CODIGO_VALE_S,
-                     "fallos": 0, "enviado": ahora, "envios": envios + [ahora]}
+    _guardar_codigo(tel, codigo, ahora, envios)
+
+
+def codigo_por_mensaje(tel: str) -> str:
+    """Código para quien ha escrito «Quiero entrar» al WhatsApp del centro. Se contesta dentro de la ventana de
+    24 h (sin plantilla, sin coste): vale igual que el de la plantilla porque el móvil lo da WhatsApp."""
+    ahora, envios = _ritmo(tel)
+    codigo = f"{secrets.randbelow(10**6):06d}"
+    _guardar_codigo(tel, codigo, ahora, envios)
+    return codigo
+
+
+FRASE_ENTRAR = "quiero entrar"
+
+
+def es_peticion_de_codigo(texto: str) -> bool:
+    limpio = re.sub(r"[^a-z ]", "", _normalizar(texto or "")).strip()
+    return limpio == FRASE_ENTRAR
 
 
 @router.post("/codigo")
