@@ -27,7 +27,7 @@ def test_extraer_entrantes_y_ecos():
 
 def test_enviar_y_responder_desde_la_app(cliente_api):
     _, n, c = cliente_api
-    crear(c)
+    crear(c, rol="recepcion")
     h = entrar(c)
     n.registrar_whatsapp(telefono="ig:777", sentido="entrante", autor="clienta", texto="Hola", id_externo="m0",
                          nombre="eva.gil")

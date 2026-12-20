@@ -29,7 +29,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from . import facturas as fac
-from .api import Quien, nucleo_actual, sesion, solo_admin
+from .api import Quien, nucleo_actual, sesion, solo_admin, permiso
 from .buscador import cliente_claude
 from .informe_personal import rango as _rango_mes
 from .modelos import (AccesoPersonal, Ausencia, DocumentoBuzon, DocumentoPersonal, FacturaProveedor, Profesional, ahora)
@@ -390,7 +390,7 @@ def _extraer(lector, ini: int, fin: int) -> bytes:
 
 
 @router.post("/subir", status_code=201)
-async def subir(archivo: UploadFile = File(...), q: Quien = Depends(solo_admin), s: Session = Depends(sesion),
+async def subir(archivo: UploadFile = File(...), q: Quien = Depends(permiso("documentos")), s: Session = Depends(sesion),
                 n: Nucleo = Depends(nucleo_actual), claude: anthropic.Anthropic = Depends(cliente_claude)) -> dict:
     """Un archivo. Si es un PDF con varias páginas se separa en sus documentos y cada uno sigue su camino; la
     respuesta lleva entonces «documentos» (uno por cada parte) además de los datos del primero."""
@@ -422,7 +422,7 @@ async def subir(archivo: UploadFile = File(...), q: Quien = Depends(solo_admin),
 
 
 @router.get("")
-def listar(estado: str = "", ruta: str = "", s: Session = Depends(sesion), _: Quien = Depends(solo_admin)) -> list[dict]:
+def listar(estado: str = "", ruta: str = "", s: Session = Depends(sesion), _: Quien = Depends(permiso("documentos"))) -> list[dict]:
     consulta = select(DocumentoBuzon).order_by(DocumentoBuzon.id.desc()).limit(500)
     if ruta:
         consulta = consulta.where(DocumentoBuzon.ruta.startswith(ruta))
@@ -441,7 +441,7 @@ def _rango_trimestre(anio: int, trimestre: int) -> tuple[date, date]:
 
 
 @router.get("/gastos/{anio}/{trimestre}")
-def gastos_trimestre(anio: int, trimestre: int, s: Session = Depends(sesion), _: Quien = Depends(solo_admin)) -> dict:
+def gastos_trimestre(anio: int, trimestre: int, s: Session = Depends(sesion), _: Quien = Depends(permiso("documentos"))) -> dict:
     """Gasto del trimestre según las facturas confirmadas (base sin IVA), con el producto incluido, por categoría."""
     ini, fin = _rango_trimestre(anio, trimestre)
     por_cat: dict[str, float] = {}
@@ -471,7 +471,7 @@ def _zip(s: Session, n: Nucleo, docs: list[DocumentoBuzon], nombre: str, extra=N
 
 @router.get("/trimestre/{anio}/{trimestre}.zip")
 def trimestre_zip(anio: int, trimestre: int, s: Session = Depends(sesion), n: Nucleo = Depends(nucleo_actual),
-                  _: Quien = Depends(solo_admin)) -> Response:
+                  _: Quien = Depends(permiso("documentos"))) -> Response:
     """Gastos y Productos del trimestre en un ZIP para la gestoría; las compras de producto también van en Gastos."""
     _rango_trimestre(anio, trimestre)
     docs = [d for d in s.scalars(select(DocumentoBuzon).where(DocumentoBuzon.ruta.startswith(f"{anio}/T{trimestre}/"),
@@ -485,7 +485,7 @@ def trimestre_zip(anio: int, trimestre: int, s: Session = Depends(sesion), n: Nu
 
 @router.get("/anio/{anio}.zip")
 def anio_zip(anio: int, incluir_personal: bool = Query(default=False), s: Session = Depends(sesion),
-             n: Nucleo = Depends(nucleo_actual), _: Quien = Depends(solo_admin)) -> Response:
+             n: Nucleo = Depends(nucleo_actual), _: Quien = Depends(permiso("documentos"))) -> Response:
     """Carpetas anuales (Otros y, si se pide, Laboral con nóminas y bajas)."""
     docs = [d for d in s.scalars(select(DocumentoBuzon).where(DocumentoBuzon.ruta.startswith(f"{anio}/"), DocumentoBuzon.estado != "error"))
             if d.datos and not d.ruta.startswith(f"{anio}/T") and (incluir_personal or d.tipo not in PERSONAL)]
@@ -493,7 +493,7 @@ def anio_zip(anio: int, incluir_personal: bool = Query(default=False), s: Sessio
 
 
 @router.get("/{doc_id}/archivo")
-def archivo(doc_id: int, q: Quien = Depends(solo_admin), s: Session = Depends(sesion), n: Nucleo = Depends(nucleo_actual)) -> Response:
+def archivo(doc_id: int, q: Quien = Depends(permiso("documentos")), s: Session = Depends(sesion), n: Nucleo = Depends(nucleo_actual)) -> Response:
     d = _por_id(s, doc_id)
     if not d.datos:
         raise HTTPException(404, "El original no se guardó")
@@ -515,7 +515,7 @@ class Asignar(BaseModel):
 
 
 @router.post("/{doc_id}/asignar")
-def asignar(doc_id: int, d: Asignar, q: Quien = Depends(solo_admin), s: Session = Depends(sesion),
+def asignar(doc_id: int, d: Asignar, q: Quien = Depends(permiso("documentos")), s: Session = Depends(sesion),
             n: Nucleo = Depends(nucleo_actual), claude: anthropic.Anthropic = Depends(cliente_claude)) -> dict:
     """Completa lo que faltaba (tipo, de quién es, mes…) y vuelve a encaminar el documento."""
     doc = _por_id(s, doc_id)
@@ -553,7 +553,7 @@ def asignar(doc_id: int, d: Asignar, q: Quien = Depends(solo_admin), s: Session 
 
 
 @router.post("/{doc_id}/deshacer")
-def deshacer(doc_id: int, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+def deshacer(doc_id: int, _: Quien = Depends(permiso("documentos")), s: Session = Depends(sesion)) -> dict:
     """Quita un gasto confirmado solo por el buzón (no mueve stock) y deja el documento por revisar."""
     doc = _por_id(s, doc_id)
     f = s.get(FacturaProveedor, doc.ref_id) if doc.ref_tipo == "factura" and doc.ref_id else None
@@ -568,7 +568,7 @@ def deshacer(doc_id: int, _: Quien = Depends(solo_admin), s: Session = Depends(s
 
 
 @router.delete("/{doc_id}", status_code=204)
-def borrar(doc_id: int, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> Response:
+def borrar(doc_id: int, _: Quien = Depends(permiso("documentos")), s: Session = Depends(sesion)) -> Response:
     doc = _por_id(s, doc_id)
     if doc.ref_tipo and doc.estado == "hecho":
         raise HTTPException(409, "Ya está en su sitio (factura o perfil): bórralo allí, no desde el buzón")

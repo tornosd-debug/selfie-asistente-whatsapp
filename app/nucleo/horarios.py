@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from .api import Quien, sesion, solo_admin
+from .api import Quien, sesion, solo_admin, permiso
 from .modelos import Ausencia, Bloqueo, Cita, DiaEspecial, Horario, HorarioPlantilla, Profesional
 
 router = APIRouter(prefix="/api/v1", tags=["horarios"])
@@ -183,7 +183,7 @@ class DatosProfesional(BaseModel):
 
 
 @router.patch("/profesionales/{profesional_id}")
-def cambiar_profesional(profesional_id: int, d: DatosProfesional, _: Quien = Depends(solo_admin),
+def cambiar_profesional(profesional_id: int, d: DatosProfesional, _: Quien = Depends(permiso("horarios_editar")),
                         s: Session = Depends(sesion)) -> dict:
     """Dar de baja (o volver a dar de alta) a una profesional que ya no trabaja en el centro. No se borra:
     sus citas y ventas pasadas siguen a su nombre y las cifras cuadran. La copia de Koibox no la reactiva."""
@@ -237,7 +237,7 @@ def _limpiar_tramos(tramos: dict[str, list[list[str]]]) -> dict[str, list[list[s
 
 
 @router.put("/horarios/profesional/{profesional_id}")
-def guardar_semana(profesional_id: int, d: DatosSemana, _: Quien = Depends(solo_admin),
+def guardar_semana(profesional_id: int, d: DatosSemana, _: Quien = Depends(permiso("horarios_editar")),
                    s: Session = Depends(sesion)) -> dict:
     """Escribe los turnos de una profesional para una semana y, si se pide, para las siguientes (repetir).
     Una semana sin ningún turno es «libra toda la semana». No cambia las semanas anteriores."""
@@ -293,7 +293,7 @@ def listar_plantillas(s: Session = Depends(sesion)) -> list[dict]:
 
 
 @router.post("/horarios/plantillas")
-def guardar_plantilla(d: DatosPlantilla, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+def guardar_plantilla(d: DatosPlantilla, _: Quien = Depends(permiso("horarios_editar")), s: Session = Depends(sesion)) -> dict:
     """Guarda un horario semanal con nombre para repetirlo a futuro. Mismo nombre = lo actualiza."""
     nombre = d.nombre.strip()[:80]
     if not nombre:
@@ -309,7 +309,7 @@ def guardar_plantilla(d: DatosPlantilla, _: Quien = Depends(solo_admin), s: Sess
 
 
 @router.delete("/horarios/plantillas/{plantilla_id}")
-def borrar_plantilla(plantilla_id: int, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+def borrar_plantilla(plantilla_id: int, _: Quien = Depends(permiso("horarios_editar")), s: Session = Depends(sesion)) -> dict:
     p = s.get(HorarioPlantilla, plantilla_id)
     if p is None:
         raise HTTPException(404, "No existe")
@@ -342,7 +342,7 @@ def listar_ausencias(desde: date | None = None, hasta: date | None = None, s: Se
 
 
 @router.post("/ausencias")
-def crear_ausencia(d: DatosAusencia, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+def crear_ausencia(d: DatosAusencia, _: Quien = Depends(permiso("horarios_editar")), s: Session = Depends(sesion)) -> dict:
     """Marca días de vacaciones (u otra ausencia). Avisa de las citas que ya tiene esa profesional en esas fechas:
     no se mueven solas, hay que cambiarlas a otra empleada o avisar a la clienta."""
     if s.get(Profesional, d.profesional_id) is None:
@@ -362,7 +362,7 @@ def crear_ausencia(d: DatosAusencia, _: Quien = Depends(solo_admin), s: Session 
 
 
 @router.delete("/ausencias/{ausencia_id}")
-def borrar_ausencia(ausencia_id: int, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+def borrar_ausencia(ausencia_id: int, _: Quien = Depends(permiso("horarios_editar")), s: Session = Depends(sesion)) -> dict:
     a = s.get(Ausencia, ausencia_id)
     if a is None:
         raise HTTPException(404, "No existe")

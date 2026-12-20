@@ -50,7 +50,7 @@ def test_embudo(cliente_api):
 def test_resenas_y_ajustes(cliente_api):
     _, n, c = cliente_api
     ana, _ = _datos(n)
-    crear(c)
+    crear(c, rol="recepcion")
     yo = entrar(c)
     d = c.get("/api/v1/marketing/resenas", headers=yo).json()
     assert [x["nombre_pila"] for x in d["clientes"]] == ["Ana"]  # una vez aunque tenga dos citas; Lola sin móvil
@@ -69,7 +69,7 @@ def test_resenas_y_ajustes(cliente_api):
 def test_cumpleanos_proximos(cliente_api):
     _, n, c = cliente_api
     _datos(n)
-    crear(c)
+    crear(c, rol="recepcion")
     d = c.get("/api/v1/marketing/cumpleanos/proximos?dias=3", headers=entrar(c)).json()
     assert [(x["nombre_pila"], x["en_dias"]) for x in d["clientes"]] == [("Ana", 0)]
     assert d["clientes"][0]["anios"] == HOY.year - 1990 and "{nombre}" in d["texto"]
@@ -77,7 +77,7 @@ def test_cumpleanos_proximos(cliente_api):
 
 def test_tarjetas_regalo(cliente_api):
     _, _, c = cliente_api
-    crear(c)
+    crear(c, rol="recepcion")
     yo = entrar(c)
     t = c.post("/api/v1/marketing/tarjetas", headers=yo, json={"importe": "50", "de": "Juan", "para": "Marta",
                                                                 "movil_para": "600111222"}).json()

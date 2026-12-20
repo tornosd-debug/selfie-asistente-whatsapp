@@ -185,7 +185,7 @@ function turnoHtml(t, i) {
 
 async function cargarAusencias() {
   const caja = $("#ausencias");
-  if (!esAdmin()) { caja.hidden = true; return; }
+  if (!puedeHorarios()) { caja.hidden = true; return; }
   caja.hidden = false;
   let lista;
   try { lista = await api("/ausencias"); } catch (err) { caja.hidden = false; return error(caja, err); }

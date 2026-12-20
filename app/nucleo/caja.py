@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from .api import Quien, quien, sesion, solo_admin
+from .api import Quien, quien, sesion, solo_admin, permiso
 from .estadisticas import UVA, es_uva
 from .modelos import CierreCaja, Clienta, LineaVenta, MovimientoCaja, Venta
 
@@ -133,7 +133,7 @@ def _cierres_hasta(s: Session, hasta: date) -> list[CierreCaja]:
 
 # --- Días de caja ----------------------------------------------------------------------
 
-@router.get("/caja/dias")
+@router.get("/caja/dias", dependencies=[Depends(permiso("caja"))])
 def dias(desde: date | None = None, hasta: date | None = None, s: Session = Depends(sesion),
          _: Quien = Depends(quien)) -> dict:
     hoy = datetime.now(ZONA).date()
@@ -165,7 +165,7 @@ def dias(desde: date | None = None, hasta: date | None = None, s: Session = Depe
 
 @router.get("/caja/dias/exportar")
 def exportar_dias(desde: date | None = None, hasta: date | None = None, s: Session = Depends(sesion),
-                  q: Quien = Depends(solo_admin)) -> StreamingResponse:
+                  q: Quien = Depends(permiso("cifras"))) -> StreamingResponse:
     datos = dias(desde, hasta, s, q)
     salida = io.StringIO()
     w = csv.writer(salida, delimiter=";")
@@ -190,7 +190,7 @@ def _mov(m: MovimientoCaja) -> dict:
             "de_olivia": m.origen == "olivia"}
 
 
-@router.get("/caja/dia/{fecha}")
+@router.get("/caja/dia/{fecha}", dependencies=[Depends(permiso("caja"))])
 def resumen_dia(fecha: date, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     movs = _movimientos(s, fecha, fecha)
     c = _cuentas(movs, _inicial(fecha, _cierres_hasta(s, fecha)))
@@ -237,7 +237,7 @@ class MovimientoNuevo(BaseModel):
     importe: Decimal = Field(gt=0, le=100000)
 
 
-@router.post("/caja/movimientos", status_code=201)
+@router.post("/caja/movimientos", status_code=201, dependencies=[Depends(permiso("caja"))])
 def nuevo_movimiento(datos: MovimientoNuevo, s: Session = Depends(sesion), q: Quien = Depends(quien)) -> dict:
     hoy = datetime.now(ZONA)
     d = datos.fecha or hoy.date()
@@ -252,7 +252,7 @@ def nuevo_movimiento(datos: MovimientoNuevo, s: Session = Depends(sesion), q: Qu
     return _mov(m)
 
 
-@router.delete("/caja/movimientos/{mid}", status_code=204)
+@router.delete("/caja/movimientos/{mid}", status_code=204, dependencies=[Depends(permiso("caja"))])
 def borrar_movimiento(mid: int, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> None:
     m = s.get(MovimientoCaja, mid)
     if m is None:
@@ -284,7 +284,7 @@ class CierreDatos(BaseModel):
     observaciones: str = Field("", max_length=2000)
 
 
-@router.put("/caja/cierre/{fecha}")
+@router.put("/caja/cierre/{fecha}", dependencies=[Depends(permiso("caja"))])
 def guardar_cierre(fecha: date, datos: CierreDatos, s: Session = Depends(sesion), q: Quien = Depends(quien)) -> dict:
     if any(k not in BILLETES or not 0 <= v <= 100000 for k, v in datos.recuento.items()):
         raise HTTPException(422, "Recuento de billetes y monedas no válido")
@@ -311,7 +311,7 @@ def guardar_cierre(fecha: date, datos: CierreDatos, s: Session = Depends(sesion)
 
 # --- Buscar movimientos ---------------------------------------------------------------------
 
-@router.get("/caja/movimientos")
+@router.get("/caja/movimientos", dependencies=[Depends(permiso("caja"))])
 def buscar_movimientos(desde: date | None = None, hasta: date | None = None, tipo: list[str] = Query(default=[]),
                        importe_min: float | None = None, importe_max: float | None = None,
                        forma_pago: list[str] = Query(default=[]), pagina: int = Query(1, ge=1),
@@ -395,7 +395,7 @@ ORDENES = {"ticket": Venta.ticket, "fecha": Venta.fecha, "total": Venta.total, "
            "forma_pago": Venta.forma_pago}
 
 
-@router.get("/caja/ventas")
+@router.get("/caja/ventas", dependencies=[Depends(permiso("caja"))])
 def buscar_ventas(ticket: str | None = None, desde: date | None = None, hasta: date | None = None,
                   importe_min: float | None = None, importe_max: float | None = None,
                   empleado_id: list[int] = Query(default=[]), nombre: str | None = None, apellido1: str | None = None,
@@ -428,7 +428,7 @@ def exportar_ventas(ticket: str | None = None, desde: date | None = None, hasta:
                     categoria: list[str] = Query(default=[]), servicio_id: list[int] = Query(default=[]),
                     concepto: str | None = None, pagado: str | None = None, forma_pago: list[str] = Query(default=[]),
                     origen: str | None = None, s: Session = Depends(sesion),
-                    _: Quien = Depends(solo_admin)) -> StreamingResponse:
+                    _: Quien = Depends(permiso("cifras"))) -> StreamingResponse:
     hoy = datetime.now(ZONA).date()
     if desde is None and hasta is None:
         desde, hasta = hoy - timedelta(days=90), hoy
@@ -447,7 +447,7 @@ def exportar_ventas(ticket: str | None = None, desde: date | None = None, hasta:
                              headers={"Content-Disposition": 'attachment; filename="ventas.csv"'})
 
 
-@router.get("/caja/ventas/{vid}")
+@router.get("/caja/ventas/{vid}", dependencies=[Depends(permiso("caja"))])
 def ver_venta(vid: int, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     v = s.scalar(select(Venta).options(selectinload(Venta.lineas).selectinload(LineaVenta.realizada_por),
                                        selectinload(Venta.clienta), selectinload(Venta.cobrada_por))
@@ -463,7 +463,7 @@ def ver_venta(vid: int, s: Session = Depends(sesion), _: Quien = Depends(quien))
             "pagos": [{"forma_pago": p.forma_pago, "importe": _e(p.importe)} for p in pagos]}
 
 
-@router.get("/caja/opciones")
+@router.get("/caja/opciones", dependencies=[Depends(permiso("caja"))])
 def opciones(s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     """Listas para los filtros: formas de pago y categorías que existen en las ventas."""
     formas = sorted({_forma(f) for f in s.scalars(select(Venta.forma_pago).distinct()) if f} |

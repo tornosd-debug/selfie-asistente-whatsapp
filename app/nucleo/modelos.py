@@ -486,7 +486,7 @@ class Sincronizacion(Base):
 
 # --- Equipo: quién entra en la app ----------------------------------------
 
-ROLES = ("admin", "empleada")
+ROLES = ("admin", "encargada", "recepcion", "empleada")  # qué puede cada una: permisos.py
 
 
 class Usuaria(Base):

@@ -30,7 +30,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import condiciones_pago
-from .api import Quien, nucleo_actual, quien, sesion, solo_admin
+from .api import Quien, nucleo_actual, quien, sesion, solo_admin, permiso
 from .modelos import Clienta, PagoRedsys, Servicio
 
 try:  # cryptography ≥ 43 movió 3DES a «decrepit»
@@ -131,13 +131,13 @@ def _ver(p: PagoRedsys, cfg: Config) -> dict:
             "excepcion": p.excepcion, "excepcion_motivo": p.excepcion_motivo, "excepcion_por": p.excepcion_por, "enlace": f"{cfg.url_publica}/pagar/{p.token}"}
 
 
-@router.get("/api/v1/pagos/estado")
+@router.get("/api/v1/pagos/estado", dependencies=[Depends(permiso("cobrar"))])
 def estado(_: Quien = Depends(quien)) -> dict:
     c = Config()
     return {"configurado": c.lista, "entorno": c.entorno, "terminal": c.terminal}
 
 
-@router.get("/api/v1/pagos/senal")
+@router.get("/api/v1/pagos/senal", dependencies=[Depends(permiso("cobrar"))])
 def senal(servicio_id: int, _: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
     """Señal que corresponde a un servicio según la regla (porcentaje del precio en tratamientos largos)."""
     sv = s.get(Servicio, servicio_id)
@@ -147,7 +147,7 @@ def senal(servicio_id: int, _: Quien = Depends(quien), s: Session = Depends(sesi
             "senal": condiciones_pago.senal_cent(sv.precio, sv.duracion_min) / 100, "regla": condiciones_pago.reglas()}
 
 
-@router.post("/api/v1/pagos", status_code=201)
+@router.post("/api/v1/pagos", status_code=201, dependencies=[Depends(permiso("cobrar"))])
 def crear(datos: PagoIn, q: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
     cfg = Config()
     if not cfg.lista:
@@ -187,7 +187,7 @@ def excepcion(pago_id: int, datos: ExcepcionIn, q: Quien = Depends(solo_admin), 
     return _ver(p, Config())
 
 
-@router.get("/api/v1/pagos")
+@router.get("/api/v1/pagos", dependencies=[Depends(permiso("cobrar"))])
 def listar(_: Quien = Depends(quien), s: Session = Depends(sesion), clienta_id: int | None = None) -> list[dict]:
     cfg = Config()
     consulta = select(PagoRedsys).order_by(PagoRedsys.id.desc()).limit(200)

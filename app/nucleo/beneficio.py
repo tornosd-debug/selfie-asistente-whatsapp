@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from .api import Quien, sesion, solo_admin
+from .api import Quien, sesion, solo_admin, permiso
 from .caja import CERO, ZONA, _e, _inicio
 from .modelos import AjustesBeneficio, Cita, DiaEspecial, EstadoCita, GastoNegocio, MovimientoCaja, Venta
 
@@ -163,14 +163,14 @@ def _datos_gastos(s: Session) -> dict:
 
 
 @router.get("/caja/gastos")
-def ver_gastos(s: Session = Depends(sesion), _: Quien = Depends(solo_admin)) -> dict:
+def ver_gastos(s: Session = Depends(sesion), _: Quien = Depends(permiso("cifras"))) -> dict:
     datos = _datos_gastos(s)
     s.commit()
     return datos
 
 
 @router.put("/caja/gastos")
-def guardar_gastos(datos: GastosDatos, s: Session = Depends(sesion), _: Quien = Depends(solo_admin)) -> dict:
+def guardar_gastos(datos: GastosDatos, s: Session = Depends(sesion), _: Quien = Depends(permiso("cifras"))) -> dict:
     if any(not 0 <= d <= 6 for d in datos.dias_abiertos):
         raise HTTPException(422, "Días de la semana del 0 (lunes) al 6 (domingo)")
     a = _ajustes(s)
@@ -416,12 +416,12 @@ def _lista_calendario(s: Session) -> dict:
 
 
 @router.get("/caja/calendario")
-def ver_calendario(s: Session = Depends(sesion), _: Quien = Depends(solo_admin)) -> dict:
+def ver_calendario(s: Session = Depends(sesion), _: Quien = Depends(permiso("cifras"))) -> dict:
     return _lista_calendario(s)
 
 
 @router.put("/caja/calendario")
-def guardar_calendario(datos: CalendarioDatos, s: Session = Depends(sesion), _: Quien = Depends(solo_admin)) -> dict:
+def guardar_calendario(datos: CalendarioDatos, s: Session = Depends(sesion), _: Quien = Depends(permiso("cifras"))) -> dict:
     if any(bool(d.fecha) == bool(d.mes_dia) for d in datos.dias):
         raise HTTPException(422, "Cada día lleva una fecha o un día del año («12-24»), no las dos cosas")
     for d in s.scalars(select(DiaEspecial)):
@@ -439,7 +439,7 @@ def guardar_calendario(datos: CalendarioDatos, s: Session = Depends(sesion), _: 
 
 @router.get("/caja/beneficio")
 def beneficio(fecha: date | None = None, vista: str = "dia", s: Session = Depends(sesion),
-              _: Quien = Depends(solo_admin)) -> dict:
+              _: Quien = Depends(permiso("cifras"))) -> dict:
     """Beneficio real de un día, de su semana (lunes..ese día) o de su mes (día 1..ese día), y la marcha del mes."""
     fecha = fecha or datetime.now(ZONA).date()
     desde = {"dia": fecha, "semana": fecha - timedelta(days=fecha.weekday()), "mes": fecha.replace(day=1)}.get(vista)

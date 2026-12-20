@@ -12,7 +12,7 @@ const DIAS_SEMANA = ["L", "M", "X", "J", "V", "S", "D"];
   const cargarCaja = CARGAR_VISTA.caja;
   CARGAR_VISTA.caja = () => {
     cargarCaja();
-    if (estado.yo?.rol === "admin") cargarBeneficio();
+    if (tienePermiso("cifras")) cargarBeneficio();
     else $("#bf-panel").hidden = true;
   };
 })();

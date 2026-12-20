@@ -213,13 +213,14 @@
         <thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Agenda</th><th>Datos de salud</th><th>Último acceso</th><th></th></tr></thead>
         <tbody id="usuarias"></tbody>
       </table>
+      <ul id="perfiles-ayuda" class="nota"></ul>
       <form id="form-usuaria" class="tarjeta nueva-usuaria">
         <h3>Nueva cuenta</h3>
         <label>Nombre <input name="nombre" required maxlength="80"></label>
         <label>Usuario <input name="usuario" required pattern="[a-z0-9._\-]+" title="Minúsculas, números, punto o guion" autocapitalize="none"></label>
         <label>Clave (mínimo 8) <input name="clave" type="password" minlength="8" required autocomplete="new-password"></label>
         <label>Rol
-          <select name="rol"><option value="empleada">Empleada</option><option value="admin">Administración</option></select>
+          <select name="rol"><option value="empleada">Empleada</option><option value="recepcion">Recepción</option><option value="encargada">Encargada</option><option value="admin">Propietaria</option></select>
         </label>
         <label>Su agenda <select name="profesional_id" id="sel-profesional"><option value="">Ninguna</option></select></label>
         <label class="casilla"><input type="checkbox" name="ve_datos_salud"> Puede ver información clínica</label>

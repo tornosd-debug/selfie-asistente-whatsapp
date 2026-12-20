@@ -32,7 +32,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..config import Settings
-from .api import Quien, sesion, solo_admin
+from .api import Quien, sesion, solo_admin, permiso
 from .buscador import MAX_VUELTAS, ZONA, _limitar, cliente_claude
 from .estadisticas import YA_NO, _importe, _local, _rango, clientas_perdidas, cumpleanos, es_uva
 from .modelos import Cita, FlowwwLinea, LineaVenta, Profesional, Venta
@@ -479,7 +479,7 @@ class ExcelPedido(BaseModel):
 
 
 @router.post("/consultas/excel")
-def excel(p: ExcelPedido, _: Quien = Depends(solo_admin)) -> Response:
+def excel(p: ExcelPedido, _: Quien = Depends(permiso("cifras"))) -> Response:
     """Pasa a .xlsx la tabla que la pantalla ya tiene (sin volver a consultar ni a gastar IA)."""
     for f in p.filas:
         if len(f) > len(p.columnas):
@@ -574,7 +574,7 @@ def responder(s: Session, q: Quien, c: Consulta, claude: anthropic.Anthropic, mo
 
 
 @router.post("/consultas")
-def consultar(c: Consulta, q: Quien = Depends(solo_admin), s: Session = Depends(sesion),
+def consultar(c: Consulta, q: Quien = Depends(permiso("cifras")), s: Session = Depends(sesion),
               claude: anthropic.Anthropic = Depends(cliente_claude)) -> dict:
     _limitar(f"consultas-{q.usuaria_id}")
     modelo = os.environ.get("CONSULTAS_MODEL") or os.environ.get("CLAUDE_MODEL", Settings.claude_model)

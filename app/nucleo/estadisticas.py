@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from .api import Quien, sesion, solo_admin
+from .api import Quien, sesion, solo_admin, permiso
 from .modelos import Cita, Clienta, Profesional, Venta
 from .nuevas import es_de_olivia
 
@@ -134,7 +134,7 @@ def _cifras(s: Session, desde: date, hasta: date, con_iva: bool = True) -> dict:
 
 @router.get("/estadisticas")
 def estadisticas(desde: date | None = None, hasta: date | None = None, comparar: bool = True, con_iva: bool = True,
-                 _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+                 _: Quien = Depends(permiso("cifras")), s: Session = Depends(sesion)) -> dict:
     """Por defecto, el mes en curso. Con `comparar`, el mismo periodo del año anterior al lado."""
     hoy = date.today()
     desde = desde or hoy.replace(day=1)
@@ -154,7 +154,7 @@ def estadisticas(desde: date | None = None, hasta: date | None = None, comparar:
 
 @router.get("/marketing/clientas-perdidas")
 def clientas_perdidas(meses: int = Query(default=6, ge=2, le=36), minimo_visitas: int = Query(default=2, ge=1, le=50),
-                      limite: int = Query(default=300, ge=1, le=2000), _: Quien = Depends(solo_admin),
+                      limite: int = Query(default=300, ge=1, le=2000), _: Quien = Depends(permiso("cifras")),
                       s: Session = Depends(sesion)) -> dict:
     """Clientas que venían (al menos `minimo_visitas` tickets) y llevan `meses` sin volver. Solo la lista:
     OlivIA no les escribe; una campaña la aprueba david (fase 6)."""
@@ -175,7 +175,7 @@ def clientas_perdidas(meses: int = Query(default=6, ge=2, le=36), minimo_visitas
 
 
 @router.get("/marketing/cumpleanos")
-def cumpleanos(mes: int | None = Query(default=None, ge=1, le=12), _: Quien = Depends(solo_admin),
+def cumpleanos(mes: int | None = Query(default=None, ge=1, le=12), _: Quien = Depends(permiso("cifras")),
                s: Session = Depends(sesion)) -> list[dict]:
     mes = mes or date.today().month
     lista = [c for c in s.scalars(select(Clienta).where(Clienta.fecha_nacimiento.is_not(None),

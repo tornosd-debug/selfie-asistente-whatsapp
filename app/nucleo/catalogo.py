@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from .api import Quien, quien, sesion, solo_admin
+from .api import Quien, quien, sesion, solo_admin, permiso
 from .modelos import (Categoria, EscandalloServicio, FaseServicio, MovimientoStock, Producto, Profesional, Recurso,
                       Servicio)
 
@@ -166,7 +166,7 @@ def _aplicar_servicio(s: Session, x: Servicio, d: DatosServicio) -> None:
 
 
 @router.post("/catalogo/servicios", status_code=201)
-def crear_servicio(d: DatosServicio, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+def crear_servicio(d: DatosServicio, _: Quien = Depends(permiso("catalogo_editar")), s: Session = Depends(sesion)) -> dict:
     """Servicio nuevo, propio de OlivIA, con al menos una fase."""
     if not d.nombre or not d.fases:
         raise HTTPException(400, "Falta el nombre y al menos una fase")
@@ -178,7 +178,7 @@ def crear_servicio(d: DatosServicio, _: Quien = Depends(solo_admin), s: Session 
 
 
 @router.patch("/catalogo/servicios/{servicio_id}")
-def cambiar_servicio(servicio_id: int, d: DatosServicio, _: Quien = Depends(solo_admin),
+def cambiar_servicio(servicio_id: int, d: DatosServicio, _: Quien = Depends(permiso("catalogo_editar")),
                      s: Session = Depends(sesion)) -> dict:
     x = s.get(Servicio, servicio_id)
     if x is None:
@@ -217,7 +217,7 @@ def texto_web_para(nombre: str, reglas: list[dict]) -> str | None:
 
 
 @router.post("/catalogo/textos-web/rellenar")
-def rellenar_textos_web(aplicar: bool = False, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+def rellenar_textos_web(aplicar: bool = False, _: Quien = Depends(permiso("catalogo_editar")), s: Session = Depends(sesion)) -> dict:
     """Rellena el texto web de los servicios que lo tienen vacío con los textos de la web nueva. Nunca pisa uno ya escrito.
     Sin aplicar=true solo enseña qué haría."""
     reglas = json.loads(TEXTOS_WEB.read_text(encoding="utf-8"))
@@ -249,7 +249,7 @@ class DatosCategoria(BaseModel):
 
 
 @router.patch("/categorias/{categoria_id}")
-def cambiar_categoria(categoria_id: int, d: DatosCategoria, _: Quien = Depends(solo_admin),
+def cambiar_categoria(categoria_id: int, d: DatosCategoria, _: Quien = Depends(permiso("catalogo_editar")),
                       s: Session = Depends(sesion)) -> dict:
     """El color de la familia, con el que se pintan sus citas en la agenda. La copia de Koibox no lo toca."""
     c = s.get(Categoria, categoria_id)
@@ -314,7 +314,7 @@ def _aplicar(p: Producto, d: DatosProducto) -> None:
 
 
 @router.post("/productos", status_code=201)
-def crear_producto(d: DatosProducto, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+def crear_producto(d: DatosProducto, _: Quien = Depends(permiso("catalogo_editar")), s: Session = Depends(sesion)) -> dict:
     if not d.nombre:
         raise HTTPException(400, "Falta el nombre")
     p = Producto(nombre="", precio=Decimal("0"), existencias=0)
@@ -325,7 +325,7 @@ def crear_producto(d: DatosProducto, _: Quien = Depends(solo_admin), s: Session 
 
 
 @router.patch("/productos/{producto_id}")
-def cambiar_producto(producto_id: int, d: DatosProducto, _: Quien = Depends(solo_admin),
+def cambiar_producto(producto_id: int, d: DatosProducto, _: Quien = Depends(permiso("catalogo_editar")),
                      s: Session = Depends(sesion)) -> dict:
     p = s.get(Producto, producto_id)
     if p is None:
