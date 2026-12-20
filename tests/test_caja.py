@@ -229,3 +229,17 @@ def test_caja2_extracciones_y_adelantos(cliente_api):
     assert c.get("/api/v1/caja2/adelantos", params={"pendientes": True}, headers=ADMIN).json()["meses"] == []
     assert c.delete(f"/api/v1/caja2/extracciones/{ad.json()['id']}", headers=ADMIN).status_code == 409
     assert c.delete(f"/api/v1/caja2/extracciones/{pago.json()['id']}", headers=ADMIN).status_code == 204
+
+
+def test_caja2_a_banco_marca_varios_dias(cliente_api):
+    _, n, c = cliente_api
+    _copiar(n, FakeKoiboxCaja())
+    teorico = c.get(f"/api/v1/caja/dia/{D}", headers=ADMIN).json()["arqueo"]["efectivo_teorico"]
+    c.put(f"/api/v1/caja/cierre/{D}", json={"tarjeta_real": 60, "siguiente_jornada": 100, "recuento": {"50": 2},
+                                             "retirada": teorico - 100}, headers=ADMIN)
+    sid = c.get("/api/v1/caja2", headers=ADMIN).json()["sobres_pendientes"][0]["id"]
+    assert c.post("/api/v1/caja2/banco", json={"sobre_ids": [sid + 99]}, headers=ADMIN).status_code == 404
+    r = c.post("/api/v1/caja2/banco", json={"sobre_ids": [sid]}, headers=ADMIN)
+    assert r.status_code == 200 and r.json()["sobres"] == 1 and r.json()["importe"] == round(teorico - 100, 2)
+    assert c.get("/api/v1/caja2", headers=ADMIN).json()["sobres_pendientes"] == []
+    assert c.post("/api/v1/caja2/banco", json={"sobre_ids": [sid]}, headers=ADMIN).status_code == 409

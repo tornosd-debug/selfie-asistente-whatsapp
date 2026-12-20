@@ -380,12 +380,16 @@ async function abrirCaja2() {
         <button type="submit">💾 Apuntar</button></form>` : ""}
       ${puede ? `<h4>Pagar o dar un adelanto con el efectivo de caja 2</h4>
       <form id="cj-form-extraccion" class="cj-form">
-        <label>Motivo <select name="motivo"><option value="pago">Pago (proveedor, gasto…)</option><option value="adelanto">Adelanto a una trabajadora</option></select></label>
+        <label>Motivo <select name="motivo"><option value="pago">Pago (proveedor, gasto…)</option><option value="adelanto">Adelanto a una trabajadora</option><option value="banco">A banco (elegir los días de sobres)</option></select></label>
         <label class="cj-ext-adelanto" hidden>Trabajadora <select name="profesional_id">${r.trabajadoras.map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join("")}</select></label>
         <label class="cj-ext-adelanto" hidden>Se resta en la nómina de <input type="month" name="mes_descuento" value="${hoyISO().slice(0, 7)}"></label>
+        <fieldset class="cj-ext-banco" hidden><legend>Marca los días de sobres que llevas al banco</legend>
+          ${r.sobres_pendientes.length ? r.sobres_pendientes.map((m) => `<label><input type="checkbox" data-sobre="${m.id}"> ${esc(fechaCaja(m.fecha))} · <b>${euros(m.pendiente)}</b></label>`).join("<br>")
+            : `<span class="vacio">No hay sobres pendientes.</span>`}
+          <p>Total marcado: <b class="cj-banco-total">0,00 €</b></p></fieldset>
         <label>Fecha <input type="date" name="fecha" value="${hoyISO()}" required></label>
-        <label>Importe (€) <input type="number" name="importe" min="0.01" step="0.01" required></label>
-        <label>Descripción <input name="descripcion" maxlength="300" placeholder="Opcional"></label>
+        <label class="cj-ext-dinero">Importe (€) <input type="number" name="importe" min="0.01" step="0.01"></label>
+        <label class="cj-ext-dinero">Descripción <input name="descripcion" maxlength="300" placeholder="Opcional"></label>
         <p class="error cj-err-ext" role="alert"></p>
         <button type="submit">💾 Sacar</button></form>` : ""}
       ${(() => {
@@ -419,11 +423,30 @@ async function abrirCaja2() {
       api(`/caja2/adelantos/${b.dataset.descontado}/descontado`, { method: "PUT", body: JSON.stringify({ descontado: b.dataset.valor === "1" }) }))));
     const ext = $("#cj-form-extraccion", caja);
     if (ext) {
-      const mostrar = () => $$(".cj-ext-adelanto", ext).forEach((x) => { x.hidden = ext.motivo.value !== "adelanto"; });
+      const mostrar = () => {
+        const banco = ext.motivo.value === "banco";
+        $$(".cj-ext-adelanto", ext).forEach((x) => { x.hidden = ext.motivo.value !== "adelanto"; });
+        $(".cj-ext-banco", ext).hidden = !banco;
+        $$(".cj-ext-dinero", ext).forEach((x) => { x.hidden = banco; });
+        ext.importe.required = !banco;
+      };
+      const marcados = () => $$("[data-sobre]:checked", ext).map((i) => Number(i.dataset.sobre));
+      ext.addEventListener("change", (e) => {
+        if (e.target.matches("[data-sobre]")) {
+          const suma = r.sobres_pendientes.filter((m) => marcados().includes(m.id)).reduce((a, m) => a + m.pendiente, 0);
+          $(".cj-banco-total", ext).textContent = euros(Math.round(suma * 100) / 100);
+        }
+      });
       ext.motivo.addEventListener("change", mostrar);
       mostrar();
       ext.addEventListener("submit", (e) => {
         e.preventDefault();
+        if (ext.motivo.value === "banco") {
+          const ids = marcados();
+          if (!ids.length) { $(".cj-err-ext", caja).textContent = "Marca al menos un día de sobres."; return; }
+          accion(() => api("/caja2/banco", { method: "POST", body: JSON.stringify({ sobre_ids: ids, fecha: ext.fecha.value }) }), ".cj-err-ext");
+          return;
+        }
         const adelanto = ext.motivo.value === "adelanto";
         accion(() => api("/caja2/extracciones", { method: "POST", body: JSON.stringify({
           motivo: ext.motivo.value, fecha: ext.fecha.value, importe: Number(ext.importe.value), descripcion: ext.descripcion.value,
