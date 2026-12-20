@@ -4,26 +4,45 @@
   "use strict";
   const TIPOS_DOC = { baja: "Parte de baja", alta: "Parte de alta", justificante: "Justificante", nomina: "Nómina", contrato: "Contrato", otro: "Otro" };
   const TIPOS_AUS = { vacaciones: "Vacaciones", asuntos: "Asuntos propios", baja: "Baja", otro: "Ausente" };
-  const per = { id: null, anio: null };
+  const FILTROS = { activas: "Activas", inactivas: "No activas", todas: "Todas" };
+  const guardado = localStorage.getItem("olivia-personal-filtro");
+  const per = { id: null, anio: null, filtro: guardado in FILTROS ? guardado : "activas" };
   const admin = () => estado.yo && estado.yo.rol === "admin";
   const dia = (iso) => (iso ? new Date(iso + "T12:00:00").toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" }) : "");
   const kb = (b) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
+  // Administración: «Personal» es una pestaña más de Configuración. Una empleada con agenda asignada sigue viendo
+  // «Mi perfil» en el menú.
   const nav = $(".barra nav");
   const boton = document.createElement("button");
   boton.dataset.vista = "personal";
   boton.hidden = true;
   boton.addEventListener("click", () => irA("personal"));
   nav.insertBefore(boton, $("#nav-equipo"));
+  const pestana = (activa) => `<button class="secundario${activa ? " activa" : ""}" data-config="personal" data-solo-propietaria>Personal</button>`;
+  for (const v of ["equipo", "catalogo", "horarios"]) {
+    const tira = $(`#vista-${v} .config-pestanas`);
+    if (!tira) continue;
+    tira.insertAdjacentHTML("beforeend", pestana(false));
+    tira.lastElementChild.addEventListener("click", () => irA("personal"));
+  }
   const sincronizar = () => {
     const y = estado.yo;
-    boton.hidden = !y || !(y.rol === "admin" || y.profesional_id);
-    boton.textContent = y && y.rol === "admin" ? "Personal" : "Mi perfil";
+    const propietaria = Boolean(y && y.rol === "admin");
+    boton.hidden = !y || propietaria || !y.profesional_id;
+    boton.textContent = "Mi perfil";
+    $("#nav-equipo").dataset.tambien = "catalogo bonos horarios tickets" + (propietaria ? " personal" : "");
+    $$("[data-solo-propietaria]").forEach((b) => { b.hidden = !propietaria; });
   };
   new MutationObserver(sincronizar).observe($("#quien"), { childList: true, characterData: true, subtree: true });
-  sincronizar();
 
-  $("#app").insertAdjacentHTML("beforeend", `<section id="vista-personal" class="vista modulo personal" hidden><div id="personal-caja"></div></section>`);
+  $("#app").insertAdjacentHTML("beforeend", `<section id="vista-personal" class="vista modulo personal" hidden><div class="pestanas config-pestanas">
+    <button class="secundario" data-config="equipo" data-solo-propietaria>Equipo e importación</button>
+    <button class="secundario" data-config="catalogo" data-solo-propietaria>Catálogo</button>
+    <button class="secundario" data-config="horarios" data-solo-propietaria>Horarios</button>
+    ${pestana(true)}</div><div id="personal-caja"></div></section>`);
+  $$("#vista-personal [data-config]").forEach((b) => b.addEventListener("click", () => irA(b.dataset.config)));
+  sincronizar();
   CARGAR_VISTA.personal = () => {
     if (!admin() && estado.yo.profesional_id) per.id = estado.yo.profesional_id;
     return per.id ? perfil() : lista();
@@ -34,17 +53,25 @@
     const caja = $("#personal-caja");
     let filas;
     try { filas = await api("/personal"); } catch (err) { caja.innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
+    const visibles = filas.filter((f) => per.filtro === "todas" || (per.filtro === "activas") === f.activa);
     caja.innerHTML = `
       <h2>Personal</h2>
       <p class="nota">Vacaciones, asuntos propios, bajas y documentos de cada trabajadora. Los días son naturales del año en curso.</p>
-      <div class="pers-lista">${filas.map((f) => `
+      <div class="pestanas pers-filtro">${Object.entries(FILTROS).map(([k, t]) =>
+        `<button type="button" class="secundario${per.filtro === k ? " activa" : ""}" data-filtro="${k}">${t} (${filas.filter((f) => k === "todas" || (k === "activas") === f.activa).length})</button>`).join("")}</div>
+      <div class="pers-lista">${visibles.map((f) => `
         <button type="button" class="tarjeta pers-tarjeta ${f.activa ? "" : "pers-inactiva"}" data-prof="${f.profesional_id}">
           <b>${esc(f.nombre)}</b>${f.activa ? "" : ` <small class="nota">no activa</small>`}${f.puesto ? `<em>${esc(f.puesto)}</em>` : ""}
           <span>Vacaciones: ${f.vacaciones_usadas} de ${f.dias_vacaciones} días</span>
           <span>Asuntos propios: ${f.asuntos_usados} de ${f.dias_asuntos}</span>
           ${f.baja ? `<span class="pers-baja">Baja este año: ${f.baja} días</span>` : ""}
           <small class="nota">${f.documentos} documento${f.documentos === 1 ? "" : "s"}</small>
-        </button>`).join("") || `<p class="nota">No hay trabajadoras activas.</p>`}</div>`;
+        </button>`).join("") || `<p class="nota">${per.filtro === "inactivas" ? "No hay trabajadoras no activas." : "No hay trabajadoras en esta lista."}</p>`}</div>`;
+    $$("[data-filtro]", caja).forEach((b) => b.addEventListener("click", () => {
+      per.filtro = b.dataset.filtro;
+      localStorage.setItem("olivia-personal-filtro", per.filtro);
+      lista();
+    }));
     $$("[data-prof]", caja).forEach((b) => b.addEventListener("click", () => { per.id = +b.dataset.prof; perfil(); }));
   }
 

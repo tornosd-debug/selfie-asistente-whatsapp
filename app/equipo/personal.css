@@ -16,3 +16,4 @@
 .pers-informe td.der { text-align: right; white-space: nowrap; }
 .pers-ok { color: #2f7d4f; } .pers-mal { color: #b3392f; }
 .pers-inactiva { opacity: .6; }
+.pers-filtro { margin: .6rem 0 1rem; }
