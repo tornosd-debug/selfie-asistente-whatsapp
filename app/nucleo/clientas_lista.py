@@ -155,7 +155,7 @@ def _fila(c: Clienta, ingresos, tickets, ultima, primera=None, deuda=None) -> di
                                                        and float(ingresos or 0) < GASTO_MINIMO)
     return {"id": c.id, "nombre": c.nombre, "apellido1": c.apellido1, "apellido2": c.apellido2,
             "nombre_completo": c.nombre_completo, "movil": c.movil, "fijo": c.fijo, "email": c.email,
-            "codigo": c.codigo or "",
+            "codigo": c.codigo or "", "etiqueta": c.etiqueta,
             "ingresos": round(float(ingresos or 0), 2), "tickets": int(tickets or 0),
             "ultima_visita": visita,
             "deuda": round(float(deuda or 0), 2), "activa": activa, "acepta_rgpd": c.acepta_rgpd, "nueva": nueva,

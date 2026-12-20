@@ -326,6 +326,12 @@ class Clienta(Base):
         return " ".join(p for p in (self.nombre, self.apellido1, self.apellido2) if p).strip()
 
     @property
+    def etiqueta(self) -> str:
+        """Nombre para mostrar al equipo: el código de clienta siempre delante («1234 · Ana Pérez»)."""
+        n = self.nombre_completo
+        return f"{self.codigo.strip()} · {n}" if (self.codigo or "").strip() else n
+
+    @property
     def alta(self) -> date | None:
         """Día en que se dio de alta en el centro (fecha_alta de Koibox, «AAAA-MM-DD…» o «DD/MM/AAAA»)."""
         t = (self.fecha_alta or "").strip()

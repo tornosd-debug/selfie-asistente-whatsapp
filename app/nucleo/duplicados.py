@@ -390,7 +390,7 @@ def _cifras(s: Session, c: Clienta) -> dict:
 
 
 def _tarjeta(s: Session, c: Clienta) -> dict:
-    return {"id": c.id, "nombre": c.nombre_completo or "(sin nombre)", "movil": c.movil, "fijo": c.fijo, "email": c.email,
+    return {"id": c.id, "nombre": c.etiqueta or "(sin nombre)", "movil": c.movil, "fijo": c.fijo, "email": c.email,
             "fecha_nacimiento": c.fecha_nacimiento.isoformat() if c.fecha_nacimiento else None,
             "codigo": c.codigo, "alta": c.fecha_alta[:10] if c.fecha_alta else None,
             "ultima_cita": c.fecha_ultima_cita[:10] if c.fecha_ultima_cita else None, **_cifras(s, c)}
@@ -446,7 +446,7 @@ def historial_uniones(s: Session = Depends(sesion), _: Quien = Depends(quien)) -
     uniones = list(filas)
     for u in uniones:
         ids.update((u.principal_id, u.absorbida_id))
-    nombres = {c.id: c.nombre_completo for c in s.scalars(select(Clienta).where(Clienta.id.in_(ids)))} if ids else {}
+    nombres = {c.id: c.etiqueta for c in s.scalars(select(Clienta).where(Clienta.id.in_(ids)))} if ids else {}
     return [{"id": u.id, "principal": {"id": u.principal_id, "nombre": nombres.get(u.principal_id, "")},
              "absorbida": {"id": u.absorbida_id, "nombre": nombres.get(u.absorbida_id, "")}, "por": u.por,
              "motivo": u.motivo, "creada": u.creada.isoformat(), "deshecha": u.deshecha_en is not None,
@@ -540,7 +540,7 @@ def _vinculos_de(s: Session, cid: int) -> list[dict]:
         # «otra es <tipo> de mí»: si yo soy el lado clienta, la otra es el inverso de v.tipo
         tipo_otra = TIPOS[v.tipo][0] if propio else v.tipo
         salida.append({"id": v.id, "otra_id": otra.id if otra else None,
-                       "otra": otra.nombre_completo if otra else "", "movil": otra.movil if otra else "",
+                       "otra": otra.etiqueta if otra else "", "movil": otra.movil if otra else "",
                        "tipo": tipo_otra, "texto": TIPOS[tipo_otra][1], "nota": v.nota, "por": v.por})
     return sorted(salida, key=lambda x: x["otra"])
 
@@ -562,7 +562,7 @@ def vinculos(clienta_id: int, s: Session = Depends(sesion), _: Quien = Depends(q
         for o in s.scalars(select(Clienta).where(Clienta.id != c.id, Clienta.unida_a_id.is_(None), or_(*condiciones))
                            .limit(10)):
             if o.id not in ya:
-                sugeridas.append({"id": o.id, "nombre": o.nombre_completo, "movil": o.movil,
+                sugeridas.append({"id": o.id, "nombre": o.etiqueta, "movil": o.movil,
                                   "motivo": "mismo teléfono" if _telefono(o) == _telefono(c) else "mismo email",
                                   "parentesco": sugerir_parentesco(c, o)})
     return {"vinculos": _vinculos_de(s, c.id), "sugeridas": sugeridas,

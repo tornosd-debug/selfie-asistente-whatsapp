@@ -110,3 +110,9 @@ def test_busqueda_rapida_sin_tildes_ni_mayusculas(cliente_api):
         assert [x["nombre"] for x in r["clientes"]] == ["Lucía García"], texto
     assert c.get("/api/v1/buscador/rapido", params={"texto": "lucio"}, headers=ADMIN).json()["clientes"] == []
     assert buscador._sin_tildes("Muñoz ÁLVAREZ") == "muñoz alvarez"
+
+
+def test_etiqueta_pone_el_codigo_delante():
+    from app.nucleo.modelos import Clienta
+    assert Clienta(nombre="Ana", apellido1="Pérez", codigo="1234").etiqueta == "1234 · Ana Pérez"
+    assert Clienta(nombre="Ana", apellido1="Pérez", codigo="").etiqueta == "Ana Pérez"
