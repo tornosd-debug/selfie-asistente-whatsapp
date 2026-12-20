@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 
 import anthropic
@@ -323,6 +323,33 @@ def diagnostico(waba: str | None = None) -> dict:
     return resultado
 
 
+_ULTIMOS_ESTADOS: list[dict] = []
+
+
+@app.get("/diagnostico/envios")
+def ultimos_envios() -> dict:
+    """Últimos estados de entrega que Meta ha avisado (enviado, entregado, leído, fallido y su código de error).
+    Solo últimas 4 cifras del móvil; se pierde al reiniciar."""
+    return {"estados": _ULTIMOS_ESTADOS}
+
+
+@app.get("/diagnostico/plantillas")
+def plantillas_meta(waba: str | None = None) -> dict:
+    """Estado de las plantillas de la WABA (nombre, estado, categoría, calidad). Solo lectura."""
+    waba = (waba or os.environ.get("WA_WABA_ID", "")).strip()
+    token = os.environ.get("WA_TOKEN", "").strip()
+    if not waba.isdigit() or not token:
+        raise HTTPException(503, "Falta WA_WABA_ID o WA_TOKEN")
+    version = os.environ.get("GRAPH_API_VERSION", Settings.graph_api_version)
+    r = httpx.get(f"https://graph.facebook.com/{version}/{waba}/message_templates",
+                  params={"fields": "name,status,category,language,quality_score,rejected_reason", "limit": 50},
+                  headers={"Authorization": f"Bearer {token}"}, timeout=15)
+    datos = r.json()
+    if r.status_code != 200:
+        return {"waba": waba, "error": datos.get("error", {}).get("message", r.status_code)}
+    return {"waba": waba, "plantillas": datos.get("data", [])}
+
+
 @app.get("/diagnostico/estados")
 def estados_de_citas() -> dict:
     """Estados de cita que usa este centro en Koibox (id, nombre y cuántas citas), para
@@ -451,6 +478,12 @@ async def recibir(request: Request, tareas: BackgroundTasks) -> dict:
     for entry in payload.get("entry", []):
         for change in entry.get("changes", []):
             for st in change.get("value", {}).get("statuses", []) or []:
+                _ULTIMOS_ESTADOS.append({"hora": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                         "a": "…" + str(st.get("recipient_id", ""))[-4:], "estado": st.get("status"),
+                                         "errores": [{"codigo": e.get("code"), "titulo": e.get("title"),
+                                                      "detalle": str(e.get("error_data", {}).get("details", e.get("message", "")))[:200]}
+                                                     for e in st.get("errors", []) or []]})
+                del _ULTIMOS_ESTADOS[:-30]
                 if st.get("status") == "failed":
                     log.error("WhatsApp no pudo entregar a %s: %s", st.get("recipient_id"),
                               json.dumps(st.get("errors", []), ensure_ascii=False)[:500])
