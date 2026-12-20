@@ -152,6 +152,7 @@ def pdf_firma(f: FirmaConsentimiento, negocio: str = "Selfie Beauty") -> bytes:
             pdf.multi_cell(0, 5, new_x="LMARGIN", new_y="NEXT", text=_latin1(f"{marca} {c.get('texto', '')}"))
     pdf.ln(4)
     pdf.set_font("helvetica", "B", 10.5)
+    pdf.multi_cell(0, 6, new_x="LMARGIN", new_y="NEXT", text=_latin1(f"Clienta: {f.clienta.etiqueta}"))
     pdf.multi_cell(0, 6, new_x="LMARGIN", new_y="NEXT", text=_latin1(f"Firmado por: {f.nombre_firmante}"))
     pdf.set_font("helvetica", "", 9.5)
     momento = (f.firmada if f.firmada.tzinfo else f.firmada.replace(tzinfo=ZoneInfo("UTC"))).astimezone(ZoneInfo("Europe/Madrid"))

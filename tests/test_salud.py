@@ -77,7 +77,7 @@ def test_firma_por_enlace_quita_el_aviso_y_da_pdf(preparado):
     token = sol["url"].rsplit("/", 1)[1]
     pagina = c.get(f"/api/v1/firma/{token}").json()  # pública: sin cuenta
     assert pagina["texto"] == TEXTO and pagina["clienta"] == "Lucía" and "embarazo" in pagina["condiciones"]
-    assert "García" not in str(pagina) and "600" not in str(pagina)  # solo lo justo
+    assert pagina["nombre_completo"] == "Lucía García" and "600" not in str(pagina)  # nombre para rellenar la firma; sin teléfono
     assert _firmar(c, sol["url"], acepta=False).status_code == 400
     assert _firmar(c, sol["url"], firma_png="no-es-una-imagen").status_code == 400
     assert _firmar(c, sol["url"], condiciones=["embarazo", "inventada"]).status_code == 200
