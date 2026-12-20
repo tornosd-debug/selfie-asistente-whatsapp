@@ -158,6 +158,41 @@ def _clave_nombre(c: Clienta) -> str:
     return f"{n}|{a}" if n and a else ""
 
 
+def _distancia(a: str, b: str, tope: int = 3) -> int:
+    """Letras cambiadas, quitadas o puestas entre dos textos (Levenshtein); corta al pasar `tope`."""
+    if abs(len(a) - len(b)) >= tope:
+        return tope
+    previa = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        actual = [i]
+        for j, y in enumerate(b, 1):
+            actual.append(min(previa[j] + 1, actual[j - 1] + 1, previa[j - 1] + (x != y)))
+        if min(actual) >= tope:
+            return tope
+        previa = actual
+    return min(previa[-1], tope)
+
+
+def _mismo_nombre_completo(a: Clienta, b: Clienta) -> bool:
+    """Regla de david (20-dic, solo Flowww): nombre y los DOS apellidos iguales, con 1 o 2 letras de diferencia en
+    total y sin contar acentos, son la misma persona. El nombre de pila pasa por `casi_iguales` (Lucy ≠ Lucía,
+    María ≠ Mario); un apellido de menos de 5 letras admite solo 1 letra. Con fechas de nacimiento distintas no."""
+    from .duplicados import _apellido, _nacimientos_distintos, _nombre, _palabras, casi_iguales
+    ap2a, ap2b = " ".join(_palabras(a.apellido2)), " ".join(_palabras(b.apellido2))
+    ap1a, ap1b = _apellido(a), _apellido(b)
+    if not (ap2a and ap2b and ap1a and ap1b) or _nacimientos_distintos(a, b):
+        return False
+    if not casi_iguales(_nombre(a), _nombre(b)):
+        return False
+    total = 0
+    for x, y in ((ap1a, ap1b), (ap2a, ap2b)):
+        d = _distancia(x, y)
+        if d > (2 if min(len(x), len(y)) >= 5 else 1):
+            return False
+        total += d
+    return total <= 2
+
+
 def emparejar(s: Session, manuales: dict | None = None) -> dict:
     """Clasifica cada clienta de Flowww: vinculada (segura), dudosa (a revisión) o sin_vincular."""
     fichas = list(s.scalars(select(Clienta).where(Clienta.unida_a_id.is_(None))))
@@ -180,6 +215,11 @@ def emparejar(s: Session, manuales: dict | None = None) -> dict:
     for f in flowww:
         if len(f.movil_normalizado) >= 9:
             tel_flowww[f.movil_normalizado] += 1
+    por_inicial: dict[str, list[Clienta]] = defaultdict(list)
+    for c in fichas:
+        if c.apellido2 and c.apellido2.strip():
+            from .duplicados import _nombre
+            por_inicial[(_nombre(c) or "?")[0]].append(c)
     manuales = manuales or {}
     cuenta = defaultdict(int)
     for f in flowww:
@@ -207,6 +247,15 @@ def emparejar(s: Session, manuales: dict | None = None) -> dict:
                 continue
             {"fuerte": fuertes, "dudosa": dudosas, "vinculo": vinculos}[r["nivel"]].append((c, r))
         f.clienta_id = f.candidata_id = None
+        completas: list[Clienta] = []
+        if sombra.apellido2.strip():
+            from .duplicados import _nombre
+            completas = [c for c in por_inicial.get((_nombre(sombra) or "?")[0], []) if _mismo_nombre_completo(sombra, c)]
+        if len(completas) == 1 and not (len(fuertes) > 1 or (fuertes and fuertes[0][0].id != completas[0].id)):
+            f.estado, f.clienta_id = "vinculada", completas[0].id
+            f.motivo = "mismo nombre y dos apellidos (admite 1-2 letras y acentos)"
+            cuenta[f.estado] += 1
+            continue
         tel_unico = bool(_telefono(sombra)) and tel_flowww[_telefono(sombra)] == 1 \
             and len(por_tel.get(_telefono(sombra), [])) == 1
         if len(fuertes) == 1 and not dudosas:

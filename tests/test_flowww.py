@@ -298,3 +298,20 @@ def test_erratas_se_dan_por_iguales_pero_lucy_no_es_lucia(cliente_api):
         assert v.lineas[0].servicio_id is not None
         e = s.scalar(select(FlowwwEquivalencia))
         assert e.metodo == "casi" and not e.confirmada
+
+
+def test_nombre_y_dos_apellidos_es_la_misma_con_letras_y_acentos():
+    from app.nucleo.flowww import _mismo_nombre_completo as m
+
+    def c(n, a1, a2, nac=None):
+        return Clienta(nombre=n, apellido1=a1, apellido2=a2, fecha_nacimiento=nac)
+    base = c("Inmaculada", "Fernández", "Gómez")
+    assert m(base, c("Inmaculada", "Fernandez", "Gomez"))          # acentos
+    assert m(base, c("Inmaculda", "Fernandez", "Gomes"))           # 1-2 letras
+    assert not m(base, c("Inmaculada", "Fernandez", "Gil"))        # otro apellido
+    assert not m(base, c("Inmaculada", "Fernandez", ""))           # falta el 2.º apellido
+    assert not m(c("Lucy", "Gil", "Perez"), c("Lucía", "Gil", "Perez"))   # Lucy ≠ Lucía
+    assert not m(c("María", "Gil", "Perez"), c("Mario", "Gil", "Perez"))
+    assert not m(base, c("Inmaculada", "Fernandes", "Gomas"))      # 3 letras en total
+    a, b = c("Inmaculada", "Fernandez", "Gomez", date(1990, 1, 1)), c("Inmaculada", "Fernandez", "Gomez", date(1991, 1, 1))
+    assert not m(a, b)                                             # nacimientos distintos
