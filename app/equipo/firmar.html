@@ -115,7 +115,13 @@
         });
         const res = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(typeof res.detail === "string" ? res.detail : "Revisa los datos.");
-        final("¡Firmado, gracias!", "Ya lo tenemos en tu ficha. Puedes cerrar esta página.");
+        if (d.metodo === "tablet") {
+          // En la tablet del centro, al firmar se vuelve solo a la app
+          final("¡Firmado, gracias!", "Ya lo tenemos en tu ficha. Volviendo a la app…");
+          setTimeout(() => { window.close(); location.href = "/equipo"; }, 1500);
+        } else {
+          final("¡Firmado, gracias!", "Ya lo tenemos en tu ficha. Puedes cerrar esta página.");
+        }
       } catch (err) {
         error.textContent = err.message || "No se pudo enviar. Inténtalo otra vez.";
         boton.disabled = false;

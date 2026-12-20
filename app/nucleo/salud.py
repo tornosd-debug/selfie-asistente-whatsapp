@@ -303,7 +303,7 @@ def ver_para_firmar(token: str, s: Session = Depends(_sesion_publica)) -> dict:
     return {"centro": "Selfie Beauty", "clienta": sol.clienta.nombre, "nombre_completo": sol.clienta.nombre_completo,
             "consentimiento": v.plantilla.nombre,
             "version": v.numero, "texto": v.texto, "pide_cuestionario": v.plantilla.pide_cuestionario,
-            "casillas": v.casillas or [], "condiciones": CONDICIONES_SALUD}
+            "casillas": v.casillas or [], "condiciones": CONDICIONES_SALUD, "metodo": sol.metodo}
 
 
 @router.post("/firma/{token}")
