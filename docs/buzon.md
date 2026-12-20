@@ -21,15 +21,6 @@ Cada trimestre se descarga en un ZIP para la gestoría (las facturas de producto
 Los originales se guardan cifrados con `NUCLEO_CLAVE_CIFRADO`; sin esa clave los documentos de personal **no** se guardan.
 Un archivo idéntico (misma huella) no se sube dos veces.
 
-## Guardar en una carpeta del ordenador (sin Python)
-
-En Buzón, «Elegir carpeta y guardar» (Chrome o Edge de escritorio) copia los archivos ya clasificados y renombrados a la carpeta elegida, con su estructura (`2026/T4/Gastos/…`, `2026/Laboral/…`). No repite los que ya están; Laboral solo si se marca la casilla.
-
-## Carpeta del ordenador que se sube sola (script)
-
-`scripts/buzon_carpeta.py` vigila una carpeta y sube cada archivo nuevo, y además **baja** lo ya clasificado y renombrado como ficheros normales (sin ZIP) a `Archivo/AAAA/Tn/Gastos|Productos` y `Archivo/AAAA/Laboral|Otros`. Laboral solo con `--con-laboral` (son datos de salud y quedarían sin cifrar en el ordenador). Ver su cabecera. Necesita `OLIVIA_URL` y `OLIVIA_TOKEN`
-(el token de administración, `NUCLEO_API_TOKEN`; trátalo como una contraseña y no lo guardes en la carpeta compartida).
-
 ## Dropbox (cuentas de entrada y de salida)
 
 El Buzón puede vigilar una carpeta de Dropbox (entrada) y dejar lo archivado en otra (salida), desde el servidor. Código en

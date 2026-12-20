@@ -14,5 +14,4 @@
 @media (max-width: 640px) { .bz-doc { flex-direction: column; align-items: stretch; } .bz-acciones, .bz-form { justify-content: flex-start; } }
 .bz-foto { display: inline-block; padding: .6rem 1rem; border-radius: 8px; border: 1px solid #c9b8a6; background: #fff; cursor: pointer; margin-bottom: .6rem; }
 @media (min-width: 900px) { .bz-foto { display: none; } }
-.bz-carpeta { display: flex; flex-direction: column; gap: .4rem; margin: 0 0 1rem; align-items: flex-start; }
 .bz-check { display: flex; gap: .4rem; align-items: flex-start; font-size: .9rem; }
