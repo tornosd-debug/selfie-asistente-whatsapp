@@ -192,6 +192,7 @@ def _mov(m: MovimientoCaja) -> dict:
 
 @router.get("/caja/dia/{fecha}", dependencies=[Depends(permiso("caja_ver"))])
 def resumen_dia(fecha: date, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
+    from .caja2 import traspaso_neto
     movs = _movimientos(s, fecha, fecha)
     c = _cuentas(movs, _inicial(fecha, _cierres_hasta(s, fecha)))
     ventas = list(s.scalars(select(Venta).options(selectinload(Venta.lineas).selectinload(LineaVenta.realizada_por))
@@ -222,7 +223,7 @@ def resumen_dia(fecha: date, s: Session = Depends(sesion), _: Quien = Depends(qu
         "arqueo": {"caja_inicial": _e(c["apertura"]), "caja_inicial_origen": c["inicial_origen"], "importe_tickets": _e(c["ventas_por_forma"]["Efectivo"]),
                    "importe_abonos": _e(c["abonos_por_forma"]["Efectivo"]), "ingresos": _e(c["ingresos"]),
                    "extracciones": _e(c["extracciones"]), "efectivo_teorico": _e(c["efectivo_en_caja"]),
-                   "tarjeta_teorica": _e(c["tarjeta"])},
+                   "tarjeta_teorica": _e(c["tarjeta"]), "traspaso_caja2": _e(traspaso_neto(s, fecha))},
         "cierre": _cierre(cierre) if cierre else None,
         "olivia": _olivia(movs),
     }
@@ -295,7 +296,9 @@ def guardar_cierre(fecha: date, datos: CierreDatos, s: Session = Depends(sesion)
     cierre.efectivo_teorico = c["efectivo_en_caja"]
     cierre.tarjeta_teorica = c["tarjeta"]
     cierre.retirada = datos.retirada
-    cierre.efectivo_real = datos.retirada + sum((Decimal(k) * v for k, v in datos.recuento.items()), CERO)
+    from .caja2 import sincronizar_sobre, traspaso_neto  # caja 2: la retirada es un sobre y lo traspasado cuenta
+    cierre.efectivo_real = datos.retirada + sum((Decimal(k) * v for k, v in datos.recuento.items()), CERO) + traspaso_neto(s, fecha)
+    sincronizar_sobre(s, fecha, datos.retirada, q.nombre)
     cierre.tarjeta_real = datos.tarjeta_real
     cierre.siguiente_jornada = datos.siguiente_jornada
     cierre.recuento = {k: v for k, v in datos.recuento.items() if v}

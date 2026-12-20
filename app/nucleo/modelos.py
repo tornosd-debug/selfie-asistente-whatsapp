@@ -716,6 +716,24 @@ class CierreCaja(Base):
         return (self.efectivo_real or 0) - (self.efectivo_teorico or 0)
 
 
+class MovimientoReserva(Base):
+    """Caja 2 (reserva): apoyo de la caja del día. Guarda el cambio (monedas y billetes que sobran o faltan en la
+    caja 1) y los sobres de retirada del arqueo hasta que se llevan al banco. Registro interno de OlivIA.
+    tipo: cambio_entra (de caja 1 a caja 2), cambio_sale (de caja 2 a caja 1) o sobre (retirada de un cierre)."""
+    __tablename__ = "movimientos_reserva"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fecha: Mapped[date] = mapped_column(Date, index=True)
+    tipo: Mapped[str] = mapped_column(String(20), index=True)
+    importe: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    recuento: Mapped[dict] = mapped_column(JSON, default=dict)  # {"0.5": 10, "20": 1}; vacío si solo se anotó el importe
+    descripcion: Mapped[str] = mapped_column(Text, default="")
+    cierre_fecha: Mapped[date | None] = mapped_column(Date, unique=True)  # sobre que viene del cierre de ese día
+    llevado_banco: Mapped[date | None] = mapped_column(Date)  # día que el sobre se llevó al banco
+    llevado_por: Mapped[str] = mapped_column(String(120), default="")
+    hecho_por: Mapped[str] = mapped_column(String(120), default="")
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
 class GastoNegocio(Base):
     """Gastos del mes del negocio para el beneficio real de Caja (solo administración): fijos (alquiler, luz...),
     personal (nóminas + S.S.) y marketing. Se reparten entre los días que abre el centro."""

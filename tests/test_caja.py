@@ -154,3 +154,36 @@ def test_sin_apertura_de_koibox_la_caja_inicial_sale_del_cierre_anterior_o_a_man
     assert r["caja_inicial"] == 100 and round(r["efectivo_teorico"] - sin["efectivo_teorico"], 2) == 100
     a = c.get(f"/api/v1/caja/dia/{D}", headers=ADMIN).json()["arqueo"]
     assert a["caja_inicial"] == 100 and a["caja_inicial_origen"] == "a mano"
+
+
+def test_caja2_cambio_sobres_y_arqueo(cliente_api):
+    _, n, c = cliente_api
+    _copiar(n, FakeKoiboxCaja())
+    teorico = c.get(f"/api/v1/caja/dia/{D}", headers=ADMIN).json()["arqueo"]["efectivo_teorico"]
+    # el cambio que sobra de la caja 1 pasa a la caja 2
+    t = c.post("/api/v1/caja2/traspasos", json={"sentido": "a_caja2", "recuento": {"0.5": 10, "1": 5}}, headers=ADMIN)
+    assert t.status_code == 201 and t.json()["importe"] == 10.0
+    assert c.get(f"/api/v1/caja/dia/{D}", headers=ADMIN).json()["arqueo"]["traspaso_caja2"] == 10.0
+    # cierre: la retirada crea un sobre y lo traspasado cuenta como efectivo real
+    r = c.put(f"/api/v1/caja/cierre/{D}", json={"tarjeta_real": 60, "siguiente_jornada": 100, "recuento": {"50": 2},
+                                                 "retirada": teorico - 110}, headers=ADMIN)
+    assert r.json()["descuadre"] == 0.0
+    caja2 = c.get("/api/v1/caja2", headers=ADMIN).json()
+    assert caja2["cambio"] == 10.0 and caja2["en_sobres"] == round(teorico - 110, 2) and len(caja2["sobres_pendientes"]) == 1
+    assert caja2["composicion"] == {"0.5": 10, "1": 5}
+    # pasar de la caja 2 a la caja 1 más de lo que hay: 409; lo que hay: recalcula el cierre
+    assert c.post("/api/v1/caja2/traspasos", json={"sentido": "a_caja1", "recuento": {"0.5": 11}}, headers=ADMIN).status_code == 409
+    sale = c.post("/api/v1/caja2/traspasos", json={"sentido": "a_caja1", "recuento": {"0.5": 4}}, headers=ADMIN)
+    assert sale.status_code == 201
+    assert c.get("/api/v1/caja/dias", headers=ADMIN).json()["dias"][0]["descuadre"] == -2.0
+    assert c.delete(f"/api/v1/caja2/traspasos/{sale.json()['id']}", headers=ADMIN).status_code == 204
+    assert c.delete(f"/api/v1/caja2/traspasos/{t.json()['id']}", headers=ADMIN).status_code == 204
+    # sobre: llevar al banco y volver a cambiar la retirada
+    sid = caja2["sobres_pendientes"][0]["id"]
+    assert c.put(f"/api/v1/caja2/sobres/{sid}/banco", json={}, headers=ADMIN).json()["llevado_banco"]
+    assert c.get("/api/v1/caja2", headers=ADMIN).json()["en_sobres"] == 0
+    cambio = {"tarjeta_real": 60, "siguiente_jornada": 100, "recuento": {"50": 2}, "retirada": 0}
+    assert c.put(f"/api/v1/caja/cierre/{D}", json=cambio, headers=ADMIN).status_code == 409
+    assert c.delete(f"/api/v1/caja2/sobres/{sid}/banco", headers=ADMIN).json()["llevado_banco"] is None
+    assert c.put(f"/api/v1/caja/cierre/{D}", json=cambio, headers=ADMIN).status_code == 200
+    assert c.get("/api/v1/caja2", headers=ADMIN).json()["sobres_pendientes"] == []
