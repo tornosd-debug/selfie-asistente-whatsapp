@@ -861,6 +861,8 @@ class FacturaProveedor(Base):
     creada: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
     creada_por: Mapped[str] = mapped_column(String(120), default="")
     confirmada_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Pagada en efectivo de la caja: la extracción de caja enlazada (no cuenta dos veces como gasto ni espera cargo en el banco)
+    pago_caja_id: Mapped[int | None] = mapped_column(ForeignKey("movimientos_caja.id", ondelete="SET NULL"))
     lineas: Mapped[list[LineaFactura]] = relationship(cascade="all, delete-orphan", order_by="LineaFactura.orden")
     archivos: Mapped[list[ArchivoFactura]] = relationship(cascade="all, delete-orphan", order_by="ArchivoFactura.id")
 
@@ -1358,3 +1360,18 @@ class FlowwwEquivalencia(Base):
     metodo: Mapped[str] = mapped_column(String(12), default="ninguno", index=True)
     confirmada: Mapped[bool] = mapped_column(Boolean, default=False)
     por: Mapped[str] = mapped_column(String(120), default="")
+
+
+# --- Proveedores ----------------------------------------------------------------------
+# Dos tipos (david 2026-12-20): «inventario» (compras de producto: sus facturas suman las líneas al stock) y «gastos»
+# (luz, teléfono, gestoría…: solo gasto). Los dos cuentan como gasto. El tipo clasifica sus facturas solo, en el Buzón y
+# en el escáner; se aprende de lo que se confirma y se puede cambiar en Catálogo › Productos › Escanear factura › Proveedores.
+
+class Proveedor(Base):
+    __tablename__ = "proveedores"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nombre: Mapped[str] = mapped_column(String(160))
+    clave: Mapped[str] = mapped_column(String(160), unique=True)  # nombre en minúsculas y sin espacios de más
+    tipo: Mapped[str] = mapped_column(String(12), default="inventario")  # inventario | gastos
+    categoria: Mapped[str] = mapped_column(String(40), default="producto")  # categoría de gasto (fija «producto» en inventario)
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)

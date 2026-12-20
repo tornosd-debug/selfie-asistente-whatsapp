@@ -41,7 +41,7 @@ async function pintarListaFacturas() {
   caja.innerHTML = `<p class="nota">Cargando…</p>`;
   try { fa.lista = await api("/facturas-proveedor"); } catch (err) { caja.innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
   caja.innerHTML = `
-    <div class="fa-cabecera"><h3>Facturas de proveedores</h3><span><button class="secundario" id="fa-banco">Conciliar con el banco</button> <button class="secundario" id="fa-cerrar">Volver a productos</button></span></div>
+    <div class="fa-cabecera"><h3>Facturas de proveedores</h3><span><button class="secundario" id="fa-provs">Proveedores</button> <button class="secundario" id="fa-banco">Conciliar con el banco</button> <button class="secundario" id="fa-cerrar">Volver a productos</button></span></div>
     <p class="nota">Sube la foto (o varias fotos de la misma factura) o el PDF. Claude lee las líneas y tú las revisas: nada entra en el inventario hasta que pulses «Confirmar».</p>
     <form id="fa-subir" class="fa-subir">
       <input type="file" name="archivos" accept="image/*,application/pdf" multiple required>
@@ -54,6 +54,7 @@ async function pintarListaFacturas() {
       : `<p class="vacio">Aún no hay facturas escaneadas.</p>`}`;
   $("#fa-cerrar").addEventListener("click", cerrarFacturas);
   $("#fa-banco").addEventListener("click", () => abrirBanco());
+  $("#fa-provs").addEventListener("click", pintarProveedores);
   $("#fa-subir").addEventListener("submit", subirFactura);
   $$("[data-factura]", caja).forEach((tr) => tr.addEventListener("click", () => abrirFactura(Number(tr.dataset.factura))));
 }
@@ -157,6 +158,7 @@ function pintarRevision() {
           <label>Total <input name="total" type="number" step="0.01" value="${f.total ?? ""}" ${dis}></label>
           <label>Gasto de <select name="categoria" ${dis}>${Object.entries(f.categorias || {}).map(([k, n]) => `<option value="${k}" ${f.categoria === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
         </div>
+        <p class="nota">${f.proveedor_tipo ? `Proveedor de ${f.proveedor_tipo === "inventario" ? "inventario (suma al stock)" : "gastos (solo gasto)"}.` : "Proveedor nuevo."} Lo que elijas aquí queda recordado para sus próximas facturas (lista en «Proveedores»).</p>
         ${f.categoria === "producto" ? "" : `<p class="nota">Esta factura es un gasto de «${esc(f.categoria_nombre)}»: no mueve el inventario. Al confirmarla se suma a ese gasto del mes en Caja (sustituye a la cifra mensual de esa categoría).</p>`}
         ${solo || f.categoria !== "producto" ? "" : `<label class="fa-metodo">Coste del producto:
           <select name="metodo"><option value="medio" ${fa.metodo === "medio" ? "selected" : ""}>Medio ponderado con el stock que queda</option>
@@ -164,7 +166,9 @@ function pintarRevision() {
         <div class="fa-tabla" ${f.categoria === "producto" ? "" : "hidden"}><table class="tabla">
           <thead><tr><th>Línea</th><th>Uds.</th><th>Coste ud.</th><th>Producto</th><th>Precio de venta</th><th>Neto</th><th></th></tr></thead>
           <tbody>${f.lineas.map((l, i) => filaLinea(l, i, solo)).join("")}</tbody></table></div>
-        ${solo ? "" : `${f.categoria === "producto" ? `<p class="nota">Si el coste sube, se propone subir el precio de venta el mismo %, para mantener el margen. Cámbialo o desmarca «aplicar» si no quieres tocarlo.</p>` : ""}
+        ${solo ? `<p class="nota" id="fa-efectivo">${f.pago_caja_id ? `Pagada en efectivo de la caja (extracción nº ${f.pago_caja_id}). <button type="button" class="enlace" id="fa-efectivo-b">Deshacer</button>` : `<button type="button" class="secundario" id="fa-efectivo-b">Marcar como pagada en efectivo de la caja</button>`}</p>` : ""}
+        ${solo ? "" : `<label class="casilla"><input type="checkbox" name="efectivo"> Pagada en efectivo de la caja (saca el total de la caja; el gasto no se cuenta dos veces)</label>
+        ${f.categoria === "producto" ? `<p class="nota">Si el coste sube, se propone subir el precio de venta el mismo %, para mantener el margen. Cámbialo o desmarca «aplicar» si no quieres tocarlo.</p>` : ""}
         <div class="fa-botones"><button type="button" id="fa-guardar" class="secundario">Guardar borrador</button>
           <button type="submit" id="fa-confirmar">${f.categoria === "producto" ? "Confirmar y dar entrada al stock" : "Confirmar gasto"}</button>
           <button type="button" id="fa-borrar" class="enlace">Descartar</button></div>`}
@@ -173,6 +177,14 @@ function pintarRevision() {
     </div>`;
   $("#fa-volver").addEventListener("click", pintarListaFacturas);
   mostrarOriginal(f);
+  const bEf = $("#fa-efectivo-b");
+  if (bEf) bEf.addEventListener("click", async () => {
+    try {
+      const r = await api(`/facturas-proveedor/${f.id}/pago-efectivo`, { method: f.pago_caja_id ? "DELETE" : "POST" });
+      fa.f = r.factura;
+      pintarRevision();
+    } catch (x) { $("#fa-error").textContent = x.message; }
+  });
   if (solo) return;
   $$("[data-quitar]", caja).forEach((b) => b.addEventListener("click", async () => {
     fa.f.lineas.splice(Number(b.dataset.quitar), 1);
@@ -251,7 +263,7 @@ async function confirmarFactura(e) {
   await guardarFactura(true, false);
   if (err.textContent && err.textContent !== "Borrador guardado.") return;
   err.textContent = "";
-  const lanzar = async (forzar) => api(`/facturas-proveedor/${fa.f.id}/confirmar`, { method: "POST", body: JSON.stringify({ metodo: fa.metodo, forzar }) });
+  const lanzar = async (forzar) => api(`/facturas-proveedor/${fa.f.id}/confirmar`, { method: "POST", body: JSON.stringify({ metodo: fa.metodo, forzar, efectivo: !!$("#fa-form [name=efectivo]")?.checked }) });
   try {
     let r;
     try { r = await lanzar(false); } catch (x) {
@@ -263,4 +275,45 @@ async function confirmarFactura(e) {
     $("#fa-error").className = "nota";
     $("#fa-error").textContent = fa.f.categoria !== "producto" ? `Hecho: gasto de «${fa.f.categoria_nombre}» confirmado; ya suma en Caja.` : `Hecho: ${s.entradas} entradas de stock, ${s.creados} productos nuevos, ${s.costes_cambiados} costes y ${s.precios_cambiados} precios de venta actualizados.`;
   } catch (x) { err.textContent = x.message; }
+}
+
+async function pintarProveedores() {
+  const caja = $("#facturas");
+  caja.innerHTML = `<p class="nota">Cargando…</p>`;
+  let d;
+  try { d = await api("/proveedores"); } catch (err) { caja.innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
+  const cats = Object.entries(d.categorias).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join("");
+  caja.innerHTML = `
+    <div class="fa-cabecera"><h3>Proveedores</h3><button class="secundario" id="pv-volver">← Facturas</button></div>
+    <p class="nota"><b>Inventario</b>: sus facturas suman al stock y al gasto. <b>Gastos</b>: solo suman al gasto de la categoría elegida. Se aprenden solos al confirmar facturas; aquí los corriges.</p>
+    <form id="pv-nuevo" class="fa-subir"><input name="nombre" placeholder="Nombre del proveedor" required maxlength="160">
+      <select name="tipo"><option value="inventario">Inventario</option><option value="gastos">Gastos</option></select>
+      <select name="categoria">${cats}</select><button type="submit">Añadir</button></form>
+    ${d.proveedores.length ? `<table class="tabla"><thead><tr><th>Proveedor</th><th>Tipo</th><th>Gasto de</th><th>Facturas</th><th></th></tr></thead><tbody>
+      ${d.proveedores.map((p) => `<tr data-id="${p.id}" data-nombre="${esc(p.nombre)}"><td>${esc(p.nombre)}</td>
+        <td><select name="tipo"><option value="inventario" ${p.tipo === "inventario" ? "selected" : ""}>Inventario</option><option value="gastos" ${p.tipo === "gastos" ? "selected" : ""}>Gastos</option></select></td>
+        <td><select name="categoria" ${p.tipo === "inventario" ? "disabled" : ""}>${Object.entries(d.categorias).map(([k, n]) => `<option value="${k}" ${p.categoria === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></td>
+        <td>${p.facturas}</td><td><button type="button" class="enlace" data-borrar>Quitar</button></td></tr>`).join("")}</tbody></table>`
+      : `<p class="vacio">Aún no hay proveedores: se crean al confirmar la primera factura.</p>`}
+    <p class="error" id="pv-error" role="alert"></p>`;
+  $("#pv-volver").addEventListener("click", pintarListaFacturas);
+  const err = (x) => { $("#pv-error").textContent = x.message; };
+  $("#pv-nuevo").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    try { await api("/proveedores", { method: "POST", body: JSON.stringify({ nombre: f.nombre.value, tipo: f.tipo.value, categoria: f.categoria.value }) }); pintarProveedores(); } catch (x) { err(x); }
+  });
+  $$("#facturas tr[data-id]").forEach((tr) => {
+    const guardar = async () => {
+      try {
+        await api(`/proveedores/${tr.dataset.id}`, { method: "PUT", body: JSON.stringify({ nombre: tr.dataset.nombre, tipo: tr.querySelector("[name=tipo]").value, categoria: tr.querySelector("[name=categoria]").value }) });
+        pintarProveedores();
+      } catch (x) { err(x); }
+    };
+    tr.querySelectorAll("select").forEach((s) => s.addEventListener("change", guardar));
+    tr.querySelector("[data-borrar]").addEventListener("click", async () => {
+      if (!confirm("¿Quitar este proveedor de la lista? Sus facturas no se tocan; se volverá a aprender en la próxima.")) return;
+      try { await api(`/proveedores/${tr.dataset.id}`, { method: "DELETE" }); pintarProveedores(); } catch (x) { err(x); }
+    });
+  });
 }

@@ -28,7 +28,8 @@ from sqlalchemy.orm import Session, selectinload
 from .api import Quien, sesion, solo_admin, permiso
 from .beneficio import CATEGORIAS
 from .buscador import cliente_claude
-from .modelos import ArchivoFactura, FacturaProveedor, LineaFactura, MovimientoStock, Producto, ahora
+from . import proveedores as prov
+from .modelos import ArchivoFactura, FacturaProveedor, LineaFactura, MovimientoCaja, MovimientoStock, Producto, ahora
 
 log = logging.getLogger("selfie.nucleo.facturas")
 router = APIRouter(prefix="/api/v1/facturas-proveedor", tags=["facturas"])
@@ -290,7 +291,7 @@ def _factura(s: Session, f: FacturaProveedor, metodo: str = "medio", detalle: bo
             "categoria_nombre": CATEGORIAS.get(f.categoria, (f.categoria, ""))[0], "base": _f(f.base),
             "iva_importe": _f(f.iva_importe), "total": _f(f.total), "nota": f.nota, "creada": f.creada.isoformat(),
             "creada_por": f.creada_por, "confirmada_en": f.confirmada_en.isoformat() if f.confirmada_en else None,
-            "n_lineas": len(f.lineas)}
+            "n_lineas": len(f.lineas), "pago_caja_id": f.pago_caja_id}
     if not detalle:
         return base
     productos = {p.id: p for p in s.scalars(select(Producto).where(Producto.id.in_([l.producto_id for l in f.lineas if l.producto_id])))}
@@ -313,6 +314,8 @@ def _factura(s: Session, f: FacturaProveedor, metodo: str = "medio", detalle: bo
                     d["subida_coste_pct"] = round(float((nuevo / p.precio_coste - 1) * 100), 1)
         lineas.append(d)
     base.update({"categorias": {k: v[0] for k, v in CATEGORIAS.items()}})
+    reg = prov.buscar(s, f.proveedor)
+    base["proveedor_tipo"] = reg.tipo if reg else None
     base.update({"avisos_ia": list(f.avisos or []), "avisos": _avisos_calculados(f, dup), "duplicada_de": dup,
                  "lineas": lineas, "metodo": metodo,
                  "archivos": [{"id": a.id, "nombre": a.nombre, "tipo_mime": a.tipo_mime} for a in f.archivos]})
@@ -348,6 +351,9 @@ def borrador_desde_archivos(s: Session, claude: anthropic.Anthropic, leidos: lis
                          avisos=[str(a)[:300] for a in (datos.get("avisos") or [])][:20], creada_por=creada_por)
     cat = datos.get("categoria_gasto")
     f.categoria = cat if cat in CATEGORIAS else "producto"
+    conocido = prov.buscar(s, proveedor)
+    if conocido is not None:  # el tipo del proveedor (inventario o gastos) manda sobre lo que opine la IA
+        f.categoria = prov.categoria_para(conocido, f.categoria)
     f.lineas = _lineas_desde_ia(s, datos, proveedor)
     if f.categoria != "producto":  # un gasto (teléfono, luz…) no mueve el inventario
         for l in f.lineas:
@@ -461,6 +467,7 @@ def corregir(factura_id: int, d: FacturaIn, metodo: str = Query(default="medio")
 class Confirmar(BaseModel):
     metodo: str = "medio"  # coste del producto: «medio» ponderado con el stock anterior o «ultima» factura
     forzar: bool = False  # confirmar aunque ya haya una factura con ese proveedor y número
+    efectivo: bool = False  # pagada en efectivo de la caja: crea la extracción enlazada
 
 
 @router.post("/{factura_id}/confirmar")
@@ -512,6 +519,9 @@ def confirmar(factura_id: int, d: Confirmar, q: Quien = Depends(permiso("documen
                               nota=nota, usuaria=q.nombre))
         resumen["entradas"] += 1
     f.estado, f.confirmada_en = "confirmada", ahora()
+    prov.aprender(s, f.proveedor, f.categoria)
+    if d.efectivo:
+        _pagar_efectivo(s, f, q)
     s.commit()
     try:  # si el cargo ya estaba en el banco esperando esta factura, se une solo
         from .banco import conciliar_factura
@@ -520,6 +530,44 @@ def confirmar(factura_id: int, d: Confirmar, q: Quien = Depends(permiso("documen
         log.exception("No se pudo emparejar la factura %s con el banco", f.id)
         s.rollback()
     return {"factura": _factura(s, _cargar(s, f.id)), "resumen": resumen}
+
+
+def _pagar_efectivo(s: Session, f: FacturaProveedor, q: Quien) -> None:
+    """Extracción de caja enlazada a la factura. El gasto ya cuenta por la factura: Beneficio ignora esta
+    extracción y el banco no espera el cargo."""
+    if f.pago_caja_id is not None:
+        raise HTTPException(409, "Esta factura ya está marcada como pagada en efectivo")
+    if f.total is None or f.total <= 0:
+        raise HTTPException(400, "La factura no tiene total: no se puede sacar de caja")
+    m = MovimientoCaja(fecha=ahora(), tipo="extraccion", origen="olivia", importe=f.total, forma_pago="Efectivo",
+                       descripcion=f"Pago a proveedor: {f.proveedor} · factura {f.numero}"[:300], nombre_empleado=q.nombre)
+    s.add(m)
+    s.flush()
+    f.pago_caja_id = m.id
+
+
+@router.post("/{factura_id}/pago-efectivo")
+def pago_efectivo(factura_id: int, q: Quien = Depends(permiso("documentos")), s: Session = Depends(sesion)) -> dict:
+    f = _cargar(s, factura_id)
+    if f.estado != "confirmada":
+        raise HTTPException(409, "Confirma la factura antes de marcarla como pagada en efectivo")
+    _pagar_efectivo(s, f, q)
+    s.commit()
+    return {"factura": _factura(s, _cargar(s, f.id))}
+
+
+@router.delete("/{factura_id}/pago-efectivo")
+def deshacer_pago_efectivo(factura_id: int, _: Quien = Depends(permiso("documentos")), s: Session = Depends(sesion)) -> dict:
+    f = _cargar(s, factura_id)
+    if f.pago_caja_id is None:
+        raise HTTPException(409, "Esta factura no está marcada como pagada en efectivo")
+    m = s.get(MovimientoCaja, f.pago_caja_id)
+    f.pago_caja_id = None
+    s.flush()
+    if m is not None:
+        s.delete(m)
+    s.commit()
+    return {"factura": _factura(s, _cargar(s, f.id))}
 
 
 @router.delete("/{factura_id}", status_code=204)

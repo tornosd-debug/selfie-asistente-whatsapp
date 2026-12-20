@@ -1,15 +1,15 @@
 """Caja 2 (reserva): cambio de la caja del día y sobres de retirada hasta llevarlos al banco
 
-Revision ID: 0052
-Revises: 0051
+Revision ID: 0053
+Revises: 0052
 Create Date: 2026-12-20
 """
 from alembic import op
 import sqlalchemy as sa
 
 
-revision = '0052'
-down_revision = '0051'
+revision = '0053'
+down_revision = '0052'
 branch_labels = None
 depends_on = None
 
