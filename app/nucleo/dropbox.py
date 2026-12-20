@@ -115,13 +115,13 @@ CONTENIDOS = {"escaneadas": ("Productos", "Gastos"), "laboral": ("Laboral",), "o
 def _subible(d: DocumentoBuzon, c: DropboxConexion) -> bool:
     """Cada carpeta de salida recibe un tipo de documento: escaneadas (facturas de producto y gastos), laboral u otras."""
     from .buzon import CARPETAS
-    return (bool(d.datos) and d.estado != "error" and bool(d.nombre_final) and bool(d.ruta)
+    return (bool(d.datos) and d.estado not in ("error", "duplicada") and bool(d.nombre_final) and bool(d.ruta)
             and CARPETAS.get(d.tipo) in CONTENIDOS.get(c.contenido, ()))
 
 
 def pendientes(s: Session, c: DropboxConexion) -> list[DocumentoBuzon]:
     hechos = select(DropboxEnvio.documento_id).where(DropboxEnvio.conexion_id == c.id)
-    docs = s.scalars(select(DocumentoBuzon).where(DocumentoBuzon.id.not_in(hechos), DocumentoBuzon.estado != "error")
+    docs = s.scalars(select(DocumentoBuzon).where(DocumentoBuzon.id.not_in(hechos), DocumentoBuzon.estado.not_in(("error", "duplicada")))
                      .order_by(DocumentoBuzon.id))
     return [d for d in docs if _subible(d, c)]
 

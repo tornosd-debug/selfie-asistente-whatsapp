@@ -16,7 +16,6 @@ Un **PDF con varias páginas** se separa solo en sus documentos (una factura de 
 **Por trimestre:** Gastos y Productos (las compras de producto cuentan también en los gastos del trimestre). **Por año:** Laboral (nóminas, bajas, altas, contratos) y Otros.
 
 Archivo: `AAAA/Tn/<carpeta>/<fecha> <emisor> <número>.pdf`, p. ej. `2026/T4/Productos/2026-12-15 Cosmética Sur F-118.pdf`.
-Cada trimestre se descarga en un ZIP para la gestoría (las facturas de producto van también en Gastos); cada año, otro ZIP sin nóminas ni bajas salvo que se pidan.
 
 Los originales se guardan cifrados con `NUCLEO_CLAVE_CIFRADO`; sin esa clave los documentos de personal **no** se guardan.
 Un archivo idéntico (misma huella) no se sube dos veces.
@@ -34,3 +33,4 @@ El Buzón puede vigilar una carpeta de Dropbox (entrada) y dejar lo archivado en
 
 Reglas: la entrada mueve lo procesado a `Procesados/AAAA-MM` (no borra); la salida usa modo «add» con renombrado automático
 (nunca sobrescribe); cada carpeta de salida lleva un tipo: Escaneadas (productos y gastos), Laboral (datos de salud, sin cifrar en Dropbox, lo pidió david) u Otras; entrada y salida de una misma cuenta no pueden solaparse.
+- Factura con misma fecha, número y proveedor que otra registrada (aunque esté en borrador) = estado «duplicada» en el Buzón: se borra el borrador, no suma gasto/stock y no va a Dropbox.

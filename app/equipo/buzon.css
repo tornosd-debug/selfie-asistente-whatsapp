@@ -1,5 +1,4 @@
 .buzon { padding: 1rem; max-width: 62rem; }
-.bz-zona { display: flex; flex-direction: column; align-items: center; gap: .3rem; padding: 2rem 1rem; margin: .8rem 0; border: 2px dashed #c9b8a6; border-radius: 12px; background: #fffaf5; cursor: pointer; text-align: center; }
 .bz-zona.sobre, .bz-zona:focus { border-color: #7a5c3e; background: #f6ece0; outline: none; }
 .bz-zona span { color: #7a6a5c; font-size: .9rem; }
 .bz-progreso { list-style: none; padding: 0; margin: 0 0 1rem; font-size: .9rem; }
@@ -8,6 +7,7 @@
 .bz-doc { display: flex; justify-content: space-between; gap: .8rem; align-items: center; padding: .5rem 0; border-top: 1px solid var(--borde, #eee); }
 .bz-doc small { display: block; color: #7a6a5c; }
 .bz-doc.revisar { background: #fff8ec; padding-inline: .5rem; border-radius: 6px; }
+.bz-doc.duplicada { background: #eef1f6; padding-inline: .5rem; border-radius: 6px; }
 .bz-doc.error { background: #fdf0ee; padding-inline: .5rem; border-radius: 6px; }
 .bz-doc .nota { margin: .2rem 0 0; }
 .bz-acciones, .bz-form { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; justify-content: flex-end; }
@@ -19,3 +19,20 @@
 .bz-camara-dlg::backdrop { background: rgba(0, 0, 0, .55); }
 .bz-camara-dlg video { width: 100%; border-radius: 8px; background: #000; }
 .bz-check { display: flex; gap: .4rem; align-items: flex-start; font-size: .9rem; }
+
+.bz-bloque { margin: 0 0 1.4rem; }
+.bz-bloque > h3 { display: flex; align-items: baseline; gap: .5rem; margin: 0 0 .6rem; }
+.bz-bloque > h3 small { font-weight: 400; color: #7a6a5c; font-size: .8rem; }
+.bz-num { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: #7a5c3e; color: #fff; font-size: .85rem; }
+.bz-tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
+@media (max-width: 760px) { .bz-tres { grid-template-columns: 1fr; } }
+.bz-tarjeta { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; padding: .9rem; border: 1px solid #e3d6c8; border-radius: 12px; background: #fff; min-width: 0; }
+.bz-tarjeta .nota { margin: 0; }
+.bz-zona { border: 2px dashed #c9b8a6; background: #fffaf5; cursor: pointer; align-items: center; justify-content: center; text-align: center; }
+.bz-zona.sobre, .bz-zona:focus { border-color: #7a5c3e; background: #f6ece0; outline: none; }
+.bz-cuenta { font-size: .85rem; overflow-wrap: anywhere; }
+.bz-botones { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.bz-ok { color: #2f7d4f; font-size: .9rem; margin: 0; }
+.bz-aviso { color: #a15c00; font-size: .9rem; }
+.bz-explorador { width: 100%; font-size: .9rem; }
+.bz-ajustes { margin-top: .6rem; font-size: .9rem; }

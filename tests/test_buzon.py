@@ -135,7 +135,7 @@ def test_parte_de_baja_crea_la_ausencia_y_sin_clave_no_guarda(cliente_api):
         assert s.get(DocumentoBuzon, r["id"]).datos == b""
 
 
-def test_duplicado_desconocido_y_zip_del_trimestre(cliente_api):
+def test_duplicado_y_desconocido(cliente_api):
     _, n, c = cliente_api
     con_clave(n)
     r = subir(c, {"tipo": "otro"}, nombre="foto.pdf").json()
@@ -144,13 +144,7 @@ def test_duplicado_desconocido_y_zip_del_trimestre(cliente_api):
     assert c.post(f"/api/v1/buzon/{r['id']}/asignar", headers=ADMIN, json={"tipo": "otro"}).json()["estado"] == "hecho"
     subir(c, {"tipo": "factura_gasto"}, GASTO, contenido=PDF + b"g")
     subir(c, {"tipo": "nomina", "trabajadora": "Marga", "mes_nomina": "2026-11"}, contenido=PDF + b"n")
-    import io, zipfile
-    nombres = zipfile.ZipFile(io.BytesIO(c.get("/api/v1/buzon/trimestre/2026/4.zip", headers=ADMIN).content)).namelist()
-    assert any("/Gastos/" in x for x in nombres) and not any("Laboral" in x for x in nombres)
-    anual = zipfile.ZipFile(io.BytesIO(c.get("/api/v1/buzon/anio/2026.zip", headers=ADMIN).content)).namelist()
-    assert any("/Otros/" in x for x in anual) and not any("Laboral" in x for x in anual)
-    con = zipfile.ZipFile(io.BytesIO(c.get("/api/v1/buzon/anio/2026.zip?incluir_personal=true", headers=ADMIN).content)).namelist()
-    assert any("/Laboral/" in x for x in con)
+    assert c.get("/api/v1/buzon/trimestre/2026/4.zip", headers=ADMIN).status_code == 404  # sin ZIP: david no los usa
 
 
 def test_solo_administracion_y_archivos_no_validos(cliente_api):
@@ -205,7 +199,7 @@ def test_pdf_con_separacion_incoherente_se_trata_como_uno(cliente_api):
     assert "documentos" not in r and r["tipo"] == "otro"
 
 
-def test_gastos_del_trimestre_incluyen_producto_y_el_zip_lo_copia_en_gastos(cliente_api):
+def test_gastos_del_trimestre_incluyen_producto(cliente_api):
     _, n, c = cliente_api
     con_clave(n)
     f = subir(c, {"tipo": "factura_proveedor"}, FACTURA).json()
@@ -215,7 +209,22 @@ def test_gastos_del_trimestre_incluyen_producto_y_el_zip_lo_copia_en_gastos(clie
     assert g["productos"] == 150.0 and g["total"] == 250.0
     assert {x["categoria"] for x in g["categorias"]} == {"Productos y consumibles", "Luz, agua, teléfono e internet"}
     assert c.get("/api/v1/buzon/gastos/2026/5", headers=ADMIN).status_code == 400
-    import io, zipfile
-    nombres = zipfile.ZipFile(io.BytesIO(c.get("/api/v1/buzon/trimestre/2026/4.zip", headers=ADMIN).content)).namelist()
-    assert any(x.startswith("2026/T4/Productos/") for x in nombres)
-    assert any(x.startswith("2026/T4/Gastos/") and "Cosmética" in x for x in nombres)
+
+
+def test_misma_fecha_numero_y_proveedor_es_duplicada_y_no_se_contabiliza(cliente_api):
+    _, n, c = cliente_api
+    con_clave(n)
+    from app.nucleo.facturas import gastos_reales_del_mes
+    primera = subir(c, {"tipo": "factura_gasto"}, GASTO).json()
+    assert primera["estado"] == "hecho"
+    otra = subir(c, {"tipo": "factura_gasto"}, GASTO, contenido=PDF + b"otra copia").json()
+    assert otra["estado"] == "duplicada" and "No se ha contabilizado" in otra["nota"] and otra["factura_id"] is None
+    with n.sesiones() as s:
+        assert gastos_reales_del_mes(s, date(2026, 11, 1), date(2026, 11, 30)) == {"suministros": 100}
+        assert len(s.scalars(select(FacturaProveedor)).all()) == 1
+    # producto duplicado de una ya registrada (aunque siga en borrador): tampoco hay segundo borrador
+    subir(c, {"tipo": "factura_proveedor"}, FACTURA, contenido=PDF + b"p1")
+    dup = subir(c, {"tipo": "factura_proveedor"}, FACTURA, contenido=PDF + b"p2").json()
+    assert dup["estado"] == "duplicada"
+    with n.sesiones() as s:
+        assert len(s.scalars(select(FacturaProveedor)).all()) == 2
