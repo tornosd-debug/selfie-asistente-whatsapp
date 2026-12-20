@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .api import Quien, sesion, solo_admin, permiso
 from .caja import CERO, ZONA, _e, _inicio
-from .modelos import AjustesBeneficio, Cita, DiaEspecial, EstadoCita, GastoNegocio, MovimientoCaja, Venta
+from .modelos import AjustesBeneficio, Cita, DiaEspecial, EstadoCita, FacturaProveedor, GastoNegocio, MovimientoCaja, Venta
 
 router = APIRouter(prefix="/api/v1", tags=["caja"])
 TIPOS_GASTO = {"fijo": "Gastos fijos", "personal": "Personal (nóminas + S.S.)", "marketing": "Marketing",
@@ -254,6 +254,8 @@ def _beneficio(s: Session, desde: date, hasta: date, a: AjustesBeneficio) -> dic
     comisiones = base * a.pct_comisiones / CIEN if a.pct_comisiones else None
     extracciones = sum((abs(m.importe or CERO) for m in s.scalars(
         select(MovimientoCaja).where(MovimientoCaja.tipo == "extraccion", MovimientoCaja.fecha >= _inicio(desde),
+                                     # las que pagan una factura de proveedor ya cuentan como gasto por su factura
+                                     MovimientoCaja.id.not_in(select(FacturaProveedor.pago_caja_id).where(FacturaProveedor.pago_caja_id.is_not(None))),
                                      MovimientoCaja.fecha < _inicio(hasta + timedelta(days=1))))), CERO)
 
     def paso(clave, nombre, importe, signo=-1, estimado=False, nota="", detalle_=None, total=False):
