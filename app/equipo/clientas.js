@@ -52,7 +52,7 @@ const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "
 })();
 
 CARGAR_VISTA.clientas = (izquierda) => {
-  $("#cl-exportar").hidden = estado.yo?.rol !== "admin";
+  $("#cl-exportar").hidden = !tienePermiso("clientas_exportar");
   if (!cl.cargado) cargarListaClientas();
   if (izquierda && !cl.abierta) $("#buscar").focus();
 };

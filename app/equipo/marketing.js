@@ -28,7 +28,7 @@ const MK_PESTANAS = [
   $$("#vista-marketing [data-mk]").forEach((x) => x.addEventListener("click", () => pestanaMk(x.dataset.mk)));
 })();
 
-function esAdminMk() { return estado.yo?.rol === "admin"; }
+function esAdminMk() { return tienePermiso("marketing_gestion"); }
 
 function pestanaMk(id) {
   mk.pestana = id;

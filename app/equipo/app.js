@@ -5,6 +5,10 @@
 const API = "/api/v1";
 const $ = (sel, raiz = document) => raiz.querySelector(sel);
 const $$ = (sel, raiz = document) => [...raiz.querySelectorAll(sel)];
+// Qué puede hacer cada perfil lo decide el servidor (permisos.py); aquí solo se oculta lo que rechazaría
+const tienePermiso = (area) => estado.yo?.rol === "admin" || (estado.yo?.permisos || []).includes(area);
+const PERFIL_NOMBRE = { admin: "Propietaria", encargada: "Encargada", recepcion: "Recepción", empleada: "Empleada" };
+
 const estado = {
   yo: null, vista: "bandeja", conversacion: null, conversaciones: [], profesionales: [],
   dia: hoyISO(), temporizador: null, agrupar: localStorage.getItem("olivia-agrupar") || "profesional",
@@ -115,16 +119,41 @@ async function mostrarApp() {
   $("#pantalla-acceso").hidden = true;
   $("#app").hidden = false;
   $("#quien").textContent = estado.yo.nombre;
-  $("#nav-equipo").hidden = estado.yo.rol !== "admin";
+  aplicarPermisos();
   await cargarProfesionales();
-  if (estado.vista === "equipo" && estado.yo.rol !== "admin") estado.vista = "bandeja";
+  if (!vistaPermitida(estado.vista)) estado.vista = primeraVista();
   cambiarVista(estado.vista);
   clearInterval(estado.temporizador);
   estado.temporizador = setInterval(refrescar, 15000);
 }
 
+// Apartados del menú → permiso que piden ("@admin" = solo propietaria). Los que no salen son de todo el equipo.
+const VISTA_PERMISO = { bandeja: "bandeja", caja: "caja", marketing: "marketing", cifras: "cifras", buzon: "documentos",
+  facturas: "documentos", banco: "@admin", equipo: "@admin", tickets: "@admin" };
+
+function vistaPermitida(vista) {
+  const p = VISTA_PERMISO[vista];
+  if (!p) return true;
+  return p === "@admin" ? estado.yo?.rol === "admin" : tienePermiso(p);
+}
+
+function primeraVista() {
+  return ["bandeja", "agenda", "clientas"].find(vistaPermitida) || "agenda";
+}
+
+function aplicarPermisos() {
+  // «Configuración»: la propietaria entra a todo; la encargada solo a catálogo, horarios y bonos
+  const config = estado.yo.rol === "admin" || tienePermiso("catalogo_editar") || tienePermiso("horarios_editar");
+  $("#nav-equipo").hidden = !config;
+  $$(".barra nav button[data-vista], [data-config]").forEach((b) => {
+    const v = b.dataset.vista || b.dataset.config;
+    b.toggleAttribute("data-bloqueado", !vistaPermitida(v));
+  });
+}
+
 function refrescar() {
   if (document.hidden) return;
+  if (!tienePermiso("bandeja")) return;
   if (estado.vista === "bandeja" || vistaDerecha() === "bandeja") cargarBandeja(true);
   else actualizarContador();
 }
@@ -142,6 +171,7 @@ $$(".barra nav button").forEach((b) => b.addEventListener("click", () => irA(b.d
 
 // Pulsar en el menú el apartado que está a la derecha los intercambia de lado
 function irA(vista) {
+  if (vista === "equipo" && !vistaPermitida("equipo")) vista = "catalogo";  // Configuración sin lo del propietario
   if (vista === vistaDerecha()) estado.vista2 = estado.vista;
   cambiarVista(vista);
 }
@@ -635,13 +665,21 @@ async function cargarEquipo() {
   const nombreProf = (id) => estado.profesionales.find((p) => p.id === id)?.nombre || "—";
   $("#usuarias").innerHTML = lista.map((u) => `
     <tr class="${u.activa ? "" : "inactiva"}">
-      <td>${esc(u.nombre)}</td><td>${esc(u.usuario)}</td><td>${u.rol === "admin" ? "Administración" : "Empleada"}</td>
+      <td>${esc(u.nombre)}</td><td>${esc(u.usuario)}</td><td><select data-rol="${u.id}">${Object.entries(PERFIL_NOMBRE).map(([r, t]) => `<option value="${r}" ${u.rol === r ? "selected" : ""}>${t}</option>`).join("")}</select></td>
       <td>${esc(nombreProf(u.profesional_id))}</td>
       <td><button class="secundario" data-salud="${u.id}" data-valor="${!u.ve_datos_salud}">${u.ve_datos_salud ? "Sí, quitar" : "No, dar"}</button></td>
       <td>${u.ultimo_acceso ? hora(u.ultimo_acceso) : "Nunca"}</td>
       <td><button class="secundario" data-clave="${u.id}">Nueva clave</button>
           <button class="secundario" data-activa="${u.id}" data-valor="${!u.activa}">${u.activa ? "Dar de baja" : "Reactivar"}</button></td>
     </tr>`).join("") || `<tr><td colspan="7" class="nota">Aún no hay cuentas. Crea la tuya primero, como administración.</td></tr>`;
+  $$("[data-rol]").forEach((s) => s.addEventListener("change", async () => {
+    try { await api(`/usuarias/${s.dataset.rol}`, { method: "PATCH", body: JSON.stringify({ rol: s.value }) }); cargarEquipo(); }
+    catch (err) { alert(err.message); cargarEquipo(); }
+  }));
+  try {
+    const p = await api("/perfiles");
+    $("#perfiles-ayuda").innerHTML = p.perfiles.map((x) => `<li><b>${esc(x.nombre)}</b>: ${x.rol === "admin" ? "todo" : (x.areas.map((a) => esc(p.areas[a])).join("; ") || "agenda, fichas de clientas, su perfil y la información clínica solo si tiene el permiso")}</li>`).join("");
+  } catch { /* sin conexión */ }
   $$("[data-clave]").forEach((b) => b.addEventListener("click", async () => {
     const clave = prompt("Nueva clave (mínimo 8 caracteres). Díctasela a la persona en persona, no por WhatsApp.");
     if (!clave) return;

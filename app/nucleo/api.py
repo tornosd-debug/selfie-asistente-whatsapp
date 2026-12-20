@@ -22,6 +22,7 @@ from .comunicacion import pide_atencion
 from .modelos import (Cita, Clienta, Conversacion, Llamada, Mensaje, Profesional, Servicio, ServicioCombinado,
                       Sincronizacion, Tarea, Usuaria, Venta, ahora)
 from .nucleo import Nucleo, clave_de, nucleo_global
+from .permisos import AREAS, puede
 from .sync import normalizar_movil
 
 log = logging.getLogger("selfie.nucleo.api")
@@ -64,6 +65,19 @@ def solo_admin(q: Quien = Depends(quien)) -> Quien:
     if q.rol != "admin":
         raise HTTPException(403, "Solo administración")
     return q
+
+
+def permiso(area: str):
+    """Dependencia: deja pasar solo a los perfiles con esa área (la tabla está en permisos.py)."""
+    if area not in AREAS:
+        raise ValueError(f"Área desconocida: {area}")
+
+    def _comprobar(q: Quien = Depends(quien)) -> Quien:
+        if not puede(q.rol, area):
+            raise HTTPException(403, "Tu perfil no tiene acceso a esto")
+        return q
+    _comprobar.__name__ = f"permiso_{area}"
+    return _comprobar
 
 
 def autorizado(_: Quien = Depends(quien), n: Nucleo = Depends(nucleo_actual)) -> Nucleo:
@@ -255,7 +269,7 @@ def olivia_atiende(n: Nucleo, v: Conversacion) -> bool:
     return pausa_de_olivia(n, v) is None
 
 
-@router.get("/bandeja")
+@router.get("/bandeja", dependencies=[Depends(permiso("bandeja"))])
 def bandeja(estado: str = "abierta", canal: str | None = None, s: Session = Depends(sesion),
             n: Nucleo = Depends(nucleo_actual)) -> dict:
     """Conversaciones de todos los canales, la más reciente primero, y las tareas pendientes."""
@@ -286,7 +300,7 @@ def bandeja(estado: str = "abierta", canal: str | None = None, s: Session = Depe
     return {"conversaciones": salida, "tareas": [_tarea(t) for t in tareas]}
 
 
-@router.get("/conversaciones/{conversacion_id}/mensajes")
+@router.get("/conversaciones/{conversacion_id}/mensajes", dependencies=[Depends(permiso("bandeja"))])
 def mensajes(conversacion_id: int, s: Session = Depends(sesion)) -> list[dict]:
     if s.get(Conversacion, conversacion_id) is None:
         raise HTTPException(404, "No existe")
@@ -294,7 +308,7 @@ def mensajes(conversacion_id: int, s: Session = Depends(sesion)) -> list[dict]:
     return [_mensaje(m) for m in filas]
 
 
-@router.post("/conversaciones/{conversacion_id}/leida")
+@router.post("/conversaciones/{conversacion_id}/leida", dependencies=[Depends(permiso("bandeja"))])
 def marcar_leida(conversacion_id: int, cerrar: bool = False, s: Session = Depends(sesion)) -> dict:
     v = s.get(Conversacion, conversacion_id)
     if v is None:
@@ -310,7 +324,7 @@ def marcar_leida(conversacion_id: int, cerrar: bool = False, s: Session = Depend
     return {"ok": True}
 
 
-@router.post("/tareas/{tarea_id}/hecha")
+@router.post("/tareas/{tarea_id}/hecha", dependencies=[Depends(permiso("bandeja"))])
 def tarea_hecha(tarea_id: int, s: Session = Depends(sesion)) -> dict:
     t = s.get(Tarea, tarea_id)
     if t is None:

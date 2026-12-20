@@ -47,7 +47,7 @@ def test_crear_cuenta_y_entrar(cliente_api):
     h = entrar(c)
     yo = c.get("/api/v1/yo", headers=h).json()
     assert yo["nombre"] == "Marga" and yo["rol"] == "empleada" and yo["whatsapp_listo"] is False
-    assert c.get("/api/v1/bandeja", headers=h).status_code == 200
+    assert c.get("/api/v1/bandeja", headers=h).status_code == 403  # el chat es de recepción y encargada
     # Una empleada no gestiona cuentas ni lanza copias
     assert c.get("/api/v1/usuarias", headers=h).status_code == 403
     assert c.post("/api/v1/sync/todo", headers=h).status_code == 403
@@ -86,7 +86,7 @@ def test_admin_no_se_quita_su_acceso(cliente_api):
 
 def test_responder_por_whatsapp(cliente_api):
     _, n, c = cliente_api
-    crear(c)
+    crear(c, rol="recepcion")
     h = entrar(c)
     n.registrar_whatsapp(telefono="34600111222", sentido="entrante", autor="clienta", texto="¿Hay hueco?",
                          id_externo="wamid.1")
@@ -199,7 +199,7 @@ def test_pausar_y_devolver_a_olivia(cliente_api, tmp_path):
     n.pausar_asistente = lambda tel: store.pasar_a_humano(tel, por="equipo")
     n.estado_asistente = store.pausa_hasta
     n.reanudar_asistente = store.devolver_al_asistente
-    crear(c)
+    crear(c, rol="recepcion")
     h = entrar(c)
     assert c.get(f"/api/v1/conversaciones/{conv}/asistente", headers=h).json() == \
         {"disponible": True, "pausa": None, "hasta": None}
@@ -382,7 +382,7 @@ def test_numero_compartido_no_se_adivina(cliente_api):
     assert bandeja["34633000111"]["clienta_id"] == ids["sola"]
     compartida = bandeja["34622000111"]
     assert compartida["clienta_id"] is None
-    crear(c)
+    crear(c, rol="recepcion")
     f = c.get(f"/api/v1/conversaciones/{compartida['id']}/fichas", headers=entrar(c)).json()
     assert sorted(p["nombre"] for p in f["posibles"]) == ["Ana Ruiz", "Eva Ruiz"]
     # OlivIA: fichas del número y elección de la clienta
@@ -411,7 +411,7 @@ def test_chat_pasado_al_equipo_en_rojo_hasta_que_contesten(cliente_api):
     n.marcar_pasada("34644000111")
     v = next(x for x in c.get("/api/v1/bandeja", headers=ADMIN).json()["conversaciones"] if x["contacto"] == "34644000111")
     assert v["pasada_al_equipo"] is True and v["parpadea"] is True and v["clienta_id"] is None
-    crear(c)
+    crear(c, rol="recepcion")
     c.post(f"/api/v1/conversaciones/{v['id']}/leida", headers=entrar(c))
     with n.sesiones() as s:
         from app.nucleo.modelos import Conversacion

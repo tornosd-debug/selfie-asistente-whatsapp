@@ -43,7 +43,7 @@ const TIPO_MOV = { apertura: "Apertura de caja", venta: "Venta", deuda: "Abono d
       <div id="cj-ventas" hidden></div>
     </section>`);
   CARGAR_VISTA.caja = () => {
-    $("#cj-exportar").hidden = estado.yo?.rol !== "admin";
+    $("#cj-exportar").hidden = !tienePermiso("cifras");
     if (!$("#cj-ventas").hidden) return cargarVentasCaja();
     cargarDiasCaja();
   };
@@ -353,7 +353,7 @@ async function abrirBuscarVentas() {
     <div class="modulo-cabecera">
       <button type="button" class="enlace" id="cj-volver">← Caja</button>
       <h2>Buscar ventas <small id="cj-ventas-total" class="nota"></small></h2>
-      <button type="button" class="secundario" id="cj-exportar-ventas" ${estado.yo?.rol === "admin" ? "" : "hidden"}>Exportar ventas</button>
+      <button type="button" class="secundario" id="cj-exportar-ventas" ${tienePermiso("cifras") ? "" : "hidden"}>Exportar ventas</button>
     </div>
     <details class="tarjeta cj-buscar" open>
       <summary>🔍 Buscar</summary>
@@ -464,7 +464,7 @@ async function verVentaCaja(id, imprimir = false) {
       ${v.deuda ? `<tr><td>Deuda</td><td class="num">${euros(v.deuda)}</td></tr>` : ""}</table>
     ${v.observaciones ? `<p><b>Observaciones:</b> ${esc(v.observaciones)}</p>` : ""}
     <p class="nota cj-solo-impresion">${v.ticket_propio ? "Ticket de OlivIA (factura simplificada)." : `Copia informativa de OlivIA. No es factura${v.de_olivia ? " ni ticket" : "; el ticket legal lo emite Koibox"}.`}</p>`,
-    `${v.ticket_propio && !v.devolucion ? `<button type="button" class="secundario tk-dev">↩ Devolver</button>` : ""}${v.deuda > 0 && !v.de_olivia && tkCache?.activo ? `<button type="button" class="secundario tk-deuda">💶 Cobrar deuda</button>` : ""}${v.clienta_id ? `<button type="button" class="secundario cj-ficha">👤 Ficha del cliente</button>` : ""}<button type="button" class="cj-imprimir">🖨 Imprimir ticket</button>`, "cj-media");
+    `${v.ticket_propio && !v.devolucion && tienePermiso("devolver") ? `<button type="button" class="secundario tk-dev">↩ Devolver</button>` : ""}${v.deuda > 0 && !v.de_olivia && tkCache?.activo ? `<button type="button" class="secundario tk-deuda">💶 Cobrar deuda</button>` : ""}${v.clienta_id ? `<button type="button" class="secundario cj-ficha">👤 Ficha del cliente</button>` : ""}<button type="button" class="cj-imprimir">🖨 Imprimir ticket</button>`, "cj-media");
   const ventana = $(".cj-ventana", caja);
   const imprimirPropio = async () => {
     const t = await api(`/tickets/venta/${v.id}`).catch(() => null);

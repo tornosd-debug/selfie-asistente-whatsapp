@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from .api import Quien, quien, sesion, solo_admin
+from .api import Quien, quien, sesion, solo_admin, permiso
 from .modelos import (AjustesMarketing, Cita, Clienta, Conversacion, EstadoCita, LineaVenta, Mensaje,
                       MovimientoTarjetaRegalo, ResenaPedida, TarjetaRegalo, Venta)
 
@@ -73,7 +73,7 @@ def _paso(nombre: str, n: int, anterior: int | None) -> dict:
 
 # --- Ajustes --------------------------------------------------------------------------
 
-@router.get("/ajustes")
+@router.get("/ajustes", dependencies=[Depends(permiso("marketing_gestion"))])
 def leer_ajustes(s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     a = _ajustes(s)
     s.commit()
@@ -87,7 +87,7 @@ class AjustesDatos(BaseModel):
 
 
 @router.put("/ajustes")
-def guardar_ajustes(datos: AjustesDatos, s: Session = Depends(sesion), _: Quien = Depends(solo_admin)) -> dict:
+def guardar_ajustes(datos: AjustesDatos, s: Session = Depends(sesion), _: Quien = Depends(permiso("marketing_gestion"))) -> dict:
     enlace = datos.enlace_resenas.strip()
     if enlace and not enlace.startswith("https://"):
         raise HTTPException(400, "El enlace de reseñas tiene que empezar por https://")
@@ -101,7 +101,7 @@ def guardar_ajustes(datos: AjustesDatos, s: Session = Depends(sesion), _: Quien 
 
 # --- Resumen de la pestaña -----------------------------------------------------------
 
-@router.get("/resumen")
+@router.get("/resumen", dependencies=[Depends(permiso("marketing"))])
 def resumen(s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     """Estado de cada sección, para las tarjetas de arriba."""
     hace_30 = datetime.now(ZONA) - timedelta(days=30)
@@ -123,7 +123,7 @@ def resumen(s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
 
 @router.get("/embudo")
 def embudo(desde: date | None = None, hasta: date | None = None, s: Session = Depends(sesion),
-           _: Quien = Depends(solo_admin)) -> dict:
+           _: Quien = Depends(permiso("marketing_gestion"))) -> dict:
     hasta = hasta or date.today()
     desde = desde or hasta - timedelta(days=90)
     if hasta < desde:
@@ -178,7 +178,7 @@ def embudo(desde: date | None = None, hasta: date | None = None, s: Session = De
 
 # --- Reseñas de Google ------------------------------------------------------------------
 
-@router.get("/resenas")
+@router.get("/resenas", dependencies=[Depends(permiso("marketing"))])
 def resenas(dias: int = Query(default=3, ge=0, le=30), s: Session = Depends(sesion),
             _: Quien = Depends(quien)) -> dict:
     """Clientes que vinieron estos días (cita realizada), con móvil, a quienes pedir una reseña."""
@@ -217,7 +217,7 @@ class Pedir(BaseModel):
     cita_id: int | None = None
 
 
-@router.post("/resenas", status_code=201)
+@router.post("/resenas", status_code=201, dependencies=[Depends(permiso("marketing"))])
 def apuntar_resena(datos: Pedir, s: Session = Depends(sesion), q: Quien = Depends(quien)) -> dict:
     if s.get(Clienta, datos.clienta_id) is None:
         raise HTTPException(404, "No existe ese cliente")
@@ -229,7 +229,7 @@ def apuntar_resena(datos: Pedir, s: Session = Depends(sesion), q: Quien = Depend
 
 # --- Cumpleaños -------------------------------------------------------------------------
 
-@router.get("/cumpleanos/proximos")
+@router.get("/cumpleanos/proximos", dependencies=[Depends(permiso("marketing"))])
 def cumpleanos_proximos(dias: int = Query(default=7, ge=0, le=60), s: Session = Depends(sesion),
                         _: Quien = Depends(quien)) -> dict:
     """Quién cumple hoy y en los próximos días, con el texto de felicitación ya escrito."""
@@ -282,7 +282,7 @@ def _tarjeta(t: TarjetaRegalo, con_movimientos: bool = False) -> dict:
     return d
 
 
-@router.get("/tarjetas")
+@router.get("/tarjetas", dependencies=[Depends(permiso("marketing"))])
 def tarjetas(buscar: str = "", s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     consulta = select(TarjetaRegalo).order_by(TarjetaRegalo.creada_en.desc()).limit(200)
     b = buscar.strip()
@@ -303,7 +303,7 @@ def tarjetas(buscar: str = "", s: Session = Depends(sesion), _: Quien = Depends(
     return {"tarjetas": lista, "vendidas_koibox": koibox}
 
 
-@router.get("/tarjetas/{tid}/imagen")
+@router.get("/tarjetas/{tid}/imagen", dependencies=[Depends(permiso("marketing"))])
 def imagen_tarjeta(tid: int, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> Response:
     from .tarjeta_imagen import dibujar
     t = s.get(TarjetaRegalo, tid)
@@ -313,7 +313,7 @@ def imagen_tarjeta(tid: int, s: Session = Depends(sesion), _: Quien = Depends(qu
     return Response(png, media_type="image/png", headers={"Content-Disposition": f'inline; filename="tarjeta-{t.codigo}.png"'})
 
 
-@router.get("/tarjetas/{tid}")
+@router.get("/tarjetas/{tid}", dependencies=[Depends(permiso("marketing"))])
 def tarjeta(tid: int, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     t = s.get(TarjetaRegalo, tid)
     if t is None:
@@ -331,7 +331,7 @@ class TarjetaNueva(BaseModel):
     caduca: date | None = None
 
 
-@router.post("/tarjetas", status_code=201)
+@router.post("/tarjetas", status_code=201, dependencies=[Depends(permiso("marketing"))])
 def nueva_tarjeta(datos: TarjetaNueva, s: Session = Depends(sesion), q: Quien = Depends(quien)) -> dict:
     caduca = datos.caduca or date.today() + timedelta(days=365)  # un año si no se dice otra cosa
     if caduca < date.today():
@@ -350,7 +350,7 @@ class Canje(BaseModel):
     nota: str = Field(default="", max_length=300)
 
 
-@router.post("/tarjetas/{tid}/canjear")
+@router.post("/tarjetas/{tid}/canjear", dependencies=[Depends(permiso("marketing"))])
 def canjear(tid: int, datos: Canje, s: Session = Depends(sesion), q: Quien = Depends(quien)) -> dict:
     t = s.get(TarjetaRegalo, tid)
     if t is None:
@@ -372,7 +372,7 @@ class Anular(BaseModel):
 
 
 @router.post("/tarjetas/{tid}/anular")
-def anular(tid: int, datos: Anular, s: Session = Depends(sesion), q: Quien = Depends(solo_admin)) -> dict:
+def anular(tid: int, datos: Anular, s: Session = Depends(sesion), q: Quien = Depends(permiso("marketing_gestion"))) -> dict:
     t = s.get(TarjetaRegalo, tid)
     if t is None:
         raise HTTPException(404, "No existe esa tarjeta")

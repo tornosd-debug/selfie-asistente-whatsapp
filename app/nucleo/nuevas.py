@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from .api import Quien, _cita, _consulta_citas, quien, sesion
+from .api import Quien, _cita, _consulta_citas, quien, sesion, permiso
 from .modelos import (Cita, Clienta, EstadoCita, LineaVenta, Producto, Profesional, Recurso, Servicio, Venta,
                       cita_recursos)
 
@@ -377,7 +377,7 @@ def crear_venta(s: Session, datos: VentaNueva, origen: str = ORIGEN) -> Venta:
     return venta
 
 
-@router.post("/ventas-olivia", status_code=201)
+@router.post("/ventas-olivia", status_code=201, dependencies=[Depends(permiso("cobrar"))])
 def nueva_venta(datos: VentaNueva, q: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
     venta = crear_venta(s, datos)
     s.commit()
@@ -386,7 +386,7 @@ def nueva_venta(datos: VentaNueva, q: Quien = Depends(quien), s: Session = Depen
             "no_es_ticket": True, "creada_por": q.nombre}
 
 
-@router.get("/ventas-olivia")
+@router.get("/ventas-olivia", dependencies=[Depends(permiso("cobrar"))])
 def ventas_olivia(desde: date | None = None, s: Session = Depends(sesion)) -> list[dict]:
     q = select(Venta).where(Venta.origen == ORIGEN).order_by(Venta.fecha.desc()).limit(200)
     if desde:
@@ -395,7 +395,7 @@ def ventas_olivia(desde: date | None = None, s: Session = Depends(sesion)) -> li
              "total": float(v.total), "forma_pago": v.forma_pago} for v in s.scalars(q)]
 
 
-@router.delete("/ventas-olivia/{venta_id}", status_code=204)
+@router.delete("/ventas-olivia/{venta_id}", status_code=204, dependencies=[Depends(permiso("devolver"))])
 def borrar_venta(venta_id: int, s: Session = Depends(sesion)) -> Response:
     v = s.get(Venta, venta_id)
     if v is None or v.origen != ORIGEN:

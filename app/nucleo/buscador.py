@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..config import Settings
 from .api import Quien, _consulta_citas, quien, sesion
+from .permisos import puede
 from .modelos import Cita, Clienta, Profesional, Servicio
 from .sync import normalizar_movil
 
@@ -300,7 +301,7 @@ def _ejecutar(s: Session, nombre: str, entrada: dict, es_admin: bool, acciones: 
 
 
 def responder(s: Session, q: Quien, p: Pregunta, claude: anthropic.Anthropic, modelo: str) -> dict:
-    es_admin = q.rol == "admin"
+    es_admin = puede(q.rol, "cifras")
     herramientas = HERRAMIENTAS + ([HERRAMIENTA_CIFRAS] if es_admin else [])
     system = [{"type": "text", "text": INSTRUCCIONES, "cache_control": {"type": "ephemeral"}}]
     ahora_local = datetime.now(ZONA)

@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.instagram import coincide
 
-from .api import Quien, autorizado, quien, sesion, solo_admin
+from .api import Quien, autorizado, quien, sesion, solo_admin, permiso
 from .modelos import ComentarioInstagram, Mensaje, ReglaInstagram
 
 log = logging.getLogger("selfie.instagram")
@@ -111,7 +111,7 @@ def _regla(r: ReglaInstagram, n_comentarios: int = 0) -> dict:
             "mensaje_privado": r.mensaje_privado, "activa": r.activa, "comentarios": n_comentarios}
 
 
-@router.get("/reglas")
+@router.get("/reglas", dependencies=[Depends(permiso("marketing"))])
 def reglas(s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     sembrar(s)
     cuentas = dict(s.execute(select(ComentarioInstagram.regla_id, func.count()).group_by(
@@ -127,7 +127,7 @@ def _limpiar(d: ReglaDatos) -> ReglaDatos:
 
 
 @router.post("/reglas")
-def crear_regla(datos: ReglaDatos, s: Session = Depends(sesion), _: Quien = Depends(solo_admin)) -> dict:
+def crear_regla(datos: ReglaDatos, s: Session = Depends(sesion), _: Quien = Depends(permiso("marketing_gestion"))) -> dict:
     d = _limpiar(datos)
     if s.scalar(select(ReglaInstagram.id).where(ReglaInstagram.palabra == d.palabra)):
         raise HTTPException(409, "Esa palabra ya existe")
@@ -138,7 +138,7 @@ def crear_regla(datos: ReglaDatos, s: Session = Depends(sesion), _: Quien = Depe
 
 
 @router.put("/reglas/{rid}")
-def editar_regla(rid: int, datos: ReglaDatos, s: Session = Depends(sesion), _: Quien = Depends(solo_admin)) -> dict:
+def editar_regla(rid: int, datos: ReglaDatos, s: Session = Depends(sesion), _: Quien = Depends(permiso("marketing_gestion"))) -> dict:
     r = s.get(ReglaInstagram, rid)
     if r is None:
         raise HTTPException(404, "No existe esa palabra")
@@ -153,7 +153,7 @@ def editar_regla(rid: int, datos: ReglaDatos, s: Session = Depends(sesion), _: Q
 
 
 @router.delete("/reglas/{rid}")
-def borrar_regla(rid: int, s: Session = Depends(sesion), _: Quien = Depends(solo_admin)) -> dict:
+def borrar_regla(rid: int, s: Session = Depends(sesion), _: Quien = Depends(permiso("marketing_gestion"))) -> dict:
     r = s.get(ReglaInstagram, rid)
     if r is None:
         raise HTTPException(404, "No existe esa palabra")
@@ -162,14 +162,14 @@ def borrar_regla(rid: int, s: Session = Depends(sesion), _: Quien = Depends(solo
     return {"ok": True}
 
 
-@router.get("/comentarios")
+@router.get("/comentarios", dependencies=[Depends(permiso("marketing"))])
 def comentarios(s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     filas = s.scalars(select(ComentarioInstagram).order_by(ComentarioInstagram.id.desc()).limit(50)).all()
     return {"comentarios": [{"id": c.id, "usuario": c.usuario or c.igsid, "texto": c.texto, "palabra": c.palabra,
                              "estado": c.estado, "detalle": c.detalle, "creado": c.creado.isoformat()} for c in filas]}
 
 
-@router.get("/estadisticas")
+@router.get("/estadisticas", dependencies=[Depends(permiso("marketing"))])
 def estadisticas(n=Depends(autorizado), _: Quien = Depends(quien)) -> dict:
     """Seguidores y últimas publicaciones, tal como las da Instagram. Si falta la conexión, lo dice."""
     ig = getattr(n, "instagram", None)

@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from .api import Quien, sesion, solo_admin
+from .api import Quien, sesion, solo_admin, permiso
 from .beneficio import CATEGORIAS
 from .buscador import cliente_claude
 from .modelos import ArchivoFactura, FacturaProveedor, LineaFactura, MovimientoStock, Producto, ahora
@@ -359,7 +359,7 @@ def borrador_desde_archivos(s: Session, claude: anthropic.Anthropic, leidos: lis
 
 
 @router.post("/leer", status_code=201)
-def leer(archivos: list[UploadFile] = File(...), q: Quien = Depends(solo_admin), s: Session = Depends(sesion),
+def leer(archivos: list[UploadFile] = File(...), q: Quien = Depends(permiso("documentos")), s: Session = Depends(sesion),
          claude: anthropic.Anthropic = Depends(cliente_claude)) -> dict:
     """Sube la foto (o varias fotos de la misma factura) o el PDF y devuelve el borrador para revisar."""
     if not archivos or len(archivos) > MAX_ARCHIVOS:
@@ -382,7 +382,7 @@ def leer(archivos: list[UploadFile] = File(...), q: Quien = Depends(solo_admin),
 
 
 @router.get("")
-def listar(estado: str = "", _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> list[dict]:
+def listar(estado: str = "", _: Quien = Depends(permiso("documentos")), s: Session = Depends(sesion)) -> list[dict]:
     q = select(FacturaProveedor).options(selectinload(FacturaProveedor.lineas)).order_by(FacturaProveedor.id.desc()).limit(200)
     if estado:
         q = q.where(FacturaProveedor.estado == estado)
@@ -390,13 +390,13 @@ def listar(estado: str = "", _: Quien = Depends(solo_admin), s: Session = Depend
 
 
 @router.get("/{factura_id}")
-def ver(factura_id: int, metodo: str = Query(default="medio"), _: Quien = Depends(solo_admin),
+def ver(factura_id: int, metodo: str = Query(default="medio"), _: Quien = Depends(permiso("documentos")),
         s: Session = Depends(sesion)) -> dict:
     return _factura(s, _cargar(s, factura_id), _metodo(metodo))
 
 
 @router.get("/{factura_id}/archivos/{archivo_id}")
-def archivo(factura_id: int, archivo_id: int, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> Response:
+def archivo(factura_id: int, archivo_id: int, _: Quien = Depends(permiso("documentos")), s: Session = Depends(sesion)) -> Response:
     a = s.get(ArchivoFactura, archivo_id)
     if a is None or a.factura_id != factura_id:
         raise HTTPException(404, "No existe")
@@ -429,7 +429,7 @@ class FacturaIn(BaseModel):
 
 
 @router.put("/{factura_id}")
-def corregir(factura_id: int, d: FacturaIn, metodo: str = Query(default="medio"), _: Quien = Depends(solo_admin),
+def corregir(factura_id: int, d: FacturaIn, metodo: str = Query(default="medio"), _: Quien = Depends(permiso("documentos")),
              s: Session = Depends(sesion)) -> dict:
     """Guarda lo que la persona corrige en el borrador. Sustituye las líneas por las enviadas."""
     f = _cargar(s, factura_id)
@@ -464,7 +464,7 @@ class Confirmar(BaseModel):
 
 
 @router.post("/{factura_id}/confirmar")
-def confirmar(factura_id: int, d: Confirmar, q: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+def confirmar(factura_id: int, d: Confirmar, q: Quien = Depends(permiso("documentos")), s: Session = Depends(sesion)) -> dict:
     metodo = _metodo(d.metodo)
     f = _cargar(s, factura_id)
     if f.estado != "borrador":
@@ -523,7 +523,7 @@ def confirmar(factura_id: int, d: Confirmar, q: Quien = Depends(solo_admin), s: 
 
 
 @router.delete("/{factura_id}", status_code=204)
-def borrar(factura_id: int, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> Response:
+def borrar(factura_id: int, _: Quien = Depends(permiso("documentos")), s: Session = Depends(sesion)) -> Response:
     f = _cargar(s, factura_id)
     if f.estado != "borrador":
         raise HTTPException(409, "Una factura confirmada no se borra: ya movió el stock")

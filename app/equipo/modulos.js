@@ -204,15 +204,17 @@ function enlazar() {
 }
 
 const esAdmin = () => estado.yo && estado.yo.rol === "admin";
+const puedeCatalogo = () => tienePermiso("catalogo_editar");
+const puedeHorarios = () => tienePermiso("horarios_editar");
 
 // --- Catálogo ------------------------------------------------------------------
 
 async function cargarCatalogo() {
   const productos = mod.pestana === "productos";
   $("#caja-bajo-minimo").hidden = !productos;
-  $("#nuevo-producto").hidden = !productos || !esAdmin();
-  $("#nuevo-servicio").hidden = mod.pestana !== "servicios" || !esAdmin();
-  $("#rellenar-textos-web").hidden = mod.pestana !== "servicios" || !esAdmin();
+  $("#nuevo-producto").hidden = !productos || !puedeCatalogo();
+  $("#nuevo-servicio").hidden = mod.pestana !== "servicios" || !puedeCatalogo();
+  $("#rellenar-textos-web").hidden = mod.pestana !== "servicios" || !puedeCatalogo();
   if (mod.pestana !== "servicios") $("#editor-servicio").hidden = true;
   if (!productos) $("#form-producto").hidden = true;
   const caja = $("#catalogo");
@@ -270,7 +272,7 @@ function pintarCatalogo() {
     caja.innerHTML = bloques.map((c) => `
       <details class="familia" ${t || bloques.length < 4 ? "open" : ""}>
         <summary><span class="muestra" style="background:${esc(c.color || "#ffffff")}"></span><b>${esc(c.nombre)}</b> <small class="nota">${c.servicios.length}</small>
-          ${esAdmin() && c.id ? `<label class="color-familia" title="Color de sus citas en la agenda">color agenda <input type="color" data-familia="${c.id}" value="${esc(c.color || "#ffffff")}"></label>` : ""}</summary>
+          ${puedeCatalogo() && c.id ? `<label class="color-familia" title="Color de sus citas en la agenda">color agenda <input type="color" data-familia="${c.id}" value="${esc(c.color || "#ffffff")}"></label>` : ""}</summary>
         <table class="tabla">
           <thead><tr><th>Servicio</th><th>Duración</th><th>Precio</th><th>Coste · margen</th><th>Quién lo hace</th><th>Cabina o equipo</th><th>Online</th></tr></thead>
           <tbody>${c.servicios.map((s) => `
@@ -472,7 +474,7 @@ async function cargarHorarios(conPlantilla = true) {
     <table class="tabla horarios">
       <thead><tr><th>Profesional</th>${datos.dias.map((d) => `<th class="${d === hoy ? "hoy" : ""}">${esc(fechaLarga(d))}</th>`).join("")}<th>Semana</th></tr></thead>
       <tbody>${datos.profesionales.map((p) => `
-        <tr><td><span class="muestra" style="background:${/^#[0-9a-f]{3,8}$/i.test(p.color) ? p.color : "transparent"}"></span><b>${esc(p.profesional)}</b>${p.sin_horario ? `<br><small class="nota">sin horario</small>` : ""}${esAdmin() ? `<br><button class="secundario pequeno" data-editar-horario="${p.profesional_id}">Editar</button>` : ""}</td>
+        <tr><td><span class="muestra" style="background:${/^#[0-9a-f]{3,8}$/i.test(p.color) ? p.color : "transparent"}"></span><b>${esc(p.profesional)}</b>${p.sin_horario ? `<br><small class="nota">sin horario</small>` : ""}${puedeHorarios() ? `<br><button class="secundario pequeno" data-editar-horario="${p.profesional_id}">Editar</button>` : ""}</td>
         ${p.dias.map((d) => `<td class="${d.trabaja ? "" : "libra"} ${d.fecha === hoy ? "hoy" : ""}">
           ${d.centro ? `<small class="nota">🏬 ${esc(d.centro)}</small><br>` : ""}${d.ausencia ? `<div class="ausente">🏖 ${esc(TIPOS_AUSENCIA[d.ausencia.tipo] || "Ausente")}${d.ausencia.nota ? ` · ${esc(d.ausencia.nota)}` : ""}</div>` : d.trabaja ? d.tramos.map((t) => `${esc(t[0])}–${esc(t[1])}`).join("<br>") : `<small class="nota">Libra</small>`}
           ${d.bloqueos.map((b) => `<div class="bloqueo">⛔ ${esc(b.inicio || "")}–${esc(b.fin || "")} ${esc(b.titulo)}</div>`).join("")}

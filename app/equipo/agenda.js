@@ -26,7 +26,7 @@ const ag = {
 };
 const HUECO_MIN = 15;      // minutos: lo que sea menos no se cuenta como hueco
 
-const esAdminAg = () => estado.yo?.rol === "admin";
+const esAdminAg = () => tienePermiso("cifras");
 const ANULADA = /anulad|perdid|eliminad/i;
 
 // --- Fechas -----------------------------------------------------------------------------
@@ -748,7 +748,7 @@ function abrirCita(id) {
             <button class="enlace" id="ag-a-espera">Apuntar en lista de espera</button>
           </div>
         </details>
-        <span class="nv-botones">${c.origen === "olivia" ? `<button id="ag-editar-olivia" class="secundario">Cambiar</button><button id="ag-cobrar-olivia">Registrar venta</button>` : ""}
+        <span class="nv-botones">${c.origen === "olivia" ? `<button id="ag-editar-olivia" class="secundario">Cambiar</button>${tienePermiso("cobrar") ? `<button id="ag-cobrar-olivia">Registrar venta</button>` : ""}` : ""}
         <button id="ag-cerrar-cita-2" class="secundario">Cerrar</button></span>
       </footer>
     </div>`;

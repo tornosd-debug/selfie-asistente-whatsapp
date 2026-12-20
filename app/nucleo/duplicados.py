@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from .api import Quien, quien, sesion
+from .api import Quien, quien, sesion, permiso
 from .modelos import (AccesoDatos, BonoVendido, Cita, Clienta, Conversacion, EsperaAgenda, FirmaConsentimiento,
                       Llamada, ParejaRevisada, ResenaPedida, SolicitudFirma, Tarea, UnionClienta, Venta,
                       VinculoClienta, ahora)
@@ -376,7 +376,7 @@ class _Sombra:
     """Para comparar el par sin tocar la base de datos."""
 
 
-@router.get("/duplicados")
+@router.get("/duplicados", dependencies=[Depends(permiso("duplicados"))])
 def lista_duplicados(nivel: str | None = Query(None, pattern="^(fuerte|dudosa|vinculo)$"),
                      pagina: int = Query(1, ge=1), s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     todas, info = proponer(s)
@@ -401,21 +401,21 @@ class Union(BaseModel):
     motivo: str = Field("", max_length=300)
 
 
-@router.post("/duplicados/unir", status_code=201)
+@router.post("/duplicados/unir", status_code=201, dependencies=[Depends(permiso("duplicados"))])
 def unir_fichas(datos: Union, s: Session = Depends(sesion), q: Quien = Depends(quien)) -> dict:
     u = unir(s, datos.principal_id, datos.absorbida_id, q.nombre, datos.motivo)
     s.commit()
     return {"union_id": u.id, "principal_id": u.principal_id, "absorbida_id": u.absorbida_id}
 
 
-@router.post("/duplicados/uniones/{union_id}/deshacer")
+@router.post("/duplicados/uniones/{union_id}/deshacer", dependencies=[Depends(permiso("duplicados"))])
 def deshacer_union(union_id: int, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     u = deshacer(s, union_id)
     s.commit()
     return {"union_id": u.id, "principal_id": u.principal_id, "absorbida_id": u.absorbida_id}
 
 
-@router.get("/duplicados/uniones")
+@router.get("/duplicados/uniones", dependencies=[Depends(permiso("duplicados"))])
 def historial_uniones(s: Session = Depends(sesion), _: Quien = Depends(quien)) -> list[dict]:
     filas = s.scalars(select(UnionClienta).order_by(UnionClienta.id.desc()).limit(100))
     ids = set()
@@ -434,7 +434,7 @@ class NoEsLaMisma(BaseModel):
     b_id: int
 
 
-@router.post("/duplicados/no-es-la-misma", status_code=201)
+@router.post("/duplicados/no-es-la-misma", status_code=201, dependencies=[Depends(permiso("duplicados"))])
 def no_es_la_misma(datos: NoEsLaMisma, s: Session = Depends(sesion), q: Quien = Depends(quien)) -> dict:
     a, b = _par(datos.a_id, datos.b_id)
     if a == b or s.get(Clienta, a) is None or s.get(Clienta, b) is None:
@@ -479,7 +479,7 @@ def consultar_ia(cliente, modelo: str, datos: dict) -> dict:
     return {"veredicto": veredicto, "razon": str(out.get("razon", ""))[:300]}
 
 
-@router.get("/duplicados/{a_id}/{b_id}/ia")
+@router.get("/duplicados/{a_id}/{b_id}/ia", dependencies=[Depends(permiso("duplicados"))])
 def segunda_opinion(a_id: int, b_id: int, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     import os
     if not os.environ.get("ANTHROPIC_API_KEY"):
@@ -521,7 +521,7 @@ def _vinculos_de(s: Session, cid: int) -> list[dict]:
     return sorted(salida, key=lambda x: x["otra"])
 
 
-@router.get("/clientas/{clienta_id}/vinculos")
+@router.get("/clientas/{clienta_id}/vinculos", dependencies=[Depends(permiso("duplicados"))])
 def vinculos(clienta_id: int, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     c = s.get(Clienta, clienta_id)
     if c is None:
@@ -545,7 +545,7 @@ def vinculos(clienta_id: int, s: Session = Depends(sesion), _: Quien = Depends(q
             "tipos": [{"tipo": k, "texto": v[1]} for k, v in TIPOS.items()]}
 
 
-@router.post("/clientas/{clienta_id}/vinculos", status_code=201)
+@router.post("/clientas/{clienta_id}/vinculos", status_code=201, dependencies=[Depends(permiso("duplicados"))])
 def crear_vinculo(clienta_id: int, datos: VinculoNuevo, s: Session = Depends(sesion),
                   q: Quien = Depends(quien)) -> dict:
     if datos.tipo not in TIPOS:
@@ -566,7 +566,7 @@ def crear_vinculo(clienta_id: int, datos: VinculoNuevo, s: Session = Depends(ses
     return {"id": v.id}
 
 
-@router.delete("/vinculos/{vinculo_id}", status_code=204)
+@router.delete("/vinculos/{vinculo_id}", status_code=204, dependencies=[Depends(permiso("duplicados"))])
 def borrar_vinculo(vinculo_id: int, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> None:
     v = s.get(VinculoClienta, vinculo_id)
     if v is None:

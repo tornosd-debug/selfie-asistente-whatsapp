@@ -14,8 +14,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .acceso import cifrar_clave, clave_correcta, emitir_pase
-from .api import Quien, nucleo_actual, quien, sesion, solo_admin
+from .api import Quien, nucleo_actual, quien, sesion, solo_admin, permiso
 from .comunicacion import clientas_por_telefono, confirmar_clienta, enlazar_clienta, registrar_mensaje
+from .permisos import AREAS, PERFILES, areas_de
 from .modelos import (ROLES, AccesoDatos, Clienta, Conversacion, Llamada, Mensaje, Profesional, Tarea, Usuaria,
                       ahora)
 from .nucleo import Nucleo, clave_de
@@ -97,8 +98,16 @@ def yo(q: Quien = Depends(quien), n: Nucleo = Depends(nucleo_actual)) -> dict:
             u = s.get(Usuaria, q.usuaria_id)
             profesional_id = u.profesional_id if u else None
     return {"id": q.usuaria_id, "nombre": q.nombre, "rol": q.rol, "ve_salud": q.ve_salud,
+            "permisos": sorted(AREAS) if q.rol == "admin" else sorted(areas_de(q.rol)),
             "profesional_id": profesional_id, "whatsapp_listo": n.enviar_whatsapp is not None,
             "instagram_listo": n.enviar_instagram is not None}
+
+
+@router.get("/perfiles")
+def perfiles(_: Quien = Depends(solo_admin)) -> dict:
+    """Qué puede hacer cada perfil, para enseñarlo al crear cuentas."""
+    return {"areas": AREAS, "perfiles": [{"rol": r, "nombre": d["nombre"], "areas": sorted(AREAS if r == "admin" else d["areas"])}
+                                          for r, d in PERFILES.items()]}
 
 
 class FotoPerfil(BaseModel):
@@ -245,7 +254,7 @@ def dni_de_clienta(clienta_id: int, q: Quien = Depends(quien), n: Nucleo = Depen
 
 # --- Contestar desde la bandeja --------------------------------------------
 
-@router.post("/conversaciones/{conversacion_id}/responder")
+@router.post("/conversaciones/{conversacion_id}/responder", dependencies=[Depends(permiso("bandeja"))])
 def responder(conversacion_id: int, datos: Respuesta, q: Quien = Depends(quien),
               n: Nucleo = Depends(nucleo_actual), s: Session = Depends(sesion)) -> dict:
     """Manda un WhatsApp a la clienta en nombre del equipo y pausa el asistente en ese chat.
@@ -305,7 +314,7 @@ def _estado_asistente(n: Nucleo, v: Conversacion) -> dict:
             "hasta": datetime.fromtimestamp(hasta, timezone.utc).isoformat() if hasta else None}
 
 
-@router.get("/conversaciones/{conversacion_id}/asistente")
+@router.get("/conversaciones/{conversacion_id}/asistente", dependencies=[Depends(permiso("bandeja"))])
 def ver_asistente(conversacion_id: int, _: Quien = Depends(quien), n: Nucleo = Depends(nucleo_actual),
                   s: Session = Depends(sesion)) -> dict:
     v = s.get(Conversacion, conversacion_id)
@@ -314,7 +323,7 @@ def ver_asistente(conversacion_id: int, _: Quien = Depends(quien), n: Nucleo = D
     return _estado_asistente(n, v)
 
 
-@router.post("/conversaciones/{conversacion_id}/asistente")
+@router.post("/conversaciones/{conversacion_id}/asistente", dependencies=[Depends(permiso("bandeja"))])
 def cambiar_asistente(conversacion_id: int, datos: CambioAsistente, q: Quien = Depends(quien),
                       n: Nucleo = Depends(nucleo_actual), s: Session = Depends(sesion)) -> dict:
     """activo=false: el equipo se queda el chat (12 h). activo=true: OlivIA vuelve a contestar ya."""
@@ -371,7 +380,7 @@ def _fichas(s: Session, v: Conversacion) -> dict:
                          for c in posibles]}
 
 
-@router.get("/conversaciones/{conversacion_id}/fichas")
+@router.get("/conversaciones/{conversacion_id}/fichas", dependencies=[Depends(permiso("bandeja"))])
 def fichas_conversacion(conversacion_id: int, _: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
     v = s.get(Conversacion, conversacion_id)
     if v is None:
@@ -379,7 +388,7 @@ def fichas_conversacion(conversacion_id: int, _: Quien = Depends(quien), s: Sess
     return _fichas(s, v)
 
 
-@router.put("/conversaciones/{conversacion_id}/clienta")
+@router.put("/conversaciones/{conversacion_id}/clienta", dependencies=[Depends(permiso("bandeja"))])
 def elegir_clienta(conversacion_id: int, datos: EleccionFicha, q: Quien = Depends(quien),
                    s: Session = Depends(sesion)) -> dict:
     """El equipo dice de quién es el chat (cualquier ficha: también si escribe desde otro número)."""

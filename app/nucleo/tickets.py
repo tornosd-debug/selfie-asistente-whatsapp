@@ -31,7 +31,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .api import Quien, quien, sesion, solo_admin
+from .api import Quien, quien, sesion, solo_admin, permiso
 from .caja import FORMAS, ORIGEN_TICKET
 from .modelos import (MovimientoStock, Producto, AjustesTickets, BonoVendido, BonoVendidoServicio, Clienta, ContadorTicket, EventoSif,
                       LineaVenta, MovimientoCaja, MovimientoTarjetaRegalo, Servicio, TarjetaRegalo, TicketPropio,
@@ -280,7 +280,7 @@ def _preparar_pagos(s: Session, total: Decimal, datos: CobroNuevo, q: Quien) -> 
     return lista, deuda
 
 
-@router.post("/tickets/cobrar", status_code=201)
+@router.post("/tickets/cobrar", status_code=201, dependencies=[Depends(permiso("cobrar"))])
 def cobrar(datos: CobroNuevo, q: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
     a = ajustes(s)
     _exigir_listo(a)
@@ -376,7 +376,7 @@ def _importe_devuelto(s: Session, t: TicketPropio) -> dict[int, Decimal]:
     return hechas
 
 
-@router.post("/tickets/{ticket_id}/devolver", status_code=201)
+@router.post("/tickets/{ticket_id}/devolver", status_code=201, dependencies=[Depends(permiso("devolver"))])
 def devolver(ticket_id: int, datos: Devolucion, q: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
     a = ajustes(s)
     _exigir_listo(a)
@@ -479,7 +479,7 @@ class CobroDeuda(BaseModel):
     codigo: str = Field("", max_length=30)
 
 
-@router.post("/tickets/deudas/{venta_id}/cobro", status_code=201)
+@router.post("/tickets/deudas/{venta_id}/cobro", status_code=201, dependencies=[Depends(permiso("cobrar"))])
 def cobrar_deuda(venta_id: int, datos: CobroDeuda, q: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
     """Cobra (total o parcialmente) lo que una clienta quedó debiendo de una venta. No genera ticket nuevo: el ticket
     ya recogió el importe entero al venderse; esto solo es el cobro."""
@@ -539,7 +539,7 @@ def usar_sesion(bono_id: int, datos: SesionBono, q: Quien = Depends(quien), s: S
 
 # --- Consultas, ticket imprimible, ajustes ------------------------------------------------------
 
-@router.get("/tickets/estado")
+@router.get("/tickets/estado", dependencies=[Depends(permiso("cobrar"))])
 def estado(q: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
     a = s.get(AjustesTickets, 1) or _vacios()
     ultimo = s.scalar(select(TicketPropio).order_by(TicketPropio.id.desc()).limit(1))
@@ -597,7 +597,7 @@ def cambiar_ajustes(datos: AjustesNuevos, q: Quien = Depends(solo_admin), s: Ses
     return estado(q, s)
 
 
-@router.get("/tickets")
+@router.get("/tickets", dependencies=[Depends(permiso("cobrar"))])
 def listar(desde: date | None = None, hasta: date | None = None, pagina: int = Query(1, ge=1),
            s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     hoy = datetime.now(ZONA).date()
@@ -608,7 +608,7 @@ def listar(desde: date | None = None, hasta: date | None = None, pagina: int = Q
     return {"total": total, "tickets": [_ticket_json(t, completo=False) for t in filas]}
 
 
-@router.get("/tickets/venta/{venta_id}")
+@router.get("/tickets/venta/{venta_id}", dependencies=[Depends(permiso("cobrar"))])
 def de_venta(venta_id: int, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     t = s.scalar(select(TicketPropio).where(TicketPropio.venta_id == venta_id))
     if t is None:
@@ -618,7 +618,7 @@ def de_venta(venta_id: int, s: Session = Depends(sesion), _: Quien = Depends(qui
     return d
 
 
-@router.get("/tickets/{ticket_id}")
+@router.get("/tickets/{ticket_id}", dependencies=[Depends(permiso("cobrar"))])
 def ver(ticket_id: int, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     t = s.get(TicketPropio, ticket_id)
     if t is None:
@@ -632,7 +632,7 @@ def _eur(x) -> str:
     return f"{Decimal(str(x)).quantize(Decimal('0.01')):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") + " €"
 
 
-@router.get("/tickets/{ticket_id}/imprimir", response_class=HTMLResponse)
+@router.get("/tickets/{ticket_id}/imprimir", response_class=HTMLResponse, dependencies=[Depends(permiso("cobrar"))])
 def imprimir(ticket_id: int, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> HTMLResponse:
     """Ticket listo para imprimir (rollo de 80 mm) o guardar como PDF desde el navegador."""
     t = s.get(TicketPropio, ticket_id)

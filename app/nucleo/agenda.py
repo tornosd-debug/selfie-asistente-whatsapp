@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from .api import Quien, quien, sesion, solo_admin, _cita
+from .api import Quien, quien, sesion, solo_admin, _cita, permiso
 from .modelos import AlarmaAgenda, Cita, Clienta, EsperaAgenda, NotaAgenda, Profesional
 
 router = APIRouter(prefix="/api/v1", tags=["agenda"])
@@ -41,7 +41,7 @@ def _importe(c: Cita) -> Decimal:
 # --- Ingresos del día (realizados / pendientes), solo administración --------------------------
 
 @router.get("/agenda/ingresos")
-def ingresos(desde: date, hasta: date | None = None, _: Quien = Depends(solo_admin),
+def ingresos(desde: date, hasta: date | None = None, _: Quien = Depends(permiso("cifras")),
              s: Session = Depends(sesion)) -> dict:
     hasta = hasta or desde
     if (hasta - desde).days > 62:

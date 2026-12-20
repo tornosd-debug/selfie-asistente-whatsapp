@@ -246,3 +246,6 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 @keyframes parpadeo { 0%, 100% { background: #fff; } 50% { background: #f8b4b4; } }
 @media (prefers-reduced-motion: reduce) { .conversaciones li.pasada.parpadea { animation: none; } }
 .lista-textos-web { max-height: 40vh; overflow: auto; font-size: .85rem; padding-left: 1.1rem; }
+
+/* Perfiles: lo que el perfil de la cuenta no puede abrir no se enseña */
+[data-bloqueado] { display: none !important; }

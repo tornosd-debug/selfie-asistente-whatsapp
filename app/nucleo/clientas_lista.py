@@ -17,7 +17,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import exists, extract, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from .api import Quien, _cita, _consulta_citas, sesion, solo_admin
+from .api import Quien, _cita, _consulta_citas, sesion, solo_admin, permiso
 from .modelos import (DIAS_CLIENTA_NUEVA, BonoVendido, Cita, Clienta, EstadoCita, FirmaConsentimiento, LineaVenta, Venta,
                       cita_servicios)
 from .nuevas import es_de_olivia
@@ -202,7 +202,7 @@ def lista(pagina: int = Query(1, ge=1), orden: str = "recientes", sentido: str =
 
 @router.get("/clientas-lista/exportar")
 def exportar(orden: str = "nombre", sentido: str = "asc", f: dict = Depends(_filtros),
-             _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> StreamingResponse:
+             _: Quien = Depends(permiso("clientas_exportar")), s: Session = Depends(sesion)) -> StreamingResponse:
     """CSV (para Excel) del listado filtrado. Solo administración. Sin DNI ni datos de salud."""
     consulta, _c, g = _consulta(**f)
     salida = io.StringIO()
