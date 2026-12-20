@@ -91,7 +91,7 @@
 /* Imprimir: solo la agenda (o solo la cita abierta) */
 @media print {
   .barra, .agenda-acciones, .agenda-pestanas, .agenda-cabecera button, .agenda-cabecera input, .agenda-cabecera select,
-  .vista:not(#vista-agenda), .ag-avisos { display: none !important; }
+  .vista:not(#vista-agenda), .ag-avisos, .ag-flotantes { display: none !important; }
   .app, .app.partida { display: block; height: auto; }
   .agenda-rejilla { overflow: visible; }
   #vista-agenda { display: block !important; }
@@ -164,7 +164,14 @@
 .cita-bloque.arrastrando { z-index: 50; opacity: .85; box-shadow: 0 6px 18px rgba(0,0,0,.3); cursor: grabbing; pointer-events: none; }
 body.arrastrando-cita { user-select: none; cursor: grabbing; }
 .columna.soltar-cita { background: rgba(107, 75, 216, .08); box-shadow: inset 0 0 0 2px #6b4bd8; }
-#ag-aviso-mover { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 100; background: #1c1c1e; color: #fff;
-  padding: .55rem 1rem; border-radius: 8px; font-size: .9rem; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
-#ag-aviso-mover.error { background: #b3261e; }
+#ag-aviso-mover.error { background: #fde8e7; color: #b3261e; }
 #ag-aviso-mover[hidden] { display: none; }
+
+/* Avisos flotantes de la agenda: encima de ella sin empujarla, con X para quitarlos */
+.ag-flotantes { position: fixed; top: 4.2rem; left: 50%; transform: translateX(-50%); z-index: 60; width: min(560px, calc(100vw - 1.5rem));
+  display: flex; flex-direction: column; gap: .4rem; pointer-events: none; }
+.ag-flotantes > *, .ag-flotantes .ag-alarma { pointer-events: auto; }
+.ag-flotantes .ag-avisos { display: flex; flex-direction: column; gap: .4rem; }
+.ag-flotantes .ag-alarma { position: relative; padding-right: 2.2rem; border: 1px solid var(--linea); border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.22); }
+.ag-flotantes .ag-alarma[hidden] { display: none; }
+.ag-x { position: absolute; top: .2rem; right: .35rem; border: 0; background: transparent; cursor: pointer; font-size: 1rem; line-height: 1; padding: .25rem .35rem; color: inherit; }

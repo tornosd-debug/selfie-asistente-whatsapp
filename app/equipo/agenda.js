@@ -237,15 +237,24 @@ function citasVisibles() {
 }
 
 // Aviso de las empleadas que no salen porque ese día no trabajan, con «Verlas» para enseñarlas igualmente
+// Avisos flotantes: no empujan la agenda y se quitan con una X (los de un día vuelven a salir otro día)
+const avisosCerrados = new Set();
+const botonX = (clave) => `<button class="ag-x" data-cerrar-aviso="${esc(clave)}" aria-label="Quitar aviso" title="Quitar aviso">✕</button>`;
+function enlazarX(caja, repintar) {
+  $$("[data-cerrar-aviso]", caja).forEach((b) => b.addEventListener("click", () => { avisosCerrados.add(b.dataset.cerrarAviso); repintar(); }));
+}
+
 function avisoSinTurno(ocultas) {
   const caja = $("#ag-sin-turno");
   if (!caja) return;
   const mostrar = ocultas.length || ag.verSinTurno;
-  caja.hidden = !mostrar || ag.modo !== "dia" || estado.agrupar === "recurso";
+  const clave = `sin-turno:${estado.dia}`;
+  caja.hidden = !mostrar || ag.modo !== "dia" || estado.agrupar === "recurso" || avisosCerrados.has(clave);
   if (caja.hidden) return;
-  caja.innerHTML = ag.verSinTurno
+  caja.innerHTML = botonX(clave) + (ag.verSinTurno
     ? `Se ven también las empleadas que hoy no trabajan. <button class="enlace" id="ag-ver-sin-turno">Ocultarlas</button>`
-    : `No trabajan este día: ${ocultas.map(esc).join(", ")}. <button class="enlace" id="ag-ver-sin-turno">Verlas</button>`;
+    : `No trabajan este día: ${ocultas.map(esc).join(", ")}. <button class="enlace" id="ag-ver-sin-turno">Verlas</button>`);
+  enlazarX(caja, () => { caja.hidden = true; });
   $("#ag-ver-sin-turno").addEventListener("click", () => { ag.verSinTurno = !ag.verSinTurno; pintarAgenda(); });
 }
 
@@ -559,13 +568,15 @@ function avisoAgenda(texto, error = false) {
     t = document.createElement("div");
     t.id = "ag-aviso-mover";
     t.setAttribute("role", "status");
-    document.body.appendChild(t);
+    ($("#ag-flotantes") || document.body).appendChild(t);
   }
-  t.className = error ? "error" : "";
-  t.textContent = texto;
+  t.className = "ag-alarma " + (error ? "error" : "");
+  t.innerHTML = `<span></span>${botonX("toast")}`;
+  t.firstChild.textContent = texto;
+  $(".ag-x", t).addEventListener("click", () => { t.hidden = true; });
   t.hidden = false;
   clearTimeout(t._t);
-  t._t = setTimeout(() => { t.hidden = true; }, 4500);
+  t._t = setTimeout(() => { t.hidden = true; }, 6000);
 }
 
 function enlazarArrastreCitas(rejilla) {
@@ -1062,9 +1073,11 @@ async function pintarAlarmasDeHoy() {
   const n = $("#ag-n-alarmas");
   n.hidden = !l.length;
   n.textContent = l.length;
-  caja.innerHTML = l.map((a) => `<div class="ag-alarma">⏰ <b>${a.hora ? esc(a.hora) + " · " : ""}${esc(a.titulo)}</b>
+  l = l.filter((a) => !avisosCerrados.has(`alarma:${a.id}`));
+  caja.innerHTML = l.map((a) => `<div class="ag-alarma">${botonX(`alarma:${a.id}`)}⏰ <b>${a.hora ? esc(a.hora) + " · " : ""}${esc(a.titulo)}</b>
     ${a.detalle ? ` · ${esc(a.detalle)}` : ""} <small class="nota">${esc(a.para || "Todo el equipo")}</small>
     ${a.repetir === "no" ? `<button class="enlace" data-alarma-hecha="${a.id}">Hecho</button>` : ""}</div>`).join("");
+  enlazarX(caja, pintarAlarmasDeHoy);
   $$("[data-alarma-hecha]", caja).forEach((b) => b.addEventListener("click", async () => {
     await api(`/agenda/alarmas/${b.dataset.alarmaHecha}`, { method: "PATCH", body: JSON.stringify({ confirmada: true }) });
     pintarAlarmasDeHoy();
