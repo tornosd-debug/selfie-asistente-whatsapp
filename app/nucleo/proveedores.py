@@ -37,7 +37,7 @@ def categoria_para(p: Proveedor, sugerida: str) -> str:
     return sugerida if sugerida in CATEGORIAS and sugerida != "producto" else "otros"
 
 
-def aprender(s: Session, nombre: str, categoria: str) -> None:
+def aprender(s: Session, nombre: str, categoria: str, cif: str = "") -> None:
     """Deja registrado (o corrige) el proveedor según la categoría con que se acaba de confirmar su factura."""
     c = clave(nombre)
     if not c or categoria not in CATEGORIAS:
@@ -45,8 +45,11 @@ def aprender(s: Session, nombre: str, categoria: str) -> None:
     tipo = "inventario" if categoria == "producto" else "gastos"
     p = buscar(s, nombre)
     if p is None:
-        s.add(Proveedor(nombre=nombre.strip()[:160], clave=c, tipo=tipo, categoria=categoria))
-    elif p.tipo != tipo or (tipo == "gastos" and p.categoria != categoria):
+        s.add(Proveedor(nombre=nombre.strip()[:160], clave=c, tipo=tipo, categoria=categoria, cif=cif))
+        return
+    if cif:
+        p.cif = cif
+    if p.tipo != tipo or (tipo == "gastos" and p.categoria != categoria):
         p.tipo, p.categoria = tipo, categoria
 
 
