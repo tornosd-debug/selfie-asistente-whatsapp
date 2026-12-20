@@ -48,3 +48,21 @@ function menuInferior() {
     { if (!enReservar && a.dataset.id === (location.hash === "#cuenta" ? "cuenta" : "citas")) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }));
 }
 menuInferior();
+
+// Código de verificación: método principal = la clienta escribe «Quiero entrar» al WhatsApp del centro y se le contesta con el código
+// (gratis, dentro de las 24 h). El envío con plantilla queda como respaldo («Prefiero que me lo envíen»).
+let _enlaceWa;
+async function enlaceCodigo() {
+  if (_enlaceWa === undefined) {
+    try { _enlaceWa = (await llamar("/api/clienta", "/info")).whatsapp_enlace || ""; } catch { _enlaceWa = ""; }
+  }
+  return _enlaceWa;
+}
+function botonCodigoWhatsApp(alAbrir) {
+  const a = el("a", { class: "boton", href: "#", target: "_blank", rel: "noopener", style: "display:block;text-align:center;text-decoration:none" },
+    "Pedir mi código por WhatsApp");
+  enlaceCodigo().then((u) => { if (u) a.href = u; else a.hidden = true; });
+  a.addEventListener("click", () => alAbrir());
+  return a;
+}
+const AYUDA_CODIGO = "Se abre WhatsApp con «Quiero entrar» escrito: envíalo y te contestamos al momento con un código de 6 cifras. Escríbelo aquí. Vale 10 minutos.";

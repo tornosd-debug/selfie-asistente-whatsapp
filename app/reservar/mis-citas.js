@@ -22,13 +22,6 @@ function salir() {
   entrar();
 }
 
-// Alternativa gratuita al código por plantilla: la clienta escribe «Quiero entrar» al WhatsApp del centro y se le contesta con el código.
-async function enlaceWhatsApp() {
-  let url = "";
-  try { url = (await llamar("/api/clienta", "/info")).whatsapp_enlace; } catch { /* sin enlace */ }
-  return url ? el("a", { href: url, target: "_blank", rel: "noopener" }, "pídelo por WhatsApp escribiéndonos «Quiero entrar»") : "";
-}
-
 // Entrada
 function entrar(aviso = "") {
   const tel = el("input", { type: "tel", name: "telefono", autocomplete: "tel", inputmode: "tel", placeholder: "600 000 000",
@@ -36,12 +29,13 @@ function entrar(aviso = "") {
   const cod = el("input", { type: "text", name: "codigo", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6" });
   const campoCod = el("label", { class: "campo", hidden: true }, "Código de 6 cifras", cod);
   const msg = el("p", { class: "nota", role: "status" }, aviso);
-  const pedir = el("button", { class: "boton", type: "button" }, "Enviarme el código por WhatsApp");
+  const pedir = el("button", { class: "salir", type: "button", style: "margin-top:.4rem" }, "Prefiero que me lo envíen");
   const ir = el("button", { class: "boton", type: "submit", hidden: true }, "Entrar");
+  const wa = botonCodigoWhatsApp(() => { campoCod.hidden = false; ir.hidden = false; msg.className = "nota"; msg.textContent = AYUDA_CODIGO; cod.focus(); });
   const form = el("form", { class: "tarjeta", novalidate: true },
-    el("label", { class: "campo" }, "Tu móvil", tel), pedir, campoCod, ir, msg);
+    el("label", { class: "campo" }, "Tu móvil", tel), wa, el("div", {}, pedir), campoCod, ir, msg);
   app.replaceChildren(el("h1", {}, "Mi cuenta"),
-    el("p", { class: "nota" }, "Entra con tu móvil. Te mandamos un código por WhatsApp para comprobar que eres tú."), form,
+    el("p", { class: "nota" }, "Entra con tu móvil. Para comprobar que eres tú, escríbenos por WhatsApp y te damos un código."), form,
     el("p", { class: "nota" }, "¿Primera vez? ", el("button", { class: "salir", type: "button", style: "margin-top:0", onclick: registro }, "Crear mi cuenta")));
   pedir.onclick = async () => {
     msg.className = "nota"; msg.textContent = "";
@@ -52,7 +46,6 @@ function entrar(aviso = "") {
       campoCod.hidden = false; ir.hidden = false; cod.focus();
       pedir.textContent = "Enviar otro código";
       msg.textContent = "Si ese móvil está en nuestra agenda, te llega ahora un código por WhatsApp. Vale 10 minutos.";
-      msg.append(" ", await enlaceWhatsApp());
     } catch (e) { msg.className = "error"; msg.textContent = e.message; }
     setTimeout(() => { pedir.disabled = false; }, 45000);
   };
@@ -221,9 +214,11 @@ async function registro() {
   const pub = el("input", { type: "checkbox", name: "publicidad" });
   const trampa = el("input", { name: "web", tabindex: "-1", autocomplete: "off", style: "position:absolute;left:-9999px", "aria-hidden": "true" });
   const msg = el("p", { class: "error", role: "alert" });
-  const pedir = el("button", { class: "boton sec", type: "button" }, "Enviarme el código por WhatsApp");
+  const pedir = el("button", { class: "salir", type: "button", style: "margin-top:.4rem" }, "Prefiero que me lo envíen");
   const crear = el("button", { class: "boton", type: "submit" }, "Crear mi cuenta");
-  const form = el("form", { class: "tarjeta", novalidate: true }, lTel, pedir, lCod, lNom, lA1, lA2, lMail, lNac,
+  const wa = botonCodigoWhatsApp(() => { msg.textContent = ""; lCod.hidden = false; cod.focus(); });
+  const ayuda = el("p", { class: "nota" }, AYUDA_CODIGO);
+  const form = el("form", { class: "tarjeta", novalidate: true }, lTel, wa, ayuda, el("div", {}, pedir), lCod, lNom, lA1, lA2, lMail, lNac,
     el("label", { class: "campo", style: "display:flex;gap:.5rem;align-items:flex-start" }, priv,
       el("span", {}, "He leído y acepto la ", privacidad ? el("a", { href: privacidad, target: "_blank", rel: "noopener" }, "política de privacidad") : "política de privacidad",
         ". Selfie Beauty guardará mis datos para gestionar mis citas; puedo verlos, corregirlos o pedir que se borren cuando quiera.")),
@@ -239,7 +234,6 @@ async function registro() {
     try {
       await llamar("/api/clienta", "/codigo-alta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ telefono: tel.value, web: trampa.value }) });
       pedir.textContent = "Enviar otro código"; cod.focus();
-      msg.append("Si no te llega, ", await enlaceWhatsApp());
     } catch (e) { msg.textContent = e.message; }
     setTimeout(() => { pedir.disabled = false; }, 45000);
   };
