@@ -1430,3 +1430,26 @@ class Proveedor(Base):
     # Nombres con que este proveedor aparece en el extracto del banco (claves sin números, como las reglas del banco)
     alias: Mapped[list] = mapped_column(JSON, default=list)
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
+class Campana(Base):
+    """Una campaña de marketing del calendario: la propone OlivIA (fechas comerciales, festivos e histórico de
+    ventas) o la crea el equipo. De ella salen los anuncios (feed, story, cartel, banner web y vídeo)."""
+    __tablename__ = "campanas"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    clave: Mapped[str] = mapped_column(String(60), unique=True)  # «madre-2027»: evita proponerla dos veces
+    tipo: Mapped[str] = mapped_column(String(20), default="fecha")  # fecha | empuje | manual
+    titulo: Mapped[str] = mapped_column(String(160))
+    evento: Mapped[date | None] = mapped_column(Date)  # el día señalado (Día de la Madre...)
+    inicio: Mapped[date] = mapped_column(Date, index=True)
+    fin: Mapped[date] = mapped_column(Date)
+    foco: Mapped[str] = mapped_column(String(160), default="")  # servicio o categoría que se anuncia
+    foto: Mapped[str] = mapped_column(String(40), default="")  # clave de foto del centro (estetica-facial...)
+    gancho: Mapped[str] = mapped_column(String(160), default="")  # titular del anuncio
+    texto: Mapped[str] = mapped_column(Text, default="")  # texto del post / mensaje
+    oferta: Mapped[str] = mapped_column(String(120), default="")  # «2.ª sesión −20 %»: la decide el equipo
+    motivo: Mapped[str] = mapped_column(Text, default="")  # por qué se propone (histórico, festivo)
+    datos: Mapped[dict] = mapped_column(JSON, default=dict)
+    estado: Mapped[str] = mapped_column(String(12), default="propuesta")  # propuesta | aprobada | descartada
+    web: Mapped[bool] = mapped_column(Boolean, default=False)  # banner en la web mientras dura
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
