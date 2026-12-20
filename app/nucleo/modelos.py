@@ -1336,6 +1336,7 @@ class DropboxConexion(Base):
     __tablename__ = "dropbox_conexion"
     id: Mapped[int] = mapped_column(primary_key=True)
     rol: Mapped[str] = mapped_column(String(10), default="salida")
+    contenido: Mapped[str] = mapped_column(String(12), default="escaneadas")  # solo salida: escaneadas | laboral | otras
     refresh_token: Mapped[str] = mapped_column(Text, default="")
     cuenta: Mapped[str] = mapped_column(String(160), default="")
     carpeta: Mapped[str] = mapped_column(String(300), default="")

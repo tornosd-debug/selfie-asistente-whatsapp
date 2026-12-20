@@ -89,27 +89,34 @@
     if (!caja) return;
     let d;
     try { d = await api("/dropbox"); } catch (err) { caja.innerHTML = `<b>Dropbox</b><p class="error">${esc(err.message)}</p>`; return; }
-    const fila = (c) => `<li data-cuenta="${c.id}"><b>${c.rol === "entrada" ? "Entrada" : "Salida"}</b> · ${esc(c.cuenta || "cuenta de Dropbox")} ·
+    const NOMBRE = { escaneadas: "Escaneadas (facturas y gastos)", laboral: "Laboral (nóminas y bajas)", otras: "Otras" };
+    const fila = (c) => `<li data-cuenta="${c.id}"><b>${c.rol === "entrada" ? "Entrada" : `Salida · ${NOMBRE[c.contenido] || c.contenido}`}</b> · ${esc(c.cuenta || "cuenta de Dropbox")} ·
       ${c.carpeta ? `carpeta <code>${esc(c.carpeta)}</code>${c.rol === "salida" ? ` · ${c.pendientes} por copiar` : ""}` : `<b>falta elegir la carpeta</b>`}
       <button type="button" class="secundario" data-carpeta="${c.id}">Elegir carpeta</button>
+      ${c.rol === "salida" ? `<select data-otra-tipo="${c.id}"><option value="escaneadas">Escaneadas</option><option value="laboral">Laboral</option><option value="otras">Otras</option></select>
+        <button type="button" class="enlace" data-otra="${c.id}">+ otra carpeta de salida con esta cuenta</button>` : ""}
       <button type="button" class="enlace" data-quitar="${c.id}">Desconectar</button>
       ${c.ultimo_error ? `<span class="error">${esc(c.ultimo_error)}</span>` : ""}
       <div class="bz-explorador" data-explorador="${c.id}" hidden></div></li>`;
     caja.innerHTML = `<b>Dropbox</b>
-      <p class="nota"><b>Entrada</b>: carpeta de Dropbox donde ya llegan tus documentos; OlivIA los lee, los clasifica y los registra, y los aparta en la subcarpeta «Procesados» (no borra nada). <b>Salida</b>: carpeta donde OlivIA deja cada documento ya renombrado y archivado (2026/T4/Gastos…); nunca sobrescribe y la carpeta Laboral no se sube. Se revisa cada 15 minutos aunque tengas el ordenador apagado. Entrada y salida deben ser carpetas distintas.</p>
+      <p class="nota"><b>Entrada</b>: carpeta de Dropbox donde ya llegan tus documentos; OlivIA los lee, los clasifica y los registra, y los aparta en la subcarpeta «Procesados» (no borra nada). <b>Salida</b>: carpetas donde OlivIA deja cada documento ya renombrado y archivado (2026/T4/Gastos…); nunca sobrescribe. Hay tres tipos: <b>Escaneadas</b> (facturas de producto y gastos), <b>Laboral</b> (nóminas y bajas: llevan datos de salud y en Dropbox quedan sin cifrar) y <b>Otras</b>. Se revisa cada 15 minutos aunque tengas el ordenador apagado. Entrada y salida deben ser carpetas distintas.</p>
       ${!d.configurada ? `<p class="error">Falta crear la app de Dropbox y poner DROPBOX_APP_KEY y DROPBOX_APP_SECRET en Railway (Redirect URI: <code>${esc(d.redirect_uri)}</code>).</p>`
         : !d.cifrado ? `<p class="error">Falta NUCLEO_CLAVE_CIFRADO en el servidor.</p>` : ""}
       ${d.cuentas.length ? `<ul class="bz-cuentas">${d.cuentas.map(fila).join("")}</ul>` : `<p class="nota">Aún no hay cuentas conectadas.</p>`}
       <div class="fa-botones"><button type="button" id="bz-dbx-entrada" ${d.configurada && d.cifrado ? "" : "disabled"}>Conectar cuenta de entrada</button>
+        <select id="bz-dbx-tipo"><option value="escaneadas">Escaneadas</option><option value="laboral">Laboral</option><option value="otras">Otras</option></select>
         <button type="button" id="bz-dbx-salida" class="secundario" ${d.configurada && d.cifrado ? "" : "disabled"}>Conectar cuenta de salida</button>
         ${d.cuentas.length ? `<button type="button" id="bz-dbx-ahora" class="secundario">Revisar ahora</button>` : ""}</div>
       <p class="nota" id="bz-dbx-estado" role="status"></p>`;
     const msg = (x) => { $("#bz-dbx-estado").textContent = x; };
-    const conectar = async (rol) => {
-      try { const r = await api("/dropbox/conectar", { method: "POST", body: JSON.stringify({ rol }) }); location.href = r.url; } catch (err) { msg(err.message); }
+    const conectar = async (rol, contenido) => {
+      try { const r = await api("/dropbox/conectar", { method: "POST", body: JSON.stringify({ rol, contenido }) }); location.href = r.url; } catch (err) { msg(err.message); }
     };
-    $("#bz-dbx-entrada").addEventListener("click", () => conectar("entrada"));
-    $("#bz-dbx-salida").addEventListener("click", () => conectar("salida"));
+    $("#bz-dbx-entrada").addEventListener("click", () => conectar("entrada", "escaneadas"));
+    $("#bz-dbx-salida").addEventListener("click", () => conectar("salida", $("#bz-dbx-tipo").value));
+    $$("[data-otra]", caja).forEach((b) => b.addEventListener("click", async () => {
+      try { await api(`/dropbox/${b.dataset.otra}/otra-salida`, { method: "POST", body: JSON.stringify({ contenido: caja.querySelector(`[data-otra-tipo="${b.dataset.otra}"]`).value }) }); pintarDropbox(); } catch (err) { msg(err.message); }
+    }));
     const ahora = $("#bz-dbx-ahora");
     if (ahora) ahora.addEventListener("click", async () => {
       msg("Revisando…");
