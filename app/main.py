@@ -680,21 +680,22 @@ def _texto_eco(eco: dict) -> str:
 def procesar(m: dict) -> None:
     _, store, wa, asistente = componentes()
     try:
-        guardar_en_bandeja(telefono=m["telefono"], sentido="entrante", autor="clienta",
-                           texto=m["texto"] or f"[{m['tipo']}]", id_externo=m["id"], nombre=m["nombre"])
-        if m["tipo"] not in ("text", "button", "interactive") or not m["texto"].strip():
-            if not store.en_manos_humanas(m["telefono"]):
-                wa.enviar_texto(m["telefono"], SOLO_TEXTO)
-                guardar_en_bandeja(telefono=m["telefono"], sentido="saliente", autor="asistente", texto=SOLO_TEXTO)
-            return
         if m["tipo"] == "text" and reservas.es_peticion_de_codigo(m["texto"]):
-            # «Quiero entrar» desde el botón de la web: código gratis dentro de la ventana de 24 h
+            # «Quiero entrar» desde el botón de la web: código gratis dentro de la ventana de 24 h.
+            # No se guarda en la bandeja: el Chat del equipo no se llena de conversaciones que solo piden el código.
             try:
                 texto = ("Tu código de Selfie Beauty es *" + reservas.codigo_por_mensaje(m["telefono"])
                          + "*. Escríbelo en la web; vale 10 minutos. Si no lo has pedido tú, ignora este mensaje.")
             except HTTPException as e:
                 texto = str(e.detail)
             wa.enviar_texto(m["telefono"], texto)
+            return
+        guardar_en_bandeja(telefono=m["telefono"], sentido="entrante", autor="clienta",
+                           texto=m["texto"] or f"[{m['tipo']}]", id_externo=m["id"], nombre=m["nombre"])
+        if m["tipo"] not in ("text", "button", "interactive") or not m["texto"].strip():
+            if not store.en_manos_humanas(m["telefono"]):
+                wa.enviar_texto(m["telefono"], SOLO_TEXTO)
+                guardar_en_bandeja(telefono=m["telefono"], sentido="saliente", autor="asistente", texto=SOLO_TEXTO)
             return
         store.anotar_mensaje_clienta(m["telefono"], m["texto"])
         respuesta = asistente.responder(m["telefono"], m["nombre"], m["texto"])
