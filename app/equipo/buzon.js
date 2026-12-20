@@ -48,19 +48,35 @@
     if (!admin()) { caja.innerHTML = `<p class="error">Solo administración.</p>`; return; }
     if (!caja.querySelector("#bz-zona")) {
       caja.innerHTML = `
-        <h2>Buzón de documentos</h2>
-        <p class="nota">Suelta aquí facturas, nóminas, partes de baja… (PDF o foto). OlivIA lee qué es y lo manda a su sitio: las facturas de producto al inventario (las revisas antes de confirmar), los gastos a Caja, y las nóminas y bajas al perfil cifrado de cada trabajadora. El original se archiva renombrado en su carpeta del trimestre.</p>
-        <label id="bz-zona" class="bz-zona" tabindex="0">
-          <b>Arrastra los archivos aquí</b><span>o pulsa para elegirlos (se pueden subir varios a la vez)</span>
-          <input type="file" id="bz-archivos" accept="application/pdf,image/*" multiple hidden>
-        </label>
-        <label class="bz-foto secundario boton">📷 Hacer foto
-          <input type="file" id="bz-camara" accept="image/*" capture="environment" hidden>
-        </label>
-        <button type="button" class="bz-foto-pc secundario" id="bz-camara-pc">📷 Hacer foto con la cámara</button>
-        <ul id="bz-progreso" class="bz-progreso"></ul>
-        <div class="tarjeta" id="bz-dropbox"></div>
-        <div id="bz-lista"></div>`;
+        <h2>Buzón</h2>
+        <section class="bz-bloque">
+          <h3><span class="bz-num">1</span> Entrada <small>cómo llegan los documentos</small></h3>
+          <div class="bz-tres">
+            <div class="bz-tarjeta">
+              <b>📷 Cámara</b><span class="nota">Haz una foto al documento.</span>
+              <label class="bz-foto secundario boton">Hacer foto
+                <input type="file" id="bz-camara" accept="image/*" capture="environment" hidden>
+              </label>
+              <button type="button" class="bz-foto-pc secundario" id="bz-camara-pc">Hacer foto</button>
+            </div>
+            <label id="bz-zona" class="bz-tarjeta bz-zona" tabindex="0">
+              <b>⬆ Arrastrar archivos</b><span class="nota">Suelta aquí PDF o fotos, o pulsa para elegirlos.</span>
+              <input type="file" id="bz-archivos" accept="application/pdf,image/*" multiple hidden>
+            </label>
+            <div class="bz-tarjeta" id="bz-dbx-entrada"><p class="nota">Cargando…</p></div>
+          </div>
+          <ul id="bz-progreso" class="bz-progreso"></ul>
+        </section>
+        <section class="bz-bloque">
+          <h3><span class="bz-num">2</span> Por revisar</h3>
+          <div id="bz-revisar"></div>
+          <details class="bz-ajustes" id="bz-recientes-caja" hidden><summary>Últimos procesados</summary><div id="bz-recientes"></div></details>
+        </section>
+        <section class="bz-bloque">
+          <h3><span class="bz-num">3</span> Salida <small>dónde se guardan, ya renombrados</small></h3>
+          <div id="bz-salidas"><p class="nota">Cargando…</p></div>
+        </section>
+`;
       const zona = $("#bz-zona"), entrada = $("#bz-archivos");
       entrada.addEventListener("change", () => { subir([...entrada.files]); entrada.value = ""; });
       $("#bz-camara-pc").addEventListener("click", abrirCamara);
@@ -75,50 +91,56 @@
     if (bz.compartido) recogerCompartidos();
   }
 
-  // Dropbox: cuentas de ENTRADA (llegan los documentos) y de SALIDA (se guardan ya renombrados y archivados)
+  // Dropbox: una cuenta de ENTRADA (llegan los documentos) y tres carpetas de SALIDA (escaneadas, laboral, otras)
   async function pintarDropbox() {
-    const caja = $("#bz-dropbox");
-    if (!caja) return;
+    const ent = $("#bz-dbx-entrada"), sal = $("#bz-salidas");
+    if (!ent || !sal) return;
     let d;
-    try { d = await api("/dropbox"); } catch (err) { caja.innerHTML = `<b>Dropbox</b><p class="error">${esc(err.message)}</p>`; return; }
-    const NOMBRE = { escaneadas: "Escaneadas (facturas y gastos)", laboral: "Laboral (nóminas y bajas)", otras: "Otras" };
-    const fila = (c) => `<li data-cuenta="${c.id}"><b>${c.rol === "entrada" ? "Entrada" : `Salida · ${NOMBRE[c.contenido] || c.contenido}`}</b> · ${esc(c.cuenta || "cuenta de Dropbox")} ·
-      ${c.carpeta ? `carpeta <code>${esc(c.carpeta)}</code>${c.rol === "salida" ? ` · ${c.pendientes} por copiar` : ""}` : `<b>falta elegir la carpeta</b>`}
-      <button type="button" class="secundario" data-carpeta="${c.id}">Elegir carpeta</button>
-      ${c.rol === "salida" ? `<select data-otra-tipo="${c.id}"><option value="escaneadas">Escaneadas</option><option value="laboral">Laboral</option><option value="otras">Otras</option></select>
-        <button type="button" class="enlace" data-otra="${c.id}">+ otra carpeta de salida con esta cuenta</button>` : ""}
-      <button type="button" class="enlace" data-quitar="${c.id}">Desconectar</button>
+    try { d = await api("/dropbox"); } catch (err) { ent.innerHTML = ""; sal.innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
+    const ok = d.configurada && d.cifrado;
+    const msg = (x) => { const e = $("#bz-dbx-estado"); if (e) e.textContent = x; };
+    const cuenta = (c) => `<span class="bz-cuenta">${esc(c.cuenta || "Dropbox")} · ${c.carpeta ? `<code>${esc(c.carpeta)}</code>` : "<b>falta elegir la carpeta</b>"}</span>
       ${c.ultimo_error ? `<span class="error">${esc(c.ultimo_error)}</span>` : ""}
-      <div class="bz-explorador" data-explorador="${c.id}" hidden></div></li>`;
-    caja.innerHTML = `<b>Dropbox</b>
-      <p class="nota"><b>Entrada</b>: carpeta de Dropbox donde ya llegan tus documentos; OlivIA los lee, los clasifica y los registra, y los aparta en la subcarpeta «Procesados» (no borra nada). <b>Salida</b>: carpetas donde OlivIA deja cada documento ya renombrado y archivado (2026/T4/Gastos…); nunca sobrescribe. Hay tres tipos: <b>Escaneadas</b> (facturas de producto y gastos), <b>Laboral</b> (nóminas y bajas: llevan datos de salud y en Dropbox quedan sin cifrar) y <b>Otras</b>. Se revisa cada 15 minutos aunque tengas el ordenador apagado. Entrada y salida deben ser carpetas distintas.</p>
-      ${!d.configurada ? `<p class="error">Falta crear la app de Dropbox y poner DROPBOX_APP_KEY y DROPBOX_APP_SECRET en Railway (Redirect URI: <code>${esc(d.redirect_uri)}</code>).</p>`
-        : !d.cifrado ? `<p class="error">Falta NUCLEO_CLAVE_CIFRADO en el servidor.</p>` : ""}
-      ${d.cuentas.length ? `<ul class="bz-cuentas">${d.cuentas.map(fila).join("")}</ul>` : `<p class="nota">Aún no hay cuentas conectadas.</p>`}
-      <div class="fa-botones"><button type="button" id="bz-dbx-entrada" ${d.configurada && d.cifrado ? "" : "disabled"}>Conectar cuenta de entrada</button>
-        <select id="bz-dbx-tipo"><option value="escaneadas">Escaneadas</option><option value="laboral">Laboral</option><option value="otras">Otras</option></select>
-        <button type="button" id="bz-dbx-salida" class="secundario" ${d.configurada && d.cifrado ? "" : "disabled"}>Conectar cuenta de salida</button>
-        ${d.cuentas.length ? `<button type="button" id="bz-dbx-ahora" class="secundario">Revisar ahora</button>` : ""}</div>
-      <p class="nota" id="bz-dbx-estado" role="status"></p>`;
-    const msg = (x) => { $("#bz-dbx-estado").textContent = x; };
+      <span class="bz-botones"><button type="button" class="secundario" data-carpeta="${c.id}">${c.carpeta ? "Cambiar carpeta" : "Elegir carpeta"}</button>
+      <button type="button" class="enlace" data-quitar="${c.id}">Desconectar</button></span>
+      <div class="bz-explorador" data-explorador="${c.id}" hidden></div>`;
+    const entrada = d.cuentas.find((c) => c.rol === "entrada");
+    ent.innerHTML = `<b>📥 Carpeta de Dropbox</b>
+      ${entrada ? `<span class="nota">Lo que llegue aquí se escanea solo cada 15 min.</span>${cuenta(entrada)}`
+        : `<span class="nota">Donde ya te llegan los documentos: OlivIA los escanea sola.</span><button type="button" id="bz-dbx-entrada-b" ${ok ? "" : "disabled"}>Conectar Dropbox</button>`}`;
+    const base = d.cuentas.find((c) => c.rol === "salida");
+    const SALIDAS = [["escaneadas", "Facturas escaneadas", "Facturas de producto y gastos"], ["laboral", "Laboral", "Nóminas y bajas"], ["otras", "Otras", "Lo que no se reconoce"]];
+    sal.innerHTML = `<div class="bz-tres">${SALIDAS.map(([k, titulo, sub]) => {
+      const c = d.cuentas.find((x) => x.rol === "salida" && x.contenido === k);
+      return `<div class="bz-tarjeta"><b>📁 ${titulo}</b><span class="nota">${sub}</span>
+        ${c ? `${cuenta(c)}${c.carpeta ? `<span class="${c.pendientes ? "bz-aviso" : "bz-ok"}">${c.pendientes ? `${c.pendientes} por copiar` : "✓ Al día"}</span>` : ""}`
+          : base ? `<button type="button" data-anadir="${k}">Usar la cuenta de ${esc(base.cuenta || "Dropbox")}</button>`
+          : `<button type="button" data-conectar-salida="${k}" ${ok ? "" : "disabled"}>Conectar Dropbox</button>`}</div>`;
+    }).join("")}</div>
+      <p class="nota">${d.cuentas.length ? `<button type="button" class="secundario" id="bz-dbx-ahora">Revisar ahora</button> ` : ""}<span id="bz-dbx-estado" role="status"></span></p>
+      ${!d.configurada ? `<p class="error">Falta poner DROPBOX_APP_KEY y DROPBOX_APP_SECRET en Railway.</p>` : !d.cifrado ? `<p class="error">Falta NUCLEO_CLAVE_CIFRADO en el servidor.</p>` : ""}
+      <details class="bz-ajustes"><summary>Cómo funciona</summary><p class="nota">Cada documento se guarda ya renombrado con el número de factura y el proveedor, dentro de su carpeta (2026/T4/…). No se sobrescribe nada y lo de la entrada se aparta en la subcarpeta «Procesados» (nada se borra). Laboral lleva datos de salud y en Dropbox queda sin cifrar. Entrada y salida de una misma cuenta deben ser carpetas distintas. Dirección de retorno de la app: <code>${esc(d.redirect_uri)}</code></p></details>`;
     const conectar = async (rol, contenido) => {
       try { const r = await api("/dropbox/conectar", { method: "POST", body: JSON.stringify({ rol, contenido }) }); location.href = r.url; } catch (err) { msg(err.message); }
     };
-    $("#bz-dbx-entrada").addEventListener("click", () => conectar("entrada", "escaneadas"));
-    $("#bz-dbx-salida").addEventListener("click", () => conectar("salida", $("#bz-dbx-tipo").value));
-    $$("[data-otra]", caja).forEach((b) => b.addEventListener("click", async () => {
-      try { await api(`/dropbox/${b.dataset.otra}/otra-salida`, { method: "POST", body: JSON.stringify({ contenido: caja.querySelector(`[data-otra-tipo="${b.dataset.otra}"]`).value }) }); pintarDropbox(); } catch (err) { msg(err.message); }
+    const eb = $("#bz-dbx-entrada-b");
+    if (eb) eb.addEventListener("click", () => conectar("entrada", "escaneadas"));
+    $$("[data-conectar-salida]", sal).forEach((b) => b.addEventListener("click", () => conectar("salida", b.dataset.conectarSalida)));
+    $$("[data-anadir]", sal).forEach((b) => b.addEventListener("click", async () => {
+      try { await api(`/dropbox/${base.id}/otra-salida`, { method: "POST", body: JSON.stringify({ contenido: b.dataset.anadir }) }); pintarDropbox(); } catch (err) { msg(err.message); }
     }));
     const ahora = $("#bz-dbx-ahora");
     if (ahora) ahora.addEventListener("click", async () => {
       msg("Revisando…");
       try { const r = await api("/dropbox/sincronizar", { method: "POST" }); msg(`Hecho: ${r.entrada} documentos recogidos de la entrada, ${r.salida} copiados a la salida.`); await recargar(); pintarDropbox(); } catch (err) { msg(err.message); }
     });
-    $$("[data-quitar]", caja).forEach((b) => b.addEventListener("click", async () => {
-      if (!confirm("¿Desconectar esta cuenta? No se toca nada de lo que ya está en Dropbox.")) return;
-      try { await api(`/dropbox/${b.dataset.quitar}`, { method: "DELETE" }); pintarDropbox(); } catch (err) { msg(err.message); }
-    }));
-    $$("[data-carpeta]", caja).forEach((b) => b.addEventListener("click", () => explorar(b.dataset.carpeta, "", msg)));
+    for (const caja of [ent, sal]) {
+      $$("[data-quitar]", caja).forEach((b) => b.addEventListener("click", async () => {
+        if (!confirm("¿Desconectar esta cuenta? No se toca nada de lo que ya está en Dropbox.")) return;
+        try { await api(`/dropbox/${b.dataset.quitar}`, { method: "DELETE" }); pintarDropbox(); } catch (err) { msg(err.message); }
+      }));
+      $$("[data-carpeta]", caja).forEach((b) => b.addEventListener("click", () => explorar(b.dataset.carpeta, "", msg)));
+    }
   }
 
   // Elegir la carpeta entre las que ya existen en esa cuenta (o escribir la ruta)
@@ -141,7 +163,7 @@
   }
 
   async function recargar() {
-    try { bz.docs = await api("/buzon"); } catch (err) { $("#bz-lista").innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
+    try { bz.docs = await api("/buzon"); } catch (err) { $("#bz-revisar").innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
     if (!estado.profesionales.length) await cargarProfesionales();
     lista();
   }
@@ -192,34 +214,14 @@
   }
 
   function lista() {
-    const caja = $("#bz-lista");
     const revisar = bz.docs.filter((d) => d.estado !== "hecho");
-    const hechos = bz.docs.filter((d) => d.estado === "hecho");
-    const carpetas = {};
-    for (const d of hechos) (carpetas[d.ruta] ||= []).push(d);
-    const trimestres = {}, anuales = {};
-    for (const ruta of Object.keys(carpetas).sort().reverse()) {
-      const partes = ruta.split("/");
-      if (/^T\d$/.test(partes[1])) ((trimestres[`${partes[0]}/${partes[1]}`] ||= {})[partes.slice(2).join("/")] = carpetas[ruta]);
-      else ((anuales[partes[0]] ||= {})[partes.slice(1).join("/")] = carpetas[ruta]);
-    }
-    const carpetasHtml = (cs) => Object.entries(cs).map(([carpeta, ds]) => `<h4>${esc(carpeta)} <small>(${ds.length})</small></h4><ul class="bz-ul">${ds.map(fila).join("")}</ul>`).join("");
-    const primero = Object.keys(trimestres)[0];
-    caja.innerHTML = `
-      ${revisar.length ? `<h3>Por revisar (${revisar.length})</h3><ul class="bz-ul">${revisar.map(fila).join("")}</ul>` : ""}
-      <h3>Archivo por trimestre <small class="nota">Gastos y Productos</small></h3>
-      ${primero ? Object.entries(trimestres).map(([tri, cs]) => {
-        const [anio, t] = tri.split("/");
-        return `<details class="tarjeta" ${tri === primero ? "open" : ""}><summary><b>${anio} · ${t.replace("T", "Trimestre ")}</b></summary>
-          <p class="bz-gasto" data-gasto="${anio}/${t.slice(1)}"></p>
-          <p><button class="secundario" data-zip="${anio}/${t.slice(1)}">Descargar ZIP para la gestoría</button>
-          <small class="nota">las facturas de producto también van en Gastos</small></p>${carpetasHtml(cs)}</details>`;
-      }).join("") : `<p class="vacio">Todavía no hay documentos archivados.</p>`}
-      <h3>Archivo anual <small class="nota">Laboral y Otros</small></h3>
-      ${Object.keys(anuales).length ? Object.entries(anuales).map(([anio, cs]) => `<details class="tarjeta"><summary><b>${anio}</b></summary>
-          <p><button class="secundario" data-zip-anio="${anio}">Descargar ZIP del año</button> <small class="nota">sin nóminas ni bajas</small></p>${carpetasHtml(cs)}</details>`).join("")
-        : `<p class="vacio">Sin documentos laborales ni otros.</p>`}`;
-    enlazar(caja);
+    const hechos = bz.docs.filter((d) => d.estado === "hecho").slice(0, 8);  // ya van a su carpeta de Dropbox; aquí solo para poder deshacer
+    const rev = $("#bz-revisar"), rec = $("#bz-recientes");
+    rev.innerHTML = revisar.length ? `<ul class="bz-ul">${revisar.map(fila).join("")}</ul>` : `<p class="bz-ok">✓ Todo al día: no hay nada pendiente de revisar.</p>`;
+    $("#bz-recientes-caja").hidden = !hechos.length;
+    rec.innerHTML = `<ul class="bz-ul">${hechos.map(fila).join("")}</ul>`;
+    enlazar(rev);
+    enlazar(rec);
   }
 
   // Cámara en el ordenador (el móvil usa la cámara del sistema con el botón de arriba). Cada foto se sube al hacerla.
@@ -294,25 +296,5 @@
       const d = bz.docs.find((x) => x.id === Number(s.closest("[data-doc]").dataset.doc));
       if (d) { d.tipo = s.value; lista(); }
     }));
-    $$("[data-gasto]", caja).forEach(async (p) => {
-      try {
-        const [a, tr] = p.dataset.gasto.split("/");
-        const g = await api(`/buzon/gastos/${a}/${tr}`);
-        p.innerHTML = g.total ? `Gastos del trimestre (sin IVA, productos incluidos): <b>${euros(g.total)}</b> · productos ${euros(g.productos)}` : "";
-      } catch { p.textContent = ""; }
-    });
-    const bajar = async (ruta, nombre) => {
-      const r = await fetch(`${API}${ruta}`, { headers: pase() });
-      if (!r.ok) { alert("No hay documentos para descargar"); return; }
-      const enlace = document.createElement("a");
-      enlace.href = URL.createObjectURL(await r.blob());
-      enlace.download = nombre;
-      enlace.click();
-    };
-    $$("[data-zip]", caja).forEach((b) => b.addEventListener("click", () => {
-      const [a, t] = b.dataset.zip.split("/");
-      bajar(`/buzon/trimestre/${a}/${t}.zip`, `documentos-${a}-T${t}.zip`);
-    }));
-    $$("[data-zip-anio]", caja).forEach((b) => b.addEventListener("click", () => bajar(`/buzon/anio/${b.dataset.zipAnio}.zip`, `documentos-${b.dataset.zipAnio}.zip`)));
   }
 })();

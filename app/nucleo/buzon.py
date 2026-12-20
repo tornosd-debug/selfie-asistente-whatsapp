@@ -19,13 +19,12 @@ import hashlib
 import io
 import logging
 import re
-import zipfile
 from datetime import date
 
 import anthropic
-from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Response, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Response, UploadFile
 from pydantic import BaseModel
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from . import facturas as fac
@@ -156,6 +155,19 @@ def _factura(s: Session, claude: anthropic.Anthropic, doc: DocumentoBuzon, datos
         f = fac.borrador_desde_archivos(s, claude, [(doc.nombre_original, doc.tipo_mime, datos)], q.nombre)
     except HTTPException as e:
         return "revisar", f"No se pudo leer como factura: {e.detail}", doc.nombre_original, None
+    # david: misma fecha + mismo número + mismo proveedor que otra ya registrada = duplicada; no se contabiliza
+    if f.fecha and f.numero.strip() and f.proveedor.strip():
+        previa = s.scalar(select(FacturaProveedor.id).where(
+            FacturaProveedor.id != f.id, func.lower(FacturaProveedor.proveedor) == f.proveedor.strip().lower(),
+            func.lower(FacturaProveedor.numero) == f.numero.strip().lower(), FacturaProveedor.fecha == f.fecha))
+        if previa:
+            prov, num, fch, prod = f.proveedor, f.numero, f.fecha, f.categoria == "producto"
+            s.delete(f)
+            s.flush()
+            doc.tipo = "factura_proveedor" if prod else "factura_gasto"
+            doc.emisor = prov
+            return ("duplicada", f"Duplicada: ya hay una factura de {prov} con el número {num} y fecha {fch:%d/%m/%Y}. "
+                    "No se ha contabilizado (ni gasto, ni stock, ni Dropbox).", f"Duplicada {num} {prov}", fch)
     doc.ref_tipo, doc.ref_id = "factura", f.id
     doc.tipo = "factura_proveedor" if f.categoria == "producto" else "factura_gasto"
     doc.emisor = f.proveedor
@@ -465,43 +477,6 @@ def gastos_trimestre(anio: int, trimestre: int, s: Session = Depends(sesion), _:
     nombres = {k: v[0] for k, v in fac.CATEGORIAS.items()}
     return {"total": round(sum(por_cat.values()), 2), "productos": round(por_cat.get("producto", 0), 2),
             "categorias": [{"categoria": nombres.get(k, k), "importe": round(v, 2)} for k, v in sorted(por_cat.items(), key=lambda x: -x[1])]}
-
-
-def _zip(s: Session, n: Nucleo, docs: list[DocumentoBuzon], nombre: str, extra=None) -> Response:
-    if not docs:
-        raise HTTPException(404, "No hay documentos archivados en ese periodo")
-    memoria = io.BytesIO()
-    with zipfile.ZipFile(memoria, "w", zipfile.ZIP_DEFLATED) as z:
-        for d in docs:
-            contenido = _leer_bytes(n, d)
-            z.writestr(f"{d.ruta}/{d.nombre_final}", contenido)
-            if extra:
-                extra(z, d, contenido)
-    return Response(memoria.getvalue(), media_type="application/zip",
-                    headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
-
-
-@router.get("/trimestre/{anio}/{trimestre}.zip")
-def trimestre_zip(anio: int, trimestre: int, s: Session = Depends(sesion), n: Nucleo = Depends(nucleo_actual),
-                  _: Quien = Depends(permiso("documentos_ver"))) -> Response:
-    """Gastos y Productos del trimestre en un ZIP para la gestoría; las compras de producto también van en Gastos."""
-    _rango_trimestre(anio, trimestre)
-    docs = [d for d in s.scalars(select(DocumentoBuzon).where(DocumentoBuzon.ruta.startswith(f"{anio}/T{trimestre}/"),
-                                                              DocumentoBuzon.estado != "error")) if d.datos]
-
-    def copia(z, d, contenido):
-        if d.tipo == "factura_proveedor":
-            z.writestr(f"{anio}/T{trimestre}/Gastos/{d.nombre_final}", contenido)
-    return _zip(s, n, docs, f"documentos-{anio}-T{trimestre}.zip", copia)
-
-
-@router.get("/anio/{anio}.zip")
-def anio_zip(anio: int, incluir_personal: bool = Query(default=False), s: Session = Depends(sesion),
-             n: Nucleo = Depends(nucleo_actual), _: Quien = Depends(permiso("documentos_ver"))) -> Response:
-    """Carpetas anuales (Otros y, si se pide, Laboral con nóminas y bajas)."""
-    docs = [d for d in s.scalars(select(DocumentoBuzon).where(DocumentoBuzon.ruta.startswith(f"{anio}/"), DocumentoBuzon.estado != "error"))
-            if d.datos and not d.ruta.startswith(f"{anio}/T") and (incluir_personal or d.tipo not in PERSONAL)]
-    return _zip(s, n, docs, f"documentos-{anio}.zip")
 
 
 @router.get("/{doc_id}/archivo")
