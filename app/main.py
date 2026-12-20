@@ -25,6 +25,7 @@ from .cuenta_clienta import router as router_cuenta_clienta
 from .mis_citas import router as router_mis_citas
 from . import reservas
 from .reservas import router as router_reservas
+from .nucleo import baja_publicidad
 from .nucleo.api import router as router_nucleo
 from .nucleo.bonos import router as router_bonos
 from .nucleo.buscador import router as router_buscador
@@ -696,6 +697,16 @@ def procesar(m: dict) -> None:
             if not store.en_manos_humanas(m["telefono"]):
                 wa.enviar_texto(m["telefono"], SOLO_TEXTO)
                 guardar_en_bandeja(telefono=m["telefono"], sentido="saliente", autor="asistente", texto=SOLO_TEXTO)
+            return
+        if m["tipo"] in ("text", "button") and baja_publicidad.es_baja(m["texto"]):
+            # «BAJA» a un mensaje comercial: se quita la publicidad en el acto (LSSI art. 21) y no pasa por la IA.
+            n = nucleo_global()
+            if n is not None:
+                baja_publicidad.dar_de_baja(n, m["telefono"])
+            enviado = wa.enviar_texto(m["telefono"], baja_publicidad.RESPUESTA_BAJA)
+            wamid = ((enviado or {}).get("messages") or [{}])[0].get("id")
+            guardar_en_bandeja(telefono=m["telefono"], sentido="saliente", autor="asistente",
+                               texto=baja_publicidad.RESPUESTA_BAJA, id_externo=wamid)
             return
         store.anotar_mensaje_clienta(m["telefono"], m["texto"])
         respuesta = asistente.responder(m["telefono"], m["nombre"], m["texto"])
