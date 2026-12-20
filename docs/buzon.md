@@ -13,13 +13,15 @@ Pantalla **Buzón** (solo administración). Arrastras PDFs o fotos y OlivIA deci
 
 Un **PDF con varias páginas** se separa solo en sus documentos (una factura de 3 hojas sigue siendo uno) y cada parte sigue su camino y su carpeta. Si la IA no separa con coherencia, se trata como un único documento. Hasta 100 páginas.
 
-Archivo: `AAAA/Tn/<carpeta>/<fecha> <emisor> <número>.pdf`, p. ej. `2026/T4/Facturas de proveedores/2026-12-15 Cosmética Sur F-118.pdf`.
-Cada trimestre se descarga en un ZIP (sin nóminas ni bajas) para la gestoría.
+**Por trimestre:** Gastos y Productos (las compras de producto cuentan también en los gastos del trimestre). **Por año:** Laboral (nóminas, bajas, altas, contratos) y Otros.
+
+Archivo: `AAAA/Tn/<carpeta>/<fecha> <emisor> <número>.pdf`, p. ej. `2026/T4/Productos/2026-12-15 Cosmética Sur F-118.pdf`.
+Cada trimestre se descarga en un ZIP para la gestoría (las facturas de producto van también en Gastos); cada año, otro ZIP sin nóminas ni bajas salvo que se pidan.
 
 Los originales se guardan cifrados con `NUCLEO_CLAVE_CIFRADO`; sin esa clave los documentos de personal **no** se guardan.
 Un archivo idéntico (misma huella) no se sube dos veces.
 
 ## Carpeta del ordenador (tipo Dropbox)
 
-`scripts/buzon_carpeta.py` vigila una carpeta y sube cada archivo nuevo (ver su cabecera). Necesita `OLIVIA_URL` y `OLIVIA_TOKEN`
+`scripts/buzon_carpeta.py` vigila una carpeta y sube cada archivo nuevo, y además **baja** lo ya clasificado y renombrado como ficheros normales (sin ZIP) a `Archivo/AAAA/Tn/Gastos|Productos` y `Archivo/AAAA/Laboral|Otros`. Laboral solo con `--con-laboral` (son datos de salud y quedarían sin cifrar en el ordenador). Ver su cabecera. Necesita `OLIVIA_URL` y `OLIVIA_TOKEN`
 (el token de administración, `NUCLEO_API_TOKEN`; trátalo como una contraseña y no lo guardes en la carpeta compartida).

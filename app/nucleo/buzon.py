@@ -7,7 +7,8 @@
        · factura de gasto (luz, teléfono, gestoría…) → si las cifras cuadran se confirma sola y suma en gastos de Caja;
          si algo no cuadra queda para revisar. Se puede deshacer desde el Buzón.
        · nómina / parte de baja o alta → perfil cifrado de la trabajadora; una baja con fechas crea su ausencia.
-  4. El original se archiva renombrado por trimestre: «2026/T4/Facturas de proveedores/2026-12-03 Cosmética Sur F-118.pdf».
+  4. El original se archiva renombrado por trimestre: «2026/T4/Productos/2026-12-03 Cosmética Sur F-118.pdf». Gastos y Productos van por trimestre;
+     Laboral (nóminas, bajas, contratos) y Otros van por año: «2026/Laboral/2026-11 Nómina Marga.pdf»..
 Solo administración. Lo que no se entiende o falta un dato (¿de quién es esta nómina?) queda «Por revisar», nunca se adivina.
 Los originales se guardan cifrados con NUCLEO_CLAVE_CIFRADO cuando existe; los de personal no se guardan sin ella.
 """
@@ -25,7 +26,7 @@ import anthropic
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from . import facturas as fac
 from .api import Quien, nucleo_actual, sesion, solo_admin
@@ -42,9 +43,8 @@ MAX_ARCHIVO = 30 * 1024 * 1024
 TIPOS = ("factura_proveedor", "factura_gasto", "nomina", "parte_baja", "parte_alta", "otro_personal", "otro")
 PERSONAL = ("nomina", "parte_baja", "parte_alta", "otro_personal")
 TIPO_DOC_PERSONAL = {"nomina": "nomina", "parte_baja": "baja", "parte_alta": "alta", "otro_personal": "otro"}
-CARPETAS = {"factura_proveedor": "Facturas de proveedores", "factura_gasto": "Gastos", "nomina": "Personal/Nóminas",
-            "parte_baja": "Personal/Bajas y altas", "parte_alta": "Personal/Bajas y altas",
-            "otro_personal": "Personal/Otros", "otro": "Sin clasificar"}
+CARPETAS = {"factura_proveedor": "Productos", "factura_gasto": "Gastos", "nomina": "Laboral", "parte_baja": "Laboral",
+            "parte_alta": "Laboral", "otro_personal": "Laboral", "otro": "Otros"}
 NOMBRES_TIPO = {"factura_proveedor": "Factura de proveedor", "factura_gasto": "Gasto", "nomina": "Nómina",
                 "parte_baja": "Parte de baja", "parte_alta": "Parte de alta", "otro_personal": "Documento de personal",
                 "otro": "Sin clasificar"}
@@ -111,6 +111,13 @@ def _trimestre(d: date) -> str:
     return f"{d.year}/T{(d.month - 1) // 3 + 1}"
 
 
+def _ruta(fecha: date | None, tipo: str) -> str:
+    """Gastos y Productos, por trimestre; Laboral y Otros, por año."""
+    d = fecha or date.today()
+    carpeta = CARPETAS[tipo]
+    return f"{_trimestre(d)}/{carpeta}" if carpeta in ("Gastos", "Productos") else f"{d.year}/{carpeta}"
+
+
 def _nombre_unico(s: Session, ruta: str, base: str, ext: str, propio: int | None = None) -> str:
     usados = set(s.scalars(select(DocumentoBuzon.nombre_final).where(DocumentoBuzon.ruta == ruta, DocumentoBuzon.id != (propio or 0))))
     nombre, k = f"{base}{ext}", 2
@@ -133,7 +140,7 @@ def _fecha(v) -> date | None:
 
 def _archivar(s: Session, doc: DocumentoBuzon, base: str, fecha: date | None) -> None:
     doc.fecha_doc = fecha
-    doc.ruta = f"{_trimestre(fecha or date.today())}/{CARPETAS[doc.tipo]}"
+    doc.ruta = _ruta(fecha, doc.tipo)
     doc.nombre_final = _nombre_unico(s, doc.ruta, _limpio(base, 110) or "Documento", _ext(doc.nombre_original, doc.tipo_mime), doc.id)
 
 
@@ -311,7 +318,7 @@ def _procesar_uno(s: Session, n: Nucleo, claude: anthropic.Anthropic, q: Quien, 
         doc.nota = ""
     except RuntimeError as e:
         doc.tipo, doc.estado, doc.nota = "otro", "error", f"No se pudo clasificar: {e}. Archívalo a mano."
-        doc.ruta = f"{_trimestre(date.today())}/{CARPETAS['otro']}"
+        doc.ruta = _ruta(None, "otro")
     _guardar_bytes(n, doc, datos)
     s.add(doc)
     s.flush()
@@ -425,22 +432,64 @@ def listar(estado: str = "", ruta: str = "", s: Session = Depends(sesion), _: Qu
     return [d for d in salida if not estado or d["estado"] == estado]
 
 
-@router.get("/trimestre/{anio}/{trimestre}.zip")
-def trimestre_zip(anio: int, trimestre: int, incluir_personal: bool = Query(default=False), s: Session = Depends(sesion),
-                  n: Nucleo = Depends(nucleo_actual), _: Quien = Depends(solo_admin)) -> Response:
-    """Todo un trimestre en un ZIP con sus carpetas, listo para la gestoría. Sin nóminas ni bajas salvo que se pidan."""
+def _rango_trimestre(anio: int, trimestre: int) -> tuple[date, date]:
     if trimestre not in (1, 2, 3, 4):
         raise HTTPException(400, "Trimestre de 1 a 4")
-    docs = [d for d in s.scalars(select(DocumentoBuzon).where(DocumentoBuzon.ruta.startswith(f"{anio}/T{trimestre}/"), DocumentoBuzon.estado != "error"))
-            if d.datos and (incluir_personal or d.tipo not in PERSONAL)]
+    ini = date(anio, 3 * trimestre - 2, 1)
+    fin = date(anio + (trimestre == 4), 1 if trimestre == 4 else 3 * trimestre + 1, 1)
+    return ini, fin
+
+
+@router.get("/gastos/{anio}/{trimestre}")
+def gastos_trimestre(anio: int, trimestre: int, s: Session = Depends(sesion), _: Quien = Depends(solo_admin)) -> dict:
+    """Gasto del trimestre según las facturas confirmadas (base sin IVA), con el producto incluido, por categoría."""
+    ini, fin = _rango_trimestre(anio, trimestre)
+    por_cat: dict[str, float] = {}
+    facturas = s.scalars(select(FacturaProveedor).where(FacturaProveedor.estado == "confirmada", FacturaProveedor.fecha >= ini,
+                                                        FacturaProveedor.fecha < fin).options(selectinload(FacturaProveedor.lineas)))
+    for f in facturas:
+        base = f.base if f.base is not None else sum((l.importe or 0 for l in f.lineas), 0)
+        por_cat[f.categoria] = por_cat.get(f.categoria, 0) + float(base)
+    nombres = {k: v[0] for k, v in fac.CATEGORIAS.items()}
+    return {"total": round(sum(por_cat.values()), 2), "productos": round(por_cat.get("producto", 0), 2),
+            "categorias": [{"categoria": nombres.get(k, k), "importe": round(v, 2)} for k, v in sorted(por_cat.items(), key=lambda x: -x[1])]}
+
+
+def _zip(s: Session, n: Nucleo, docs: list[DocumentoBuzon], nombre: str, extra=None) -> Response:
     if not docs:
-        raise HTTPException(404, "No hay documentos archivados en ese trimestre")
+        raise HTTPException(404, "No hay documentos archivados en ese periodo")
     memoria = io.BytesIO()
     with zipfile.ZipFile(memoria, "w", zipfile.ZIP_DEFLATED) as z:
         for d in docs:
-            z.writestr(f"{d.ruta}/{d.nombre_final}", _leer_bytes(n, d))
+            contenido = _leer_bytes(n, d)
+            z.writestr(f"{d.ruta}/{d.nombre_final}", contenido)
+            if extra:
+                extra(z, d, contenido)
     return Response(memoria.getvalue(), media_type="application/zip",
-                    headers={"Content-Disposition": f'attachment; filename="documentos-{anio}-T{trimestre}.zip"'})
+                    headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
+
+
+@router.get("/trimestre/{anio}/{trimestre}.zip")
+def trimestre_zip(anio: int, trimestre: int, s: Session = Depends(sesion), n: Nucleo = Depends(nucleo_actual),
+                  _: Quien = Depends(solo_admin)) -> Response:
+    """Gastos y Productos del trimestre en un ZIP para la gestoría; las compras de producto también van en Gastos."""
+    _rango_trimestre(anio, trimestre)
+    docs = [d for d in s.scalars(select(DocumentoBuzon).where(DocumentoBuzon.ruta.startswith(f"{anio}/T{trimestre}/"),
+                                                              DocumentoBuzon.estado != "error")) if d.datos]
+
+    def copia(z, d, contenido):
+        if d.tipo == "factura_proveedor":
+            z.writestr(f"{anio}/T{trimestre}/Gastos/{d.nombre_final}", contenido)
+    return _zip(s, n, docs, f"documentos-{anio}-T{trimestre}.zip", copia)
+
+
+@router.get("/anio/{anio}.zip")
+def anio_zip(anio: int, incluir_personal: bool = Query(default=False), s: Session = Depends(sesion),
+             n: Nucleo = Depends(nucleo_actual), _: Quien = Depends(solo_admin)) -> Response:
+    """Carpetas anuales (Otros y, si se pide, Laboral con nóminas y bajas)."""
+    docs = [d for d in s.scalars(select(DocumentoBuzon).where(DocumentoBuzon.ruta.startswith(f"{anio}/"), DocumentoBuzon.estado != "error"))
+            if d.datos and not d.ruta.startswith(f"{anio}/T") and (incluir_personal or d.tipo not in PERSONAL)]
+    return _zip(s, n, docs, f"documentos-{anio}.zip")
 
 
 @router.get("/{doc_id}/archivo")
