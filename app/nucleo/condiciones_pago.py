@@ -12,10 +12,10 @@ VERSION = "borrador-3"
 
 
 def reglas() -> dict:
-    """Regla de la señal (david 2026-12-19): % del precio en los tratamientos largos. Valores PROVISIONALES: falta que david
+    """Regla de la señal (david 2026-12-19): % del precio en los tratamientos largos. Duración mínima 50 min (david, 2026-12-20); falta que david
     confirme desde qué duración y con cuántas horas de antelación se puede anular. Se ajustan en Railway."""
     e = os.environ
-    return {"porcentaje": int(e.get("SENAL_PORCENTAJE", "50")), "duracion_min": int(e.get("SENAL_DURACION_MIN", "90")),
+    return {"porcentaje": int(e.get("SENAL_PORCENTAJE", "50")), "duracion_min": int(e.get("SENAL_DURACION_MIN", "50")),
             "horas": int(e.get("SENAL_HORAS", "24"))}
 
 
@@ -37,8 +37,8 @@ POR_TIPO = {
         "La señal es una cantidad que pagas por adelantado para reservar tu hueco y se descuenta del precio del servicio el día de tu cita.",
         f"Si anulas o cambias la cita con al menos {reglas()['horas']} horas de antelación, te devolvemos la señal completa o la pasamos a la nueva fecha.",
         f"Si anulas con menos de {reglas()['horas']} horas o no te presentas, pierdes la señal: es lo que cuesta mantener reservado tu tiempo y el de la profesional, que ya no podemos ofrecer a otra clienta. No se te cobra nada más.",
-        "Si somos nosotras quienes anulamos la cita y no te ofrecemos otra fecha que te venga bien, te devolvemos la señal y además otra cantidad igual.",
-        "Si una causa justificada te impide venir (enfermedad, urgencia familiar…), escríbenos: estudiamos tu caso y podemos mantener la señal para otra fecha.",
+        "Si somos nosotras quienes anulamos la cita, te devolvemos la señal y además otra cantidad igual (el doble), o la pasamos a la fecha que prefieras.",
+        "Ninguna de las dos partes pierde nada por causa de fuerza mayor (enfermedad grave o accidente justificados, cierre por causa ajena, etc.): en ese caso se devuelve la señal sencilla o se cambia la fecha, tanto si no puedes venir tú como si no podemos atenderte nosotras.",
     ],
     "bono": [
         "Tienes 14 días naturales desde la compra para desistir y recibir el importe íntegro, siempre que no hayas usado ninguna sesión.",
