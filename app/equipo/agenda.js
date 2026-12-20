@@ -5,7 +5,7 @@
 // Usa las utilidades de app.js (api, esc, euros, $, $$, estado, cambiarVista, hoyISO, cargarFicha).
 "use strict";
 
-const PX_HORA = 64;
+const PX_HORA = 80;
 // Horas que se ven: se recortan a los turnos del día (de la primera que entra a la última que sale),
 // y se amplían si alguna cita cae fuera, para que ninguna se quede sin ver. Sin turnos: 9 a 21.
 let HORA_INICIO = 9, HORA_FIN = 21;
