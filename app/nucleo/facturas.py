@@ -29,7 +29,12 @@ from .api import Quien, sesion, solo_admin, permiso
 from .beneficio import CATEGORIAS
 from .buscador import cliente_claude
 from . import proveedores as prov
-from .modelos import ArchivoFactura, FacturaProveedor, LineaFactura, MovimientoCaja, MovimientoStock, Producto, ahora
+from zoneinfo import ZoneInfo
+
+from .modelos import (ArchivoFactura, FacturaProveedor, LineaFactura, MovimientoCaja, MovimientoReserva, MovimientoStock, Producto,
+                      ahora)
+
+ZONA = ZoneInfo("Europe/Madrid")
 
 log = logging.getLogger("selfie.nucleo.facturas")
 router = APIRouter(prefix="/api/v1/facturas-proveedor", tags=["facturas"])
@@ -297,7 +302,8 @@ def _factura(s: Session, f: FacturaProveedor, metodo: str = "medio", detalle: bo
             "categoria_nombre": CATEGORIAS.get(f.categoria, (f.categoria, ""))[0], "base": _f(f.base),
             "iva_importe": _f(f.iva_importe), "total": _f(f.total), "nota": f.nota, "creada": f.creada.isoformat(),
             "creada_por": f.creada_por, "confirmada_en": f.confirmada_en.isoformat() if f.confirmada_en else None,
-            "n_lineas": len(f.lineas), "pago_caja_id": f.pago_caja_id}
+            "n_lineas": len(f.lineas), "pago_caja_id": f.pago_caja_id, "pago_reserva_id": f.pago_reserva_id,
+            "pago_efectivo": "sobre" if f.pago_reserva_id else "caja1" if f.pago_caja_id else None}
     if not detalle:
         return base
     productos = {p.id: p for p in s.scalars(select(Producto).where(Producto.id.in_([l.producto_id for l in f.lineas if l.producto_id])))}
@@ -540,40 +546,67 @@ def confirmar(factura_id: int, d: Confirmar, q: Quien = Depends(permiso("documen
     return {"factura": _factura(s, _cargar(s, f.id)), "resumen": resumen}
 
 
-def _pagar_efectivo(s: Session, f: FacturaProveedor, q: Quien) -> None:
-    """Extracción de caja enlazada a la factura. El gasto ya cuenta por la factura: Beneficio ignora esta
-    extracción y el banco no espera el cargo."""
-    if f.pago_caja_id is not None:
+def _pagar_efectivo(s: Session, f: FacturaProveedor, q: Quien, de: str = "auto") -> str:
+    """Pago en efectivo de una factura. Por defecto sale de un sobre de la caja 2 (regla de david: lo que se retira de la caja
+    queda en sobres y los pagos salen de ahí); así no toca la caja del día ni su arqueo. Si no hay ningún sobre con saldo
+    (o se pide «caja1») sale de la caja del día como pago a proveedor: no se ve como línea en Caja, pero el efectivo
+    esperado del arqueo lo descuenta. El gasto ya cuenta por la factura y el banco no espera el cargo. Devuelve dónde salió."""
+    if f.pago_caja_id is not None or f.pago_reserva_id is not None:
         raise HTTPException(409, "Esta factura ya está marcada como pagada en efectivo")
     if f.total is None or f.total <= 0:
         raise HTTPException(400, "La factura no tiene total: no se puede sacar de caja")
-    m = MovimientoCaja(fecha=ahora(), tipo="extraccion", origen="olivia", importe=f.total, forma_pago="Efectivo",
-                       descripcion=f"Pago a proveedor: {f.proveedor} · factura {f.numero}"[:300], nombre_empleado=q.nombre)
+    texto = f"Pago a proveedor: {f.proveedor} · factura {f.numero}"[:300]
+    if de in ("auto", "sobre"):
+        from .caja2 import sobre_con_saldo  # caja 2 no importa facturas: sin ciclos
+        sobre = sobre_con_saldo(s, f.total)
+        if sobre is not None:
+            m = MovimientoReserva(fecha=ahora().astimezone(ZONA).date(), tipo="extraccion", motivo="pago", importe=f.total, recuento={},
+                                  sobre_id=sobre.id, descripcion=texto, hecho_por=q.nombre[:120])
+            s.add(m)
+            s.flush()
+            f.pago_reserva_id = m.id
+            return "sobre"
+        if de == "sobre":
+            raise HTTPException(409, "No hay ningún sobre de la caja 2 con saldo suficiente para esta factura")
+    m = MovimientoCaja(fecha=ahora(), tipo="extraccion", origen="proveedor", importe=f.total, forma_pago="Efectivo",
+                       descripcion=texto, nombre_empleado=q.nombre)
     s.add(m)
     s.flush()
     f.pago_caja_id = m.id
+    return "caja1"
 
 
 @router.post("/{factura_id}/pago-efectivo")
-def pago_efectivo(factura_id: int, q: Quien = Depends(permiso("documentos")), s: Session = Depends(sesion)) -> dict:
+def pago_efectivo(factura_id: int, de: str = Query("auto", pattern="^(auto|sobre|caja1)$"), q: Quien = Depends(permiso("documentos")),
+                  s: Session = Depends(sesion)) -> dict:
     f = _cargar(s, factura_id)
     if f.estado != "confirmada":
         raise HTTPException(409, "Confirma la factura antes de marcarla como pagada en efectivo")
-    _pagar_efectivo(s, f, q)
+    salio = _pagar_efectivo(s, f, q, de)
     s.commit()
-    return {"factura": _factura(s, _cargar(s, f.id))}
+    return {"factura": _factura(s, _cargar(s, f.id)), "salio_de": salio}
 
 
 @router.delete("/{factura_id}/pago-efectivo")
 def deshacer_pago_efectivo(factura_id: int, _: Quien = Depends(permiso("documentos")), s: Session = Depends(sesion)) -> dict:
     f = _cargar(s, factura_id)
-    if f.pago_caja_id is None:
+    if f.pago_caja_id is None and f.pago_reserva_id is None:
         raise HTTPException(409, "Esta factura no está marcada como pagada en efectivo")
-    m = s.get(MovimientoCaja, f.pago_caja_id)
-    f.pago_caja_id = None
-    s.flush()
-    if m is not None:
-        s.delete(m)
+    if f.pago_reserva_id is not None:
+        r = s.get(MovimientoReserva, f.pago_reserva_id)
+        sobre = s.get(MovimientoReserva, r.sobre_id) if r is not None and r.sobre_id else None
+        if sobre is not None and sobre.llevado_banco is not None:
+            raise HTTPException(409, "Ese sobre ya se llevó al banco: desmárcalo en Caja 2 antes de deshacer el pago")
+        f.pago_reserva_id = None
+        s.flush()
+        if r is not None:
+            s.delete(r)
+    if f.pago_caja_id is not None:
+        m = s.get(MovimientoCaja, f.pago_caja_id)
+        f.pago_caja_id = None
+        s.flush()
+        if m is not None:
+            s.delete(m)
     s.commit()
     return {"factura": _factura(s, _cargar(s, f.id))}
 

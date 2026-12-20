@@ -2,7 +2,7 @@
 // que queda este mes, trimestre o año; el IVA; los gastos por categoría; los últimos 12 meses y lo que falta por ordenar.
 // Debajo, «Lo que te queda» día a día (antes en Caja). Es control interno para decidir, no contabilidad oficial.
 
-const ct = { vista: "mes", fecha: "" };
+const ct = { vista: "mes", fecha: "", sub: "resumen" };
 bf.vista = "mes";  // «Lo que te queda» aquí arranca por mes
 
 (function montarControl() {
@@ -10,8 +10,14 @@ bf.vista = "mes";  // «Lo que te queda» aquí arranca por mes
   $("#app").insertAdjacentHTML("beforeend", `<section id="vista-control" class="vista modulo control" hidden>
     <div class="pestanas config-pestanas">${CONFIG.map(([v, t]) =>
       `<button class="secundario${v === "control" ? " activa" : ""}" data-config="${v}"${v === "personal" || v === "control" ? " data-solo-propietaria" : ""}>${t}</button>`).join("")}</div>
-    <div class="modulo-cuerpo"><div id="ct-resumen"></div>
-      <section id="bf-panel" class="bf-panel ct-dia" hidden></section></div></section>`);
+    <div class="modulo-cuerpo">
+      <nav class="ct-subtabs" id="ct-subtabs">${[["resumen", "Resumen"], ["gastos", "Gastos"], ["banco", "Banco"], ["proveedores", "Proveedores"]]
+        .map(([v, n]) => `<button type="button" class="secundario${v === ct.sub ? " activa" : ""}" data-sub="${v}">${n}</button>`).join("")}</nav>
+      <div id="ct-p-resumen"><div id="ct-resumen"></div><section id="bf-panel" class="bf-panel ct-dia" hidden></section></div>
+      <div id="ct-p-gastos" hidden></div>
+      <div id="ct-p-banco" hidden></div>
+      <div id="ct-p-proveedores" hidden></div></div></section>`);
+  $$("#ct-subtabs [data-sub]").forEach((b) => b.addEventListener("click", () => { ct.sub = b.dataset.sub; cargarSubControl(); }));
   $$("#vista-control [data-config]").forEach((b) => b.addEventListener("click", () => irA(b.dataset.config)));
   // «Control» en las pestañas de las demás pantallas de Configuración
   for (const v of ["equipo", "catalogo", "horarios", "tickets", "personal"]) {
@@ -23,8 +29,17 @@ bf.vista = "mes";  // «Lo que te queda» aquí arranca por mes
     b.addEventListener("click", () => irA("control"));
     barra.appendChild(b);
   }
-  CARGAR_VISTA.control = () => { cargarControl(); cargarBeneficio(); };
+  CARGAR_VISTA.control = cargarSubControl;
 })();
+
+function cargarSubControl() {
+  $$("#ct-subtabs [data-sub]").forEach((b) => b.classList.toggle("activa", b.dataset.sub === ct.sub));
+  for (const v of ["resumen", "gastos", "banco", "proveedores"]) $(`#ct-p-${v}`).hidden = v !== ct.sub;
+  if (ct.sub === "resumen") { cargarControl(); cargarBeneficio(); }
+  else if (ct.sub === "gastos") cargarGastosControl();
+  else if (ct.sub === "banco") abrirBanco("#ct-p-banco");
+  else cargarProveedoresControl();
+}
 
 const NOMBRE_VISTA = { mes: "Mes", trimestre: "Trimestre", año: "Año" };
 
@@ -39,7 +54,7 @@ function moverPeriodo(r, sentido) {
   const d = new Date(r.desde + "T12:00:00");
   d.setMonth(d.getMonth() + sentido * ({ mes: 1, trimestre: 3, año: 12 }[r.vista]));
   ct.fecha = d.toISOString().slice(0, 10);
-  cargarControl();
+  cargarSubControl();
 }
 
 const ORIGEN = {
@@ -112,4 +127,85 @@ function grafica(serie) {
       <div class="ct-pares"><i class="ct-in" style="height:${(m.ingresos / tope * 100).toFixed(1)}%"></i><i class="ct-out" style="height:${(m.gastos / tope * 100).toFixed(1)}%"></i></div>
       <span class="${m.resultado < 0 ? "ct-mal-txt" : ""}">${esc(mes(m.mes))}</span></div>`).join("")}</div>
     <p class="nota"><i class="ct-leyenda ct-in"></i> Entra <i class="ct-leyenda ct-out"></i> Sale. Pasa el ratón por un mes para ver lo que queda.</p>`;
+}
+
+
+// --- Gastos: todas las facturas del periodo (Buzón y escáner) ---------------------------------------------------
+
+const PAGO = { banco: ["✓ banco", "ok"], efectivo: ["✓ efectivo", "ok"], sin_cargo: ["sin pago localizado", "aviso"] };
+
+async function cargarGastosControl() {
+  const caja = $("#ct-p-gastos");
+  if (!caja.innerHTML) caja.innerHTML = `<p class="nota">Cargando…</p>`;
+  let r;
+  try { r = await api(`/control/gastos?${new URLSearchParams({ vista: ct.vista, ...(ct.fecha ? { fecha: ct.fecha } : {}) })}`); }
+  catch (err) { caja.innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
+  const cab = { desde: r.desde, vista: r.vista };
+  caja.innerHTML = `
+    <div class="ct-cabecera"><div><h3>Gastos</h3><p class="nota">Las facturas que llegan del Buzón y las que escaneas, con lo que cuestan sin IVA, el IVA y cómo se pagaron. Pulsa una para abrirla.</p></div>
+      <div class="ct-controles"><button type="button" class="secundario ct-ant" aria-label="Anterior">‹</button><b class="ct-periodo">${esc(textoPeriodo(cab))}</b>
+        <button type="button" class="secundario ct-sig" aria-label="Siguiente">›</button>
+        <div class="bf-vistas" role="group">${Object.entries(NOMBRE_VISTA).map(([v, n]) => `<button type="button" data-vista="${v}" class="${ct.vista === v ? "" : "secundario"}">${n}</button>`).join("")}</div></div></div>
+    <p class="ct-totales">Sin IVA <b>${euros(r.totales.base)}</b> · IVA <b>${euros(r.totales.iva)}</b> · Total <b>${euros(r.totales.total)}</b>${r.totales.por_revisar ? ` · <span class="ct-origen aviso">${r.totales.por_revisar} por revisar (no cuentan hasta confirmarlas)</span>` : ""}</p>
+    ${r.facturas.length ? `<div class="fa-tabla"><table class="tabla ct-lista"><thead><tr><th>Fecha</th><th>Proveedor</th><th>Nº</th><th>Categoría</th><th class="num">Sin IVA</th><th class="num">IVA</th><th class="num">Total</th><th>Pago</th><th>Viene de</th></tr></thead><tbody>
+      ${r.facturas.map((f) => { const [txt, cl] = PAGO[f.pago]; return `<tr class="editable" data-factura="${f.id}"><td>${f.fecha ? fechaCorta(f.fecha) : ""}</td><td>${esc(f.proveedor)}${f.estado !== "confirmada" ? ` <span class="ct-origen aviso">por revisar</span>` : ""}</td>
+        <td>${esc(f.numero)}</td><td>${esc(f.categoria_nombre)}</td><td class="num">${euros(f.base)}</td><td class="num">${euros(f.iva)}</td><td class="num">${euros(f.total)}</td>
+        <td><span class="ct-origen ${cl === "ok" ? "" : "aviso"}">${txt}</span></td><td>${esc(f.origen)}</td></tr>`; }).join("")}</tbody></table></div>`
+      : `<p class="vacio">No hay facturas en este periodo. Sube documentos al Buzón o escanea una factura en Catálogo › Productos.</p>`}`;
+  $$(".bf-vistas button", caja).forEach((b) => b.addEventListener("click", () => { ct.vista = b.dataset.vista; cargarGastosControl(); }));
+  $(".ct-ant", caja).addEventListener("click", () => moverPeriodo(cab, -1));
+  $(".ct-sig", caja).addEventListener("click", () => moverPeriodo(cab, 1));
+  $$("[data-factura]", caja).forEach((tr) => tr.addEventListener("click", async () => {
+    irA("catalogo");
+    await abrirFacturas();
+    abrirFactura(Number(tr.dataset.factura));
+  }));
+}
+
+// --- Proveedores ↔ banco: cada proveedor con el nombre con que sale en el extracto ----------------------------------
+
+async function cargarProveedoresControl() {
+  const caja = $("#ct-p-proveedores");
+  if (!caja.innerHTML) caja.innerHTML = `<p class="nota">Cargando…</p>`;
+  let d, sin;
+  try { [d, sin] = await Promise.all([api("/proveedores"), api("/proveedores/banco-sin-asignar")]); }
+  catch (err) { caja.innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
+  const opciones = (sel) => `<option value="">— elige proveedor —</option>` + d.proveedores.map((p) => `<option value="${p.id}" ${p.id === sel ? "selected" : ""}>${esc(p.nombre)}</option>`).join("");
+  caja.innerHTML = `
+    <h3>Proveedores y su nombre en el banco</h3>
+    <p class="nota">El banco no siempre llama a un proveedor como su factura («PAYPAL ALIPAY EUR» es AliExpress). Aquí unes cada proveedor con los nombres con que sale en el extracto: así los cargos se casan solos con sus facturas. También se aprende solo cuando unes un cargo a mano.</p>
+    <h4>Cargos del banco sin proveedor (${sin.length})</h4>
+    ${sin.length ? `<table class="tabla ct-lista"><thead><tr><th>Nombre en el banco</th><th class="num">Cargos</th><th class="num">Total</th><th>Es el proveedor…</th><th></th></tr></thead><tbody>
+      ${sin.map((g) => `<tr data-clave="${esc(g.clave)}" data-nombre="${esc(g.contraparte)}"><td>${esc(g.contraparte)}</td><td class="num">${g.cargos}</td><td class="num">${euros(g.total)}</td>
+        <td><select>${opciones(g.sugerido ? g.sugerido.id : null)}</select>${g.sugerido ? ` <span class="nota">sugerido por el nombre</span>` : ""}</td>
+        <td><button type="button" class="secundario" data-unir>Unir</button> <button type="button" class="enlace" data-nuevo title="Crear un proveedor con este nombre">+ nuevo</button></td></tr>`).join("")}</tbody></table>`
+      : `<p class="ct-bien-txt">✓ Todos los cargos del banco con nombre tienen ya proveedor o factura.</p>`}
+    <h4>Proveedores (${d.proveedores.length})</h4>
+    ${d.proveedores.length ? `<table class="tabla ct-lista"><thead><tr><th>Proveedor</th><th>Nombres en el banco</th><th class="num">Facturas</th><th class="num">Cargos unidos</th></tr></thead><tbody>
+      ${d.proveedores.map((p) => `<tr data-id="${p.id}"><td>${esc(p.nombre)}</td><td>${p.alias.map((a) => `<span class="ct-alias">${esc(a)} <button type="button" class="enlace" data-quitar="${esc(a)}" aria-label="Quitar">✕</button></span>`).join(" ")}
+        <input class="ct-nuevo-alias" placeholder="+ nombre del banco" maxlength="200"></td><td class="num">${p.facturas}</td><td class="num">${p.cargos}</td></tr>`).join("")}</tbody></table>`
+      : `<p class="vacio">Aún no hay proveedores: se crean al confirmar la primera factura.</p>`}
+    <p class="nota" id="ct-prov-msg" role="status"></p>`;
+  const aviso = (x) => { $("#ct-prov-msg", caja).textContent = x; };
+  const unir = async (id, nombre) => {
+    try { const r = await api(`/proveedores/${id}/alias`, { method: "POST", body: JSON.stringify({ contraparte: nombre }) }); await cargarProveedoresControl(); $("#ct-prov-msg").textContent = `Unido. ${r.emparejados} cargos casados con su factura.`; }
+    catch (err) { aviso(err.message); }
+  };
+  $$("[data-unir]", caja).forEach((b) => b.addEventListener("click", () => {
+    const tr = b.closest("tr"), id = tr.querySelector("select").value;
+    if (!id) return aviso("Elige primero el proveedor.");
+    unir(id, tr.dataset.nombre);
+  }));
+  $$("[data-nuevo]", caja).forEach((b) => b.addEventListener("click", async () => {
+    const tr = b.closest("tr");
+    const nombre = prompt("Nombre del proveedor nuevo:", tr.dataset.nombre.replace(/\s+\d+$/, ""));
+    if (!nombre) return;
+    try { const p = await api("/proveedores", { method: "POST", body: JSON.stringify({ nombre, tipo: "gastos", categoria: "otros" }) }); await unir(p.id, tr.dataset.nombre); }
+    catch (err) { aviso(err.message); }
+  }));
+  $$(".ct-nuevo-alias", caja).forEach((i) => i.addEventListener("keydown", (e) => { if (e.key === "Enter" && i.value.trim()) unir(i.closest("tr").dataset.id, i.value.trim()); }));
+  $$("[data-quitar]", caja).forEach((b) => b.addEventListener("click", async () => {
+    try { await api(`/proveedores/${b.closest("tr").dataset.id}/alias?${new URLSearchParams({ valor: b.dataset.quitar })}`, { method: "DELETE" }); cargarProveedoresControl(); }
+    catch (err) { aviso(err.message); }
+  }));
 }

@@ -53,12 +53,15 @@ def test_pago_en_efectivo_no_cuenta_dos_veces_ni_espera_cargo_en_el_banco(client
     assert c.post(f"{F}/{f['id']}/confirmar", headers=ADMIN, json={"efectivo": True}).status_code == 200
     with n.sesiones() as s:
         m = s.scalar(select(MovimientoCaja))
-        assert m.tipo == "extraccion" and m.importe == Decimal("121") and m.origen == "olivia"
+        assert m.tipo == "extraccion" and m.importe == Decimal("121") and m.origen == "proveedor"  # sin sobres: sale de la caja del día
         assert s.get(FacturaProveedor, f["id"]).pago_caja_id == m.id
         assert f["id"] not in [x.id for x in _libres(s)]
     assert c.post(f"{F}/{f['id']}/pago-efectivo", headers=ADMIN).status_code == 409
-    # la caja ve la extracción, pero Beneficio no la suma otra vez como «otros gastos»
+    # Caja no la enseña como línea, pero el arqueo la descuenta; Beneficio no la suma otra vez como «otros gastos»
     hoy = date.today()
+    dia = c.get(f"/api/v1/caja/dia/{hoy.isoformat()}", headers=ADMIN).json()
+    assert dia["movimientos"] == [] and dia["arqueo"]["pagos_proveedor"] == 121.0 and dia["arqueo"]["efectivo_teorico"] == -121.0
+    assert c.get("/api/v1/caja/movimientos", params={"desde": hoy.isoformat()}, headers=ADMIN).json()["total"] == 0
     r = c.get("/api/v1/caja/beneficio", params={"fecha": hoy.isoformat()}, headers=ADMIN).json()
     assert {x["clave"]: x["importe"] for x in r["camino"]}["otros_efectivo"] == 0
     # deshacer borra la extracción y vuelve a esperar el cargo
@@ -69,3 +72,78 @@ def test_pago_en_efectivo_no_cuenta_dos_veces_ni_espera_cargo_en_el_banco(client
         assert f["id"] in [x.id for x in _libres(s)]
     assert c.delete(f"{F}/{f['id']}/pago-efectivo", headers=ADMIN).status_code == 409
     assert c.post(f"{F}/{f['id']}/pago-efectivo", headers=ADMIN).status_code == 200
+
+
+def test_alias_bancarios_se_aprenden_y_emparejan_solos(cliente_api):
+    from app.nucleo.modelos import MovimientoBanco
+    _, n, c = cliente_api
+    hoy = date(2026, 12, 10)
+
+    def factura(numero, total):
+        return FacturaProveedor(estado="confirmada", proveedor="AliExpress", numero=numero, fecha=hoy, categoria="otros",
+                                base=Decimal(total) / Decimal("1.21"), total=Decimal(total))
+
+    def cargo(h, total):
+        return MovimientoBanco(fecha=hoy, concepto=f"Compra Internet En PAYPAL ALIPAY EUR, Con La Tarjeta 1234 {h}",
+                               contraparte="PAYPAL ALIPAY EUR", importe=-Decimal(total), huella=h, estado="pendiente")
+    with n.sesiones() as s:
+        s.add_all([Proveedor(nombre="AliExpress", clave="aliexpress", tipo="gastos", categoria="otros"),
+                   factura("A-1", "27.50"), cargo("h1", "27.50")])
+        s.commit()
+    # Sin alias, el nombre del banco no se parece al del proveedor: no se une solo
+    assert c.post("/api/v1/banco/conciliar", headers=ADMIN).json()["emparejados"] == 0
+    cargos = c.get("/api/v1/banco/movimientos", headers=ADMIN).json()
+    assert len(cargos) == 1 and cargos[0]["sugerencias"][0]["numero"] == "A-1"
+    # Unirlo a mano enseña el alias
+    r = c.post(f"/api/v1/banco/movimientos/{cargos[0]['id']}/emparejar", headers=ADMIN, json={"factura_id": cargos[0]["sugerencias"][0]["id"]}).json()
+    assert r["alias_aprendido"] == "paypal alipay eur"
+    prov = c.get("/api/v1/proveedores", headers=ADMIN).json()["proveedores"][0]
+    assert prov["alias"] == ["paypal alipay eur"] and prov["cargos"] == 1
+    # La siguiente factura y su cargo se casan solos
+    with n.sesiones() as s:
+        s.add_all([factura("A-2", "13.00"), cargo("h2", "13.00")])
+        s.commit()
+    assert c.post("/api/v1/banco/conciliar", headers=ADMIN).json()["emparejados"] == 1
+    # Asignar desde la lista de cargos sin proveedor, y no repetir alias entre proveedores
+    with n.sesiones() as s:
+        s.add(MovimientoBanco(fecha=hoy, concepto="Recibo Endesa Luz", contraparte="Endesa Luz", importe=Decimal("-50"), huella="h3", estado="pendiente"))
+        s.add(FacturaProveedor(estado="confirmada", proveedor="Endesa Energía", numero="E-1", fecha=hoy, categoria="suministros", total=Decimal("50")))
+        s.add(Proveedor(nombre="Endesa Energía", clave="endesa energía", tipo="gastos", categoria="suministros"))
+        s.commit()
+    sin = c.get("/api/v1/proveedores/banco-sin-asignar", headers=ADMIN).json()
+    assert [g["clave"] for g in sin] == ["endesa luz"] and sin[0]["sugerido"]["nombre"] == "Endesa Energía"
+    pid = sin[0]["sugerido"]["id"]
+    assert c.post(f"/api/v1/proveedores/{pid}/alias", headers=ADMIN, json={"contraparte": "Endesa Luz"}).status_code == 200
+    ali = next(p["id"] for p in c.get("/api/v1/proveedores", headers=ADMIN).json()["proveedores"] if p["nombre"] == "AliExpress")
+    assert c.post(f"/api/v1/proveedores/{ali}/alias", headers=ADMIN, json={"contraparte": "Endesa Luz"}).status_code == 409
+    assert c.delete(f"/api/v1/proveedores/{pid}/alias", params={"valor": "endesa luz"}, headers=ADMIN).json()["alias"] == []
+
+
+def test_pago_en_efectivo_sale_por_defecto_de_un_sobre_de_la_caja_2(cliente_api):
+    from app.nucleo.modelos import MovimientoReserva
+    _, n, c = cliente_api
+    productos(n)
+    hoy = date.today()
+    with n.sesiones() as s:
+        s.add(MovimientoReserva(fecha=hoy, tipo="sobre", importe=Decimal("500"), cierre_fecha=hoy))
+        s.commit()
+    f = subir(c, dict(GASTO, fecha=hoy.isoformat())).json()
+    assert c.post(f"{F}/{f['id']}/confirmar", headers=ADMIN, json={"efectivo": True}).status_code == 200
+    r = c.get(f"{F}/{f['id']}", headers=ADMIN).json()
+    assert r["pago_efectivo"] == "sobre" and r["pago_caja_id"] is None
+    with n.sesiones() as s:
+        e = s.scalar(select(MovimientoReserva).where(MovimientoReserva.tipo == "extraccion"))
+        assert e.motivo == "pago" and e.importe == Decimal("121") and s.query(MovimientoCaja).count() == 0
+    caja2 = c.get("/api/v1/caja2", headers=ADMIN).json()
+    assert caja2["sobres_pendientes"][0]["pendiente"] == 379.0
+    # no toca la caja del día ni su arqueo
+    dia = c.get(f"/api/v1/caja/dia/{hoy.isoformat()}", headers=ADMIN).json()
+    assert dia["arqueo"]["pagos_proveedor"] == 0 and dia["arqueo"]["efectivo_teorico"] == 0
+    # Control lo cuenta una sola vez (por la factura) y lo marca como efectivo
+    ctl = c.get("/api/v1/control/gastos", params={"fecha": hoy.isoformat()}, headers=ADMIN).json()
+    assert ctl["facturas"][0]["pago"] == "efectivo"
+    assert c.get("/api/v1/control", params={"fecha": hoy.isoformat()}, headers=ADMIN).json()["gastos"][0]["clave"] != "efectivo"
+    # forzar un sobre sin saldo suficiente avisa; deshacer devuelve el dinero al sobre
+    assert c.delete(f"{F}/{f['id']}/pago-efectivo", headers=ADMIN).status_code == 200
+    assert c.get("/api/v1/caja2", headers=ADMIN).json()["sobres_pendientes"][0]["pendiente"] == 500.0
+    assert c.post(f"{F}/{f['id']}/pago-efectivo", params={"de": "caja1"}, headers=ADMIN).json()["salio_de"] == "caja1"

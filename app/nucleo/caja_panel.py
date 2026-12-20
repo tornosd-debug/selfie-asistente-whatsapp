@@ -16,7 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .api import Quien, quien, sesion, permiso
-from .caja import CERO, ZONA, _cierres_hasta, _cuentas, _dia, _e, _inicial, _inicio, _movimientos, _olivia
+from .caja import CERO, ZONA, _cierres_hasta, _cuentas, _dia, _e, _inicial, _inicio, _movimientos, _olivia, _pagos_proveedor
 from .modelos import CierreCaja, Venta
 
 router = APIRouter(prefix="/api/v1", tags=["caja"])
@@ -63,7 +63,7 @@ def panel(fecha: date | None = None, s: Session = Depends(sesion), _: Quien = De
 
     movs = _movimientos(s, fecha, fecha)
     cierres = _cierres_hasta(s, fecha)
-    c = _cuentas(movs, _inicial(fecha, cierres))
+    c = _cuentas(movs, _inicial(fecha, cierres), _pagos_proveedor(s, fecha, fecha).get(fecha, CERO))
     formas: dict[str, Decimal] = defaultdict(lambda: CERO)
     for f, v in c["ventas_por_forma"].items():
         formas[f] += v
@@ -100,7 +100,7 @@ def panel(fecha: date | None = None, s: Session = Depends(sesion), _: Quien = De
         "ticket_medio": _e(dia["caja"] / tickets) if tickets else None, "devoluciones": dia["devoluciones"],
         "deuda_generada": _e(dia["deuda"]), "formas": lista_formas,
         "abonos_total": _e(c["abonos"]), "ingresos": _e(c["ingresos"]), "extracciones": _e(c["extracciones"]),
-        "olivia": _olivia(movs), "caja_inicial": _e(c["apertura"]), "efectivo_en_caja": _e(c["efectivo_en_caja"]),
+        "olivia": _olivia(movs), "pagos_proveedor": _e(c["pagos_proveedor"]), "caja_inicial": _e(c["apertura"]), "efectivo_en_caja": _e(c["efectivo_en_caja"]),
         "arqueo": {"cerrado": cierre is not None, "descuadre": _e(cierre.descuadre) if cierre else None,
                    "efectivo_real": _e(cierre.efectivo_real) if cierre else None,
                    "retirada": _e(cierre.retirada or 0) if cierre else None},

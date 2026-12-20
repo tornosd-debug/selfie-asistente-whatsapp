@@ -10,6 +10,14 @@ const REPETIR_HORARIO = [[1, "Solo esta semana"], [4, "Las próximas 4 semanas"]
 let plantillasH = [];
 let edH = null; // { id, nombre, dias: {lunes: [[ini, fin], ...]} }
 
+// Festivos y medias jornadas: viven en Horarios (antes en Caja › Lo que te queda)
+(function montarFestivos() {
+  const cab = $("#vista-horarios .modulo-cabecera");
+  if (!cab) return;
+  cab.insertAdjacentHTML("beforeend", `<button type="button" id="hr-festivos" class="secundario">📅 Festivos y medias jornadas</button>`);
+  $("#hr-festivos").addEventListener("click", abrirCalendario);
+})();
+
 function montarEdicionHorarios(caja) {
   $$("[data-editar-horario]", caja).forEach((b) => b.addEventListener("click", () => abrirEditorHorario(+b.dataset.editarHorario)));
   if (edH && !$("#editor-horario").hidden && !(mod.datosSemana.profesionales || []).some((p) => p.profesional_id === edH.id)) cerrarEditorHorario();

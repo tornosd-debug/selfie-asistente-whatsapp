@@ -30,7 +30,6 @@ async function cargarBeneficio() {
         <div class="bf-vistas" role="group">${[["dia", "Día"], ["semana", "Semana"], ["mes", "Mes"]].map(([v, t]) =>
           `<button type="button" data-vista="${v}" class="${bf.vista === v ? "" : "secundario"}">${t}</button>`).join("")}</div>
         <button type="button" class="secundario bf-gastos">⚙ Gastos del negocio</button>
-        <button type="button" class="secundario bf-calendario">📅 Festivos y medias jornadas</button>
       </div>
     </div>
     <div class="bf-dos">
@@ -46,7 +45,6 @@ async function cargarBeneficio() {
   $(".bf-fecha", panel).addEventListener("change", (e) => { bf.fecha = e.target.value; cargarBeneficio(); });
   $$(".bf-vistas button", panel).forEach((b) => b.addEventListener("click", () => { bf.vista = b.dataset.vista; cargarBeneficio(); }));
   $(".bf-gastos", panel).addEventListener("click", abrirGastosNegocio);
-  $(".bf-calendario", panel).addEventListener("click", abrirCalendario);
 }
 
 function filasCamino(camino) {
@@ -171,7 +169,7 @@ async function abrirCalendario() {
     try {
       await api("/caja/calendario", { method: "PUT", body: JSON.stringify({ dias }) });
       cerrarNueva();
-      cargarBeneficio();
+      if (estado.vista === "horarios") CARGAR_VISTA.horarios?.(); else cargarBeneficio();
     } catch (err) { $(".error", form).textContent = err.message; }
   });
 }
