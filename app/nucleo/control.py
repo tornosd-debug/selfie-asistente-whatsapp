@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session, selectinload
 from .api import Quien, quien, sesion
 from .beneficio import CATEGORIAS, IVA_GENERAL
 from .caja import CERO, ZONA, _inicio
-from .modelos import (AjustesBeneficio, DocumentoBuzon, FacturaProveedor, GastoNegocio, MovimientoBanco, MovimientoCaja, MovimientoReserva, Venta)
+from .modelos import (AjustesBeneficio, DocumentoBuzon, FacturaProveedor, GastoNegocio, MovimientoBanco, MovimientoCaja, MovimientoReserva, NominaMes, DocumentoPersonal, Profesional, Venta)
 
 router = APIRouter(prefix="/api/v1", tags=["control"])
 CIEN = Decimal("100")
@@ -262,5 +262,26 @@ def lista_gastos(vista: str = "mes", fecha: date | None = None, s: Session = Dep
                       "base": _r(base), "iva": _r(iva), "total": _r(f.total if f.total is not None else base), "estado": f.estado,
                       "pago": pago, "origen": "buzón" if f.id in del_buzon else "escáner"})
     return {"vista": vista, "desde": desde.isoformat(), "hasta": hasta.isoformat(), "facturas": filas,
+            "nominas": _nominas(s, desde, hasta),
             "totales": {"base": _r(total_base), "iva": _r(total_iva), "total": _r(total),
                         "por_revisar": sum(1 for f in facturas if f.estado != "confirmada")}}
+
+
+def _nominas(s: Session, desde: date, hasta: date) -> dict:
+    """Personal aparte de las facturas: una fila por trabajadora y mes con su nómina (bruto + Seguridad Social de la empresa).
+    No se suma a los totales de facturas. Una nómina escaneada sin importe puesto sale marcada «sin importe»."""
+    d, h = f"{desde.year:04d}-{desde.month:02d}", f"{hasta.year:04d}-{hasta.month:02d}"
+    nombres = {p.id: p.nombre for p in s.scalars(select(Profesional))}
+    importes = {(n.profesional_id, n.mes): n for n in s.scalars(select(NominaMes).where(NominaMes.mes >= d, NominaMes.mes <= h))}
+    docs = {(x.profesional_id, x.mes) for x in s.scalars(select(DocumentoPersonal).where(
+        DocumentoPersonal.tipo == "nomina", DocumentoPersonal.mes >= d, DocumentoPersonal.mes <= h))}
+    filas, total = [], CERO
+    for (pid, mes) in sorted(set(importes) | docs, key=lambda k: (k[1], nombres.get(k[0], ""))):
+        n = importes.get((pid, mes))
+        coste = ((n.bruto or CERO) + (n.ss_empresa or CERO)) if n else None
+        if coste:
+            total += coste
+        filas.append({"profesional_id": pid, "nombre": nombres.get(pid, "—"), "mes": mes, "bruto": _r(n.bruto) if n else None,
+                      "ss_empresa": _r(n.ss_empresa) if n else None, "coste": _r(coste) if coste else None,
+                      "tiene_documento": (pid, mes) in docs, "sin_importe": not coste})
+    return {"filas": filas, "total": _r(total)}
