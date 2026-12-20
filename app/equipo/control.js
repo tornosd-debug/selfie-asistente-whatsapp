@@ -186,20 +186,23 @@ async function cargarProveedoresControl() {
         <td><button type="button" class="secundario" data-unir>Unir</button> <button type="button" class="enlace" data-nuevo title="Crear un proveedor con este nombre">+ nuevo</button></td></tr>`).join("")}</tbody></table>`
       : `<p class="ct-bien-txt">✓ Todos los cargos del banco con nombre tienen ya proveedor o factura.</p>`}
     <h4>Proveedores (${d.proveedores.length})</h4>
-    <p class="nota">Cada proveedor es de <strong>inventario</strong> (sus facturas suman al stock) o de <strong>gastos</strong> (luz, teléfono, gestoría…: solo gasto). Cámbialo aquí o al confirmar su factura.</p>
-    ${d.proveedores.length ? `<table class="tabla ct-lista"><thead><tr><th>Proveedor</th><th>Tipo</th><th>Nombres en el banco</th><th class="num">Facturas</th><th class="num">Cargos unidos</th></tr></thead><tbody>
+    <p class="nota">Cada proveedor es de <strong>inventario</strong> (sus facturas suman al stock) o de <strong>gastos</strong> (luz, teléfono, gestoría…: solo gasto). «Estable» = compras recurrentes; «de paso» = una compra puntual. El gasto elegido manda sobre lo que opine la IA al leer sus facturas. Cámbialo aquí o al confirmar su factura.</p>
+    ${d.proveedores.length ? `<table class="tabla ct-lista"><thead><tr><th>Proveedor</th><th>Tipo y gasto</th><th>Frecuencia</th><th>CIF</th><th>Nombres en el banco</th><th class="num">Facturas</th><th class="num">Cargos unidos</th></tr></thead><tbody>
       ${d.proveedores.map((p) => `<tr data-id="${p.id}"><td>${esc(p.nombre)}</td><td><select data-tipo class="ct-tipo"><option value="inventario" ${p.tipo === "inventario" ? "selected" : ""}>📦 Inventario</option><option value="gastos" ${p.tipo === "gastos" ? "selected" : ""}>💶 Gastos</option></select>
-          <select data-cat class="ct-tipo" ${p.tipo === "inventario" ? "hidden" : ""}>${Object.entries(d.categorias).map(([k, n]) => `<option value="${k}" ${p.categoria === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></td><td>${p.alias.map((a) => `<span class="ct-alias">${esc(a)} <button type="button" class="enlace" data-quitar="${esc(a)}" aria-label="Quitar">✕</button></span>`).join(" ")}
+          <select data-cat class="ct-tipo" ${p.tipo === "inventario" ? "hidden" : ""}>${Object.entries(d.categorias).map(([k, n]) => `<option value="${k}" ${p.categoria === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></td>
+        <td><select data-frec class="ct-tipo"><option value="estable" ${p.frecuencia !== "paso" ? "selected" : ""}>Estable (recurrente)</option><option value="paso" ${p.frecuencia === "paso" ? "selected" : ""}>De paso (puntual)</option></select></td>
+        <td><input data-cif class="ct-cif" value="${esc(p.cif || "")}" maxlength="20" placeholder="CIF" size="10"></td><td>${p.alias.map((a) => `<span class="ct-alias">${esc(a)} <button type="button" class="enlace" data-quitar="${esc(a)}" aria-label="Quitar">✕</button></span>`).join(" ")}
         <input class="ct-nuevo-alias" placeholder="+ nombre del banco" maxlength="200"></td><td class="num">${p.facturas}</td><td class="num">${p.cargos}</td></tr>`).join("")}</tbody></table>`
       : `<p class="vacio">Aún no hay proveedores: se crean al confirmar la primera factura.</p>`}
     <p class="nota" id="ct-prov-msg" role="status"></p>`;
   const aviso = (x) => { $("#ct-prov-msg", caja).textContent = x; };
-  caja.querySelectorAll("select[data-tipo], select[data-cat]").forEach((sel) => sel.addEventListener("change", async () => {
+  caja.querySelectorAll("select[data-tipo], select[data-cat], select[data-frec], input[data-cif]").forEach((sel) => sel.addEventListener("change", async () => {
     const tr = sel.closest("tr"), tipo = tr.querySelector("[data-tipo]").value, cat = tr.querySelector("[data-cat]");
     cat.hidden = tipo === "inventario";
+    const nombre = tr.children[0].textContent;
     try {
-      await api(`/proveedores/${tr.dataset.id}`, { method: "PUT", body: JSON.stringify({ nombre: tr.children[0].textContent, tipo, categoria: cat.value }) });
-      aviso(`Guardado: ${tr.children[0].textContent} es proveedor de ${tipo === "inventario" ? "inventario" : "gastos"}.`);
+      await api(`/proveedores/${tr.dataset.id}`, { method: "PUT", body: JSON.stringify({ nombre, tipo, categoria: cat.value, frecuencia: tr.querySelector("[data-frec]").value, cif: tr.querySelector("[data-cif]").value }) });
+      aviso(`Guardado: ${nombre}.`);
     } catch (x) { aviso(x.message || "No se pudo guardar"); }
   }));
   const unir = async (id, nombre) => {

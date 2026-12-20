@@ -1426,6 +1426,7 @@ class Proveedor(Base):
     tipo: Mapped[str] = mapped_column(String(12), default="inventario")  # inventario | gastos
     categoria: Mapped[str] = mapped_column(String(40), default="producto")  # categoría de gasto (fija «producto» en inventario)
     cif: Mapped[str] = mapped_column(String(20), default="")  # se aprende de las facturas confirmadas
+    frecuencia: Mapped[str] = mapped_column(String(8), default="estable")  # estable (compra recurrente) | paso (compra puntual)
     # Nombres con que este proveedor aparece en el extracto del banco (claves sin números, como las reglas del banco)
     alias: Mapped[list] = mapped_column(JSON, default=list)
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)

@@ -147,3 +147,13 @@ def test_pago_en_efectivo_sale_por_defecto_de_un_sobre_de_la_caja_2(cliente_api)
     assert c.delete(f"{F}/{f['id']}/pago-efectivo", headers=ADMIN).status_code == 200
     assert c.get("/api/v1/caja2", headers=ADMIN).json()["sobres_pendientes"][0]["pendiente"] == 500.0
     assert c.post(f"{F}/{f['id']}/pago-efectivo", params={"de": "caja1"}, headers=ADMIN).json()["salio_de"] == "caja1"
+
+
+def test_proveedor_estable_o_de_paso_y_cif(cliente_api):
+    _, n, c = cliente_api
+    p = c.post("/api/v1/proveedores", headers=ADMIN, json={"nombre": "Ferretería Paco", "tipo": "gastos", "categoria": "otros"}).json()
+    assert p["frecuencia"] == "estable"
+    r = c.put(f"/api/v1/proveedores/{p['id']}", headers=ADMIN, json={"nombre": "Ferretería Paco", "tipo": "gastos", "categoria": "equipos",
+                                                                      "frecuencia": "paso", "cif": "b-41.234 567"})
+    assert r.status_code == 200 and r.json()["frecuencia"] == "paso" and r.json()["cif"] == "B41234567" and r.json()["categoria"] == "equipos"
+    assert c.put(f"/api/v1/proveedores/{p['id']}", headers=ADMIN, json={"nombre": "Ferretería Paco", "tipo": "gastos", "categoria": "equipos", "frecuencia": "raro"}).status_code == 400
