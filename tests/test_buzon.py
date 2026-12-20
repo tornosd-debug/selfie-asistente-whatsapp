@@ -56,7 +56,7 @@ def test_factura_de_producto_queda_en_borrador_y_archivada_por_trimestre(cliente
     d = r.json()
     assert d["tipo"] == "factura_proveedor" and d["estado"] == "revisar" and d["factura_id"]
     assert d["ruta"] == "2026/T4/Productos"
-    assert d["nombre"] == "2026-12-15 Cosmética Sur S.L. F-2026 118.pdf"
+    assert d["nombre"] == "F-2026 118 Cosmética Sur S.L.pdf"
     with n.sesiones() as s:
         assert s.get(FacturaProveedor, d["factura_id"]).estado == "borrador"
         assert s.scalar(select(DocumentoBuzon.datos)) != PDF  # guardado cifrado

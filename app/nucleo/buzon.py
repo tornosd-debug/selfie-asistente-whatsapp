@@ -160,7 +160,9 @@ def _factura(s: Session, claude: anthropic.Anthropic, doc: DocumentoBuzon, datos
     doc.tipo = "factura_proveedor" if f.categoria == "producto" else "factura_gasto"
     doc.emisor = f.proveedor
     fecha = f.fecha
-    base = " ".join(x for x in (fecha.isoformat() if fecha else "", f.proveedor, f.numero) if x) or doc.nombre_original
+    # david: el archivo se llama «nº de factura + proveedor»; sin número, fecha + proveedor
+    base = (" ".join(x for x in (f.numero, f.proveedor) if x) if f.numero.strip() else
+            " ".join(x for x in (fecha.isoformat() if fecha else "", f.proveedor) if x)) or doc.nombre_original
     avisos = fac._avisos_calculados(f, fac._duplicada(s, f))
     if f.categoria == "producto":
         return "revisar", "Factura leída: revisa las líneas y confírmala para que entre en el inventario.", base, fecha
@@ -229,8 +231,9 @@ def _encaminar(s: Session, n: Nucleo, claude: anthropic.Anthropic, doc: Document
     elif doc.tipo in PERSONAL:
         estado, nota, base, fecha = _personal(s, n, doc, datos, q)
     else:
-        estado, nota, base, fecha = "revisar", "No sé qué es: elige a qué tipo corresponde o déjalo archivado.", doc.nombre_original, doc.fecha_doc
-        fecha = fecha or _fecha((doc.extra or {}).get("fecha_documento"))
+        fecha = doc.fecha_doc or _fecha((doc.extra or {}).get("fecha_documento"))
+        base = " ".join(x for x in (fecha.isoformat() if fecha else "", doc.emisor) if x) if doc.emisor else doc.nombre_original
+        estado, nota = "revisar", "No sé qué es: elige a qué tipo corresponde o déjalo archivado."
     if estado == "error" and doc.tipo in PERSONAL:
         doc.datos, doc.cifrado = b"", False  # sin clave no se guarda el original de personal
     doc.estado, doc.nota = estado, nota[:500]

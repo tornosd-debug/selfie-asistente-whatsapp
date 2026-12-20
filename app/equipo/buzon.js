@@ -54,14 +54,16 @@
           <b>Arrastra los archivos aquí</b><span>o pulsa para elegirlos (se pueden subir varios a la vez)</span>
           <input type="file" id="bz-archivos" accept="application/pdf,image/*" multiple hidden>
         </label>
-        <label class="bz-foto secundario boton">📷 Hacer foto con el móvil
+        <label class="bz-foto secundario boton">📷 Hacer foto
           <input type="file" id="bz-camara" accept="image/*" capture="environment" hidden>
         </label>
+        <button type="button" class="bz-foto-pc secundario" id="bz-camara-pc">📷 Hacer foto con la cámara</button>
         <ul id="bz-progreso" class="bz-progreso"></ul>
         <div class="tarjeta" id="bz-dropbox"></div>
         <div id="bz-lista"></div>`;
       const zona = $("#bz-zona"), entrada = $("#bz-archivos");
       entrada.addEventListener("change", () => { subir([...entrada.files]); entrada.value = ""; });
+      $("#bz-camara-pc").addEventListener("click", abrirCamara);
       const camara = $("#bz-camara");
       camara.addEventListener("change", () => { subir([...camara.files]); camara.value = ""; });
       zona.addEventListener("dragover", (e) => { e.preventDefault(); zona.classList.add("sobre"); });
@@ -218,6 +220,36 @@
           <p><button class="secundario" data-zip-anio="${anio}">Descargar ZIP del año</button> <small class="nota">sin nóminas ni bajas</small></p>${carpetasHtml(cs)}</details>`).join("")
         : `<p class="vacio">Sin documentos laborales ni otros.</p>`}`;
     enlazar(caja);
+  }
+
+  // Cámara en el ordenador (el móvil usa la cámara del sistema con el botón de arriba). Cada foto se sube al hacerla.
+  async function abrirCamara() {
+    if (!navigator.mediaDevices?.getUserMedia) { alert("Este navegador no deja usar la cámara desde aquí: arrastra la foto o súbela como archivo."); return; }
+    let flujo;
+    try { flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); }
+    catch { alert("No se pudo abrir la cámara: revisa que el navegador tenga permiso para usarla y que no la esté usando otra aplicación."); return; }
+    const dlg = document.createElement("dialog");
+    dlg.className = "bz-camara-dlg";
+    dlg.innerHTML = `<video autoplay playsinline muted></video><p class="nota" id="bz-cam-estado" role="status">Coloca el documento bien iluminado y de frente.</p>
+      <div class="fa-botones"><button type="button" id="bz-cam-foto">Hacer foto</button><button type="button" class="secundario" id="bz-cam-cerrar">Cerrar</button></div>`;
+    document.body.appendChild(dlg);
+    const video = dlg.querySelector("video");
+    video.srcObject = flujo;
+    const cerrar = () => { flujo.getTracks().forEach((p) => p.stop()); dlg.close(); dlg.remove(); };
+    dlg.querySelector("#bz-cam-cerrar").addEventListener("click", cerrar);
+    dlg.addEventListener("cancel", () => { flujo.getTracks().forEach((p) => p.stop()); dlg.remove(); });
+    dlg.querySelector("#bz-cam-foto").addEventListener("click", async () => {
+      if (!video.videoWidth) return;
+      const lienzo = document.createElement("canvas");
+      lienzo.width = video.videoWidth; lienzo.height = video.videoHeight;
+      lienzo.getContext("2d").drawImage(video, 0, 0);
+      const blob = await new Promise((ok) => lienzo.toBlob(ok, "image/jpeg", 0.9));
+      if (!blob) return;
+      const sello = new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-");
+      await subir([new File([blob], `foto ${sello}.jpg`, { type: "image/jpeg" })]);
+      dlg.querySelector("#bz-cam-estado").textContent = "Foto enviada. Puedes hacer otra o cerrar.";
+    });
+    dlg.showModal();
   }
 
   async function abrirArchivo(id) {
