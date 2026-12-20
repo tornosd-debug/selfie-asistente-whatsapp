@@ -55,4 +55,6 @@ POR_TIPO = {
 
 
 def clausula(tipo: str) -> list[str]:
+    if tipo == "senal":  # la política de la señal (texto de david) va sola, sin los plazos de devolución generales
+        return POR_TIPO["senal"]
     return POR_TIPO.get(tipo, POR_TIPO["otro"]) + COMUNES
