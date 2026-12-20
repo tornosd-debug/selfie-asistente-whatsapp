@@ -674,6 +674,38 @@ def decidir(id_flowww: int, d: Decision, s: Session = Depends(sesion), q: Quien 
     return {"ok": True, "estado": f.estado}
 
 
+class DecisionLote(BaseModel):
+    id_flowww: int
+    accion: str  # vincular | no_es_la_misma
+
+
+class Lote(BaseModel):
+    decisiones: list[DecisionLote]
+
+
+@router.post("/flowww/revision-lote")
+def decidir_lote(lote: Lote, s: Session = Depends(sesion), q: Quien = Depends(quien)) -> dict:
+    """Varias decisiones de la cola de una vez (la app manda 10). Las que no se pueden aplicar se cuentan aparte."""
+    hechas, saltadas = 0, 0
+    for d in lote.decisiones[:50]:
+        f = s.get(FlowwwClienta, d.id_flowww)
+        if f is None or d.accion not in ("vincular", "no_es_la_misma") or \
+                (d.accion == "vincular" and f.candidata_id is None and f.clienta_id is None):
+            saltadas += 1
+            continue
+        if d.accion == "vincular":
+            f.clienta_id = f.clienta_id or f.candidata_id
+            f.estado, f.motivo = "vinculada", "confirmada por el equipo"
+        else:
+            f.clienta_id, f.estado, f.motivo = None, "sin_vincular", "descartada por el equipo"
+        f.candidata_id, f.manual, f.revisada_por, f.revisada_en = None, True, q.nombre, ahora()
+        s.flush()
+        enlazar_ventas(s, d.id_flowww)
+        hechas += 1
+    s.commit()
+    return {"ok": True, "hechas": hechas, "saltadas": saltadas}
+
+
 @router.get("/flowww/clientas/{clienta_id}/historial")
 def historial(clienta_id: int, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     return historial_de(s, clienta_id)

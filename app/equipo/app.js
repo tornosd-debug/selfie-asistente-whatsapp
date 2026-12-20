@@ -1028,11 +1028,20 @@ async function pintarFlowww() {
     <span class="nota">(${esc(x.familia)} · ${x.lineas} líneas)</span> <button class="secundario" data-reabrir>Deshacer</button></div>`).join("") + "</details>" : "";
   let items = [];
   try { items = await api("/flowww/revision"); } catch { /* sin permiso o sin conexión */ }
-  cola.innerHTML = items.slice(0, 40).map((x) => `<div class="tarjeta" data-id="${x.id_flowww}">
+  // Tandas de 10: cada una trae su casilla (marcada = es la misma) y un botón que aplica las 10 de golpe
+  // Primero las que quedan claras (misma fecha de nacimiento, mismo email o dos apellidos, sin varias candidatas)
+  const clara = (x) => x.estado === "dudosa" && !/varias candidatas|distint/.test(x.motivo)
+    && /nacimiento|email|dos apellidos/.test(x.motivo);
+  const ordenadas = [...items].sort((a, b) => clara(b) - clara(a));
+  const tanda = ordenadas.slice(0, 10);
+  cola.innerHTML = tanda.length ? `<h3>Clientas por revisar (${items.length >= 500 ? "500+" : items.length})</h3>
+    <p class="nota">Van primero las que quedan claras y vienen marcadas. Marcada = es la misma persona; desmarcada = no es la misma. Revisa las dudosas antes de confirmar: se aplican las 10 a la vez.</p>` +
+    tanda.map((x) => `<label class="tarjeta" data-id="${x.id_flowww}" style="display:block">
+    <input type="checkbox" ${clara(x) ? "checked" : ""}> ${clara(x) ? "✔ clara" : "dudosa"}
     <b>${esc(x.flowww.nombre)}</b> (Flowww${x.flowww.nacimiento ? ", nac. " + esc(x.flowww.nacimiento) : ""}) ↔
     <b>${esc(x.olivia.nombre)}</b> (OlivIA${x.olivia.nacimiento ? ", nac. " + esc(x.olivia.nacimiento) : ""})
-    <div class="nota">${esc(x.motivo)}</div>
-    <button data-accion="vincular">Es la misma</button> <button class="secundario" data-accion="no_es_la_misma">No es la misma</button></div>`).join("");
+    <div class="nota">${esc(x.motivo)}</div></label>`).join("") +
+    `<button data-lote>Confirmar estas ${tanda.length}</button>` : "";
 }
 $("#flowww-equivalencias").addEventListener("click", async (e) => {
   const nb = e.target.closest("button[data-noasignar], button[data-reabrir]");
@@ -1057,13 +1066,15 @@ $("#flowww-equivalencias").addEventListener("click", async (e) => {
   } catch (err) { alert(err.message); }
 });
 $("#flowww-revision").addEventListener("click", async (e) => {
-  const b = e.target.closest("button[data-accion]");
+  const b = e.target.closest("button[data-lote]");
   if (!b) return;
-  const id = b.closest("[data-id]").dataset.id;
+  const decisiones = [...$("#flowww-revision").querySelectorAll("[data-id]")].map((el) => ({
+    id_flowww: Number(el.dataset.id), accion: $("input", el).checked ? "vincular" : "no_es_la_misma" }));
+  b.disabled = true;
   try {
-    await api(`/flowww/revision/${id}`, { method: "POST", body: JSON.stringify({ accion: b.dataset.accion }) });
+    await api("/flowww/revision-lote", { method: "POST", body: JSON.stringify({ decisiones }) });
     pintarFlowww();
-  } catch (err) { alert(err.message); }
+  } catch (err) { alert(err.message); b.disabled = false; }
 });
 $("#form-importar-flowww").addEventListener("submit", async (e) => {
   e.preventDefault();
