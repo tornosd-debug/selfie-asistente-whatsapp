@@ -3,6 +3,8 @@ de retirada hasta que se llevan al banco.
 
 - Cambio: lo que se pasa de la caja 1 a la caja 2 (o al revés) con su recuento de billetes y monedas. Cuenta en el
   arqueo del día: el efectivo real de la caja 1 suma lo traspasado a la caja 2 (está fuera pero no se ha perdido).
+- Salidas de efectivo (pagos varios y adelantos a trabajadoras): salen SIEMPRE de un sobre, nunca del efectivo de la
+  caja 2, que solo sirve para el cambio entre las dos cajas.
 - Sobres: la «retirada» del arqueo de cada día se guarda aquí como un sobre pendiente hasta que se marca como
   llevado al banco. Se crean y cambian solo desde el arqueo (ya contaban como efectivo contado).
 Registro interno de OlivIA: no toca Koibox ni los totales de Caja.
@@ -204,12 +206,14 @@ def llevar_sobres_al_banco(d: LlevarBanco, s: Session = Depends(sesion), q: Quie
         raise HTTPException(404, "Algún sobre no existe")
     if any(m.llevado_banco is not None for m in sobres):
         raise HTTPException(409, "Algún sobre ya se llevó al banco")
+    if any(m.importe - _sacado(s, m.id) <= 0 for m in sobres):
+        raise HTTPException(409, "Algún sobre ya no tiene dinero")
     dia = d.fecha or datetime.now(ZONA).date()
     for m in sobres:
         m.llevado_banco = dia
         m.llevado_por = q.nombre[:120]
     s.commit()
-    return {"sobres": len(sobres), "importe": _e(sum((m.importe for m in sobres), CERO)), "fecha": dia.isoformat()}
+    return {"sobres": len(sobres), "importe": _e(sum((m.importe - _sacado(s, m.id) for m in sobres), CERO)), "fecha": dia.isoformat()}
 
 
 @router.delete("/caja2/sobres/{mid}/banco", dependencies=[Depends(permiso("caja"))])
@@ -229,8 +233,7 @@ class Extraccion(BaseModel):
     motivo: str = Field(pattern="^(pago|adelanto)$")
     fecha: date | None = None
     importe: Decimal | None = Field(None, gt=0, le=100000)
-    recuento: dict[str, int] = Field(default_factory=dict)  # solo si sale del cambio suelto y se cuenta billete a billete
-    sobre_id: int | None = None  # de qué sobre sale; vacío = del cambio suelto de la caja 2
+    sobre_id: int  # de qué sobre sale: las salidas de efectivo salen siempre de los sobres, nunca del efectivo de la caja 2
     descripcion: str = Field("", max_length=300)
     profesional_id: int | None = None  # adelantos: a quién
     mes_descuento: str | None = Field(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")  # adelantos: nómina donde se descuenta
@@ -238,17 +241,9 @@ class Extraccion(BaseModel):
 
 @router.post("/caja2/extracciones", status_code=201, dependencies=[Depends(permiso("caja"))])
 def nueva_extraccion(d: Extraccion, s: Session = Depends(sesion), q: Quien = Depends(quien)) -> dict:
-    if any(k not in BILLETES or not 0 <= v <= 100000 for k, v in d.recuento.items()):
-        raise HTTPException(422, "Recuento de billetes y monedas no válido")
-    rec = {k: v for k, v in d.recuento.items() if v}
-    if d.sobre_id is not None:
-        raise HTTPException(422, "Los pagos y adelantos salen del efectivo de la caja 2, no de los sobres de retirada")
-    importe = suma_recuento(rec) if rec else d.importe
-    if not importe or importe <= 0:
+    if not d.importe or d.importe <= 0:
         raise HTTPException(422, "Escribe el importe")
-    if rec and d.importe is not None and d.importe != importe:
-        raise HTTPException(422, "El importe no coincide con los billetes y monedas contados")
-    importe = Decimal(importe).quantize(Decimal("0.01"))
+    importe = Decimal(d.importe).quantize(Decimal("0.01"))
     hoy = datetime.now(ZONA).date()
     fecha = d.fecha or hoy
     if fecha > hoy + timedelta(days=1):
@@ -261,25 +256,17 @@ def nueva_extraccion(d: Extraccion, s: Session = Depends(sesion), q: Quien = Dep
         nombre = prof.nombre
     elif d.profesional_id:
         raise HTTPException(422, "Solo los adelantos llevan trabajadora")
-    if d.sobre_id is not None:
-        sobre = s.get(MovimientoReserva, d.sobre_id)
-        if sobre is None or sobre.tipo != "sobre":
-            raise HTTPException(404, "No existe ese sobre")
-        if sobre.llevado_banco is not None:
-            raise HTTPException(409, "Ese sobre ya se llevó al banco")
-        pendiente = sobre.importe - _sacado(s, sobre.id)
-        if importe > pendiente:
-            raise HTTPException(409, f"En ese sobre solo quedan {_e(pendiente)} €")
-    else:
-        comp, total = _composicion(s)
-        if importe > total:
-            raise HTTPException(409, f"En la caja 2 solo hay {_e(total)} € de cambio suelto")
-        falta = [k for k, v in rec.items() if v > comp[k]]
-        if falta:
-            raise HTTPException(409, "En la caja 2 no hay tantos billetes o monedas de " + ", ".join(k.replace(".", ",") + " €" for k in falta))
+    sobre = s.get(MovimientoReserva, d.sobre_id)
+    if sobre is None or sobre.tipo != "sobre":
+        raise HTTPException(404, "No existe ese sobre")
+    if sobre.llevado_banco is not None:
+        raise HTTPException(409, "Ese sobre ya se llevó al banco")
+    pendiente = sobre.importe - _sacado(s, sobre.id)
+    if importe > pendiente:
+        raise HTTPException(409, f"En ese sobre solo quedan {_e(pendiente)} €")
     mes = (d.mes_descuento or fecha.strftime("%Y-%m")) if d.motivo == "adelanto" else None
-    texto = d.descripcion.strip() or (f"Adelanto a {nombre}" if d.motivo == "adelanto" else "Pago desde la caja 2")
-    m = MovimientoReserva(fecha=fecha, tipo="extraccion", motivo=d.motivo, importe=importe, recuento=rec, sobre_id=d.sobre_id,
+    texto = d.descripcion.strip() or (f"Adelanto a {nombre}" if d.motivo == "adelanto" else "Pago desde un sobre")
+    m = MovimientoReserva(fecha=fecha, tipo="extraccion", motivo=d.motivo, importe=importe, recuento={}, sobre_id=d.sobre_id,
                           profesional_id=d.profesional_id if d.motivo == "adelanto" else None, mes_descuento=mes,
                           descripcion=texto, hecho_por=q.nombre[:120])
     s.add(m)
