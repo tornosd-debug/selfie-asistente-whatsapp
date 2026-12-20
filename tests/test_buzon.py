@@ -101,7 +101,7 @@ def test_nomina_va_al_perfil_cifrado_de_su_trabajadora(cliente_api):
         assert doc.tipo == "nomina" and doc.mes == "2026-11" and doc.profesional_id == a
     # misma nómina otra vez (otro archivo): no se duplica en el perfil
     r2 = subir(c, {"tipo": "nomina", "trabajadora": "Marga", "mes_nomina": "2026-11"}, contenido=PDF + b"2").json()
-    assert r2["estado"] == "revisar" and "ya tiene" in r2["nota"]
+    assert r2["estado"] == "duplicada" and "ya tiene" in r2["nota"]
 
 
 def test_nomina_sin_trabajadora_se_asigna_a_mano(cliente_api):
@@ -228,3 +228,27 @@ def test_misma_fecha_numero_y_proveedor_es_duplicada_y_no_se_contabiliza(cliente
     assert dup["estado"] == "duplicada"
     with n.sesiones() as s:
         assert len(s.scalars(select(FacturaProveedor)).all()) == 2
+
+
+def test_nomina_apellidos_primero_y_mes_en_texto_se_resuelve_sola(cliente_api):
+    _, n, c = cliente_api
+    a, _ = con_clave(n)
+    with n.sesiones() as s:
+        s.get(Profesional, a).nombre = "Marga"
+        s.commit()
+    r = subir(c, {"tipo": "nomina", "trabajadora": "PÉREZ GARCÍA, MARGA", "mes_nomina": "Noviembre 2026"}).json()
+    assert r["estado"] == "hecho" and r["profesional_id"] == a and r["nombre"] == "2026-11 Nómina Marga.pdf"
+    # sin mes legible: se toma el de la fecha del documento
+    r = subir(c, {"tipo": "nomina", "trabajadora": "Marga", "fecha_documento": "2026-10-31"}, contenido=PDF + b"x").json()
+    assert r["estado"] == "hecho" and r["nombre"] == "2026-10 Nómina Marga.pdf"
+
+
+def test_reintentar_resuelve_nominas_atascadas(cliente_api):
+    _, n, c = cliente_api
+    a, _ = con_clave(n)
+    r = subir(c, {"tipo": "nomina", "trabajadora": "Nadie Conocido", "mes_nomina": "2026-09"}).json()
+    assert r["estado"] == "revisar" and "Nadie Conocido" in r["nota"]
+    with n.sesiones() as s:
+        s.get(Profesional, a).nombre = "Nadie"
+        s.commit()
+    assert c.post("/api/v1/buzon/reintentar", headers=ADMIN).json() == {"revisados": 1, "resueltos": 1}
