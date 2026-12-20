@@ -644,6 +644,15 @@ def equivalencias(solo: str = "pendientes", s: Session = Depends(sesion), _: Qui
     return sorted(salida, key=lambda x: -x["lineas"])[:200]
 
 
+@router.get("/flowww/servicios-destino")
+def servicios_destino(s: Session = Depends(sesion), _: Quien = Depends(quien)) -> list[dict]:
+    """Todos los servicios actuales por familia, para el desplegable de equivalencias."""
+    categorias = {c.id: c.nombre for c in s.scalars(select(Categoria))}
+    filas = [{"id": sv.id, "nombre": sv.nombre, "familia": categorias.get(sv.categoria_id) or "Sin familia"}
+             for sv in s.scalars(select(Servicio).where(Servicio.activo.is_(True)))]
+    return sorted(filas, key=lambda x: (x["familia"].lower(), x["nombre"].lower()))
+
+
 class Equivalencia(BaseModel):
     servicio_id: int | None = None  # None = ninguno de los servicios actuales
 
