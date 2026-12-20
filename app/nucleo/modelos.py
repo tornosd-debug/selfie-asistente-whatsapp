@@ -1320,6 +1320,12 @@ class PagoRedsys(Base):
     pagado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     condiciones_version: Mapped[str] = mapped_column(String(20), default="")
     condiciones_aceptadas: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    excepcion: Mapped[str] = mapped_column(String(20), default="")  # devolver | conservar_credito
+    excepcion_motivo: Mapped[str] = mapped_column(String(300), default="")
+    excepcion_por: Mapped[str] = mapped_column(String(80), default="")
+    excepcion_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 
 
 class FlowwwEquivalencia(Base):

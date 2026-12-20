@@ -43,11 +43,12 @@ def _si(nombre: str, defecto: str = "no") -> bool:
 class Nucleo:
     def _unificar_servicios(self) -> None:
         """Al arrancar: los «servicios combinados» ya copiados pasan a servicios normales con fases."""
-        from .unificar import reparar_ocultados_de_mas, unificar_combinados
+        from .unificar import reparar_ocultados_de_mas, retirar_pestanas_de_10_min, unificar_combinados
         try:
             with self.sesiones() as s:
                 reparar_ocultados_de_mas(s)
                 unificar_combinados(s)
+                retirar_pestanas_de_10_min(s)
                 s.commit()
         except Exception:  # noqa: BLE001 - no debe impedir el arranque
             logging.getLogger("selfie.nucleo").exception("No se pudieron unificar los servicios combinados")

@@ -94,3 +94,21 @@ def test_repara_una_sola_vez_lo_ocultado_de_mas(cliente_api):
         assert oculto.online and not oculto.gestion_local
         oculto.online, oculto.gestion_local = False, True  # alguien lo oculta a mano después: no se vuelve a tocar
         assert reparar_ocultados_de_mas(s) == 0
+
+
+def test_se_retiran_una_vez_las_pestanas_de_10_minutos(cliente_api):
+    from app.nucleo.modelos import Sincronizacion
+    from app.nucleo.unificar import retirar_pestanas_de_10_min
+    _, n, _ = cliente_api
+    with n.sesiones() as s:
+        cat = Categoria(nombre="Mirada & Hilo")
+        diez = Servicio(nombre="Lifting de Pestaña", precio=Decimal(27), duracion_min=10, categoria=cat, activo=True, online=True)
+        larga = Servicio(nombre="Lifting De Pestañas", precio=Decimal(27), duracion_min=40, categoria=cat, activo=True, online=True)
+        perm = Servicio(nombre="Permanente Pestaña + Tinte", precio=Decimal(30), duracion_min=10, categoria=cat, activo=True, online=True)
+        s.add_all([diez, larga, perm])
+        s.query(Sincronizacion).filter_by(tipo="retirar_pestanas_10").delete()
+        s.commit()
+        assert retirar_pestanas_de_10_min(s) == 2
+        s.commit()
+        assert not diez.activo and not perm.activo and larga.activo and larga.online
+        assert retirar_pestanas_de_10_min(s) == 0
