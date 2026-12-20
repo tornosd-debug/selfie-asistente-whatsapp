@@ -306,8 +306,10 @@ async function mkInstagram(caja) {
         <div><b>${num(est.siguiendo)}</b><span>siguiendo</span></div>
         <div><b>${num(est.publicaciones)}</b><span>publicaciones</span></div></div>
         <h3>Últimas publicaciones</h3>
-        <ul>${(est.ultimas || []).map((p) => `<li><a href="${esc(p.enlace || "#")}" target="_blank" rel="noopener">${esc(p.texto || "(sin texto)")}</a>
-          · ♥ ${num(p.me_gusta)} · 💬 ${num(p.comentarios)}</li>`).join("") || "<li>Sin publicaciones.</li>"}</ul>` : ""}
+        <div class="ig-posts">${(est.ultimas || []).map((p) => `<a class="ig-post" href="${esc(p.enlace || "#")}" target="_blank" rel="noopener">
+          ${p.imagen ? `<img src="${esc(p.imagen)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="ig-sinfoto">${esc(p.tipo || "")}</span>`}
+          <span class="ig-pie">♥ ${num(p.me_gusta)} · 💬 ${num(p.comentarios)}</span>
+          <span class="nota">${esc((p.texto || "(sin texto)").slice(0, 80))}</span></a>`).join("") || "<p>Sin publicaciones.</p>"}</div>` : ""}
       <p class="nota">Los mensajes privados de Instagram entran en el <b>Chat</b> y OlivIA contesta dudas, precios y horarios.
       Las citas las pasa a una compañera (no hay teléfono para identificar la ficha).</p>
     </div>

@@ -44,3 +44,8 @@
 .ig-regla { display: grid; gap: .4rem; padding: .7rem 0; border-top: 1px solid #eee; }
 .ig-regla textarea { width: 100%; }
 .ig-fila { display: flex; gap: .5rem; align-items: center; }
+
+.ig-posts { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .6rem; margin-top: .5rem; }
+.ig-post { display: grid; gap: .2rem; text-decoration: none; color: inherit; align-content: start; }
+.ig-post img, .ig-sinfoto { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: #eee; display: grid; place-items: center; font-size: .75rem; }
+.ig-pie { font-size: .8rem; }
