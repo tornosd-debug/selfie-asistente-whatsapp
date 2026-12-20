@@ -249,3 +249,12 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 
 /* Perfiles: lo que el perfil de la cuenta no puede abrir no se enseña */
 [data-bloqueado] { display: none !important; }
+
+/* Solo lectura: la gestoría ve buzón y caja, pero no sube, clasifica, borra ni mueve dinero */
+body.sin-documentos #bz-zona, body.sin-documentos #vista-buzon [data-deshacer], body.sin-documentos #vista-buzon [data-borrar],
+body.sin-documentos #vista-buzon [data-asignar], body.sin-documentos #escanear-factura, body.sin-documentos #fa-subir,
+body.sin-documentos #fa-guardar, body.sin-documentos #fa-confirmar, body.sin-documentos #fa-borrar, body.sin-documentos #bk-subir,
+body.sin-documentos [data-acc="unir"], body.sin-documentos [data-acc="sin"], body.sin-documentos [data-acc="deshacer"] { display: none !important; }
+body.sin-caja #vista-caja [data-accion="ingreso"], body.sin-caja #vista-caja [data-accion="extraccion"],
+body.sin-caja #vista-caja [data-accion="cierre"], body.sin-caja #vista-caja [data-borrar] { display: none !important; }
+body.sin-cobrar .tk-deuda, body.sin-cobrar #ag-cobrar-olivia { display: none !important; }
