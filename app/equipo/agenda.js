@@ -545,6 +545,120 @@ function pintarDia() {
     abrirNuevaCita({ fecha: estado.dia, hora, profesional_id: Number(col.dataset.prof) || null, recurso_id: Number(col.dataset.recurso) || null });
   }));
   enlazarCitas();
+  enlazarArrastreCitas(rejilla);
+}
+
+// Arrastrar una cita con el ratón a otra empleada (o cabina) y/u otra hora. Solo las citas creadas en OlivIA:
+// las de Koibox se vuelven a copiar de allí y no se pueden cambiar desde aquí.
+let arrastreCita = null;
+let ultimoArrastre = 0;
+
+function avisoAgenda(texto, error = false) {
+  let t = $("#ag-aviso-mover");
+  if (!t) {
+    t = document.createElement("div");
+    t.id = "ag-aviso-mover";
+    t.setAttribute("role", "status");
+    document.body.appendChild(t);
+  }
+  t.className = error ? "error" : "";
+  t.textContent = texto;
+  t.hidden = false;
+  clearTimeout(t._t);
+  t._t = setTimeout(() => { t.hidden = true; }, 4500);
+}
+
+function enlazarArrastreCitas(rejilla) {
+  $$(".cita-bloque[data-cita]", rejilla).forEach((b) => b.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    const c = ag.citas.find((x) => x.id === Number(b.dataset.cita));
+    if (!c) return;
+    c._colRecurso = b.closest(".columna")?.dataset.recurso || "";
+    arrastreCita = { b, c, x0: e.clientX, y0: e.clientY, activo: false, destino: null, dmin: 0 };
+  }));
+}
+
+function destinoArrastre(e) {
+  const col = document.elementsFromPoint(e.clientX, e.clientY).map((el) => el.closest?.(".columna")).find(Boolean);
+  return col && (col.dataset.prof || col.dataset.recurso) ? col : null;
+}
+
+document.addEventListener("pointermove", (e) => {
+  const a = arrastreCita;
+  if (!a) return;
+  const dx = e.clientX - a.x0, dy = e.clientY - a.y0;
+  if (!a.activo) {
+    if (Math.hypot(dx, dy) < 6) return;
+    a.activo = true;
+    a.b.classList.add("arrastrando");
+    document.body.classList.add("arrastrando-cita");
+  }
+  a.dmin = Math.abs(dy) < 8 ? 0 : Math.round(((dy / PX_HORA) * 60) / 5) * 5;
+  a.b.style.transform = `translate(${dx}px, ${(a.dmin / 60) * PX_HORA}px)`;
+  const col = destinoArrastre(e);
+  if (a.destino !== col) {
+    a.destino?.classList.remove("soltar-cita");
+    col?.classList.add("soltar-cita");
+    a.destino = col;
+  }
+});
+
+document.addEventListener("pointerup", async () => {
+  const a = arrastreCita;
+  arrastreCita = null;
+  if (!a || !a.activo) return;
+  ultimoArrastre = Date.now();
+  document.body.classList.remove("arrastrando-cita");
+  a.destino?.classList.remove("soltar-cita");
+  a.b.classList.remove("arrastrando");
+  a.b.style.transform = "";
+  await soltarCita(a.c, a.destino, a.dmin);
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !arrastreCita?.activo) return;
+  arrastreCita.b.style.transform = "";
+  arrastreCita.b.classList.remove("arrastrando");
+  arrastreCita.destino?.classList.remove("soltar-cita");
+  document.body.classList.remove("arrastrando-cita");
+  arrastreCita = null;
+  ultimoArrastre = Date.now();
+});
+
+async function soltarCita(c, col, dmin) {
+  if (c.origen !== "olivia" || c.koibox_id != null) {
+    return avisoAgenda("Esta cita es de Koibox: para moverla, en Koibox.", true);
+  }
+  if (!col) return;
+  const cambio = {};
+  if (estado.agrupar === "recurso") {
+    const nuevo = Number(col.dataset.recurso), viejo = Number(c._colRecurso) || null;
+    if (!nuevo) return;
+    if (nuevo !== viejo) cambio.recurso_ids = [...new Set([...c.recurso_ids.filter((i) => i !== viejo), nuevo])];
+  } else {
+    const nueva = Number(col.dataset.prof);
+    if (nueva && nueva !== c.profesional_id) cambio.profesional_id = nueva;
+  }
+  if (dmin) {
+    cambio.hora_inicio = hhmm(minutos(c.hora_inicio) + dmin);
+    if (c.hora_fin) cambio.hora_fin = hhmm(minutos(c.hora_fin) + dmin);
+  }
+  if (!Object.keys(cambio).length) return;
+  const lanzar = (forzar) => api(`/citas-olivia/${c.id}`, { method: "PATCH", body: JSON.stringify({ ...cambio, forzar }) });
+  try {
+    try {
+      await lanzar(false);
+    } catch (err) {
+      if (err.status !== 409 || !err.datos?.choques) throw err;
+      const quien = err.datos.choques.map((x) => `${x.hora_inicio}–${x.hora_fin || ""} ${x.clienta || x.titulo || ""}`).join("\n");
+      if (!window.confirm(`Ese hueco ya está ocupado:\n${quien}\n\n¿Mover la cita igualmente?`)) return;
+      await lanzar(true);
+    }
+    avisoAgenda("Cita movida.");
+  } catch (err) {
+    avisoAgenda(err.message, true);
+  }
+  cargarAgenda();
 }
 
 // Botón verde de WhatsApp (como Koibox): abre WhatsApp con el recordatorio de la cita ya escrito.
@@ -704,7 +818,10 @@ function pintarMes() {
 }
 
 function enlazarCitas() {
-  $$("#agenda [data-cita]").forEach((b) => b.addEventListener("click", () => abrirCita(Number(b.dataset.cita))));
+  $$("#agenda [data-cita]").forEach((b) => b.addEventListener("click", () => {
+    if (Date.now() - ultimoArrastre < 300) return;  // al soltar una cita arrastrada no se abre la ficha
+    abrirCita(Number(b.dataset.cita));
+  }));
   $$("#agenda [data-ir-dia]").forEach((b) => b.addEventListener("click", () => {
     estado.dia = b.dataset.irDia;
     ag.modo = "dia";
