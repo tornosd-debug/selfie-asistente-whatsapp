@@ -172,6 +172,7 @@ class InstagramClient:
 
     def publicaciones(self, limite: int = 12) -> list[dict]:
         r = self._http.get(f"{self._base}/{self._envio}/media", headers=self._headers, params=self._p({
-            "fields": "id,caption,media_type,permalink,timestamp,like_count,comments_count", "limit": limite}))
+            "fields": "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count",
+            "limit": limite}))
         r.raise_for_status()
         return r.json().get("data", [])
