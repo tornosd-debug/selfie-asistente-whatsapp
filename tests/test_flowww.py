@@ -229,3 +229,17 @@ def test_ventas_de_flowww_son_ventas_normales(cliente_api):
     with n.sesiones() as s:
         cargar(s, p)
         assert s.scalar(select(Venta).where(Venta.ticket == "FW-2023-1T/1")).lineas[0].servicio_id == dudosa["propuesta"]["id"]
+
+
+def test_rechaza_paquete_sin_anio_de_ticket(cliente_api):
+    _, n, _ = cliente_api
+    p = paquete()
+    for r in p["lineas"]:
+        r.pop("anio")
+    with n.sesiones() as s:
+        try:
+            cargar(s, p)
+        except ValueError as e:
+            assert "Paquete antiguo" in str(e)
+        else:
+            raise AssertionError("debía rechazar el paquete sin año")
