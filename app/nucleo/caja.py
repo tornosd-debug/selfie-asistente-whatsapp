@@ -386,7 +386,7 @@ def _consulta_ventas(ticket, desde, hasta, importe_min, importe_max, empleado_id
 
 def _venta(v: Venta) -> dict:
     return {"id": v.id, "ticket": v.ticket, "fecha": v.fecha.isoformat(),
-            "clienta_id": v.clienta_id, "cliente": (v.clienta.nombre_completo if v.clienta else v.nombre_clienta) or "Anónimo",
+            "clienta_id": v.clienta_id, "cliente": (v.clienta.etiqueta if v.clienta else v.nombre_clienta) or "Anónimo",
             "empleado": v.cobrada_por.nombre if v.cobrada_por else "", "forma_pago": v.forma_pago,
             "pagado": not (v.deuda and v.deuda > 0), "descuento": _e(v.descuento), "total": _e(v.total),
             "devolucion": v.ticket.startswith("R") or (v.total or 0) < 0,

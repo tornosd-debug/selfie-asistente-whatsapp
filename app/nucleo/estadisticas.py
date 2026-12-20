@@ -168,7 +168,7 @@ def clientas_perdidas(meses: int = Query(default=6, ge=2, le=36), minimo_visitas
     ids = [f[0] for f in perdidas[:limite]]
     clientas = {c.id: c for c in s.scalars(select(Clienta).where(Clienta.id.in_(ids)))} if ids else {}
     return {"total": len(perdidas), "clientas": [
-        {"id": cid, "nombre": clientas[cid].nombre_completo, "movil": clientas[cid].movil,
+        {"id": cid, "nombre": clientas[cid].etiqueta, "movil": clientas[cid].movil,
          "acepta_publicidad": bool(clientas[cid].acepta_sms or clientas[cid].acepta_email),
          "ultima_visita": ultima.date().isoformat(), "visitas": n, "gastado": _r(t)}
         for cid, ultima, n, t in perdidas[:limite] if cid in clientas]}
@@ -182,6 +182,6 @@ def cumpleanos(mes: int | None = Query(default=None, ge=1, le=12), _: Quien = De
                                                          Clienta.activa.is_(True)))
              if c.fecha_nacimiento.month == mes]
     lista.sort(key=lambda c: c.fecha_nacimiento.day)
-    return [{"id": c.id, "nombre": c.nombre_completo, "dia": c.fecha_nacimiento.day, "movil": c.movil,
+    return [{"id": c.id, "nombre": c.etiqueta, "dia": c.fecha_nacimiento.day, "movil": c.movil,
              "acepta_publicidad": bool(c.acepta_sms or c.acepta_email),
              "ultima_visita": c.fecha_ultima_cita or None} for c in lista]

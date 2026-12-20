@@ -200,7 +200,7 @@ def resenas(dias: int = Query(default=3, ge=0, le=30), s: Session = Depends(sesi
         if not _realizada(estado) or c is None or not c.movil or c.id in vistos:
             continue
         vistos.add(c.id)
-        lista.append({"cita_id": cita.id, "clienta_id": c.id, "nombre": c.nombre_completo,
+        lista.append({"cita_id": cita.id, "clienta_id": c.id, "nombre": c.etiqueta,
                       "nombre_pila": (c.nombre or "").split(" ")[0].title(), "movil": c.movil,
                       "fecha": cita.fecha.isoformat(), "servicios": [x.nombre for x in cita.servicios] or [cita.titulo],
                       "profesional": cita.profesional.nombre if cita.profesional else "",
@@ -241,7 +241,7 @@ def cumpleanos_proximos(dias: int = Query(default=7, ge=0, le=60), s: Session = 
         if md == "02-29" and "02-29" not in fechas and "03-01" in fechas:
             md = "03-01"  # los del 29 de febrero, el 1 de marzo en años no bisiestos
         if md in fechas:
-            lista.append({"id": c.id, "nombre": c.nombre_completo, "nombre_pila": (c.nombre or "").split(" ")[0].title(),
+            lista.append({"id": c.id, "nombre": c.etiqueta, "nombre_pila": (c.nombre or "").split(" ")[0].title(),
                           "movil": c.movil, "en_dias": fechas[md],
                           "anios": (hoy + timedelta(days=fechas[md])).year - c.fecha_nacimiento.year,
                           "acepta_publicidad": bool(c.acepta_sms or c.acepta_email),
