@@ -172,3 +172,15 @@ def test_campana_video(cliente_api):
         "titulo": "Prueba", "inicio": HOY.isoformat(), "fin": HOY.isoformat()}).json()["id"]
     v = c.get(f"/api/v1/marketing/campanas/{cid}/video", headers=ADMIN)
     assert v.status_code == 200 and v.headers["content-type"] == "video/mp4" and v.content[4:8] == b"ftyp"
+
+
+def test_campana_enlace_canva(cliente_api):
+    _, n, c = cliente_api
+    crear(c)
+    cid = c.post("/api/v1/marketing/campanas", headers=ADMIN, json={
+        "titulo": "X", "inicio": HOY.isoformat(), "fin": HOY.isoformat()}).json()["id"]
+    url = f"/api/v1/marketing/campanas/{cid}"
+    assert c.put(url, headers=ADMIN, json={"canva": "https://malo.example.com/x"}).status_code == 422
+    r = c.put(url, headers=ADMIN, json={"canva": "https://www.canva.com/design/DAHeT1BVNxM/edit"})
+    assert r.status_code == 200 and r.json()["canva"].endswith("/edit")
+    assert c.put(url, headers=ADMIN, json={"gancho": "Hola"}).json()["canva"].endswith("/edit")  # no se pierde al editar otra cosa

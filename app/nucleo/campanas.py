@@ -312,7 +312,7 @@ def _dic(c: Campana) -> dict:
     return {"id": c.id, "clave": c.clave, "tipo": c.tipo, "titulo": c.titulo, "evento": c.evento.isoformat() if c.evento else None,
             "inicio": c.inicio.isoformat(), "fin": c.fin.isoformat(), "foco": c.foco, "foto": c.foto, "gancho": c.gancho,
             "subtitulo": (c.datos or {}).get("subtitulo", ""), "texto": c.texto, "oferta": c.oferta, "motivo": c.motivo,
-            "estado": c.estado, "web": c.web}
+            "estado": c.estado, "web": c.web, "canva": (c.datos or {}).get("canva", "")}
 
 
 @router.get("", dependencies=[Depends(permiso("marketing"))])
@@ -349,6 +349,7 @@ class CampanaDatos(BaseModel):
     oferta: str | None = Field(default=None, max_length=120)
     estado: str | None = Field(default=None, pattern="^(propuesta|aprobada|descartada)$")
     web: bool | None = None
+    canva: str | None = Field(default=None, max_length=300)  # enlace al diseño de esta campaña en Canva
 
 
 def _aplicar(c: Campana, d: CampanaDatos) -> None:
@@ -358,6 +359,11 @@ def _aplicar(c: Campana, d: CampanaDatos) -> None:
             setattr(c, k, v.strip() if isinstance(v, str) else v)
     if d.subtitulo is not None:
         c.datos = {**(c.datos or {}), "subtitulo": d.subtitulo.strip()}
+    if d.canva is not None:
+        enlace = d.canva.strip()
+        if enlace and not re.match(r"^https://([a-z0-9-]+\.)?canva\.(com|link)/", enlace):
+            raise HTTPException(422, "El enlace debe ser de Canva (https://www.canva.com/...)")
+        c.datos = {**(c.datos or {}), "canva": enlace}
     if d.foto is not None and d.foto not in anuncios.FOTOS:
         raise HTTPException(422, "Esa foto no existe")
     if c.fin < c.inicio:

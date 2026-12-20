@@ -396,6 +396,8 @@ function mkApp(caja) {
 const MK_FORMATOS = [["feed", "Post (feed)", "image/jpeg", "jpg"], ["story", "Story", "image/jpeg", "jpg"],
   ["cartel", "Cartel A4 (PDF)", "application/pdf", "pdf"], ["web", "Banner web", "image/webp", "webp"]];
 const MK_ESTADO_CAMP = { propuesta: "Propuesta", aprobada: "Aprobada", descartada: "Descartada" };
+// Plantillas de marca publicadas en el Canva de Selfie Beauty (al abrirlas, Canva crea una copia para retocar)
+const MK_CANVA = [["Post", "EAHeT5Ti4oU"], ["Story", "EAHeTzNLyZY"], ["Cartel A4", "EAHeTxTh7vg"]];
 const mkc = { mes: null, datos: null, abierta: null, formato: "feed", urls: {} };
 
 function mkIso(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
@@ -494,6 +496,7 @@ function mkAbrirCampana(caja, c, desplazar = true) {
         <label>Qué se anuncia <input name="foco" maxlength="160" value="${esc(c.foco)}"></label>
         <label>Oferta (la decides tú) <input name="oferta" maxlength="120" value="${esc(c.oferta)}" placeholder="p. ej. 2.ª sesión −20 %"></label>
         <label>Foto <select name="foto">${mkc.datos.fotos.map((f) => `<option value="${f.clave}" ${f.clave === c.foto ? "selected" : ""}>${esc(f.nombre)}</option>`).join("")}</select></label>
+        <label class="mk-ancho">Tu diseño de esta campaña en Canva (opcional) <input name="canva" type="url" maxlength="300" value="${esc(c.canva)}" placeholder="https://www.canva.com/design/..."></label>
         <label class="mk-ancho">Texto del post / mensaje <textarea name="texto" rows="7" maxlength="2000">${esc(c.texto)}</textarea></label>
         <label class="mk-ancho"><span><input type="checkbox" name="web" ${c.web ? "checked" : ""} ${c.estado === "aprobada" ? "" : "disabled"}> Mostrar banner en la web mientras dure (solo aprobada)</span></label>
         <div class="mk-ancho mkc-botones">
@@ -505,6 +508,9 @@ function mkAbrirCampana(caja, c, desplazar = true) {
       </form>
       <div class="mkc-vista">
         <div class="pestanas">${MK_FORMATOS.map(([id, txt]) => `<button class="secundario ${id === mkc.formato ? "activa" : ""}" data-fmt="${id}">${txt}</button>`).join("")}</div>
+        <div class="mkc-botones mkc-canva"><b>Canva:</b>
+          ${c.canva ? `<a class="boton" target="_blank" rel="noopener" href="${esc(c.canva)}">🎨 Abrir mi diseño</a>` : ""}
+          ${MK_CANVA.map(([n, id]) => `<a class="boton secundario" target="_blank" rel="noopener" href="https://www.canva.com/design?create=true&template=${id}">Nuevo ${n}</a>`).join("")}</div>
         <div id="mkc-img" class="mkc-img nota">Cargando…</div>
         <div class="mkc-botones" id="mkc-acciones"></div>
       </div></div></div>`;
