@@ -333,3 +333,16 @@ def test_no_asignar_saca_el_servicio_de_pendientes_y_se_deshace(cliente_api):
     assert [x["id"] for x in c.get("/api/v1/flowww/equivalencias?solo=sin_asignar", headers=ADMIN).json()] == [eid]
     assert c.post(f"/api/v1/flowww/equivalencias/{eid}/reabrir", headers=ADMIN).status_code == 200
     assert c.get("/api/v1/flowww/contadores", headers=ADMIN).json()["servicios_por_confirmar"] == antes["servicios_por_confirmar"]
+
+
+def test_revision_por_lotes(cliente_api):
+    _, n, c = cliente_api
+    fichas(n)
+    with n.sesiones() as s:
+        cargar(s, paquete())
+    cola = c.get("/api/v1/flowww/revision", headers=ADMIN).json()
+    assert cola
+    r = c.post("/api/v1/flowww/revision-lote", headers=ADMIN, json={"decisiones": [
+        {"id_flowww": x["id_flowww"], "accion": "no_es_la_misma"} for x in cola] + [{"id_flowww": 99999, "accion": "vincular"}]})
+    assert r.json() == {"ok": True, "hechas": len(cola), "saltadas": 1}
+    assert c.get("/api/v1/flowww/revision", headers=ADMIN).json() == []
