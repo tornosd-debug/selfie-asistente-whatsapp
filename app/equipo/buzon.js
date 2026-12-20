@@ -165,6 +165,11 @@
   async function recargar() {
     try { bz.docs = await api("/buzon"); } catch (err) { $("#bz-revisar").innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
     if (!estado.profesionales.length) await cargarProfesionales();
+    // nóminas y partes que quedaron sin trabajadora o mes: se reintentan solas con lo que la IA ya leyó (una vez por carga)
+    if (!bz.reintentado && bz.docs.some((d) => d.estado === "revisar" && ["nomina", "parte_baja", "parte_alta", "otro_personal"].includes(d.tipo))) {
+      bz.reintentado = true;
+      try { await api("/buzon/reintentar", { method: "POST" }); bz.docs = await api("/buzon"); } catch { /* se queda para revisar a mano */ }
+    }
     lista();
   }
 

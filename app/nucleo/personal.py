@@ -132,15 +132,24 @@ def _norm(texto) -> str:
 
 def _pareja(nombre: str, profs: list[Profesional]) -> int | None:
     """Empareja un nombre (de un documento) con la profesional de OlivIA por el nombre de pila (Marga ↔ Margarita).
-    Lo usa el Buzón para saber de quién es una nómina o una baja."""
+    Vale «Nombre Apellidos» y «APELLIDOS, Nombre»: se prueba cada palabra del documento. Solo devuelve una si es única."""
     todo = _norm(nombre)
-    pila = todo.split()
-    if not pila:
+    palabras = [w for w in todo.split() if len(w) >= 2]
+    if not palabras:
         return None
-    for p in profs:
-        n = _norm(p.nombre)
-        if n and (n == pila[0] or n == todo or pila[0].startswith(n) or n.startswith(pila[0])):
-            return p.id
+    for exacto in (True, False):
+        hallados = set()
+        for p in profs:
+            n = _norm(p.nombre)
+            if not n:
+                continue
+            if n == todo or any(w == n for w in palabras) or (not exacto and any(
+                    len(w) >= 3 and len(n) >= 3 and (w.startswith(n) or n.startswith(w)) for w in palabras)):
+                hallados.add(p.id)
+        if len(hallados) == 1:
+            return hallados.pop()
+        if len(hallados) > 1:
+            return None
     return None
 
 
