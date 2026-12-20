@@ -187,3 +187,45 @@ def test_caja2_cambio_sobres_y_arqueo(cliente_api):
     assert c.delete(f"/api/v1/caja2/sobres/{sid}/banco", headers=ADMIN).json()["llevado_banco"] is None
     assert c.put(f"/api/v1/caja/cierre/{D}", json=cambio, headers=ADMIN).status_code == 200
     assert c.get("/api/v1/caja2", headers=ADMIN).json()["sobres_pendientes"] == []
+
+
+def test_caja2_extracciones_y_adelantos(cliente_api):
+    _, n, c = cliente_api
+    _copiar(n, FakeKoiboxCaja())
+    teorico = c.get(f"/api/v1/caja/dia/{D}", headers=ADMIN).json()["arqueo"]["efectivo_teorico"]
+    with n.sesiones() as s:
+        from app.nucleo.modelos import Profesional
+        pid = Profesional(nombre="Lucía")
+        s.add(pid)
+        s.commit()
+        pid = pid.id
+    c.post("/api/v1/caja2/traspasos", json={"sentido": "a_caja2", "recuento": {"20": 1, "0.5": 10}}, headers=ADMIN)
+    c.put(f"/api/v1/caja/cierre/{D}", json={"tarjeta_real": 60, "siguiente_jornada": 100, "recuento": {"50": 2},
+                                             "retirada": teorico - 110}, headers=ADMIN)
+    caja2 = c.get("/api/v1/caja2", headers=ADMIN).json()
+    sobre = caja2["sobres_pendientes"][0]
+    assert caja2["trabajadoras"][0]["nombre"] == "Lucía"
+    # adelanto desde el sobre; no puede pasar de lo que queda ni exigir trabajadora ausente
+    assert c.post("/api/v1/caja2/extracciones", json={"motivo": "adelanto", "importe": 50, "sobre_id": sobre["id"]},
+                  headers=ADMIN).status_code == 422
+    assert c.post("/api/v1/caja2/extracciones", json={"motivo": "pago", "importe": sobre["pendiente"] + 1, "sobre_id": sobre["id"]},
+                  headers=ADMIN).status_code == 409
+    ad = c.post("/api/v1/caja2/extracciones", json={"motivo": "adelanto", "importe": 50, "sobre_id": sobre["id"],
+                                                     "profesional_id": pid, "mes_descuento": "2026-12"}, headers=ADMIN)
+    assert ad.status_code == 201 and ad.json()["profesional"] == "Lucía"
+    despues = c.get("/api/v1/caja2", headers=ADMIN).json()
+    assert despues["sobres_pendientes"][0]["pendiente"] == round(sobre["pendiente"] - 50, 2) and despues["cambio"] == 20.0 + 5.0
+    # la retirada del cierre ya no se puede cambiar
+    cambio = {"tarjeta_real": 60, "siguiente_jornada": 100, "recuento": {"50": 2}, "retirada": 0}
+    assert c.put(f"/api/v1/caja/cierre/{D}", json=cambio, headers=ADMIN).status_code == 409
+    # pago del cambio suelto contando billetes
+    assert c.post("/api/v1/caja2/extracciones", json={"motivo": "pago", "recuento": {"20": 2}}, headers=ADMIN).status_code == 409
+    pago = c.post("/api/v1/caja2/extracciones", json={"motivo": "pago", "recuento": {"20": 1}, "descripcion": "Limpieza"}, headers=ADMIN)
+    assert pago.status_code == 201 and c.get("/api/v1/caja2", headers=ADMIN).json()["composicion"] == {"0.5": 10}
+    # adelantos por descontar en la nómina
+    lista = c.get("/api/v1/caja2/adelantos", params={"pendientes": True}, headers=ADMIN).json()["meses"]
+    assert lista[0]["mes"] == "2026-12" and lista[0]["por_descontar"] == 50.0
+    assert c.put(f"/api/v1/caja2/adelantos/{ad.json()['id']}/descontado", json={}, headers=ADMIN).json()["descontado"]
+    assert c.get("/api/v1/caja2/adelantos", params={"pendientes": True}, headers=ADMIN).json()["meses"] == []
+    assert c.delete(f"/api/v1/caja2/extracciones/{ad.json()['id']}", headers=ADMIN).status_code == 409
+    assert c.delete(f"/api/v1/caja2/extracciones/{pago.json()['id']}", headers=ADMIN).status_code == 204
