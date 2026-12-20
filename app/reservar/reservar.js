@@ -178,7 +178,7 @@ function pasoDatos() {
       el("label", { class: "campo", id: "campo-codigo", hidden: true, style: "margin-top:.8rem" }, "Código de 6 cifras",
         el("input", { type: "text", name: "codigo", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6", pattern: "[0-9]*" }))),
     el("div", { class: "trampa", "aria-hidden": "true" }, el("input", { type: "text", name: "web", tabindex: "-1", autocomplete: "off" })),
-    el("p", { class: "nota" }, "Espacios Nervión S.L. usa tus datos solo para gestionar tu cita. Tus derechos y más información, en la ",
+    el("p", { class: "nota" }, "Espacios Nervión S.L. usa tus datos para gestionar tu cita y, si ya eres clienta, para enviarte por WhatsApp o correo información de servicios parecidos; puedes darte de baja cuando quieras. Tus derechos y más información, en la ",
       E.catalogo.privacidad_url ? el("a", { href: E.catalogo.privacidad_url, target: "_blank", rel: "noopener" }, "política de privacidad") : "política de privacidad", "."),
     el("p", { class: "nota" }, `Para cambiar o anular, avísanos con al menos ${E.catalogo.horas_minimas_cambio} horas: 954 42 48 13 o por WhatsApp.`),
     error);

@@ -218,10 +218,10 @@ async function registro() {
   const wa = botonCodigoWhatsApp(() => { msg.textContent = ""; lCod.hidden = false; cod.focus(); });
   const ayuda = el("p", { class: "nota" }, AYUDA_CODIGO);
   const form = el("form", { class: "tarjeta", novalidate: true }, lTel, wa, ayuda, el("div", {}, pedir), lCod, lNom, lA1, lA2, lMail, lNac,
-    el("p", { class: "nota" }, "Espacios Nervión S.L. usa tus datos solo para gestionar tus citas. Puedes verlos, corregirlos o borrarlos cuando quieras. Más información en la ",
+    el("p", { class: "nota" }, "Espacios Nervión S.L. usa tus datos para gestionar tus citas y para enviarte por WhatsApp o correo información de servicios parecidos a los que usas; puedes darte de baja cuando quieras. Puedes verlos, corregirlos o borrarlos. Más información en la ",
       privacidad ? el("a", { href: privacidad, target: "_blank", rel: "noopener" }, "política de privacidad") : "política de privacidad", "."),
     el("label", { class: "campo", style: "display:flex;gap:.5rem;align-items:flex-start" }, pub,
-      el("span", {}, "(Opcional) Quiero recibir ofertas y novedades por correo y SMS. Puedo retirarlo cuando quiera.")),
+      el("span", {}, "(Opcional) Quiero recibir también otras ofertas y novedades por WhatsApp, correo y SMS. Puedo retirarlo cuando quiera.")),
     trampa, crear, msg);
   app.replaceChildren(el("button", { class: "atras", type: "button", onclick: () => entrar() }, "‹ Volver"),
     el("h1", {}, "Crear mi cuenta"), el("p", { class: "nota" }, "Tu cuenta es tu ficha en Selfie Beauty: sin contraseñas, entras siempre con tu móvil."), form);
