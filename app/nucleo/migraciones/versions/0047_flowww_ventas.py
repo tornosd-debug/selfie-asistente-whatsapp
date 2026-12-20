@@ -1,15 +1,15 @@
 """Flowww como ventas normales: hora de cada línea y equivalencias de servicios
 
-Revision ID: 0046
-Revises: 0045
+Revision ID: 0047
+Revises: 0046
 Create Date: 2026-12-20
 """
 from alembic import op
 import sqlalchemy as sa
 
 
-revision = '0046'
-down_revision = '0045'
+revision = '0047'
+down_revision = '0046'
 branch_labels = None
 depends_on = None
 
