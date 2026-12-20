@@ -146,6 +146,10 @@ function aplicarPermisos() {
   // «Configuración»: la propietaria entra a todo; la encargada solo a catálogo, horarios y bonos
   const config = estado.yo.rol === "admin" || tienePermiso("catalogo_editar") || tienePermiso("horarios_editar");
   $("#nav-equipo").hidden = !config;
+  // Lo que escribe y el perfil no puede (p. ej. la gestoría solo lee): los botones se ocultan, el servidor ya lo rechaza
+  for (const [area, clase] of [["documentos", "sin-documentos"], ["caja", "sin-caja"], ["cobrar", "sin-cobrar"]]) {
+    document.body.classList.toggle(clase, !tienePermiso(area));
+  }
   $$("[data-solo-admin]").forEach((b) => { b.hidden = !vistaPermitida(b.dataset.vista); });
   $$(".barra nav button[data-vista], [data-config]").forEach((b) => {
     const v = b.dataset.vista || b.dataset.config;
