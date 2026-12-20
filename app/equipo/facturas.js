@@ -157,9 +157,9 @@ function pintarRevision() {
           <label>Base <input name="base" type="number" step="0.01" value="${f.base ?? ""}" ${dis}></label>
           <label>IVA <input name="iva_importe" type="number" step="0.01" value="${f.iva_importe ?? ""}" ${dis}></label>
           <label>Total <input name="total" type="number" step="0.01" value="${f.total ?? ""}" ${dis}></label>
-          <label>Gasto de <select name="categoria" ${dis}>${Object.entries(f.categorias || {}).map(([k, n]) => `<option value="${k}" ${f.categoria === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+          <label>Tipo de proveedor <select name="categoria" ${dis}>${Object.entries(f.categorias || {}).map(([k, n]) => `<option value="${k}" ${f.categoria === k ? "selected" : ""}>${k === "producto" ? "📦 Inventario (suma al stock)" : "💶 Gastos · " + esc(n)}</option>`).join("")}</select></label>
         </div>
-        <p class="nota">${f.proveedor_tipo ? `Proveedor de ${f.proveedor_tipo === "inventario" ? "inventario (suma al stock)" : "gastos (solo gasto)"}.` : "Proveedor nuevo."} Lo que elijas aquí queda recordado para sus próximas facturas (lista en «Proveedores»).</p>
+        <p class="nota"><strong>${f.proveedor_tipo ? `Proveedor de ${f.proveedor_tipo === "inventario" ? "inventario (suma al stock)" : "gastos (solo gasto)"}.` : "Proveedor nuevo: elige si es de inventario o de gastos."}</strong> Lo que elijas aquí queda recordado para sus próximas facturas (lista en «Proveedores»).</p>
         ${f.categoria === "producto" ? "" : `<p class="nota">Esta factura es un gasto de «${esc(f.categoria_nombre)}»: no mueve el inventario. Al confirmarla se suma a ese gasto del mes en Caja (sustituye a la cifra mensual de esa categoría).</p>`}
         ${solo || f.categoria !== "producto" ? "" : `<label class="fa-metodo">Coste del producto:
           <select name="metodo"><option value="medio" ${fa.metodo === "medio" ? "selected" : ""}>Medio ponderado con el stock que queda</option>
