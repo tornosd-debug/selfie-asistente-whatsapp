@@ -95,6 +95,9 @@ def _por_tandas(s: Session, modelo, filas: list[dict], tanda: int = 2000) -> Non
 
 def cargar(s: Session, paquete: dict) -> dict:
     """Sustituye el histórico por el del paquete y vuelve a emparejar. Respeta las decisiones manuales."""
+    if any(r.get("anio") is None for r in paquete.get("lineas", [])[:50]):
+        raise ValueError("Paquete antiguo: no trae el año de cada ticket (el nº de ticket se repite cada año). "
+                         "Vuelve a generarlo con scripts/flowww_empaquetar.py")
     manuales = {f.id_flowww: (f.estado, f.motivo, f.clienta_id, f.revisada_por, f.revisada_en)
                 for f in s.scalars(select(FlowwwClienta).where(FlowwwClienta.manual.is_(True)))}
     for t in (FlowwwLinea, FlowwwPago, FacturacionMensual, FacturacionFamilia, FlowwwClienta):
