@@ -10,7 +10,7 @@ from tests.test_equipo import ADMIN, crear, entrar
 from tests.test_nucleo import cliente_api, entorno  # noqa: F401 - fixtures
 
 FACTURA = {
-    "es_factura": True, "proveedor": "Cosmética Sur S.L.", "numero_factura": "F-2026/118", "fecha": "2026-12-15",
+    "es_factura": True, "cif_proveedor": "B41234567", "proveedor": "Cosmética Sur S.L.", "numero_factura": "F-2026/118", "fecha": "2026-12-15",
     "base_imponible": 150.0, "iva_importe": 31.5, "total": 181.5,
     "lineas": [
         {"descripcion": "Gel conductor 1L", "referencia": "GEL-1", "unidades": 10, "precio_unitario": 10.0,
@@ -85,7 +85,7 @@ def test_confirmar_mueve_stock_coste_y_precio(cliente_api):
     _, n, c = cliente_api
     productos(n)
     f = subir(c).json()
-    cuerpo = {k: f[k] for k in ("proveedor", "numero", "fecha", "base", "iva_importe", "total", "nota")}
+    cuerpo = {k: f[k] for k in ("proveedor", "numero", "cif", "fecha", "base", "iva_importe", "total", "nota")}
     cuerpo["lineas"] = [{k: l[k] for k in ("descripcion", "referencia", "unidades", "coste_unitario", "iva", "importe",
                                            "accion", "producto_id", "precio_venta", "aplicar_precio")} for l in f["lineas"]]
     cuerpo["lineas"][0].update(precio_venta=26.0, aplicar_precio=True)  # david cambia la propuesta
@@ -180,7 +180,7 @@ def test_factura_de_gasto_no_toca_el_inventario_y_sustituye_la_categoria_en_caja
     from app.nucleo.modelos import AjustesBeneficio, GastoNegocio
     _, n, c = cliente_api
     productos(n)
-    datos = {"es_factura": True, "categoria_gasto": "suministros", "proveedor": "Vodafone Servicios, S.L.U.",
+    datos = {"es_factura": True, "cif_proveedor": "B41234567", "categoria_gasto": "suministros", "proveedor": "Vodafone Servicios, S.L.U.",
              "numero_factura": "ZI26-000431890", "fecha": "2026-11-01", "base_imponible": 104.94, "iva_importe": 22.04,
              "total": 126.98, "lineas": [{"descripcion": "Móvil Ilimitada + Fibra 600Mbps", "unidades": 1, "importe_neto": 40.49,
                                           "tipo_linea": "producto"}]}
@@ -229,3 +229,14 @@ def test_error_de_la_ia_dice_el_motivo_y_prueba_el_modelo_de_respaldo(cliente_ap
     # Si fallan los dos modelos → no se esconde: el mensaje trae el código y el motivo
     r = subir_con(Roto([error(anthropic.BadRequestError, 400, "tools.0.custom.input_schema: no válido")] * 2))
     assert r.status_code == 502 and "400" in r.json()["detail"] and "input_schema" in r.json()["detail"]
+
+
+def test_completar_cif_relee_las_facturas_sin_cif(cliente_api):
+    _, n, c = cliente_api
+    f = subir(c, dict(FACTURA, cif_proveedor="")).json()
+    assert f["cif"] == ""
+    assert c.post(f"/api/v1/facturas-proveedor/{f['id']}/confirmar", headers=ADMIN, json={"metodo": "ultima"}).status_code == 400
+    app.dependency_overrides[cliente_claude] = lambda: FakeClaude(dict(FACTURA, cif_proveedor="b-41 234567"))
+    r = c.post("/api/v1/facturas-proveedor/completar-cif", headers=ADMIN)
+    assert r.status_code == 200 and r.json() == {"rellenadas": 1, "sin_cif": []}
+    assert c.get(f"/api/v1/facturas-proveedor/{f['id']}", headers=ADMIN).json()["cif"] == "B41234567"

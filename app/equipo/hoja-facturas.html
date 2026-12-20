@@ -20,6 +20,10 @@
   <input type="file" id="archivo" accept=".json,application/json">
   <p><button id="subir">Subir y rellenar la hoja</button></p>
   <p id="resultado"></p>
+  <hr>
+  <p>Facturas escaneadas sin CIF: la IA vuelve a leer los originales y rellena el CIF.</p>
+  <p><button id="cif">Completar el CIF de las facturas sin él</button></p>
+  <p id="resultado-cif"></p>
 </div>
 <script>
 const pase = localStorage.getItem("pase");
@@ -51,6 +55,15 @@ $("subir").addEventListener("click", async () => {
   const d = await r.json().catch(() => ({}));
   if (!r.ok) { texto($("resultado"), typeof d.detail === "string" ? d.detail : `Error ${r.status}`, "mal"); return; }
   texto($("resultado"), d.error ? `Guardada, pero Google dice: ${d.error}` : `Hecho: ${d.filas} facturas escritas en la hoja.`, d.error ? "mal" : "ok");
+  estado();
+});
+$("cif").addEventListener("click", async () => {
+  texto($("resultado-cif"), "Leyendo facturas… puede tardar un minuto");
+  const r = await fetch("/api/v1/facturas-proveedor/completar-cif", { method: "POST", headers: cab });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { texto($("resultado-cif"), typeof d.detail === "string" ? d.detail : `Error ${r.status}`, "mal"); return; }
+  const f = d.sin_cif.length ? ` · ${d.sin_cif.length} siguen sin CIF (no sale en el documento): escríbelo en Facturas.` : "";
+  texto($("resultado-cif"), `CIF rellenado en ${d.rellenadas} facturas${f}`, d.sin_cif.length ? "mal" : "ok");
   estado();
 });
 estado();
