@@ -865,6 +865,7 @@ class FacturaProveedor(Base):
     estado: Mapped[str] = mapped_column(String(12), default="borrador", index=True)  # borrador | confirmada
     proveedor: Mapped[str] = mapped_column(String(160), default="")
     numero: Mapped[str] = mapped_column(String(80), default="")
+    cif: Mapped[str] = mapped_column(String(20), default="")  # CIF/NIF del proveedor, para la hoja de la gestoría
     fecha: Mapped[date | None] = mapped_column(Date)
     categoria: Mapped[str] = mapped_column(String(40), default="producto")
     base: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
@@ -1414,4 +1415,5 @@ class Proveedor(Base):
     clave: Mapped[str] = mapped_column(String(160), unique=True)  # nombre en minúsculas y sin espacios de más
     tipo: Mapped[str] = mapped_column(String(12), default="inventario")  # inventario | gastos
     categoria: Mapped[str] = mapped_column(String(40), default="producto")  # categoría de gasto (fija «producto» en inventario)
+    cif: Mapped[str] = mapped_column(String(20), default="")  # se aprende de las facturas confirmadas
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)

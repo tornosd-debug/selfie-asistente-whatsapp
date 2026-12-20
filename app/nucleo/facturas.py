@@ -50,6 +50,7 @@ INSTRUCCIONES = """Lees facturas y albaranes de proveedores de un centro de est�
 Responde únicamente llamando a la herramienta registrar_factura con lo que ves.
 - «categoria_gasto» dice en qué se gasta: «producto» solo si compran mercancía para vender o gastar en cabina (cosméticos, tintes, consumibles, cremas, material); para el resto elige la categoría que mejor encaje (luz, agua, teléfono e internet = suministros; alquiler; etc.).
 - En una factura que no es de producto (teléfono, luz, alquiler…) no hace falta que detalles cada línea: solo el proveedor, número, fecha, base, IVA y total.
+- «cif_proveedor» es el CIF/NIF del emisor, sin espacios ni guiones; nunca el del cliente.
 - «proveedor» es quien EMITE el documento (su nombre comercial o razón social), nunca Selfie Beauty ni el cliente.
 - Importes en euros, con punto decimal, sin símbolo. Fecha en AAAA-MM-DD.
 - Si algo no se lee o no está, usa null: no inventes ni deduzcas cifras que no aparezcan.
@@ -69,6 +70,7 @@ HERRAMIENTA = {
             "es_factura": {"type": "boolean", "description": "false si el documento no es una factura, albarán o ticket de compra"},
             "proveedor": {"type": "string"},
             "numero_factura": {"type": "string"},
+            "cif_proveedor": {"type": "string", "description": "CIF o NIF de quien emite la factura (no el de Selfie Beauty); omítelo si no se lee"},
             "fecha": {"type": "string", "description": "AAAA-MM-DD; omítelo si no se lee"},
             "base_imponible": {"type": "number"},
             "iva_importe": {"type": "number"},
@@ -106,6 +108,10 @@ def _dec(v, dec: int | None = None) -> Decimal | None:
 
 def _f(d: Decimal | None) -> float | None:
     return None if d is None else float(d)
+
+
+def _cif(v) -> str:
+    return "".join(c for c in str(v or "").upper() if c.isalnum())[:20]
 
 
 def _norm(texto: str) -> str:
@@ -286,7 +292,7 @@ def _avisos_calculados(f: FacturaProveedor, duplicada: int | None) -> list[str]:
 
 def _factura(s: Session, f: FacturaProveedor, metodo: str = "medio", detalle: bool = True) -> dict:
     dup = _duplicada(s, f) if f.estado == "borrador" else None
-    base = {"id": f.id, "estado": f.estado, "proveedor": f.proveedor, "numero": f.numero,
+    base = {"id": f.id, "estado": f.estado, "proveedor": f.proveedor, "numero": f.numero, "cif": f.cif,
             "fecha": f.fecha.isoformat() if f.fecha else None, "categoria": f.categoria,
             "categoria_nombre": CATEGORIAS.get(f.categoria, (f.categoria, ""))[0], "base": _f(f.base),
             "iva_importe": _f(f.iva_importe), "total": _f(f.total), "nota": f.nota, "creada": f.creada.isoformat(),
@@ -346,6 +352,7 @@ def borrador_desde_archivos(s: Session, claude: anthropic.Anthropic, leidos: lis
         raise HTTPException(422, "Eso no parece una factura ni un albarán de proveedor")
     proveedor = str(datos.get("proveedor") or "").strip()[:160]
     f = FacturaProveedor(proveedor=proveedor, numero=str(datos.get("numero_factura") or "").strip()[:80],
+                         cif=_cif(datos.get("cif_proveedor")),
                          fecha=_fecha(datos.get("fecha")), base=_dec(datos.get("base_imponible"), 2),
                          iva_importe=_dec(datos.get("iva_importe"), 2), total=_dec(datos.get("total"), 2),
                          avisos=[str(a)[:300] for a in (datos.get("avisos") or [])][:20], creada_por=creada_por)
@@ -425,6 +432,7 @@ class LineaIn(BaseModel):
 class FacturaIn(BaseModel):
     proveedor: str = Field(default="", max_length=160)
     numero: str = Field(default="", max_length=80)
+    cif: str = Field(default="", max_length=20)
     fecha: date | None = None
     base: Decimal | None = Field(default=None, ge=-10000000, le=10000000)
     iva_importe: Decimal | None = Field(default=None, ge=-10000000, le=10000000)
@@ -452,7 +460,7 @@ def corregir(factura_id: int, d: FacturaIn, metodo: str = Query(default="medio")
     if d.categoria not in CATEGORIAS:
         raise HTTPException(400, "Categoría de gasto no válida")
     f.categoria = d.categoria
-    f.proveedor, f.numero, f.fecha = d.proveedor.strip(), d.numero.strip(), d.fecha
+    f.proveedor, f.numero, f.fecha, f.cif = d.proveedor.strip(), d.numero.strip(), d.fecha, _cif(d.cif)
     f.base, f.iva_importe, f.total, f.nota = d.base, d.iva_importe, d.total, d.nota.strip()
     f.lineas = [LineaFactura(orden=i, descripcion=l.descripcion.strip(), referencia=l.referencia.strip(),
                              unidades=l.unidades, coste_unitario=l.coste_unitario, iva=l.iva, importe=l.importe,
@@ -519,7 +527,7 @@ def confirmar(factura_id: int, d: Confirmar, q: Quien = Depends(permiso("documen
                               nota=nota, usuaria=q.nombre))
         resumen["entradas"] += 1
     f.estado, f.confirmada_en = "confirmada", ahora()
-    prov.aprender(s, f.proveedor, f.categoria)
+    prov.aprender(s, f.proveedor, f.categoria, f.cif)
     if d.efectivo:
         _pagar_efectivo(s, f, q)
     s.commit()

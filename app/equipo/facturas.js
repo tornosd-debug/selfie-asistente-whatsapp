@@ -152,6 +152,7 @@ function pintarRevision() {
         <div class="fa-datos">
           <label>Proveedor <input name="proveedor" value="${esc(f.proveedor)}" maxlength="160" ${dis}></label>
           <label>Nº de factura <input name="numero" value="${esc(f.numero)}" maxlength="80" ${dis}></label>
+          <label>CIF <input name="cif" value="${esc(f.cif || "")}" maxlength="20" ${dis}></label>
           <label>Fecha <input name="fecha" type="date" value="${f.fecha || ""}" ${dis}></label>
           <label>Base <input name="base" type="number" step="0.01" value="${f.base ?? ""}" ${dis}></label>
           <label>IVA <input name="iva_importe" type="number" step="0.01" value="${f.iva_importe ?? ""}" ${dis}></label>
@@ -243,7 +244,7 @@ function leerFormulario(todo) {
     };
   });
   const v = (n) => form.elements[n].value;
-  return { proveedor: v("proveedor"), numero: v("numero"), fecha: v("fecha") || null, base: num(v("base")), iva_importe: num(v("iva_importe")),
+  return { proveedor: v("proveedor"), numero: v("numero"), cif: v("cif"), fecha: v("fecha") || null, base: num(v("base")), iva_importe: num(v("iva_importe")),
     total: num(v("total")), nota: fa.f.nota || "", categoria: v("categoria"), lineas };
 }
 
