@@ -164,9 +164,9 @@ function pintarRevision() {
         <div class="fa-tabla" ${f.categoria === "producto" ? "" : "hidden"}><table class="tabla">
           <thead><tr><th>Línea</th><th>Uds.</th><th>Coste ud.</th><th>Producto</th><th>Precio de venta</th><th>Neto</th><th></th></tr></thead>
           <tbody>${f.lineas.map((l, i) => filaLinea(l, i, solo)).join("")}</tbody></table></div>
-        ${solo || f.categoria !== "producto" ? "" : `<p class="nota">Si el coste sube, se propone subir el precio de venta el mismo %, para mantener el margen. Cámbialo o desmarca «aplicar» si no quieres tocarlo.</p>
+        ${solo ? "" : `${f.categoria === "producto" ? `<p class="nota">Si el coste sube, se propone subir el precio de venta el mismo %, para mantener el margen. Cámbialo o desmarca «aplicar» si no quieres tocarlo.</p>` : ""}
         <div class="fa-botones"><button type="button" id="fa-guardar" class="secundario">Guardar borrador</button>
-          <button type="submit" id="fa-confirmar">Confirmar y dar entrada al stock</button>
+          <button type="submit" id="fa-confirmar">${f.categoria === "producto" ? "Confirmar y dar entrada al stock" : "Confirmar gasto"}</button>
           <button type="button" id="fa-borrar" class="enlace">Descartar</button></div>`}
         <p class="error" id="fa-error" role="alert"></p>
       </form>
@@ -261,6 +261,6 @@ async function confirmarFactura(e) {
     fa.f = r.factura;
     pintarRevision();
     $("#fa-error").className = "nota";
-    $("#fa-error").textContent = `Hecho: ${s.entradas} entradas de stock, ${s.creados} productos nuevos, ${s.costes_cambiados} costes y ${s.precios_cambiados} precios de venta actualizados.`;
+    $("#fa-error").textContent = fa.f.categoria !== "producto" ? `Hecho: gasto de «${fa.f.categoria_nombre}» confirmado; ya suma en Caja.` : `Hecho: ${s.entradas} entradas de stock, ${s.creados} productos nuevos, ${s.costes_cambiados} costes y ${s.precios_cambiados} precios de venta actualizados.`;
   } catch (x) { err.textContent = x.message; }
 }

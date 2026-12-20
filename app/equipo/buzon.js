@@ -202,9 +202,13 @@
   function enlazar(caja) {
     $$("[data-abrir]", caja).forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); abrirArchivo(a.dataset.abrir); }));
     $$("[data-factura]", caja).forEach((b) => b.addEventListener("click", async () => {
+      // El escáner de facturas vive en Catálogo › Productos: hay que estar en esa pestaña o se cierra solo
+      mod.pestana = "productos";
+      $$("#vista-catalogo [data-pestana]").forEach((x) => x.classList.toggle("activa", x.dataset.pestana === "productos"));
       irA("catalogo");
+      await new Promise((r) => setTimeout(r, 400));
       await abrirFacturas();
-      abrirFactura(Number(b.dataset.factura));
+      await abrirFactura(Number(b.dataset.factura));
     }));
     $$("[data-deshacer]", caja).forEach((b) => b.addEventListener("click", async () => {
       if (!confirm("¿Deshacer este gasto? Dejará de sumar en Caja.")) return;
