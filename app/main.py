@@ -350,6 +350,30 @@ def plantillas_meta(waba: str | None = None) -> dict:
     return {"waba": waba, "plantillas": datos.get("data", [])}
 
 
+@app.get("/diagnostico/waba")
+def datos_waba(waba: str | None = None) -> dict:
+    """Datos de la WABA que Meta devuelve por API (moneda, cuenta de pago, revisión, verificación). Solo lectura."""
+    waba = (waba or os.environ.get("WA_WABA_ID", "")).strip()
+    token = os.environ.get("WA_TOKEN", "").strip()
+    if not waba.isdigit() or not token:
+        raise HTTPException(503, "Falta WA_WABA_ID o WA_TOKEN")
+    version = os.environ.get("GRAPH_API_VERSION", Settings.graph_api_version)
+    salida: dict = {"waba": waba}
+    for clave, campos in (("cuenta", "name,currency,account_review_status,business_verification_status,"
+                                     "country,health_status,message_template_namespace,"
+                                     "primary_funding_id,purchase_order_number,"
+                                     "on_behalf_of_business_info"),
+                          ("numeros", None)):
+        ruta = f"{waba}" if campos else f"{waba}/phone_numbers"
+        params = {"fields": campos} if campos else {
+            "fields": "display_phone_number,verified_name,quality_rating,status,code_verification_status,messaging_limit_tier"}
+        r = httpx.get(f"https://graph.facebook.com/{version}/{ruta}", params=params,
+                      headers={"Authorization": f"Bearer {token}"}, timeout=15)
+        datos = r.json()
+        salida[clave] = datos if r.status_code == 200 else {"error": datos.get("error", {}).get("message", r.status_code)}
+    return salida
+
+
 @app.get("/diagnostico/estados")
 def estados_de_citas() -> dict:
     """Estados de cita que usa este centro en Koibox (id, nombre y cuántas citas), para
