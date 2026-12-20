@@ -151,7 +151,12 @@ async function cargarGastosControl() {
       ${r.facturas.map((f) => { const [txt, cl] = PAGO[f.pago]; return `<tr class="editable" data-factura="${f.id}"><td>${f.fecha ? fechaCorta(f.fecha) : ""}</td><td>${esc(f.proveedor)}${f.estado !== "confirmada" ? ` <span class="ct-origen aviso">por revisar</span>` : ""}</td>
         <td>${esc(f.numero)}</td><td>${esc(f.categoria_nombre)}</td><td class="num">${euros(f.base)}</td><td class="num">${euros(f.iva)}</td><td class="num">${euros(f.total)}</td>
         <td><span class="ct-origen ${cl === "ok" ? "" : "aviso"}">${txt}</span></td><td>${esc(f.origen)}</td></tr>`; }).join("")}</tbody></table></div>`
-      : `<p class="vacio">No hay facturas en este periodo. Sube documentos al Buzón o escanea una factura en Catálogo › Productos.</p>`}`;
+      : `<p class="vacio">No hay facturas en este periodo. Sube documentos al Buzón o escanea una factura en Catálogo › Productos.</p>`}
+    ${(r.nominas?.filas || []).length ? `<h4>Nóminas del personal · <b>${euros(r.nominas.total)}</b></h4>
+      <p class="nota">Una fila por empleada y mes (sueldo bruto + Seguridad Social de la empresa). No entra en los totales de facturas de arriba. El importe se pone en Personal; el PDF viene del Buzón.</p>
+      <div class="fa-tabla"><table class="tabla ct-lista"><thead><tr><th>Mes</th><th>Empleada</th><th>Concepto</th><th class="num">Bruto</th><th class="num">SS empresa</th><th class="num">Coste</th></tr></thead><tbody>
+      ${r.nominas.filas.map((n) => `<tr><td>${esc(n.mes)}</td><td>${esc(n.nombre)}</td><td>Nómina${n.tiene_documento ? " 📄" : ""}</td>
+        ${n.sin_importe ? `<td class="num" colspan="3"><span class="ct-origen aviso">sin importe: ponlo en Personal</span></td>` : `<td class="num">${euros(n.bruto)}</td><td class="num">${euros(n.ss_empresa)}</td><td class="num">${euros(n.coste)}</td>`}</tr>`).join("")}</tbody></table></div>` : ""}`;
   $$(".bf-vistas button", caja).forEach((b) => b.addEventListener("click", () => { ct.vista = b.dataset.vista; cargarGastosControl(); }));
   $(".ct-ant", caja).addEventListener("click", () => moverPeriodo(cab, -1));
   $(".ct-sig", caja).addEventListener("click", () => moverPeriodo(cab, 1));

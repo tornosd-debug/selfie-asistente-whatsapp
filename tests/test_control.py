@@ -72,3 +72,16 @@ def test_control_gastos_lista_facturas_con_su_pago(cliente_api):
     assert por["Luz"]["pago"] == "banco" and por["Luz"]["categoria_nombre"] == "Luz, agua, teléfono e internet" and por["Luz"]["iva"] == 21.0
     assert por["X"]["estado"] == "borrador" and por["X"]["pago"] == "sin_cargo" and por["Luz"]["origen"] == "escáner"
     assert r["totales"] == {"base": 100.0, "iva": 21.0, "total": 121.0, "por_revisar": 1}
+
+
+def test_gastos_lista_las_nominas_por_empleada(cliente_api):
+    from sqlalchemy import select
+    from app.nucleo.modelos import NominaMes, Profesional
+    _, n, c = cliente_api
+    n.sync.profesionales()
+    with n.sesiones() as s:
+        p = s.scalars(select(Profesional)).first()
+        s.add(NominaMes(profesional_id=p.id, mes="2026-12", bruto=Decimal("1200"), ss_empresa=Decimal("360")))
+        s.commit()
+    r = c.get("/api/v1/control/gastos?vista=mes&fecha=2026-12-15", headers=ADMIN).json()
+    assert r["nominas"]["total"] == 1560.0 and r["nominas"]["filas"][0]["coste"] == 1560.0
