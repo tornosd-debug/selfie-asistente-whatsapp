@@ -37,8 +37,8 @@ POR_TIPO = {
         "La señal es una cantidad que pagas por adelantado para reservar tu hueco y se descuenta del precio del servicio el día de tu cita.",
         f"Si anulas o cambias la cita con al menos {reglas()['horas']} horas de antelación, te devolvemos la señal completa o la pasamos a la nueva fecha.",
         f"Si anulas con menos de {reglas()['horas']} horas o no te presentas, pierdes la señal: es lo que cuesta mantener reservado tu tiempo y el de la profesional, que ya no podemos ofrecer a otra clienta. No se te cobra nada más.",
-        "Si somos nosotras quienes anulamos la cita, te devolvemos la señal y además otra cantidad igual (el doble), o la pasamos a la fecha que prefieras.",
-        "Ninguna de las dos partes pierde nada por causa de fuerza mayor (enfermedad grave o accidente justificados, cierre por causa ajena, etc.): en ese caso se devuelve la señal sencilla o se cambia la fecha, tanto si no puedes venir tú como si no podemos atenderte nosotras.",
+        "Si somos nosotras quienes anulamos la cita, te ofrecemos otra fecha y realizamos el servicio completo, con la señal ya pagada. Si ninguna fecha te viene bien, te devolvemos la señal y además otra cantidad igual (el doble).",
+        "En caso de fuerza mayor (enfermedad grave o accidente justificados, cierre por causa ajena, etc.), ya sea tuya o nuestra, nadie pierde nada: la señal se mantiene y el servicio se realiza completo en otra fecha.",
     ],
     "bono": [
         "Tienes 14 días naturales desde la compra para desistir y recibir el importe íntegro, siempre que no hayas usado ninguna sesión.",
