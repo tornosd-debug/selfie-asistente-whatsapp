@@ -117,6 +117,9 @@ async def equipo_sin_cache_vieja(request: Request, call_next):
     respuesta = await call_next(request)
     if request.url.path.startswith(("/equipo/", "/reservar/")):
         respuesta.headers["Cache-Control"] = "no-cache"
+    # Mientras la web nueva se sirva desde la dirección de Railway, que no la indexe Google (duplicaría selfie-beauty.com)
+    if request.url.hostname and request.url.hostname.endswith(".railway.app"):
+        respuesta.headers.setdefault("X-Robots-Tag", "noindex")
     return respuesta
 
 # Mismo mensaje que la respuesta rápida "audiosyllamadas" del equipo
@@ -570,3 +573,9 @@ def procesar(m: dict) -> None:
                                texto=texto, id_externo=wamid)
     except Exception:
         log.exception("Error procesando el mensaje %s", m.get("id"))
+
+
+# Web pública (estática, generada con web/build.py). Va la última: lo que no es de la app se sirve desde aquí.
+_WEB = os.path.join(os.path.dirname(os.path.dirname(__file__)), "web", "site")
+if os.path.isdir(_WEB):
+    app.mount("/", StaticFiles(directory=_WEB, html=True), name="web")

@@ -4,6 +4,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY estilo ./estilo
+COPY web/site ./web/site
 ENV TZ=Europe/Madrid
 EXPOSE 8000
 # Railway y otros proveedores indican el puerto en $PORT

@@ -57,7 +57,7 @@ async function mkInicio(caja) {
     ["cumple", "Cumpleaños", "listo", "Felicitación por WhatsApp con el botón verde."],
     ["tarjetas", "Tarjeta regalo", "listo", r.tarjetas_vivas ? `${r.tarjetas_vivas} activas · ${euros(r.saldo_tarjetas)} por gastar.` : "Código, saldo y canjes. Venta online: falta el TPV."],
     ["instagram", "Instagram", ig ? "listo" : "cuenta", ig ? `${ig} conversaciones en el Chat.` : "Falta conectar la cuenta de Instagram a Meta."],
-    ["web", "Página web", "pendiente", "Rediseño en marcha, a la espera de tus decisiones."],
+    ["web", "Página web", "listo", "Web nueva publicada. Falta apuntar el dominio selfie-beauty.com."],
     ["app", "App clientes", "pendiente", "Puntos, invitar amigas y reservar. Después de la web."],
   ].filter((t) => !t[4] || esAdminMk());
   const ETQ = { listo: "Listo", falta: "Falta un dato", cuenta: "Necesita tu cuenta", pendiente: "Más adelante" };
@@ -366,11 +366,12 @@ async function mkInstagram(caja) {
 }
 
 function mkWeb(caja) {
+  const nueva = location.origin + "/";
   caja.innerHTML = `<div class="tarjeta mk-info">
-    <p><span class="mk-estado mk-pendiente">En pausa</span></p>
-    <p>La web nueva está diseñada en prototipo y espera tus decisiones: los precios buenos, la reserva propia o el enlace de Koibox, la tarjeta regalo online y si salen los nombres del equipo.</p>
-    <p><a href="https://selfie-beauty.com" target="_blank" rel="noopener">Web actual</a> · <a href="https://claude.ai/artifact/LSyzhmmwn4cDTWG5KK2AD5" target="_blank" rel="noopener">Prototipo de la nueva</a></p>
-    <p class="nota">Cuando esté, el chat de la web entrará también en el Chat de OlivIA.</p>
+    <p><span class="mk-estado mk-listo">Publicada</span></p>
+    <p>La web nueva ya está en línea. Cuando el dominio selfie-beauty.com apunte aquí, sustituirá a la actual.</p>
+    <p><a href="${nueva}" target="_blank" rel="noopener">Web nueva</a> · <a href="https://selfie-beauty.com" target="_blank" rel="noopener">Web actual</a></p>
+    <p class="nota">Cuando el dominio esté cambiado, el chat de la web entrará también en el Chat de OlivIA.</p>
   </div>`;
 }
 

@@ -238,3 +238,15 @@ def test_consentimiento_por_equipo_cubre_sus_servicios(preparado):
     assert r["recursos"] == [] and r["version"] == 1
     agenda = c.get("/api/v1/citas", params={"desde": MANANA}, headers=ADMIN).json()
     assert agenda[0]["avisos"] is None
+
+
+def test_web_publica_se_sirve_en_la_raiz():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    c = TestClient(app)
+    r = c.get("/")
+    assert r.status_code == 200 and "Selfie Beauty" in r.text
+    assert c.get("/tarifas/").status_code == 200
+    assert c.get("/salud").status_code == 200  # la app sigue por delante de la web
+    assert c.get("/no-existe-xyz/").status_code == 404
