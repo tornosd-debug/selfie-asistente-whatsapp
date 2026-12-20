@@ -30,8 +30,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import condiciones_pago
-from .api import Quien, nucleo_actual, quien, sesion
-from .modelos import Clienta, PagoRedsys
+from .api import Quien, nucleo_actual, quien, sesion, solo_admin
+from .modelos import Clienta, PagoRedsys, Servicio
 
 try:  # cryptography ≥ 43 movió 3DES a «decrepit»
     from cryptography.hazmat.decrepit.ciphers.algorithms import TripleDES
@@ -127,13 +127,24 @@ class PagoIn(BaseModel):
 def _ver(p: PagoRedsys, cfg: Config) -> dict:
     return {"id": p.id, "importe": p.importe_cent / 100, "concepto": p.concepto, "tipo": p.tipo, "estado": p.estado,
             "clienta_id": p.clienta_id, "entorno": p.entorno, "creado": p.creado.isoformat(),
-            "pagado_en": p.pagado_en.isoformat() if p.pagado_en else None, "enlace": f"{cfg.url_publica}/pagar/{p.token}"}
+            "pagado_en": p.pagado_en.isoformat() if p.pagado_en else None,
+            "excepcion": p.excepcion, "excepcion_motivo": p.excepcion_motivo, "excepcion_por": p.excepcion_por, "enlace": f"{cfg.url_publica}/pagar/{p.token}"}
 
 
 @router.get("/api/v1/pagos/estado")
 def estado(_: Quien = Depends(quien)) -> dict:
     c = Config()
     return {"configurado": c.lista, "entorno": c.entorno, "terminal": c.terminal}
+
+
+@router.get("/api/v1/pagos/senal")
+def senal(servicio_id: int, _: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
+    """Señal que corresponde a un servicio según la regla (porcentaje del precio en tratamientos largos)."""
+    sv = s.get(Servicio, servicio_id)
+    if sv is None:
+        raise HTTPException(404, "No existe ese servicio")
+    return {"servicio": sv.nombre, "precio": float(sv.precio), "duracion_min": sv.duracion_min,
+            "senal": condiciones_pago.senal_cent(sv.precio, sv.duracion_min) / 100, "regla": condiciones_pago.reglas()}
 
 
 @router.post("/api/v1/pagos", status_code=201)
@@ -154,6 +165,26 @@ def crear(datos: PagoIn, q: Quien = Depends(quien), s: Session = Depends(sesion)
     p.pedido = f"{p.id:012d}"
     s.commit()
     return _ver(p, cfg)
+
+
+class ExcepcionIn(BaseModel):
+    accion: str = Field(pattern="^(devolver|conservar_credito)$")
+    motivo: str = Field(min_length=3, max_length=300)
+
+
+@router.post("/api/v1/pagos/{pago_id}/excepcion")
+def excepcion(pago_id: int, datos: ExcepcionIn, q: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+    """Excepción manual a la cláusula (p. ej. enfermedad justificada): devolver la señal o dejarla como crédito para otra fecha.
+    Solo anota la decisión y quién la tomó; la devolución del dinero se hace en el panel de Redsys."""
+    p = s.get(PagoRedsys, pago_id)
+    if p is None:
+        raise HTTPException(404, "No existe ese pago")
+    if p.estado != "pagado":
+        raise HTTPException(409, "Solo se pueden hacer excepciones sobre pagos ya cobrados")
+    p.excepcion, p.excepcion_motivo = datos.accion, datos.motivo.strip()
+    p.excepcion_por, p.excepcion_en = q.nombre, datetime.now(timezone.utc)
+    s.commit()
+    return _ver(p, Config())
 
 
 @router.get("/api/v1/pagos")

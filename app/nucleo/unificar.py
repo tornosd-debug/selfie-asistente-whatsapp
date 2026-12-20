@@ -148,3 +148,24 @@ def reparar_ocultados_de_mas(s: Session) -> int:
                 n += 1
     s.add(Sincronizacion(tipo="reparar_unificar_101", ok=True, elementos=n))
     return n
+
+
+# Pedido de david (2026-12-20): los de 10 min de Lifting y Permanente de pestaña desaparecen; quedan los de 40 y 50 min
+SUELTOS_DE_PESTANAS_A_RETIRAR = ("lifting de pestana", "lifting + tinte pestana", "permanente pestana",
+                                 "permanente pestana + tinte")
+
+
+def retirar_pestanas_de_10_min(s: Session) -> int:
+    """Una sola vez: da de baja los Lifting y Permanente de pestaña de 10 min, que duplican a los de 40-70 min."""
+    from .modelos import Sincronizacion
+
+    if s.scalar(select(Sincronizacion.id).where(Sincronizacion.tipo == "retirar_pestanas_10").limit(1)):
+        return 0
+    n = 0
+    for x in s.scalars(select(Servicio).where(Servicio.activo.is_(True), Servicio.duracion_min == 10)):
+        if _clave(x.nombre) in SUELTOS_DE_PESTANAS_A_RETIRAR:
+            x.activo = x.online = False
+            x.gestion_local = True
+            n += 1
+    s.add(Sincronizacion(tipo="retirar_pestanas_10", ok=True, elementos=n))
+    return n

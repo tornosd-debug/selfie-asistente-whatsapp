@@ -40,6 +40,16 @@ def _f(v):
     return None if pd.isna(v) else pd.Timestamp(v).date().isoformat()
 
 
+def _anio(r):
+    """El nº de ticket se repite cada año: el año forma parte de su identidad."""
+    v = r["Año ticket"] if not pd.isna(r["Año ticket"]) else r["Año factura"]
+    return None if pd.isna(v) else int(v)
+
+
+def _h(v):
+    return None if pd.isna(v) else str(v)[:8]
+
+
 def tickets(ruta: str) -> tuple[list[dict], list[dict], dict]:
     t = pd.read_excel(ruta, sheet_name=0)
     p = pd.read_excel(ruta, sheet_name=1)
@@ -48,14 +58,14 @@ def tickets(ruta: str) -> tuple[list[dict], list[dict], dict]:
     t = t.assign(_id=t["Nº Ticket completo"].fillna(t["Nº Factura completo"]))
     p = p.assign(_id=p["Nº Ticket completo"].fillna(p["Nº Factura completo"]))
     t, p = t[t["_id"].notna()], p[p["_id"].notna()]
-    lineas = [dict(ticket=str(r["_id"]), fecha=_f(r["Fecha"]),
+    lineas = [dict(ticket=str(r["_id"]), anio=_anio(r), fecha=_f(r["Fecha"]), hora=_h(r["Hora"]),
                    cliente=None if pd.isna(r["ID Cliente"]) else int(r["ID Cliente"]), familia=_txt(r["Familia"]),
                    producto=_txt(r["Producto"]), tipo=_txt(r["Tipo3"]), unidades=_n(r["Unidades"]),
                    total=float(r["Total"]), base=_n(r["Base Imponible"]), iva=_n(r["IVA"]),
                    vendedor=_txt(r["Vendedor"]), profesional=_txt(r["Profesional"]),
                    sesion=None if pd.isna(r["Sesión"]) else int(r["Sesión"]), rect=_txt(r["Tipo2"]) == "SR")
               for _, r in t.iterrows()]
-    pagos = [dict(ticket=str(r["_id"]), fecha=_f(r["Fecha"]),
+    pagos = [dict(ticket=str(r["_id"]), anio=_anio(r), fecha=_f(r["Fecha"]),
                   cliente=None if pd.isna(r["ID Cliente"]) else int(r["ID Cliente"]),
                   forma=_txt(r["Forma de pago"]), total=float(r["Total"])) for _, r in p.iterrows()]
     base = t.dropna(subset=["ID Cliente"]).drop_duplicates("ID Cliente")
