@@ -53,11 +53,16 @@ def _credenciales() -> dict | None:
     crudo = os.environ.get("GOOGLE_SHEETS_CREDENCIALES", "").strip()
     if not crudo:
         return None
+    crudo = crudo.strip().strip("'\"") if crudo[:1] in "'\"" and crudo[-1:] == crudo[:1] else crudo
     try:
-        d = json.loads(crudo)
-    except ValueError:
+        d = json.loads(crudo, strict=False)  # Railway puede dejar saltos de línea reales dentro de la clave privada
+    except ValueError as e:
+        _ultimo["error"] = f"GOOGLE_SHEETS_CREDENCIALES no es un JSON válido ({e})"[:300]
         return None
-    return d if d.get("client_email") and d.get("private_key") else None
+    if not (isinstance(d, dict) and d.get("client_email") and d.get("private_key")):
+        _ultimo["error"] = "GOOGLE_SHEETS_CREDENCIALES no trae client_email y private_key"
+        return None
+    return d
 
 
 def _hoja() -> tuple[str, str]:
@@ -156,6 +161,8 @@ def sincronizar(s: Session, forzar: bool = False) -> dict:
 
 def ciclo_en_segundo_plano(n: Nucleo) -> None:
     if _credenciales() is None:
+        if os.environ.get("GOOGLE_SHEETS_CREDENCIALES", "").strip():
+            log.warning("Hoja de facturas: %s", _ultimo["error"])
         return
     try:
         with n.sesiones() as s:

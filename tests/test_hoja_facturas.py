@@ -88,3 +88,12 @@ def test_error_de_google_se_cuenta_y_se_reintenta(cliente_api, monkeypatch):
     monkeypatch.setattr(hoja, "_post", g.post)
     with n.sesiones() as s:
         assert hoja.sincronizar(s)["cambios"] is True
+
+
+def test_credenciales_con_saltos_de_linea_reales_y_aviso_si_no_son_validas(monkeypatch):
+    pem = clave_pem()
+    crudo = '{"client_email": "sa@p.iam.gserviceaccount.com", "private_key": "' + pem + '"}'  # saltos reales dentro del texto
+    monkeypatch.setenv("GOOGLE_SHEETS_CREDENCIALES", crudo)
+    assert hoja._credenciales()["private_key"] == pem
+    monkeypatch.setenv("GOOGLE_SHEETS_CREDENCIALES", "{no es json")
+    assert hoja._credenciales() is None and "JSON" in hoja._ultimo["error"]
