@@ -324,6 +324,46 @@ def diagnostico(waba: str | None = None) -> dict:
 
 
 _ULTIMOS_ESTADOS: list[dict] = []
+_AVISOS_RECIBIDOS: list[dict] = []  # últimos avisos de Meta al /webhook (objeto y si la firma era válida); se pierde al reiniciar
+
+
+@app.get("/diagnostico/instagram")
+def diagnostico_instagram() -> dict:
+    """Por qué no llegan los mensajes de Instagram: variables, token, suscripción de la página y avisos recibidos.
+    Solo lectura, sin mostrar claves."""
+    version = os.environ.get("GRAPH_API_VERSION", Settings.graph_api_version)
+    token = os.environ.get("IG_TOKEN", "").strip()
+    host = os.environ.get("IG_HOST", "").strip() or "graph.facebook.com"
+    pagina = os.environ.get("IG_PAGE_ID", "").strip()
+    cuenta = os.environ.get("IG_CUENTA_ID", "").strip()
+    envio = os.environ.get("IG_ENVIO_ID", "").strip()
+    salida: dict = {"variables": {"IG_TOKEN": bool(token), "IG_HOST": host, "IG_PAGE_ID": pagina or None,
+                                  "IG_CUENTA_ID": cuenta or None, "IG_ENVIO_ID": envio or None},
+                    "avisos_recibidos": _AVISOS_RECIBIDOS[-15:]}
+    if not token:
+        return salida
+    cab = {"Authorization": f"Bearer {token}"}
+
+    def get(ruta: str, **params) -> dict:
+        try:
+            r = httpx.get(f"https://{host}/{version}/{ruta}", params=params, headers=cab, timeout=15)
+            d = r.json()
+            return d if r.status_code == 200 else {"error": d.get("error", {}).get("message", r.status_code)}
+        except (httpx.HTTPError, ValueError) as e:
+            return {"error": type(e).__name__}
+
+    app_id, secreto = os.environ.get("META_APP_ID", "4697601910558080").strip(), os.environ.get("WA_APP_SECRET", "").strip()
+    if secreto:
+        d = get("debug_token", input_token=token, access_token=f"{app_id}|{secreto}")
+        info = d.get("data", d)
+        salida["token"] = {k: info.get(k) for k in ("is_valid", "type", "expires_at", "data_access_expires_at",
+                                                    "scopes", "granular_scopes", "error", "app_id") if k in info}
+    if pagina.isdigit():
+        salida["pagina_suscrita"] = get(f"{pagina}/subscribed_apps")
+        salida["pagina"] = get(pagina, fields="name,instagram_business_account")
+    if cuenta.isdigit():
+        salida["cuenta_instagram"] = get(cuenta, fields="username,followers_count")
+    return salida
 
 
 @app.get("/diagnostico/envios")
@@ -477,7 +517,15 @@ def solo_nuestro_numero(payload: dict, phone_number_id: str) -> dict:
 async def recibir(request: Request, tareas: BackgroundTasks) -> dict:
     s, store, _, _ = componentes()
     cuerpo = await request.body()
-    if not firma_valida(s.wa_app_secret, cuerpo, request.headers.get("X-Hub-Signature-256")):
+    firma_ok = firma_valida(s.wa_app_secret, cuerpo, request.headers.get("X-Hub-Signature-256"))
+    try:
+        objeto = str(json.loads(cuerpo).get("object", "?"))
+    except ValueError:
+        objeto = "?"
+    _AVISOS_RECIBIDOS.append({"cuando": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                              "objeto": objeto, "firma_ok": firma_ok})
+    del _AVISOS_RECIBIDOS[:-30]
+    if not firma_ok:
         raise HTTPException(status_code=401)
     crudo = json.loads(cuerpo)
     if crudo.get("object") == "instagram":
