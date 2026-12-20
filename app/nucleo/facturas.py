@@ -382,7 +382,7 @@ def leer(archivos: list[UploadFile] = File(...), q: Quien = Depends(permiso("doc
 
 
 @router.get("")
-def listar(estado: str = "", _: Quien = Depends(permiso("documentos")), s: Session = Depends(sesion)) -> list[dict]:
+def listar(estado: str = "", _: Quien = Depends(permiso("documentos_ver")), s: Session = Depends(sesion)) -> list[dict]:
     q = select(FacturaProveedor).options(selectinload(FacturaProveedor.lineas)).order_by(FacturaProveedor.id.desc()).limit(200)
     if estado:
         q = q.where(FacturaProveedor.estado == estado)
@@ -390,13 +390,13 @@ def listar(estado: str = "", _: Quien = Depends(permiso("documentos")), s: Sessi
 
 
 @router.get("/{factura_id}")
-def ver(factura_id: int, metodo: str = Query(default="medio"), _: Quien = Depends(permiso("documentos")),
+def ver(factura_id: int, metodo: str = Query(default="medio"), _: Quien = Depends(permiso("documentos_ver")),
         s: Session = Depends(sesion)) -> dict:
     return _factura(s, _cargar(s, factura_id), _metodo(metodo))
 
 
 @router.get("/{factura_id}/archivos/{archivo_id}")
-def archivo(factura_id: int, archivo_id: int, _: Quien = Depends(permiso("documentos")), s: Session = Depends(sesion)) -> Response:
+def archivo(factura_id: int, archivo_id: int, _: Quien = Depends(permiso("documentos_ver")), s: Session = Depends(sesion)) -> Response:
     a = s.get(ArchivoFactura, archivo_id)
     if a is None or a.factura_id != factura_id:
         raise HTTPException(404, "No existe")

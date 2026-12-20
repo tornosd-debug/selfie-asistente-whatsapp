@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .api import Quien, sesion, solo_admin
+from .api import Quien, sesion, solo_admin, permiso
 from .beneficio import CATEGORIAS
 from .facturas import _norm
 from .modelos import FacturaProveedor, MovimientoBanco, Profesional, ReglaBanco
@@ -331,13 +331,13 @@ def _sin_cargo(s: Session) -> list[FacturaProveedor]:
 
 
 @router.get("/resumen")
-def resumen(_: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+def resumen(_: Quien = Depends(permiso("banco_ver")), s: Session = Depends(sesion)) -> dict:
     return _resumen(s)
 
 
 @router.get("/movimientos")
 def movimientos(estado: str = Query("pendiente", pattern="^(pendiente|emparejado|sin_factura|no_aplica|todos)$"),
-                mes: str = "", _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> list[dict]:
+                mes: str = "", _: Quien = Depends(permiso("banco_ver")), s: Session = Depends(sesion)) -> list[dict]:
     q = select(MovimientoBanco).order_by(MovimientoBanco.fecha.desc(), MovimientoBanco.id.desc()).limit(1000)
     if estado != "todos":
         q = q.where(MovimientoBanco.estado == estado)
@@ -352,13 +352,13 @@ def movimientos(estado: str = Query("pendiente", pattern="^(pendiente|emparejado
 
 
 @router.get("/facturas-sin-cargo")
-def facturas_sin_cargo(_: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> list[dict]:
+def facturas_sin_cargo(_: Quien = Depends(permiso("banco_ver")), s: Session = Depends(sesion)) -> list[dict]:
     return [{"id": f.id, "proveedor": f.proveedor, "numero": f.numero, "fecha": f.fecha.isoformat() if f.fecha else None,
              "total": _f(f.total)} for f in _sin_cargo(s)]
 
 
 @router.get("/facturas-candidatas")
-def facturas_para_elegir(q: str = "", _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> list[dict]:
+def facturas_para_elegir(q: str = "", _: Quien = Depends(permiso("banco_ver")), s: Session = Depends(sesion)) -> list[dict]:
     """Para unir a mano un cargo cuyo importe no cuadra (pagos en dos plazos, PayPal en otra moneda…)."""
     t = _norm(q)
     return [_sug(f, 0) for f in sorted(_libres(s), key=lambda f: f.fecha or date.min, reverse=True)

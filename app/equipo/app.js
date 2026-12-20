@@ -7,7 +7,7 @@ const $ = (sel, raiz = document) => raiz.querySelector(sel);
 const $$ = (sel, raiz = document) => [...raiz.querySelectorAll(sel)];
 // Qué puede hacer cada perfil lo decide el servidor (permisos.py); aquí solo se oculta lo que rechazaría
 const tienePermiso = (area) => estado.yo?.rol === "admin" || (estado.yo?.permisos || []).includes(area);
-const PERFIL_NOMBRE = { admin: "Propietaria", encargada: "Encargada", recepcion: "Recepción", empleada: "Empleada" };
+const PERFIL_NOMBRE = { admin: "Propietaria", encargada: "Encargada", recepcion: "Recepción", empleada: "Empleada", fiscal: "Fiscal (gestoría)", marketing: "Marketing" };
 
 const estado = {
   yo: null, vista: "bandeja", conversacion: null, conversaciones: [], profesionales: [],
@@ -128,8 +128,9 @@ async function mostrarApp() {
 }
 
 // Apartados del menú → permiso que piden ("@admin" = solo propietaria). Los que no salen son de todo el equipo.
-const VISTA_PERMISO = { bandeja: "bandeja", caja: "caja", marketing: "marketing", cifras: "cifras", buzon: "documentos",
-  facturas: "documentos", banco: "@admin", equipo: "@admin", tickets: "@admin" };
+const VISTA_PERMISO = { bandeja: "bandeja", caja: "caja_ver", marketing: "marketing", cifras: "cifras", buzon: "documentos_ver",
+  facturas: "documentos_ver", banco: "banco_ver", equipo: "@admin", tickets: "tickets_ver", agenda: "operativa", clientas: "operativa",
+  catalogo: "operativa", bonos: "operativa", horarios: "operativa", personal: "operativa" };
 
 function vistaPermitida(vista) {
   const p = VISTA_PERMISO[vista];
@@ -138,13 +139,14 @@ function vistaPermitida(vista) {
 }
 
 function primeraVista() {
-  return ["bandeja", "agenda", "clientas"].find(vistaPermitida) || "agenda";
+  return ["bandeja", "agenda", "clientas", "caja", "cifras", "buzon", "marketing"].find(vistaPermitida) || "agenda";
 }
 
 function aplicarPermisos() {
   // «Configuración»: la propietaria entra a todo; la encargada solo a catálogo, horarios y bonos
   const config = estado.yo.rol === "admin" || tienePermiso("catalogo_editar") || tienePermiso("horarios_editar");
   $("#nav-equipo").hidden = !config;
+  $$("[data-solo-admin]").forEach((b) => { b.hidden = !vistaPermitida(b.dataset.vista); });
   $$(".barra nav button[data-vista], [data-config]").forEach((b) => {
     const v = b.dataset.vista || b.dataset.config;
     b.toggleAttribute("data-bloqueado", !vistaPermitida(v));

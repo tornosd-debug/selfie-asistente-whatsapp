@@ -43,7 +43,7 @@ function error(caja, err) {
     nav.insertBefore(b, antesDe);
   }
   // Los botones de administración se ven cuando se ve «Configuración» (app.js lo decide al entrar)
-  const sincronizar = () => $$("[data-solo-admin]", nav).forEach((b) => { b.hidden = antesDe.hidden; });
+  const sincronizar = () => $$("[data-solo-admin]", nav).forEach((b) => { b.hidden = !(estado.yo && vistaPermitida(b.dataset.vista)); });
   new MutationObserver(sincronizar).observe(antesDe, { attributes: true, attributeFilter: ["hidden"] });
   sincronizar();
   $("#app").insertAdjacentHTML("beforeend", `

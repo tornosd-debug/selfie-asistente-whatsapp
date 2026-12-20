@@ -170,7 +170,7 @@ def ver_gastos(s: Session = Depends(sesion), _: Quien = Depends(permiso("cifras"
 
 
 @router.put("/caja/gastos")
-def guardar_gastos(datos: GastosDatos, s: Session = Depends(sesion), _: Quien = Depends(permiso("cifras"))) -> dict:
+def guardar_gastos(datos: GastosDatos, s: Session = Depends(sesion), _: Quien = Depends(permiso("cifras_editar"))) -> dict:
     if any(not 0 <= d <= 6 for d in datos.dias_abiertos):
         raise HTTPException(422, "Días de la semana del 0 (lunes) al 6 (domingo)")
     a = _ajustes(s)
@@ -421,7 +421,7 @@ def ver_calendario(s: Session = Depends(sesion), _: Quien = Depends(permiso("cif
 
 
 @router.put("/caja/calendario")
-def guardar_calendario(datos: CalendarioDatos, s: Session = Depends(sesion), _: Quien = Depends(permiso("cifras"))) -> dict:
+def guardar_calendario(datos: CalendarioDatos, s: Session = Depends(sesion), _: Quien = Depends(permiso("cifras_editar"))) -> dict:
     if any(bool(d.fecha) == bool(d.mes_dia) for d in datos.dias):
         raise HTTPException(422, "Cada día lleva una fecha o un día del año («12-24»), no las dos cosas")
     for d in s.scalars(select(DiaEspecial)):
