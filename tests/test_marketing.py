@@ -94,3 +94,81 @@ def test_tarjetas_regalo(cliente_api):
     assert t["estado"] == "anulada"
     assert c.post(f"/api/v1/marketing/tarjetas/{t['id']}/canjear", headers=yo, json={"importe": "1"}).status_code == 409
     assert c.post("/api/v1/marketing/tarjetas", headers=yo, json={"importe": "10", "caduca": "2020-01-01"}).status_code == 400
+
+
+# --- Calendario de campañas ------------------------------------------------------------
+
+def _ventas_historicas(n):
+    from decimal import Decimal
+    from app.nucleo.modelos import LineaVenta, Venta
+    zona = timezone.utc
+    with n.sesiones() as s:
+        k = 0
+        for anio in (HOY.year - 1, HOY.year - 2):
+            for mes, cat, concepto, total in [(5, "Facial", "Limpieza facial", 400), (5, "Facial", "Hidratación", 100),
+                                              (5, "Uñas", "Manicura", 200), (2, "Facial", "Limpieza facial", 90),
+                                              (2, "Uñas", "Manicura", 50), (8, "Facial", "Limpieza facial", 300),
+                                              (5, "Regalo", "Tarjeta regalo 50", 999)]:
+                k += 1
+                v = Venta(ticket=f"T{k}", fecha=datetime(anio, mes, 10, 12, tzinfo=zona), total=Decimal(total))
+                v.lineas.append(LineaVenta(concepto=concepto, categoria=cat, total=Decimal(total),
+                                           tipo="tarjeta_regalo" if cat == "Regalo" else "servicio"))
+                s.add(v)
+        s.commit()
+
+
+def test_calendario_propone_con_historico(cliente_api):
+    _, n, c = cliente_api
+    _ventas_historicas(n)
+    crear(c)
+    assert c.get("/api/v1/marketing/campanas", headers=entrar(c)).status_code == 403
+    d = c.get("/api/v1/marketing/campanas", headers=ADMIN).json()
+    claves = {x["clave"] for x in d["por_decidir"] + d["campanas"]}
+    assert d["estacionalidad"] and all(e["media"] > 0 for e in d["estacionalidad"])
+    todas = c.get("/api/v1/marketing/campanas?mes=" + f"{HOY.year + 1}-05", headers=ADMIN).json()["campanas"]
+    madre = [x for x in todas if x["clave"].startswith("madre-")]
+    assert madre and madre[0]["foco"] == "Tarjeta regalo" and "Facial" in madre[0]["motivo"]
+    assert "Tarjeta regalo" not in madre[0]["motivo"].split("vende:")[-1]  # las tarjetas no cuentan como servicio
+    # idempotente: segunda vez no duplica
+    c.get("/api/v1/marketing/campanas", headers=ADMIN)
+    n_total = len([x for x in c.get(f"/api/v1/marketing/campanas?mes={HOY.year + 1}-05", headers=ADMIN).json()["campanas"]
+                   if x["clave"].startswith("madre-")])
+    assert n_total == 1
+    assert claves
+
+
+def test_campana_editar_anuncios_y_web(cliente_api):
+    _, n, c = cliente_api
+    crear(c)
+    r = c.post("/api/v1/marketing/campanas", headers=ADMIN, json={
+        "titulo": "Láser otoño", "inicio": HOY.isoformat(), "fin": (HOY + timedelta(days=5)).isoformat(),
+        "gancho": "Empieza el láser", "oferta": "Bono 6 sesiones", "foco": "Depilación láser", "foto": "depilacion-laser"})
+    assert r.status_code == 201, r.text
+    cid = r.json()["id"]
+    assert c.put(f"/api/v1/marketing/campanas/{cid}", headers=ADMIN, json={"fin": (HOY - timedelta(days=1)).isoformat()}).status_code == 422
+    for formato, tipo in [("feed", "image/jpeg"), ("story", "image/jpeg"), ("cartel", "application/pdf"), ("web", "image/webp")]:
+        a = c.get(f"/api/v1/marketing/campanas/{cid}/anuncio?formato={formato}", headers=ADMIN)
+        assert a.status_code == 200 and a.headers["content-type"] == tipo and len(a.content) > 1000
+    assert c.get(f"/api/v1/marketing/campanas/{cid}/anuncio?formato=otro", headers=ADMIN).status_code == 422
+    assert c.get("/api/v1/publico/promocion").json() == {"activa": False}
+    c.put(f"/api/v1/marketing/campanas/{cid}", headers=ADMIN, json={"web": True})
+    p = c.get("/api/v1/publico/promocion").json()
+    assert p["activa"] and p["titulo"] == "Empieza el láser" and p["oferta"] == "Bono 6 sesiones"
+    b = c.get(f"/api/v1/publico/promocion/banner?id={cid}")
+    assert b.status_code == 200 and b.headers["content-type"] == "image/webp"
+    assert c.get(f"/api/v1/publico/promocion/banner?id={cid + 1}").status_code == 404
+    c.put(f"/api/v1/marketing/campanas/{cid}", headers=ADMIN, json={"estado": "descartada"})
+    assert c.get("/api/v1/publico/promocion").json() == {"activa": False}
+
+
+def test_campana_video(cliente_api):
+    from app.nucleo import anuncios
+    if anuncios._ffmpeg() is None:
+        import pytest
+        pytest.skip("sin ffmpeg")
+    _, n, c = cliente_api
+    crear(c)
+    cid = c.post("/api/v1/marketing/campanas", headers=ADMIN, json={
+        "titulo": "Prueba", "inicio": HOY.isoformat(), "fin": HOY.isoformat()}).json()["id"]
+    v = c.get(f"/api/v1/marketing/campanas/{cid}/video", headers=ADMIN)
+    assert v.status_code == 200 and v.headers["content-type"] == "video/mp4" and v.content[4:8] == b"ftyp"

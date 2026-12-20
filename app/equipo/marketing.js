@@ -4,7 +4,7 @@
 
 const mk = { pestana: "inicio", resumen: null, ajustes: null, tarjeta: null };
 const MK_PESTANAS = [
-  ["inicio", "Resumen"], ["embudo", "Embudo", true], ["resenas", "Reseñas Google"], ["cumple", "Cumpleaños"],
+  ["inicio", "Resumen"], ["campanas", "Campañas"], ["embudo", "Embudo", true], ["resenas", "Reseñas Google"], ["cumple", "Cumpleaños"],
   ["tarjetas", "Tarjeta regalo"], ["instagram", "Instagram"], ["web", "Página web"], ["app", "App clientes"],
 ];
 
@@ -35,7 +35,7 @@ function pestanaMk(id) {
   $$("#vista-marketing [data-mk]").forEach((x) => x.classList.toggle("activa", x.dataset.mk === id));
   const caja = $("#mk-cuerpo");
   caja.innerHTML = `<p class="nota">Cargando…</p>`;
-  ({ inicio: mkInicio, embudo: mkEmbudo, resenas: mkResenas, cumple: mkCumple, tarjetas: mkTarjetas,
+  ({ inicio: mkInicio, campanas: mkCampanas, embudo: mkEmbudo, resenas: mkResenas, cumple: mkCumple, tarjetas: mkTarjetas,
     instagram: mkInstagram, web: mkWeb, app: mkApp }[id] || mkInicio)(caja);
 }
 
@@ -51,6 +51,7 @@ async function mkInicio(caja) {
   mk.resumen = r;
   const ig = r.conversaciones?.instagram || 0;
   const tarjetas = [
+    ["campanas", "Campañas", "listo", "Calendario con lo que conviene anunciar y los anuncios ya hechos."],
     ["embudo", "Embudo", "listo", "Del primer mensaje a la cita, y de cliente nuevo a cliente fiel.", true],
     ["resenas", "Reseñas Google", r.enlace_resenas ? "listo" : "falta",
       r.enlace_resenas ? `${r.resenas_pedidas_30_dias} pedidas en 30 días.` : "Falta pegar el enlace de reseñas de Google."],
@@ -387,4 +388,185 @@ function mkApp(caja) {
     </ul>
     <p class="nota">Va después de la web, porque comparten la reserva y el acceso de cada cliente.</p>
   </div>`;
+}
+
+
+// --- Campañas: calendario, propuestas y anuncios ---------------------------------------------
+
+const MK_FORMATOS = [["feed", "Post (feed)", "image/jpeg", "jpg"], ["story", "Story", "image/jpeg", "jpg"],
+  ["cartel", "Cartel A4 (PDF)", "application/pdf", "pdf"], ["web", "Banner web", "image/webp", "webp"]];
+const MK_ESTADO_CAMP = { propuesta: "Propuesta", aprobada: "Aprobada", descartada: "Descartada" };
+const mkc = { mes: null, datos: null, abierta: null, formato: "feed", urls: {} };
+
+function mkIso(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+
+async function mkCampanas(caja, mes) {
+  mkc.mes = mes || mkc.mes || "";
+  let d;
+  try { d = await api(`/marketing/campanas${mkc.mes ? `?mes=${mkc.mes}` : ""}`); } catch (err) { return error(caja, err); }
+  mkc.datos = d;
+  mkc.mes = d.mes;
+  const [a, m] = d.mes.split("-").map(Number);
+  const primero = new Date(a, m - 1, 1);
+  const huecos = (primero.getDay() + 6) % 7;
+  const dias = new Date(a, m, 0).getDate();
+  const nombreMes = primero.toLocaleDateString("es-ES", { month: "long", year: "numeric" });
+  const celdas = [];
+  for (let i = 0; i < huecos; i++) celdas.push(`<div class="mkc-dia mkc-vacio"></div>`);
+  for (let n = 1; n <= dias; n++) {
+    const f = `${d.mes}-${String(n).padStart(2, "0")}`;
+    const fest = d.dias.filter((x) => x.fecha === f);
+    const camp = d.campanas.filter((c) => c.inicio <= f && c.fin >= f);
+    celdas.push(`<div class="mkc-dia ${f === d.hoy ? "mkc-hoy" : ""}"><b>${n}</b>
+      ${fest.map((x) => `<span class="mkc-fest ${x.tipo === "media" ? "mkc-media" : ""}" title="${esc(x.nombre)}">${esc(x.nombre)}</span>`).join("")}
+      ${camp.slice(0, 3).map((c) => `<button class="mkc-chip mkc-${c.estado} ${c.evento === f ? "mkc-evento" : ""}" data-camp="${c.id}" title="${esc(c.titulo)}">${c.inicio === f || n === 1 ? esc(c.titulo) : "&nbsp;"}</button>`).join("")}</div>`);
+  }
+  const maxIdx = Math.max(1.4, ...d.estacionalidad.map((e) => e.indice));
+  const MES_CORTO = ["", "E", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
+  caja.innerHTML = `
+    <p class="nota">OlivIA propone qué anunciar mirando fechas señaladas, tus festivos y lo que se vendió esos meses en los últimos 3 años. Tú apruebas y compartes: nada se publica solo (salvo el banner de la web si lo marcas).</p>
+    ${d.estacionalidad.length ? `<div class="mkc-estac" title="Ventas medias de cada mes respecto a un mes normal">${d.estacionalidad.map((e) =>
+      `<div class="mkc-barra-mes ${e.mes === m ? "mkc-actual" : ""}" title="${new Date(2000, e.mes - 1).toLocaleDateString("es-ES", { month: "long" })}: ${euros(e.media)} de media (${Math.round(e.indice * 100)} % de un mes normal)">
+        <span style="height:${Math.round(e.indice / maxIdx * 100)}%" class="${e.indice < 0.9 ? "mkc-flojo" : e.indice > 1.1 ? "mkc-fuerte" : ""}"></span><i>${MES_CORTO[e.mes]}</i></div>`).join("")}</div>` : ""}
+    <div class="modulo-cabecera mkc-nav">
+      <button class="secundario" id="mkc-ant">‹</button><h3>${esc(nombreMes)}</h3><button class="secundario" id="mkc-sig">›</button>
+      <button class="secundario" id="mkc-hoy">Hoy</button><button id="mkc-nueva">➕ Campaña propia</button></div>
+    <div class="mkc-cab"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+    <div class="mkc-grid">${celdas.join("")}</div>
+    <div id="mkc-detalle"></div>
+    <h3>Por decidir</h3>
+    ${d.por_decidir.length ? `<div class="mk-tarjetas">${d.por_decidir.map((c) => `<button class="mk-tarjeta" data-camp="${c.id}">
+      <b>${esc(c.titulo)}</b><span class="mk-estado mk-falta">${fechaCorta(c.inicio)} → ${fechaCorta(c.fin)}</span>
+      <span>${esc(c.foco)}</span></button>`).join("")}</div>` : `<p class="nota">No hay propuestas pendientes.</p>`}`;
+  const mover = (delta) => { const x = new Date(a, m - 1 + delta, 1); mkCampanas(caja, mkIso(x).slice(0, 7)); };
+  $("#mkc-ant").addEventListener("click", () => mover(-1));
+  $("#mkc-sig").addEventListener("click", () => mover(1));
+  $("#mkc-hoy").addEventListener("click", () => mkCampanas(caja, d.hoy.slice(0, 7)));
+  $("#mkc-nueva").addEventListener("click", () => mkNuevaCampana(caja));
+  $$("[data-camp]", caja).forEach((x) => x.addEventListener("click", () => {
+    const c = [...d.campanas, ...d.por_decidir].find((y) => String(y.id) === x.dataset.camp);
+    if (c) mkAbrirCampana(caja, c);
+  }));
+  if (mkc.abierta) {
+    const c = [...d.campanas, ...d.por_decidir].find((y) => y.id === mkc.abierta);
+    if (c) mkAbrirCampana(caja, c, false);
+  }
+}
+
+function mkNuevaCampana(caja) {
+  const hoy = mkc.datos.hoy;
+  $("#mkc-detalle").innerHTML = `<form class="tarjeta mk-form" id="mkc-form-nueva"><h3 class="mk-ancho">Campaña propia</h3>
+    <label>Título <input name="titulo" required maxlength="160"></label>
+    <label>Desde <input name="inicio" type="date" value="${hoy}" required></label>
+    <label>Hasta <input name="fin" type="date" value="${hoy}" required></label>
+    <div><button type="submit">Crear</button> <span class="error" id="mkc-err"></span></div></form>`;
+  $("#mkc-form-nueva").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const c = await api("/marketing/campanas", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
+      mkc.abierta = c.id;
+      mkCampanas(caja, c.inicio.slice(0, 7));
+    } catch (err) { $("#mkc-err").textContent = err.message; }
+  });
+  $("#mkc-detalle").scrollIntoView({ behavior: "smooth" });
+}
+
+async function mkBlob(ruta) {
+  const r = await fetch(API + ruta, { headers: { Authorization: `Bearer ${localStorage.getItem("pase")}` } });
+  if (!r.ok) { let m = `Error ${r.status}`; try { m = (await r.json()).detail || m; } catch {} throw new Error(m); }
+  return r.blob();
+}
+
+function mkAbrirCampana(caja, c, desplazar = true) {
+  mkc.abierta = c.id;
+  const cuerpo = $("#mkc-detalle");
+  const tarjetaRegalo = c.foco === "Tarjeta regalo";
+  cuerpo.innerHTML = `<div class="tarjeta mkc-ficha">
+    <div class="mkc-ficha-cab"><h3>${esc(c.titulo)}</h3><span class="mk-estado mk-${c.estado === "aprobada" ? "listo" : c.estado === "propuesta" ? "falta" : "cuenta"}">${MK_ESTADO_CAMP[c.estado]}</span>
+      <button class="secundario" id="mkc-cerrar">✕</button></div>
+    ${c.motivo ? `<p class="nota">💡 ${esc(c.motivo)}</p>` : ""}
+    <div class="mkc-cols">
+      <form id="mkc-form" class="mk-form mkc-form">
+        <label>Desde <input name="inicio" type="date" value="${c.inicio}"></label>
+        <label>Hasta <input name="fin" type="date" value="${c.fin}"></label>
+        <label class="mk-ancho">Titular del anuncio <input name="gancho" maxlength="160" value="${esc(c.gancho)}"></label>
+        <label class="mk-ancho">Subtítulo <input name="subtitulo" maxlength="200" value="${esc(c.subtitulo)}"></label>
+        <label>Qué se anuncia <input name="foco" maxlength="160" value="${esc(c.foco)}"></label>
+        <label>Oferta (la decides tú) <input name="oferta" maxlength="120" value="${esc(c.oferta)}" placeholder="p. ej. 2.ª sesión −20 %"></label>
+        <label>Foto <select name="foto">${mkc.datos.fotos.map((f) => `<option value="${f.clave}" ${f.clave === c.foto ? "selected" : ""}>${esc(f.nombre)}</option>`).join("")}</select></label>
+        <label class="mk-ancho">Texto del post / mensaje <textarea name="texto" rows="7" maxlength="2000">${esc(c.texto)}</textarea></label>
+        <label class="mk-ancho"><span><input type="checkbox" name="web" ${c.web ? "checked" : ""} ${c.estado === "aprobada" ? "" : "disabled"}> Mostrar banner en la web mientras dure (solo aprobada)</span></label>
+        <div class="mk-ancho mkc-botones">
+          <button type="submit" data-estado="${c.estado === "aprobada" ? "aprobada" : "propuesta"}">Guardar y ver anuncio</button>
+          ${c.estado !== "aprobada" ? `<button type="submit" data-estado="aprobada">✅ Aprobar</button>` : `<button type="submit" data-estado="propuesta" class="secundario">Volver a propuesta</button>`}
+          ${c.estado !== "descartada" ? `<button type="submit" data-estado="descartada" class="secundario">Descartar</button>` : ""}
+          <button type="button" class="secundario" id="mkc-ia" title="Cuesta unos céntimos">✨ Redactar con IA</button>
+          <span class="error" id="mkc-err"></span></div>
+      </form>
+      <div class="mkc-vista">
+        <div class="pestanas">${MK_FORMATOS.map(([id, txt]) => `<button class="secundario ${id === mkc.formato ? "activa" : ""}" data-fmt="${id}">${txt}</button>`).join("")}</div>
+        <div id="mkc-img" class="mkc-img nota">Cargando…</div>
+        <div class="mkc-botones" id="mkc-acciones"></div>
+      </div></div></div>`;
+  $("#mkc-cerrar").addEventListener("click", () => { mkc.abierta = null; cuerpo.innerHTML = ""; });
+  $("#mkc-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const datos = Object.fromEntries([...new FormData(f)].filter(([k]) => k !== "web"));
+    datos.web = !!f.web.checked;
+    datos.estado = e.submitter?.dataset.estado || c.estado;
+    try {
+      const nueva = await api(`/marketing/campanas/${c.id}`, { method: "PUT", body: JSON.stringify(datos) });
+      if (nueva.estado === "descartada") { mkc.abierta = null; return mkCampanas(caja, mkc.mes); }
+      await mkCampanas(caja, mkc.mes);
+      if (!mkc.abierta) mkAbrirCampana(caja, nueva);
+    } catch (err) { $("#mkc-err").textContent = err.message; }
+  });
+  $("#mkc-ia").addEventListener("click", async (e) => {
+    e.target.disabled = true; $("#mkc-err").textContent = "Escribiendo…";
+    try {
+      const r = await api(`/marketing/campanas/${c.id}/redactar`, { method: "POST" });
+      const f = $("#mkc-form");
+      f.gancho.value = r.gancho; f.subtitulo.value = r.subtitulo; f.texto.value = r.texto;
+      $("#mkc-err").textContent = "Revisa el texto y pulsa Guardar.";
+    } catch (err) { $("#mkc-err").textContent = err.message; }
+    e.target.disabled = false;
+  });
+  $$("[data-fmt]", cuerpo).forEach((b) => b.addEventListener("click", () => { mkc.formato = b.dataset.fmt; mkAbrirCampana(caja, c, false); }));
+  mkPintarAnuncio(c);
+  if (desplazar) cuerpo.scrollIntoView({ behavior: "smooth" });
+}
+
+async function mkPintarAnuncio(c) {
+  const [, nombre, tipo, ext] = MK_FORMATOS.find((f) => f[0] === mkc.formato);
+  const caja = $("#mkc-img"), acc = $("#mkc-acciones");
+  try {
+    const blob = await mkBlob(`/marketing/campanas/${c.id}/anuncio?formato=${mkc.formato}`);
+    const url = URL.createObjectURL(blob);
+    caja.classList.remove("nota");
+    caja.innerHTML = tipo === "application/pdf" ? `<iframe src="${url}" title="${nombre}"></iframe>` : `<img src="${url}" alt="${nombre}">`;
+    const archivo = new File([blob], `${c.clave}-${mkc.formato}.${ext}`, { type: tipo });
+    acc.innerHTML = `<a class="boton" href="${url}" download="${archivo.name}">⬇ Descargar</a>
+      ${navigator.canShare?.({ files: [archivo] }) ? `<button id="mkc-compartir" class="secundario">📲 Compartir (WhatsApp, Instagram…)</button>` : ""}
+      <button id="mkc-video" class="secundario">🎬 Vídeo (story / reel)</button>
+      <button id="mkc-copiar" class="secundario">📋 Copiar texto</button>
+      <a class="boton secundario" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(c.texto)}">Texto por WhatsApp</a>
+      <span class="nota" id="mkc-nota"></span>`;
+    $("#mkc-compartir")?.addEventListener("click", () => navigator.share({ files: [archivo], text: c.texto }).catch(() => {}));
+    $("#mkc-copiar").addEventListener("click", () => navigator.clipboard.writeText(c.texto).then(() => { $("#mkc-nota").textContent = "Texto copiado."; }));
+    $("#mkc-video").addEventListener("click", async (e) => {
+      e.target.disabled = true; $("#mkc-nota").textContent = "Creando el vídeo (unos segundos)…";
+      try {
+        const v = await mkBlob(`/marketing/campanas/${c.id}/video`);
+        const vurl = URL.createObjectURL(v);
+        caja.innerHTML = `<video src="${vurl}" controls playsinline autoplay muted loop></video>`;
+        const vf = new File([v], `${c.clave}.mp4`, { type: "video/mp4" });
+        acc.insertAdjacentHTML("afterbegin", `<a class="boton" href="${vurl}" download="${vf.name}">⬇ Descargar vídeo</a>
+          ${navigator.canShare?.({ files: [vf] }) ? `<button id="mkc-compvideo" class="secundario">📲 Compartir vídeo</button>` : ""}`);
+        $("#mkc-compvideo")?.addEventListener("click", () => navigator.share({ files: [vf], text: c.texto }).catch(() => {}));
+        $("#mkc-nota").textContent = "";
+      } catch (err) { $("#mkc-nota").textContent = err.message; }
+      e.target.disabled = false;
+    });
+  } catch (err) { caja.textContent = err.message; }
 }
