@@ -66,7 +66,7 @@ function entrar(aviso = "") {
       S.pase = r.pase; S.fichas = r.fichas;
       sessionStorage.setItem("clienta-pase", r.pase);
       localStorage.setItem("clienta-tel", tel.value);
-      if (r.fichas.length === 1) { S.ficha = r.fichas[0].id; cargar(); } else elegirFicha();
+      if (r.fichas.length === 1) { S.ficha = r.fichas[0].id; inicio(); } else elegirFicha();
     } catch (e) { msg.className = "error"; msg.textContent = e.message; }
     ir.disabled = false;
   });
@@ -75,8 +75,12 @@ function entrar(aviso = "") {
 function elegirFicha() {
   app.replaceChildren(el("h1", {}, "¿Quién eres?"), el("p", { class: "nota" }, "Este móvil está en varias fichas."),
     el("div", { class: "opciones" }, S.fichas.map((f) => el("button", { class: "opcion", type: "button",
-      onclick: () => { S.ficha = f.id; cargar(); } }, f.nombre || "Sin nombre"))));
+      onclick: () => { S.ficha = f.id; inicio(); } }, f.nombre || "Sin nombre"))));
 }
+
+// La pestaña del menú inferior decide qué se ve: «Mis citas» (#citas) o «Mi cuenta» (#cuenta)
+function inicio() { if (location.hash === "#cuenta") perfilVista(); else cargar(); }
+window.addEventListener("hashchange", () => { if (S.ficha) inicio(); });
 
 // Lista
 async function cargar(aviso = "") {
@@ -102,7 +106,7 @@ function lista(aviso = "") {
     aviso ? el("p", { class: "nota", role: "status", style: "color:var(--ok)" }, aviso) : null,
     tarjetas.length ? tarjetas : el("div", { class: "tarjeta" }, el("p", {}, "No tienes citas próximas."),
       el("a", { class: "boton", href: "./", style: "display:inline-block;text-decoration:none" }, "Reservar cita")),
-    S.extras, el("button", { class: "boton sec", type: "button", onclick: perfilVista }, "Mis datos y privacidad"),
+    S.extras, el("button", { class: "boton sec", type: "button", onclick: () => { location.hash = "#cuenta"; } }, "Mis datos y privacidad"),
     el("br"), el("button", { class: "salir", type: "button", onclick: salir }, "Salir")].flat().filter(Boolean));
   if (!S.extrasCargados) cargarExtras();
 }
@@ -249,6 +253,7 @@ async function registro() {
         fecha_nacimiento: nac.value, acepta_privacidad: true, acepta_publicidad: pub.checked, web: trampa.value }) });
       S.pase = r.pase; S.fichas = r.fichas; S.ficha = r.fichas[0].id;
       sessionStorage.setItem("clienta-pase", r.pase); localStorage.setItem("clienta-tel", tel.value);
+      history.replaceState(null, "", "#citas");
       cargar("¡Cuenta creada! Ya puedes reservar cuando quieras.");
     } catch (e) { msg.textContent = e.message; }
     crear.disabled = false;
@@ -260,7 +265,7 @@ async function perfilVista(aviso = "") {
   app.replaceChildren(el("p", { class: "nota" }, "Cargando tus datos…"));
   let p;
   try { p = await api(`/perfil?ficha=${S.ficha}`); }
-  catch (e) { app.replaceChildren(el("p", { class: "error" }, e.message), el("button", { class: "boton sec", onclick: () => cargar() }, "Volver")); return; }
+  catch (e) { app.replaceChildren(el("p", { class: "error" }, e.message), el("button", { class: "boton sec", onclick: () => { location.hash = "#citas"; } }, "Volver")); return; }
   const campo = (etiqueta, nombre, valor, extra = {}) => { const i = el("input", { name: nombre, value: valor || "", ...extra }); return [el("label", { class: "campo" }, etiqueta, i), i]; };
   const [lNom, nom] = campo("Nombre", "nombre", p.nombre, { maxlength: "60" });
   const [lA1, a1] = campo("Primer apellido", "apellido1", p.apellido1, { maxlength: "60" });
@@ -300,7 +305,7 @@ async function perfilVista(aviso = "") {
     try { estado.className = "nota"; estado.textContent = (await post("/solicitud-privacidad", { ficha: S.ficha, tipo })).mensaje; }
     catch (e) { estado.className = "error"; estado.textContent = e.message; ev.currentTarget.disabled = false; }
   } }, texto);
-  app.replaceChildren(el("button", { class: "atras", type: "button", onclick: () => cargar() }, "‹ Volver"), el("h1", {}, "Mis datos"), form,
+  app.replaceChildren(el("button", { class: "atras", type: "button", onclick: () => { location.hash = "#citas"; } }, "‹ Volver"), el("h1", {}, "Mis datos"), form,
     el("h2", {}, "Privacidad"),
     el("p", { class: "nota" }, "Tienes derecho a recibir una copia de tus datos, a pedir que se borren o a limitar su uso. Algunos datos (facturas, consentimientos firmados y datos de salud) debemos conservarlos por ley durante un tiempo."),
     el("div", { class: "acciones" }, descargar, pedirX("datos_salud", "Recibir mis datos de salud y DNI"),
@@ -309,6 +314,6 @@ async function perfilVista(aviso = "") {
 
 // Con pase guardado se pide entrar de nuevo la primera vez (las fichas no se guardan en el navegador).
 if (S.pase) {
-  api("/fichas").then((r) => { S.fichas = r.fichas; if (r.fichas.length === 1) { S.ficha = r.fichas[0].id; cargar(); } else elegirFicha(); })
+  api("/fichas").then((r) => { S.fichas = r.fichas; if (r.fichas.length === 1) { S.ficha = r.fichas[0].id; inicio(); } else elegirFicha(); })
     .catch(() => entrar());
 } else entrar();
