@@ -45,7 +45,10 @@ TIPOS_SOLICITUD = {
 
 @router.get("/info")
 def info() -> dict:
-    return {"privacidad_url": reservas._url_privacidad()}
+    import os
+    return {"privacidad_url": reservas._url_privacidad(),
+            "whatsapp_enlace": "https://wa.me/" + os.environ.get("RESERVA_WA_NUMERO", "34954709934").strip()
+                               + "?text=Quiero%20entrar"}
 
 
 class Telefono(BaseModel):

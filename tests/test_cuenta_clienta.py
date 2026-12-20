@@ -95,3 +95,21 @@ def test_descargar_datos_y_solicitud_de_borrado(entorno):  # noqa: F811
     with n.sesiones() as s:
         t = s.query(Tarea).filter(Tarea.tipo == "privacidad_borrar").all()
         assert len(t) == 1 and "ya no vengo" in t[0].titulo
+
+
+def test_codigo_por_mensaje_vale_para_entrar():
+    c, ag = _cuenta()
+    assert reservas.es_peticion_de_codigo("Quiero entrar") and reservas.es_peticion_de_codigo(" quiero  entrar. ".replace("  ", " "))
+    assert not reservas.es_peticion_de_codigo("quiero entrar a las 5")
+    codigo = reservas.codigo_por_mensaje("34600112233")
+    from fastapi import HTTPException
+    import pytest
+    with pytest.raises(HTTPException):  # otro seguido, no
+        reservas.codigo_por_mensaje("34600112233")
+    r = c.post("/api/clienta/entrar", json={"telefono": TEL, "codigo": codigo})
+    assert r.status_code == 200 and r.json()["pase"]
+
+
+def test_info_da_el_enlace_de_whatsapp():
+    c, _ = _cuenta()
+    assert c.get("/api/clienta/info").json()["whatsapp_enlace"].endswith("?text=Quiero%20entrar")
