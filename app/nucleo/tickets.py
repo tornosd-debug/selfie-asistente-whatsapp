@@ -539,7 +539,7 @@ def usar_sesion(bono_id: int, datos: SesionBono, q: Quien = Depends(quien), s: S
 
 # --- Consultas, ticket imprimible, ajustes ------------------------------------------------------
 
-@router.get("/tickets/estado", dependencies=[Depends(permiso("cobrar"))])
+@router.get("/tickets/estado", dependencies=[Depends(permiso("tickets_ver"))])
 def estado(q: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
     a = s.get(AjustesTickets, 1) or _vacios()
     ultimo = s.scalar(select(TicketPropio).order_by(TicketPropio.id.desc()).limit(1))
@@ -597,7 +597,7 @@ def cambiar_ajustes(datos: AjustesNuevos, q: Quien = Depends(solo_admin), s: Ses
     return estado(q, s)
 
 
-@router.get("/tickets", dependencies=[Depends(permiso("cobrar"))])
+@router.get("/tickets", dependencies=[Depends(permiso("tickets_ver"))])
 def listar(desde: date | None = None, hasta: date | None = None, pagina: int = Query(1, ge=1),
            s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     hoy = datetime.now(ZONA).date()
@@ -608,7 +608,7 @@ def listar(desde: date | None = None, hasta: date | None = None, pagina: int = Q
     return {"total": total, "tickets": [_ticket_json(t, completo=False) for t in filas]}
 
 
-@router.get("/tickets/venta/{venta_id}", dependencies=[Depends(permiso("cobrar"))])
+@router.get("/tickets/venta/{venta_id}", dependencies=[Depends(permiso("tickets_ver"))])
 def de_venta(venta_id: int, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     t = s.scalar(select(TicketPropio).where(TicketPropio.venta_id == venta_id))
     if t is None:
@@ -618,7 +618,7 @@ def de_venta(venta_id: int, s: Session = Depends(sesion), _: Quien = Depends(qui
     return d
 
 
-@router.get("/tickets/{ticket_id}", dependencies=[Depends(permiso("cobrar"))])
+@router.get("/tickets/{ticket_id}", dependencies=[Depends(permiso("tickets_ver"))])
 def ver(ticket_id: int, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     t = s.get(TicketPropio, ticket_id)
     if t is None:
@@ -632,7 +632,7 @@ def _eur(x) -> str:
     return f"{Decimal(str(x)).quantize(Decimal('0.01')):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") + " €"
 
 
-@router.get("/tickets/{ticket_id}/imprimir", response_class=HTMLResponse, dependencies=[Depends(permiso("cobrar"))])
+@router.get("/tickets/{ticket_id}/imprimir", response_class=HTMLResponse, dependencies=[Depends(permiso("tickets_ver"))])
 def imprimir(ticket_id: int, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> HTMLResponse:
     """Ticket listo para imprimir (rollo de 80 mm) o guardar como PDF desde el navegador."""
     t = s.get(TicketPropio, ticket_id)
@@ -701,7 +701,7 @@ def comprobar_cadenas(s: Session) -> dict:
 
 
 @router.get("/tickets/sistema/integridad")
-def integridad(q: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+def integridad(q: Quien = Depends(permiso("tickets_ver")), s: Session = Depends(sesion)) -> dict:
     r = comprobar_cadenas(s)
     registrar_evento(s, "verificacion", "Cadenas correctas" if r["ok"] else f"{len(r['problemas'])} problemas", q.nombre)
     s.commit()
@@ -717,7 +717,7 @@ def eventos(pagina: int = Query(1, ge=1), s: Session = Depends(sesion), _: Quien
 
 
 @router.get("/tickets/sistema/exportar")
-def exportar(desde: date | None = None, hasta: date | None = None, q: Quien = Depends(solo_admin),
+def exportar(desde: date | None = None, hasta: date | None = None, q: Quien = Depends(permiso("tickets_ver")),
              s: Session = Depends(sesion)) -> dict:
     """Todos los registros con su huella, para entregarlos a la asesoría o a la inspección (JSON; el XML oficial
     de la AEAT está pendiente)."""

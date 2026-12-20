@@ -133,7 +133,7 @@ def _cierres_hasta(s: Session, hasta: date) -> list[CierreCaja]:
 
 # --- Días de caja ----------------------------------------------------------------------
 
-@router.get("/caja/dias", dependencies=[Depends(permiso("caja"))])
+@router.get("/caja/dias", dependencies=[Depends(permiso("caja_ver"))])
 def dias(desde: date | None = None, hasta: date | None = None, s: Session = Depends(sesion),
          _: Quien = Depends(quien)) -> dict:
     hoy = datetime.now(ZONA).date()
@@ -190,7 +190,7 @@ def _mov(m: MovimientoCaja) -> dict:
             "de_olivia": m.origen == "olivia"}
 
 
-@router.get("/caja/dia/{fecha}", dependencies=[Depends(permiso("caja"))])
+@router.get("/caja/dia/{fecha}", dependencies=[Depends(permiso("caja_ver"))])
 def resumen_dia(fecha: date, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     movs = _movimientos(s, fecha, fecha)
     c = _cuentas(movs, _inicial(fecha, _cierres_hasta(s, fecha)))
@@ -311,7 +311,7 @@ def guardar_cierre(fecha: date, datos: CierreDatos, s: Session = Depends(sesion)
 
 # --- Buscar movimientos ---------------------------------------------------------------------
 
-@router.get("/caja/movimientos", dependencies=[Depends(permiso("caja"))])
+@router.get("/caja/movimientos", dependencies=[Depends(permiso("caja_ver"))])
 def buscar_movimientos(desde: date | None = None, hasta: date | None = None, tipo: list[str] = Query(default=[]),
                        importe_min: float | None = None, importe_max: float | None = None,
                        forma_pago: list[str] = Query(default=[]), pagina: int = Query(1, ge=1),
@@ -395,7 +395,7 @@ ORDENES = {"ticket": Venta.ticket, "fecha": Venta.fecha, "total": Venta.total, "
            "forma_pago": Venta.forma_pago}
 
 
-@router.get("/caja/ventas", dependencies=[Depends(permiso("caja"))])
+@router.get("/caja/ventas", dependencies=[Depends(permiso("caja_ver"))])
 def buscar_ventas(ticket: str | None = None, desde: date | None = None, hasta: date | None = None,
                   importe_min: float | None = None, importe_max: float | None = None,
                   empleado_id: list[int] = Query(default=[]), nombre: str | None = None, apellido1: str | None = None,
@@ -447,7 +447,7 @@ def exportar_ventas(ticket: str | None = None, desde: date | None = None, hasta:
                              headers={"Content-Disposition": 'attachment; filename="ventas.csv"'})
 
 
-@router.get("/caja/ventas/{vid}", dependencies=[Depends(permiso("caja"))])
+@router.get("/caja/ventas/{vid}", dependencies=[Depends(permiso("caja_ver"))])
 def ver_venta(vid: int, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     v = s.scalar(select(Venta).options(selectinload(Venta.lineas).selectinload(LineaVenta.realizada_por),
                                        selectinload(Venta.clienta), selectinload(Venta.cobrada_por))
@@ -463,7 +463,7 @@ def ver_venta(vid: int, s: Session = Depends(sesion), _: Quien = Depends(quien))
             "pagos": [{"forma_pago": p.forma_pago, "importe": _e(p.importe)} for p in pagos]}
 
 
-@router.get("/caja/opciones", dependencies=[Depends(permiso("caja"))])
+@router.get("/caja/opciones", dependencies=[Depends(permiso("caja_ver"))])
 def opciones(s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     """Listas para los filtros: formas de pago y categorías que existen en las ventas."""
     formas = sorted({_forma(f) for f in s.scalars(select(Venta.forma_pago).distinct()) if f} |

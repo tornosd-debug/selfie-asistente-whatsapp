@@ -6,7 +6,7 @@
   const bz = { docs: [], subiendo: false };
   const TIPOS = { factura_proveedor: "Factura de proveedor", factura_gasto: "Gasto", nomina: "Nómina", parte_baja: "Parte de baja",
     parte_alta: "Parte de alta", otro_personal: "Documento de personal", otro: "Sin clasificar" };
-  const admin = () => estado.yo && tienePermiso("documentos");
+  const admin = () => estado.yo && tienePermiso("documentos_ver");
 
   const nav = $(".barra nav");
   const boton = document.createElement("button");

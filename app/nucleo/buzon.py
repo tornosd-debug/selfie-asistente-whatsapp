@@ -422,7 +422,7 @@ async def subir(archivo: UploadFile = File(...), q: Quien = Depends(permiso("doc
 
 
 @router.get("")
-def listar(estado: str = "", ruta: str = "", s: Session = Depends(sesion), _: Quien = Depends(permiso("documentos"))) -> list[dict]:
+def listar(estado: str = "", ruta: str = "", s: Session = Depends(sesion), _: Quien = Depends(permiso("documentos_ver"))) -> list[dict]:
     consulta = select(DocumentoBuzon).order_by(DocumentoBuzon.id.desc()).limit(500)
     if ruta:
         consulta = consulta.where(DocumentoBuzon.ruta.startswith(ruta))
@@ -441,7 +441,7 @@ def _rango_trimestre(anio: int, trimestre: int) -> tuple[date, date]:
 
 
 @router.get("/gastos/{anio}/{trimestre}")
-def gastos_trimestre(anio: int, trimestre: int, s: Session = Depends(sesion), _: Quien = Depends(permiso("documentos"))) -> dict:
+def gastos_trimestre(anio: int, trimestre: int, s: Session = Depends(sesion), _: Quien = Depends(permiso("documentos_ver"))) -> dict:
     """Gasto del trimestre según las facturas confirmadas (base sin IVA), con el producto incluido, por categoría."""
     ini, fin = _rango_trimestre(anio, trimestre)
     por_cat: dict[str, float] = {}
@@ -471,7 +471,7 @@ def _zip(s: Session, n: Nucleo, docs: list[DocumentoBuzon], nombre: str, extra=N
 
 @router.get("/trimestre/{anio}/{trimestre}.zip")
 def trimestre_zip(anio: int, trimestre: int, s: Session = Depends(sesion), n: Nucleo = Depends(nucleo_actual),
-                  _: Quien = Depends(permiso("documentos"))) -> Response:
+                  _: Quien = Depends(permiso("documentos_ver"))) -> Response:
     """Gastos y Productos del trimestre en un ZIP para la gestoría; las compras de producto también van en Gastos."""
     _rango_trimestre(anio, trimestre)
     docs = [d for d in s.scalars(select(DocumentoBuzon).where(DocumentoBuzon.ruta.startswith(f"{anio}/T{trimestre}/"),
@@ -485,7 +485,7 @@ def trimestre_zip(anio: int, trimestre: int, s: Session = Depends(sesion), n: Nu
 
 @router.get("/anio/{anio}.zip")
 def anio_zip(anio: int, incluir_personal: bool = Query(default=False), s: Session = Depends(sesion),
-             n: Nucleo = Depends(nucleo_actual), _: Quien = Depends(permiso("documentos"))) -> Response:
+             n: Nucleo = Depends(nucleo_actual), _: Quien = Depends(permiso("documentos_ver"))) -> Response:
     """Carpetas anuales (Otros y, si se pide, Laboral con nóminas y bajas)."""
     docs = [d for d in s.scalars(select(DocumentoBuzon).where(DocumentoBuzon.ruta.startswith(f"{anio}/"), DocumentoBuzon.estado != "error"))
             if d.datos and not d.ruta.startswith(f"{anio}/T") and (incluir_personal or d.tipo not in PERSONAL)]
@@ -493,7 +493,7 @@ def anio_zip(anio: int, incluir_personal: bool = Query(default=False), s: Sessio
 
 
 @router.get("/{doc_id}/archivo")
-def archivo(doc_id: int, q: Quien = Depends(permiso("documentos")), s: Session = Depends(sesion), n: Nucleo = Depends(nucleo_actual)) -> Response:
+def archivo(doc_id: int, q: Quien = Depends(permiso("documentos_ver")), s: Session = Depends(sesion), n: Nucleo = Depends(nucleo_actual)) -> Response:
     d = _por_id(s, doc_id)
     if not d.datos:
         raise HTTPException(404, "El original no se guardó")
