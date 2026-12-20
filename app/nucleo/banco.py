@@ -199,6 +199,7 @@ def _libres(s: Session) -> list[FacturaProveedor]:
     """Facturas confirmadas que aún no tienen ningún cargo unido."""
     con_cargo = select(MovimientoBanco.factura_id).where(MovimientoBanco.factura_id.is_not(None))
     return list(s.scalars(select(FacturaProveedor).where(FacturaProveedor.estado == "confirmada",
+                                                         FacturaProveedor.pago_caja_id.is_(None),  # pagadas en efectivo: no hay cargo
                                                          FacturaProveedor.id.not_in(con_cargo))))
 
 
