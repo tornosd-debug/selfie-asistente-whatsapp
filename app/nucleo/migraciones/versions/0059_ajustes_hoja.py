@@ -1,15 +1,15 @@
 """Clave de Google para la hoja de la gestoría, subida desde la app (cifrada)
 
-Revision ID: 0058
-Revises: 0057
+Revision ID: 0059
+Revises: 0058
 Create Date: 2026-12-20
 """
 from alembic import op
 import sqlalchemy as sa
 
 
-revision = '0058'
-down_revision = '0057'
+revision = '0059'
+down_revision = '0058'
 branch_labels = None
 depends_on = None
 
