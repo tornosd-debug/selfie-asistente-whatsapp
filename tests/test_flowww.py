@@ -315,3 +315,21 @@ def test_nombre_y_dos_apellidos_es_la_misma_con_letras_y_acentos():
     assert not m(base, c("Inmaculada", "Fernandes", "Gomas"))      # 3 letras en total
     a, b = c("Inmaculada", "Fernandez", "Gomez", date(1990, 1, 1)), c("Inmaculada", "Fernandez", "Gomez", date(1991, 1, 1))
     assert not m(a, b)                                             # nacimientos distintos
+
+
+def test_no_asignar_saca_el_servicio_de_pendientes_y_se_deshace(cliente_api):
+    _, n, c = cliente_api
+    with n.sesiones() as s:
+        cargar(s, paquete())
+    pend = c.get("/api/v1/flowww/equivalencias", headers=ADMIN).json()
+    assert pend
+    antes = c.get("/api/v1/flowww/contadores", headers=ADMIN).json()
+    assert antes["servicios_por_confirmar"] == len(pend)
+    eid = pend[0]["id"]
+    assert c.post(f"/api/v1/flowww/equivalencias/{eid}", json={"servicio_id": None}, headers=ADMIN).status_code == 200
+    despues = c.get("/api/v1/flowww/contadores", headers=ADMIN).json()
+    assert despues["servicios_por_confirmar"] == antes["servicios_por_confirmar"] - 1
+    assert despues["servicios_sin_equivalencia"] == 1
+    assert [x["id"] for x in c.get("/api/v1/flowww/equivalencias?solo=sin_asignar", headers=ADMIN).json()] == [eid]
+    assert c.post(f"/api/v1/flowww/equivalencias/{eid}/reabrir", headers=ADMIN).status_code == 200
+    assert c.get("/api/v1/flowww/contadores", headers=ADMIN).json()["servicios_por_confirmar"] == antes["servicios_por_confirmar"]
