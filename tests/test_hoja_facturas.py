@@ -97,3 +97,12 @@ def test_credenciales_con_saltos_de_linea_reales_y_aviso_si_no_son_validas(monke
     assert hoja._credenciales()["private_key"] == pem
     monkeypatch.setenv("GOOGLE_SHEETS_CREDENCIALES", "{no es json")
     assert hoja._credenciales() is None and "JSON" in hoja._ultimo["error"]
+
+
+def test_credenciales_con_bom_o_comillas(monkeypatch):
+    cred = '{"client_email": "sa@p.iam.gserviceaccount.com", "private_key": "x"}'
+    for crudo in ("\ufeff" + cred, "'" + cred + "'", "\n " + cred + " \n"):
+        monkeypatch.setenv("GOOGLE_SHEETS_CREDENCIALES", crudo)
+        assert hoja._credenciales()["client_email"].startswith("sa@")
+    monkeypatch.setenv("GOOGLE_SHEETS_CREDENCIALES", "C:\\Users\\torno\\Downloads\\clave.json")
+    assert hoja._credenciales() is None and "no hay llaves" in hoja._ultimo["error"]

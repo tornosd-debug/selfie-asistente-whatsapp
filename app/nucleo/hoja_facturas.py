@@ -53,9 +53,11 @@ def _credenciales() -> dict | None:
     crudo = os.environ.get("GOOGLE_SHEETS_CREDENCIALES", "").strip()
     if not crudo:
         return None
-    crudo = crudo.strip().strip("'\"") if crudo[:1] in "'\"" and crudo[-1:] == crudo[:1] else crudo
+    i, j = crudo.find("{"), crudo.rfind("}")  # tolera BOM, comillas de envoltorio o texto antes y después
     try:
-        d = json.loads(crudo, strict=False)  # Railway puede dejar saltos de línea reales dentro de la clave privada
+        if i < 0 or j <= i:
+            raise ValueError(f"no hay llaves; {len(crudo)} caracteres, empieza por el código {ord(crudo[0])}")
+        d = json.loads(crudo[i:j + 1], strict=False)  # Railway puede dejar saltos de línea reales dentro de la clave privada
     except ValueError as e:
         _ultimo["error"] = f"GOOGLE_SHEETS_CREDENCIALES no es un JSON válido ({e})"[:300]
         return None
