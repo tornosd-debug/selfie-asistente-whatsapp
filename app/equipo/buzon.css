@@ -13,5 +13,9 @@
 .bz-acciones, .bz-form { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; justify-content: flex-end; }
 @media (max-width: 640px) { .bz-doc { flex-direction: column; align-items: stretch; } .bz-acciones, .bz-form { justify-content: flex-start; } }
 .bz-foto { display: inline-block; padding: .6rem 1rem; border-radius: 8px; border: 1px solid #c9b8a6; background: #fff; cursor: pointer; margin-bottom: .6rem; }
-@media (min-width: 900px) { .bz-foto { display: none; } }
+.bz-foto-pc { display: none; margin-bottom: .6rem; }
+@media (pointer: fine) and (min-width: 900px) { .bz-foto { display: none; } .bz-foto-pc { display: inline-block; } }
+.bz-camara-dlg { border: 0; border-radius: 12px; padding: 1rem; max-width: min(92vw, 760px); }
+.bz-camara-dlg::backdrop { background: rgba(0, 0, 0, .55); }
+.bz-camara-dlg video { width: 100%; border-radius: 8px; background: #000; }
 .bz-check { display: flex; gap: .4rem; align-items: flex-start; font-size: .9rem; }

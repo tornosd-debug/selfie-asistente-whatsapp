@@ -92,8 +92,8 @@ def test_tres_carpetas_de_salida_por_tipo_de_documento(cliente_api, monkeypatch)
         assert modo == "add" and auto  # nunca sobrescribe
         por.setdefault(p.split("/")[1], []).append(p)
     assert sorted(por) == ["Escaneadas", "Laboral", "Otras"]
-    assert "/Escaneadas/2026/T4/Productos/2026-12-15 Cosmética Sur S.L. F-2026 118.pdf" in por["Escaneadas"]
-    assert "/Escaneadas/2026/T4/Gastos/2026-12-15 Cosmética Sur S.L. F-2026 118.pdf" in por["Escaneadas"]
+    assert "/Escaneadas/2026/T4/Productos/F-2026 118 Cosmética Sur S.L.pdf" in por["Escaneadas"]
+    assert "/Escaneadas/2026/T4/Gastos/F-2026 118 Cosmética Sur S.L.pdf" in por["Escaneadas"]
     assert any("Vodafone" in p for p in por["Escaneadas"]) and len(por["Escaneadas"]) == 3
     assert len(por["Laboral"]) == 1 and "/Laboral/" in por["Laboral"][0]
     assert len(por["Otras"]) == 1 and "/Otros/" in por["Otras"][0]
