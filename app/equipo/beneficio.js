@@ -1,21 +1,11 @@
-// Caja › Lo que te queda (solo administración): el camino del dinero paso a paso, de lo facturado a lo que queda
+// Configuración › Control › Lo que te queda (solo administración; antes en Caja): el camino del dinero paso a paso, de lo facturado a lo que queda
 // antes de impuestos, por día, semana o mes, y la marcha del mes. Estimación para decidir: no es contabilidad.
 // Los gastos se meten a mano por categoría; cuando llegue la fase de gastos, las facturas y el banco los sustituyen.
 
 const bf = { vista: "dia", fecha: "" };
 const DIAS_SEMANA = ["L", "M", "X", "J", "V", "S", "D"];
 
-(function montarBeneficio() {
-  const principal = $("#cj-principal");
-  if (!principal) return;
-  $("#cj-dias").insertAdjacentHTML("beforebegin", `<section id="bf-panel" class="bf-panel" hidden></section>`);
-  const cargarCaja = CARGAR_VISTA.caja;
-  CARGAR_VISTA.caja = () => {
-    cargarCaja();
-    if (tienePermiso("cifras")) cargarBeneficio();
-    else $("#bf-panel").hidden = true;
-  };
-})();
+// El panel (#bf-panel) lo monta control.js dentro de Configuración › Control; antes vivía en Caja.
 
 function textoFechaBf(r) {
   const f = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
@@ -24,6 +14,7 @@ function textoFechaBf(r) {
 
 async function cargarBeneficio() {
   const panel = $("#bf-panel");
+  if (!panel) return;
   panel.hidden = false;
   if (!panel.innerHTML) panel.innerHTML = `<p class="nota">Cargando…</p>`;
   let r;

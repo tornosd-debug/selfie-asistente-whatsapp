@@ -38,7 +38,7 @@ IMPLICA = {"documentos": {"documentos_ver"}, "caja": {"caja_ver"}, "cobrar": {"t
 # (así una ruta nueva queda cerrada para ellos por defecto).
 RUTAS_RESTRINGIDAS = {
     "fiscal": ("/api/v1/yo", "/api/v1/buzon", "/api/v1/facturas-proveedor", "/api/v1/banco", "/api/v1/tickets",
-               "/api/v1/caja", "/api/v1/estadisticas", "/api/v1/agenda/ingresos"),
+               "/api/v1/caja", "/api/v1/control", "/api/v1/estadisticas", "/api/v1/agenda/ingresos"),
     "marketing": ("/api/v1/yo", "/api/v1/marketing"),
 }
 
