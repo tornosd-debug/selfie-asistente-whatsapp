@@ -1,21 +1,26 @@
 """Flowww como ventas normales: hora de cada línea y equivalencias de servicios
 
-Revision ID: 0047
-Revises: 0046
+Revision ID: 0048
+Revises: 0047
 Create Date: 2026-12-20
 """
 from alembic import op
 import sqlalchemy as sa
 
 
-revision = '0047'
-down_revision = '0046'
+revision = '0048'
+down_revision = '0047'
 branch_labels = None
 depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column('flowww_lineas', sa.Column('hora', sa.Time(), nullable=True))
+    # Producción ya aplicó esto cuando se llamaba 0047: se comprueba qué existe para no repetirlo
+    insp = sa.inspect(op.get_bind())
+    if 'hora' not in {c['name'] for c in insp.get_columns('flowww_lineas')}:
+        op.add_column('flowww_lineas', sa.Column('hora', sa.Time(), nullable=True))
+    if 'flowww_equivalencias' in insp.get_table_names():
+        return
     op.create_table(
         'flowww_equivalencias',
         sa.Column('id', sa.Integer(), primary_key=True),
