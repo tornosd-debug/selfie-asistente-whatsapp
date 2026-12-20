@@ -6,6 +6,8 @@ El contenido sale de web/contenido.json (tarifas, áreas y reseñas). La reserva
 from __future__ import annotations
 
 import json
+import re
+from datetime import date
 import shutil
 from html import escape as e
 from pathlib import Path
@@ -59,7 +61,7 @@ def imagen(nombre, sizes="(min-width: 900px) 50vw, 100vw", eager=False):
         return ""
     srcset = ", ".join(f"/img/{nombre}-{w}.webp {w}w" for w in m["anchos"])
     return (f'<img src="/img/{nombre}-{m["anchos"][-1]}.webp" srcset="{srcset}" sizes="{sizes}" width="{m["w"]}" height="{m["h"]}" '
-            f'alt="{e(m["alt"])}" loading="{"eager" if eager else "lazy"}" decoding="async">')
+            f'alt="{e(m["alt"])}" loading="{"eager" if eager else "lazy"}"{" fetchpriority=high" if eager else ""} decoding="async">')
 
 
 FOTOS_META: dict = {}
@@ -88,14 +90,20 @@ def tabla(g):
 
 def pagina(ruta, titulo, desc, cuerpo, schema="", indexar=True):
     url = DOMINIO + ruta
+    migajas = re.findall(r'<a href="([^"]+)">([^<]+)</a> / ', cuerpo)
+    ultima = re.search(r'<div class="crumb">.*? / ([^<]+)</div>', cuerpo)
+    if migajas and ultima:
+        elementos = [{"@type": "ListItem", "position": i, "name": t, "item": DOMINIO + h} for i, (h, t) in enumerate(migajas, 1)]
+        elementos.append({"@type": "ListItem", "position": len(elementos) + 1, "name": ultima.group(1), "item": url})
+        schema += '<script type="application/ld+json">' + json.dumps({"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": elementos}, ensure_ascii=False) + "</script>"
     nav = "".join(f'<a href="{h}"{" aria-current=page" if (h == ruta or (h != "/" and ruta.startswith(h))) else ""}>{t}</a>' for h, t in NAV)
     fcats = "".join(f'<li><a href="/tratamientos/{SLUG[c["id"]]}/">{c["name"]}</a></li>' for c in C)
     html = f"""<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{e(titulo)}</title><meta name="description" content="{e(desc)}">
-<link rel="canonical" href="{url}">{'' if indexar else '<meta name="robots" content="noindex">'}
+<link rel="canonical" href="{url}">{'<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">' if indexar else '<meta name="robots" content="noindex">'}
 <meta property="og:type" content="website"><meta property="og:title" content="{e(titulo)}"><meta property="og:description" content="{e(desc)}">
-<meta property="og:url" content="{url}"><meta property="og:locale" content="es_ES"><meta property="og:site_name" content="Selfie Beauty Sevilla"><meta property="og:image" content="{DOMINIO}/og.png">
+<meta property="og:url" content="{url}"><meta property="og:locale" content="es_ES"><meta property="og:site_name" content="Selfie Beauty Sevilla"><meta property="og:image" content="{DOMINIO}/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Selfie Beauty, centro de estética y peluquería en Nervión, Sevilla"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{e(titulo)}"><meta name="twitter:description" content="{e(desc)}"><meta name="twitter:image" content="{DOMINIO}/og.png">
 <meta name="theme-color" content="#2d1a24"><link rel="icon" href="/marca/favicon-32.png" type="image/png" sizes="32x32"><link rel="apple-touch-icon" href="/marca/apple-touch-icon.png">
 <link rel="stylesheet" href="/style.css">{schema}</head><body>
 <a class="skip" href="#main">Ir al contenido</a>
@@ -106,9 +114,9 @@ def pagina(ruta, titulo, desc, cuerpo, schema="", indexar=True):
 <main id="main">{cuerpo}</main>
 <footer class="band"><div class="in"><div class="cols">
 <div><div class="logo"><img src="/marca/logo-blanco.png" width="110" height="60" alt="Selfie Beauty" loading="lazy"></div><p class="small">Centro de estética y peluquería en Nervión, Sevilla, desde 2001.</p></div>
-<div><h3>Tratamientos</h3><ul>{fcats}</ul></div>
-<div><h3>Centro</h3><ul><li><a href="/tecnologia/">Tecnología</a></li><li><a href="/nutricion/">Nutrición</a></li><li><a href="/tarifas/">Tarifas 2026</a></li><li><a href="/tarjeta-regalo/">Tarjeta regalo</a></li><li><a href="/centro/">Cómo llegar</a></li><li><a href="{MIS_CITAS}">Mis citas</a></li></ul></div>
-<div><h3>Contacto</h3><ul><li><a href="tel:{TEL}">{TEL_HUMANO}</a></li><li><a href="{wa('Hola, quería información')}">WhatsApp {TEL_HUMANO}</a></li><li><a href="mailto:correo@selfie-beauty.com">correo@selfie-beauty.com</a></li><li>C/ Luis Montoto 24, 41018 Sevilla</li><li>L–V 10:00–20:30 · S 9:00–14:30</li></ul></div>
+<div><p class="fh">Tratamientos</p><ul>{fcats}</ul></div>
+<div><p class="fh">Centro</p><ul><li><a href="/tecnologia/">Tecnología</a></li><li><a href="/nutricion/">Nutrición</a></li><li><a href="/tarifas/">Tarifas 2026</a></li><li><a href="/tarjeta-regalo/">Tarjeta regalo</a></li><li><a href="/centro/">Cómo llegar</a></li><li><a href="{MIS_CITAS}">Mis citas</a></li></ul></div>
+<div><p class="fh">Contacto</p><ul><li><a href="tel:{TEL}">{TEL_HUMANO}</a></li><li><a href="{wa('Hola, quería información')}">WhatsApp {TEL_HUMANO}</a></li><li><a href="mailto:correo@selfie-beauty.com">correo@selfie-beauty.com</a></li><li>C/ Luis Montoto 24, 41018 Sevilla</li><li>L–V 10:00–20:30 · S 9:00–14:30</li></ul></div>
 </div><p class="small legal-line">© 2026 Espacios Nervión S.L. · <a href="/aviso-legal/">Aviso legal</a> · <a href="/privacidad/">Privacidad</a> · <a href="/cookies/">Cookies</a> · <a href="{IG}">Instagram</a> · <a href="{FB}">Facebook</a></p></div></footer>
 <a class="btn wa wafab" href="{wa('Hola, quería información')}" aria-label="Escríbenos por WhatsApp"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.6-1.3a.4.4 0 0 0 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.7a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3Z"/></svg>WhatsApp</a>
 <script src="/app.js" defer></script></body></html>"""
@@ -123,7 +131,7 @@ def migas(*partes):
 
 
 SCHEMA_SALON = f"""<script type="application/ld+json">{json.dumps({
-    "@context": "https://schema.org", "@type": "BeautySalon", "name": "Selfie Beauty Sevilla", "url": DOMINIO + "/",
+    "@context": "https://schema.org", "@type": "BeautySalon", "@id": DOMINIO + "/#salon", "name": "Selfie Beauty Sevilla", "description": "Centro de estética y peluquería en Nervión, Sevilla, desde 2001: depilación láser, estética facial y corporal, peluquería, cejas y pestañas, uñas y nutrición.", "hasMap": MAPS, "areaServed": "Sevilla", "url": DOMINIO + "/",
     "logo": DOMINIO + "/marca/logo-negro.png", "image": DOMINIO + "/og.png", "telephone": TEL, "email": "correo@selfie-beauty.com", "foundingDate": "2001",
     "address": {"@type": "PostalAddress", "streetAddress": "Calle Luis Montoto 24", "postalCode": "41018", "addressLocality": "Sevilla", "addressCountry": "ES"},
     "geo": {"@type": "GeoCoordinates", "latitude": 37.3877374, "longitude": -5.9818724},
@@ -168,8 +176,8 @@ def inicio():
 <div><span class="badge">Nueva clienta</span><h2>10% de descuento en tu primera visita</h2><p>Para cualquier tratamiento. No acumulable con otras ofertas.</p><div class="row"><a class="btn" href="{RESERVAR}">Reservar mi primera cita</a><a class="btn ghost" href="/tarjeta-regalo/">Regalar una tarjeta</a></div></div></div></section>
 <section class="band blush2"><div class="in"><h2>Lo que dicen nuestras clientas</h2><p class="muted">Reseñas publicadas en Google.</p><div class="revs" id="revs" tabindex="0" aria-label="Reseñas">{revs}</div>
 <div class="row"><button class="chip" id="rprev" aria-label="Reseña anterior">←</button><button class="chip" id="rnext" aria-label="Reseña siguiente">→</button><a href="{GOOGLE}">Ver todas en Google</a></div></div></section>{visita()}"""
-    pagina("/", "Selfie Beauty Sevilla | Centro de estética y peluquería en Nervión",
-           "Centro de estética y peluquería en Nervión, Sevilla, desde 2001. Depilación láser, facial, corporal, peluquería, cejas y pestañas, uñas. Reserva online o por WhatsApp.", cuerpo, SCHEMA_SALON)
+    pagina("/", "Selfie Beauty Sevilla | Estética y peluquería en Nervión",
+           "Centro de estética y peluquería en Nervión, Sevilla, desde 2001. Láser, facial, corporal, peluquería, cejas, pestañas y uñas. Reserva online o por WhatsApp.", cuerpo, SCHEMA_SALON)
 
 
 def tratamientos():
@@ -192,22 +200,31 @@ def tratamientos():
 <div class="row"><a class="btn" href="{RESERVAR}">Reservar cita</a><a class="btn wa" href="{wa('Hola, quería información sobre ' + c['name'].lower())}">Preguntar por WhatsApp</a></div></div>
 <div class="box"><h2 class="h3">Qué incluye</h2><ul class="list">{''.join(f'<li>{e(i)}</li>' for i in c['incl'])}</ul><p class="from">Desde {eur(minimo(c))}</p></div></div></section>
 <section class="band"><div class="in split top"><div>{imagen(SLUG[c['id']], eager=False)}{''.join(f'<p>{e(p)}</p>' for p in c['body'])}{detalle}{faq}</div><div>{tablas}<p class="note">Precios con IVA incluido. Tarifas 2026.</p></div></div></section>{visita()}"""
-        pagina(ruta, f"{c['title']} | Selfie Beauty", c["short"], cuerpo)
+        desc = f"{c['short'].rstrip('.')}. Precios y reserva en Selfie Beauty, Nervión (Sevilla)."
+        if len(desc) > 160:
+            desc = f"{c['short'].rstrip('.')}. Precios y reserva en Nervión, Sevilla."
+        if len(desc) > 160:
+            desc = c["short"]
+        servicio = '<script type="application/ld+json">' + json.dumps({
+            "@context": "https://schema.org", "@type": "Service", "name": c["title"], "serviceType": c["name"],
+            "provider": {"@id": DOMINIO + "/#salon"}, "areaServed": "Sevilla", "url": DOMINIO + ruta,
+            "offers": {"@type": "AggregateOffer", "lowPrice": minimo(c), "priceCurrency": "EUR"}}, ensure_ascii=False) + "</script>"
+        pagina(ruta, f"{c['title']} | Selfie Beauty", desc, cuerpo, servicio)
 
 
 def tecnologias():
     items = "".join(f"<details><summary>{e(n)}</summary><p>{e(t)}</p></details>" for n, t in T["tecnologias"])
     cuerpo = f'''<section class="band"><div class="in">{migas(("/", "Inicio"), ("", "Tecnología"))}<h1>Tecnología que usamos</h1>
 <p class="muted">Combinamos aparatología y manos. Te explicamos qué es cada equipo y para qué sirve, y te proponemos el que encaja con tu caso tras valorarte.</p>
-<div class="galeria dos">{imagen("depilacion-laser", "(min-width: 900px) 430px, 50vw")}{imagen("estetica-corporal", "(min-width: 900px) 430px, 50vw")}</div><div class="mt">{items}</div>
+<div class="galeria dos">{imagen("depilacion-laser", "(min-width: 900px) 430px, 50vw")}{imagen("estetica-corporal", "(min-width: 900px) 430px, 50vw")}</div><h2 class="mt">Equipos y técnicas</h2><div>{items}</div>
 <p class="note">Los resultados varían de una persona a otra. Esta información no sustituye una consulta médica.</p>
 <div class="row mt"><a class="btn" href="{RESERVAR}">Reservar cita</a><a class="btn wa" href="{wa('Hola, quería información sobre vuestra tecnología')}">Preguntar por WhatsApp</a></div></div></section>{visita()}'''
-    pagina("/tecnologia/", "Tecnología de estética en Sevilla | Selfie Beauty",
+    pagina("/tecnologia/", "Tecnología estética en Sevilla | Selfie Beauty",
            "Hydrafacial, Dermapen, radiofrecuencia, presoterapia, Body Sculpt y más. Qué es cada tecnología y para qué sirve, en Nervión, Sevilla.", cuerpo)
 
 
 def nutricion():
-    cuerpo = f"""<section class="band blush"><div class="in narrow">{migas(("/", "Inicio"), ("", "Nutrición"))}<h1>Nutrición en Nervión</h1>
+    cuerpo = f"""<section class="band blush"><div class="in narrow">{migas(("/", "Inicio"), ("", "Nutrición"))}<h1>Nutricionista en Nervión, Sevilla</h1>
 <p>Consulta de nutrición con Efrén Bergmann, dietista y farmacéutico. Una relación más sana con la comida, sin dietas milagro.</p>
 <div class="row"><a class="btn wa" href="{wa('Hola, quería pedir cita de nutrición')}">Pedir cita por WhatsApp</a></div></div><div class="galeria">{imagen("centro-sala", "(min-width: 900px) 880px, 100vw")}</div></div></section>
 <section class="band"><div class="in narrow"><h2>Cómo trabajamos</h2>
@@ -217,18 +234,18 @@ def nutricion():
 <h2>Tarifas</h2>
 <div class=scroll><table><thead><tr><th>Servicio</th><th>Precio</th></tr></thead><tbody><tr><td>Primera visita</td><td><b>15 €</b></td></tr><tr><td>Bono mensual</td><td><b>30 €</b></td></tr><tr><td>Bono trimestral</td><td><b>80 €</b></td></tr><tr><td>Bono semestral</td><td><b>150 €</b></td></tr></tbody></table></div>
 <p class="note">Con los bonos, visitas cada dos semanas. IVA incluido.</p></div></section>{visita()}"""
-    pagina("/nutricion/", "Nutrición en Sevilla (Nervión) | Selfie Beauty",
+    pagina("/nutricion/", "Nutricionista en Nervión, Sevilla | Selfie Beauty",
            "Consulta de nutrición con un dietista y farmacéutico en Nervión, Sevilla. Primera visita 15 €. Pide cita por WhatsApp.", cuerpo)
 
 
 def tarifas():
     tabs = "".join(f'<button data-t="{e(g)}" aria-pressed="false">{e(g)}</button>' for g in P)
     secs = "".join(f'<section class="grupo" id="{e(g.lower().replace(" ", "-"))}" data-g="{e(g)}"><h2>{e(g)}</h2>{tabla(g)}</section>' for g in P)
-    cuerpo = f"""<section class="band"><div class="in">{migas(("/", "Inicio"), ("", "Tarifas"))}<h1>Tarifas 2026</h1><p class="muted">Vigentes desde octubre de 2026. IVA incluido.</p>
+    cuerpo = f"""<section class="band"><div class="in">{migas(("/", "Inicio"), ("", "Tarifas"))}<h1>Tarifas 2026: precios de estética y peluquería</h1><p class="muted">Vigentes desde octubre de 2026. IVA incluido.</p>
 <div class="buscar"><label for="pq">Buscar un servicio</label><input id="pq" type="search" placeholder="Por ejemplo: ingles, balayage, lifting"></div>
 <div class="tabs" id="tabs" role="group" aria-label="Categorías">{tabs}</div><div id="pout">{secs}</div><p id="sin" hidden>No encontramos ese servicio. <a href="{wa('Hola, ¿cuánto cuesta un servicio?')}">Pregúntanos por WhatsApp</a>.</p>
 <div class="row mt"><a class="btn" href="{RESERVAR}">Reservar cita</a></div></div></section>"""
-    pagina("/tarifas/", "Tarifas 2026 | Selfie Beauty Sevilla", "Precios de depilación láser y con cera, estética facial y corporal, peluquería, mirada, uñas y bronceado en Selfie Beauty, Nervión (Sevilla).", cuerpo)
+    pagina("/tarifas/", "Tarifas 2026 de estética y peluquería | Selfie Beauty", "Precios de depilación láser y con cera, estética facial y corporal, peluquería, mirada, uñas y bronceado en Selfie Beauty, Nervión (Sevilla).", cuerpo)
 
 
 def regalo():
@@ -236,9 +253,10 @@ def regalo():
 <p>Elige un importe o un tratamiento concreto. La recoges en el centro o te la mandamos por WhatsApp lista para regalar.</p>
 <div class="row" id="gamt" role="group" aria-label="Importe">{''.join(f'<button class="chip" data-g="{v}" aria-pressed="{str(v == 50).lower()}">{v} €</button>' for v in (25, 50, 75, 100))}</div>
 <div class="buscar"><label for="gto">Para quién es (opcional)</label><input id="gto" placeholder="Nombre de quien la recibe"></div>
-<div class="row"><a class="btn wa" id="gbtn" href="{wa('Hola, quiero una tarjeta regalo de 50 €')}">Pedirla por WhatsApp</a></div><p class="note">El pago se hace en el centro.</p></div>
+<div class="row"><a class="btn wa" id="gbtn" href="{wa('Hola, quiero una tarjeta regalo de 50 €')}">Pedirla por WhatsApp</a></div><p class="note">El pago se hace en el centro.</p>
+<h2 class="mt">Cómo funciona</h2><ol class="list"><li>Elige el importe, o dinos el tratamiento que quieres regalar.</li><li>Nos escribes por WhatsApp o pasas por el centro, en la calle Luis Montoto 24.</li><li>La recoges o te la mandamos lista para regalar. Se canjea en cualquier tratamiento de peluquería o estética.</li></ol></div>
 <div><div class="gift"><img src="/marca/tarjeta-regalo.webp" width="1004" height="650" alt="Tarjeta regalo Selfie Beauty"><div class="gift-datos"><div class="small" id="gname">Tarjeta regalo</div><b id="gval">50 €</b></div></div>{imagen("centro-sala", "(min-width: 900px) 560px, 100vw")}</div></div></section>"""
-    pagina("/tarjeta-regalo/", "Tarjeta regalo | Selfie Beauty Sevilla", "Regala una tarjeta regalo de Selfie Beauty, centro de estética y peluquería en Nervión (Sevilla). Pídela por WhatsApp o en el centro.", cuerpo)
+    pagina("/tarjeta-regalo/", "Tarjeta regalo de estética y peluquería | Selfie Beauty", "Regala una tarjeta regalo de Selfie Beauty, centro de estética y peluquería en Nervión (Sevilla). Pídela por WhatsApp o en el centro.", cuerpo)
 
 
 def centro():
@@ -250,7 +268,7 @@ def centro():
 <div class="galeria dos">{imagen("centro-sala", "(min-width: 900px) 430px, 50vw")}{imagen("centro-salon", "(min-width: 900px) 430px, 50vw")}</div>
 <h2>Cómo trabajamos</h2>
 <p>Investigación, tecnología y calidad en el servicio. Empezamos con una valoración personalizada y te aconsejamos el tratamiento que mejor te va, con una idea de la belleza natural y armoniosa. El equipo se forma de forma continua y trabaja con aparatología moderna y los más altos estándares de seguridad.</p></div></section>{visita()}"""
-    pagina("/centro/", "El centro y cómo llegar | Selfie Beauty Sevilla", "Selfie Beauty está en la calle Luis Montoto 24, en Nervión (Sevilla), desde 2003. Conoce nuestra historia, el horario de lunes a sábado y cómo llegar.", cuerpo, SCHEMA_SALON)
+    pagina("/centro/", "Centro de estética en Nervión, Sevilla | Selfie Beauty", "Selfie Beauty está en la calle Luis Montoto 24, en Nervión (Sevilla), desde 2003. Conoce nuestra historia, el horario de lunes a sábado y cómo llegar.", cuerpo, SCHEMA_SALON)
 
 
 def legal(ruta, titulo, desc, html):
@@ -270,11 +288,11 @@ def legales():
 <h2>Cuánto tiempo los guardamos</h2><p>Los mensajes del asistente se borran a los 90 días. Los datos de tus citas, mientras seas clienta y, después, durante los plazos que marca la ley.</p>
 <h2>Tus derechos</h2><p>Puedes pedir acceso, rectificación, supresión, oposición, limitación y portabilidad escribiendo a correo@selfie-beauty.com. Si crees que no hemos tratado bien tus datos, puedes reclamar ante la Agencia Española de Protección de Datos (<a href="https://www.aepd.es">aepd.es</a>). Los menores de 14 años necesitan la autorización de sus padres o tutores.</p>
 <p class="note">Última actualización: diciembre de 2026.</p>""")
-    legal("/aviso-legal/", "Aviso legal", "Datos del titular de la web de Selfie Beauty.", f"""
+    legal("/aviso-legal/", "Aviso legal", "Aviso legal de la web de Selfie Beauty: datos del titular, Espacios Nervión S.L., condiciones de uso y contacto.", f"""
 <p>Esta web es titularidad de Espacios Nervión S.L., NIF B90429291, con domicilio en la calle Luis Montoto 24, 41018 Sevilla. Contacto: correo@selfie-beauty.com · {TEL_HUMANO}.</p>
 <p>Los contenidos de la web (textos, imágenes y marcas) son de su titular o se usan con permiso. Los precios son con IVA incluido y pueden cambiar; vale el que se confirme al reservar.</p>
 <p>Los enlaces a webs de terceros se ofrecen como ayuda y no nos hacemos responsables de su contenido.</p>""")
-    legal("/cookies/", "Política de cookies", "Esta web de Selfie Beauty no usa cookies.", """
+    legal("/cookies/", "Política de cookies", "Política de cookies de la web de Selfie Beauty: no usa cookies ni rastreadores de terceros, así que no necesitas aceptar nada.", """
 <p>Esta web informativa no usa cookies ni herramientas de medición de terceros, así que no pide que las aceptes.</p>
 <p>El mapa de la página del centro lo sirve OpenStreetMap y los botones de reservar te llevan a nuestra aplicación de reservas, que se rige por la <a href="/privacidad/">política de privacidad</a>.</p>""")
 
@@ -284,7 +302,7 @@ def tecnicos():
         shutil.copy(AQUI / "assets" / f, SALIDA / f)
     shutil.copytree(AQUI / "assets" / "marca", SALIDA / "marca")
     rutas = ["/", "/tratamientos/", "/tecnologia/", "/nutricion/", "/tarifas/", "/tarjeta-regalo/", "/centro/", "/privacidad/", "/aviso-legal/", "/cookies/"] + [f"/tratamientos/{s}/" for s in SLUG.values()]
-    (SALIDA / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "".join(f"<url><loc>{DOMINIO}{r}</loc></url>\n" for r in rutas) + "</urlset>\n", encoding="utf-8")
+    (SALIDA / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "".join(f"<url><loc>{DOMINIO}{r}</loc><lastmod>{date.today().isoformat()}</lastmod></url>\n" for r in rutas) + "</urlset>\n", encoding="utf-8")
     (SALIDA / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {DOMINIO}/sitemap.xml\n", encoding="utf-8")
     redir = ["# Direcciones de la web antigua → nuevas (formato Cloudflare Pages / Netlify)",
              "/services/depilacion-laser-diodo-led-lxd/ /tratamientos/depilacion-laser/ 301",
