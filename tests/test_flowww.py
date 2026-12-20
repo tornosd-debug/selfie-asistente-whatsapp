@@ -12,13 +12,14 @@ from pathlib import Path
 from sqlalchemy import select
 
 from app.nucleo.flowww import _leer_paquete, cargar, historial_de, normalizar_equipo, repartir_enero_2022, resumen
-from app.nucleo.modelos import Clienta, FlowwwClienta, FlowwwLinea
+from app.nucleo.modelos import (Categoria, Clienta, FlowwwClienta, FlowwwEquivalencia, FlowwwLinea, LineaVenta,
+                                Profesional, Servicio, Venta)
 from tests.test_equipo import ADMIN
 from tests.test_nucleo import FakeKoibox, cliente_api, entorno  # noqa: F401
 
 
 def L(ticket, fecha, cliente, producto="Axilas (M)", total=10.0, **extra):
-    return dict(ticket=ticket, fecha=fecha, cliente=cliente, familia="02. Cera Mujer", producto=producto,
+    return dict(ticket=ticket, anio=int(fecha[:4]), hora="10:30:00", fecha=fecha, cliente=cliente, familia="02. Cera Mujer", producto=producto,
                 tipo="Servicio sin parámetros", unidades=1, total=total, base=total / 1.21, iva=total - total / 1.21,
                 vendedor="4 MAITE", profesional="3 ROCIO", sesion=1, rect=False, **extra)
 
@@ -176,3 +177,55 @@ def test_migraciones_forman_una_sola_cadena():
     assert len(cabezas) == 1, f"hay varias cabezas: {cabezas}"
     assert sum(1 for d in revs.values() if d is None) == 1
     assert all(d in revs for d in revs.values() if d)
+
+
+def test_ventas_de_flowww_son_ventas_normales(cliente_api):
+    _, n, c = cliente_api
+    elvira, *_ = fichas(n)
+    with n.sesiones() as s:
+        cera = Categoria(nombre="Cera Mujer")
+        s.add(cera)
+        s.flush()
+        s.add_all([Servicio(nombre="Axilas (M)", categoria_id=cera.id), Servicio(nombre="Cejas con hilo", categoria_id=cera.id),
+                   Profesional(nombre="Maite"), Profesional(nombre="David")])
+        s.commit()
+    p = paquete()
+    p["lineas"][3]["rect"] = True  # la rectificativa (serie SR)
+    p["lineas"] += [dict(L("1T/1", "2023-01-05", 3, producto="Cejas con hilos", total=6.0), vendedor="2 DAVID,4 MAITE",
+                         profesional="9 LUCY")]
+    with n.sesiones() as s:
+        cifras = cargar(s, p)
+        # El mismo nº de ticket (1T/1) en dos años no choca
+        ventas = {v.ticket: v for v in s.scalars(select(Venta).where(Venta.origen == "flowww"))}
+        assert {"FW-2022-1T/1", "FW-2023-1T/1", "FW-2023-1T/2", "R-FW-2022-ESVA01SR/1"} <= set(ventas)
+        v = ventas["FW-2022-1T/1"]
+        assert len(v.lineas) == 2 and float(v.total) == 15.0 and v.clienta_id == elvira
+        assert v.fecha.hour == 10 and v.origen == "flowww"
+        # Servicio exacto enlazado; «Cejas con hilos» solo se propone (similar) y queda sin enlazar hasta confirmar
+        assert v.lineas[0].servicio_id is not None and v.lineas[0].tipo == "servicio"
+        otra = ventas["FW-2023-1T/1"]
+        assert otra.lineas[0].servicio_id is None
+        # Maite existente se reutiliza; DAVID es el peluquero (no la ficha David); Lucy no es Lucía
+        nombres = {pr.nombre: pr for pr in s.scalars(select(Profesional))}
+        assert v.lineas[0].realizada_por_id == nombres["Rocío"].id and not nombres["Rocío"].activa
+        assert otra.cobrada_por_id == nombres["David (peluquero Flowww)"].id != nombres["David"].id
+        assert otra.lineas[0].realizada_por_id == nombres["Lucy"].id and "Lucía" not in nombres
+        assert v.cobrada_por_id == nombres["Maite"].id
+        assert cifras["ventas_creadas"] == len(ventas)
+    # Reimportar no duplica
+    with n.sesiones() as s:
+        cargar(s, p)
+        assert len(list(s.scalars(select(Venta).where(Venta.origen == "flowww")))) == len(ventas)
+        assert len(list(s.scalars(select(LineaVenta)))) == len(p["lineas"])
+    # Confirmar la equivalencia dudosa la enlaza en las líneas ya creadas
+    pend = c.get("/api/v1/flowww/equivalencias", headers=ADMIN).json()
+    dudosa = next(e for e in pend if e["producto"] == "Cejas con hilos")
+    assert dudosa["propuesta"]["nombre"] == "Cejas con hilo"
+    assert c.post(f"/api/v1/flowww/equivalencias/{dudosa['id']}", headers=ADMIN,
+                  json={"servicio_id": dudosa["propuesta"]["id"]}).json()["ok"]
+    with n.sesiones() as s:
+        assert s.scalar(select(Venta).where(Venta.ticket == "FW-2023-1T/1")).lineas[0].servicio_id == dudosa["propuesta"]["id"]
+    # La decisión manual sobrevive a una nueva importación
+    with n.sesiones() as s:
+        cargar(s, p)
+        assert s.scalar(select(Venta).where(Venta.ticket == "FW-2023-1T/1")).lineas[0].servicio_id == dudosa["propuesta"]["id"]
