@@ -4,7 +4,9 @@
   (lo lee, clasifica y registra) y lo MUEVE a «Procesados/AAAA-MM» dentro de esa misma carpeta. Nunca borra.
 - SALIDA: carpeta donde OlivIA deja cada documento ya renombrado y archivado (AAAA/Tn/Gastos…), desde el servidor, con el
   PC apagado. Se puede elegir una carpeta que ya exista; nunca se sobrescribe nada (modo «add» con renombrado automático).
-La carpeta Laboral (nóminas y bajas, datos de salud) NO se sube nunca a una cuenta de salida.
+Cada carpeta de salida lleva un tipo de documento (david, 20-dic): «escaneadas» (facturas de producto y gastos),
+«laboral» (nóminas y bajas: datos de salud, que en Dropbox quedan SIN cifrar; lo pidió david expresamente) u «otras».
+Una misma cuenta puede tener las tres carpetas (se añaden sin volver a iniciar sesión).
 
 Configuración (variables de Railway; las crea david al registrar su app en dropbox.com/developers):
   DROPBOX_APP_KEY, DROPBOX_APP_SECRET   claves de la app («Full Dropbox»; permisos files.content.read/write,
@@ -107,16 +109,21 @@ def _subir_archivo(token: str, ruta: str, contenido: bytes) -> None:
 
 # --- Salida: lo archivado en el Buzón → Dropbox -----------------------------------------------
 
-def _subible(d: DocumentoBuzon) -> bool:
+CONTENIDOS = {"escaneadas": ("Productos", "Gastos"), "laboral": ("Laboral",), "otras": ("Otros",)}
+
+
+def _subible(d: DocumentoBuzon, c: DropboxConexion) -> bool:
+    """Cada carpeta de salida recibe un tipo de documento: escaneadas (facturas de producto y gastos), laboral u otras."""
     from .buzon import CARPETAS
-    return bool(d.datos) and d.estado != "error" and bool(d.nombre_final) and bool(d.ruta) and CARPETAS.get(d.tipo) != "Laboral"
+    return (bool(d.datos) and d.estado != "error" and bool(d.nombre_final) and bool(d.ruta)
+            and CARPETAS.get(d.tipo) in CONTENIDOS.get(c.contenido, ()))
 
 
 def pendientes(s: Session, c: DropboxConexion) -> list[DocumentoBuzon]:
     hechos = select(DropboxEnvio.documento_id).where(DropboxEnvio.conexion_id == c.id)
     docs = s.scalars(select(DocumentoBuzon).where(DocumentoBuzon.id.not_in(hechos), DocumentoBuzon.estado != "error")
                      .order_by(DocumentoBuzon.id))
-    return [d for d in docs if _subible(d)]
+    return [d for d in docs if _subible(d, c)]
 
 
 def _salida(s: Session, n: Nucleo, c: DropboxConexion, limite: int) -> int:
@@ -218,7 +225,7 @@ def sincronizar_en_segundo_plano(n: Nucleo) -> None:
 @router.get("")
 def estado(_: Quien = Depends(solo_admin), s: Session = Depends(sesion), n: Nucleo = Depends(nucleo_actual)) -> dict:
     clave, secreto = _claves()
-    cuentas = [{"id": c.id, "rol": c.rol, "cuenta": c.cuenta, "carpeta": c.carpeta, "ultimo_error": c.ultimo_error,
+    cuentas = [{"id": c.id, "rol": c.rol, "contenido": c.contenido, "cuenta": c.cuenta, "carpeta": c.carpeta, "ultimo_error": c.ultimo_error,
                 "pendientes": len(pendientes(s, c)) if c.rol == "salida" and c.carpeta else 0}
                for c in _conexiones(s)]
     return {"configurada": bool(clave and secreto), "cifrado": n.cifrador is not None, "redirect_uri": _redirect(), "cuentas": cuentas}
@@ -226,19 +233,22 @@ def estado(_: Quien = Depends(solo_admin), s: Session = Depends(sesion), n: Nucl
 
 class Conectar(BaseModel):
     rol: str
+    contenido: str = "escaneadas"  # solo salida
 
 
 @router.post("/conectar")
 def conectar(d: Conectar, _: Quien = Depends(solo_admin), s: Session = Depends(sesion), n: Nucleo = Depends(nucleo_actual)) -> dict:
     if d.rol not in ROLES:
         raise HTTPException(400, "El rol es «entrada» o «salida»")
+    if d.contenido not in CONTENIDOS:
+        raise HTTPException(400, "El contenido es «escaneadas», «laboral» u «otras»")
     clave, secreto = _claves()
     if not (clave and secreto):
         raise HTTPException(409, "Faltan DROPBOX_APP_KEY y DROPBOX_APP_SECRET en Railway")
     if n.cifrador is None:
         raise HTTPException(503, "Falta NUCLEO_CLAVE_CIFRADO en el servidor: sin ella no se guarda el acceso a Dropbox")
     s.execute(delete(DropboxConexion).where(DropboxConexion.refresh_token == "", DropboxConexion.estado_oauth_hasta < ahora()))
-    c = DropboxConexion(rol=d.rol, estado_oauth=secrets.token_urlsafe(24), estado_oauth_hasta=ahora() + timedelta(minutes=15))
+    c = DropboxConexion(rol=d.rol, contenido=d.contenido, estado_oauth=secrets.token_urlsafe(24), estado_oauth_hasta=ahora() + timedelta(minutes=15))
     s.add(c)
     s.commit()
     q = urlencode({"client_id": clave, "response_type": "code", "token_access_type": "offline", "redirect_uri": _redirect(),
@@ -287,6 +297,25 @@ def callback(code: str = Query(default=""), state: str = Query(default=""), erro
         c.conectada_en = ahora()
         s.commit()
         return _pagina(f"Dropbox ({c.rol}) conectado. Elige ahora la carpeta en OlivIA, dentro de Buzón.")
+
+
+class OtraCarpeta(BaseModel):
+    contenido: str
+
+
+@router.post("/{conexion_id}/otra-salida", status_code=201)
+def otra_salida(conexion_id: int, d: OtraCarpeta, _: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+    """Otra carpeta de salida (otro tipo de documento) con la misma cuenta de Dropbox, sin volver a iniciar sesión."""
+    base = s.get(DropboxConexion, conexion_id)
+    if base is None or not base.refresh_token:
+        raise HTTPException(404, "Esa cuenta no está conectada")
+    if d.contenido not in CONTENIDOS:
+        raise HTTPException(400, "El contenido es «escaneadas», «laboral» u «otras»")
+    c = DropboxConexion(rol="salida", contenido=d.contenido, refresh_token=base.refresh_token, cuenta=base.cuenta,
+                        conectada_en=ahora())
+    s.add(c)
+    s.commit()
+    return {"id": c.id}
 
 
 class Carpeta(BaseModel):

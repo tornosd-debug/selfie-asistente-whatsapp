@@ -45,13 +45,13 @@ class FakeDropbox:
         raise AssertionError(url)
 
 
-def conectar(c, monkeypatch, rol, falso=None):
+def conectar(c, monkeypatch, rol, falso=None, contenido="escaneadas"):
     monkeypatch.setenv("DROPBOX_APP_KEY", "k")
     monkeypatch.setenv("DROPBOX_APP_SECRET", "s")
     falso = falso or FakeDropbox()
     monkeypatch.setattr(dbx, "_post", falso)
     dbx._acceso.clear()
-    url = c.post("/api/v1/dropbox/conectar", headers=ADMIN, json={"rol": rol}).json()["url"]
+    url = c.post("/api/v1/dropbox/conectar", headers=ADMIN, json={"rol": rol, "contenido": contenido}).json()["url"]
     assert "token_access_type=offline" in url
     estado = url.split("state=")[1].split("&")[0]
     assert c.get("/api/v1/dropbox/callback", params={"code": "c", "state": "falso"}).status_code == 400
@@ -72,30 +72,38 @@ def test_conexion_cifrada_y_carpeta_existente(cliente_api, monkeypatch):
     assert c.put(f"/api/v1/dropbox/{i}/carpeta", headers=ADMIN, json={"carpeta": "Selfie Beauty/../Cuentas/"}).json()["carpeta"] == "/Selfie Beauty/Cuentas"
 
 
-def test_salida_sin_laboral_ni_sobrescribir_ni_repetir(cliente_api, monkeypatch):
+def test_tres_carpetas_de_salida_por_tipo_de_documento(cliente_api, monkeypatch):
     _, n, c = cliente_api
     con_clave(n)
-    falso, i = conectar(c, monkeypatch, "salida")
-    c.put(f"/api/v1/dropbox/{i}/carpeta", headers=ADMIN, json={"carpeta": "/Cuentas"})
+    falso, i = conectar(c, monkeypatch, "salida", contenido="escaneadas")
+    c.put(f"/api/v1/dropbox/{i}/carpeta", headers=ADMIN, json={"carpeta": "/Escaneadas"})
+    # las otras dos carpetas, con la misma cuenta y sin volver a iniciar sesión
+    j = c.post(f"/api/v1/dropbox/{i}/otra-salida", headers=ADMIN, json={"contenido": "laboral"}).json()["id"]
+    k = c.post(f"/api/v1/dropbox/{i}/otra-salida", headers=ADMIN, json={"contenido": "otras"}).json()["id"]
+    assert c.post(f"/api/v1/dropbox/{i}/otra-salida", headers=ADMIN, json={"contenido": "raro"}).status_code == 400
+    c.put(f"/api/v1/dropbox/{j}/carpeta", headers=ADMIN, json={"carpeta": "/Laboral"})
+    c.put(f"/api/v1/dropbox/{k}/carpeta", headers=ADMIN, json={"carpeta": "/Otras"})
     subir(c, {"tipo": "factura_proveedor"}, FACTURA)
     subir(c, {"tipo": "nomina", "trabajadora": "Ana", "mes_nomina": "2026-11"}, contenido=b"%PDF-1.4 nomina")
     subir(c, {"tipo": "factura_gasto"}, GASTO, contenido=b"%PDF-1.4 gasto")
-    rutas = [p for p, *_ in falso.subidas]
-    assert "/Cuentas/2026/T4/Productos/2026-12-15 Cosmética Sur S.L. F-2026 118.pdf" in rutas
-    assert "/Cuentas/2026/T4/Gastos/2026-12-15 Cosmética Sur S.L. F-2026 118.pdf" in rutas
-    assert any("Vodafone" in p for p in rutas)
-    assert not any("Laboral" in p for p in rutas)
-    assert all(modo == "add" and auto for _, modo, auto in falso.subidas)
+    subir(c, {"tipo": "otro"}, contenido=b"%PDF-1.4 otro")
+    por = {}
+    for p, modo, auto in falso.subidas:
+        assert modo == "add" and auto  # nunca sobrescribe
+        por.setdefault(p.split("/")[1], []).append(p)
+    assert sorted(por) == ["Escaneadas", "Laboral", "Otras"]
+    assert "/Escaneadas/2026/T4/Productos/2026-12-15 Cosmética Sur S.L. F-2026 118.pdf" in por["Escaneadas"]
+    assert "/Escaneadas/2026/T4/Gastos/2026-12-15 Cosmética Sur S.L. F-2026 118.pdf" in por["Escaneadas"]
+    assert any("Vodafone" in p for p in por["Escaneadas"]) and len(por["Escaneadas"]) == 3
+    assert len(por["Laboral"]) == 1 and "/Laboral/" in por["Laboral"][0]
+    assert len(por["Otras"]) == 1 and "/Otros/" in por["Otras"][0]
     antes = len(falso.subidas)
     assert c.post("/api/v1/dropbox/sincronizar", headers=ADMIN).json() == {"entrada": 0, "salida": 0}
-    assert len(falso.subidas) == antes
-    # una segunda cuenta de salida recibe todo lo ya archivado
-    _, j = conectar(c, monkeypatch, "salida", falso)
-    c.put(f"/api/v1/dropbox/{j}/carpeta", headers=ADMIN, json={"carpeta": "/Copia"})
-    assert c.post("/api/v1/dropbox/sincronizar", headers=ADMIN).json()["salida"] == 2
-    assert sum(p.startswith("/Copia/") for p, *_ in falso.subidas) == 3
-    assert c.delete(f"/api/v1/dropbox/{j}", headers=ADMIN).status_code == 204
-    assert len(c.get("/api/v1/dropbox", headers=ADMIN).json()["cuentas"]) == 1
+    assert len(falso.subidas) == antes  # nada se sube dos veces
+    cuentas = c.get("/api/v1/dropbox", headers=ADMIN).json()["cuentas"]
+    assert [x["contenido"] for x in cuentas] == ["escaneadas", "laboral", "otras"] and all(x["pendientes"] == 0 for x in cuentas)
+    assert c.delete(f"/api/v1/dropbox/{k}", headers=ADMIN).status_code == 204
+    assert len(c.get("/api/v1/dropbox", headers=ADMIN).json()["cuentas"]) == 2
 
 
 def test_entrada_mete_en_el_buzon_y_aparta_sin_borrar(cliente_api, monkeypatch):

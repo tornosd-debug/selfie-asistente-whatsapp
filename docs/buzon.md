@@ -42,4 +42,4 @@ El Buzón puede vigilar una carpeta de Dropbox (entrada) y dejar lo archivado en
 3. En Buzón › Dropbox: «Conectar cuenta de entrada» / «de salida» (una vez por cuenta; sirve la misma app) y elegir la carpeta.
 
 Reglas: la entrada mueve lo procesado a `Procesados/AAAA-MM` (no borra); la salida usa modo «add» con renombrado automático
-(nunca sobrescribe) y no sube Laboral; entrada y salida de una misma cuenta no pueden solaparse.
+(nunca sobrescribe); cada carpeta de salida lleva un tipo: Escaneadas (productos y gastos), Laboral (datos de salud, sin cifrar en Dropbox, lo pidió david) u Otras; entrada y salida de una misma cuenta no pueden solaparse.
