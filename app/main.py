@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from .assistant import Asistente
 from .config import Settings
 from .koibox import KoiboxClient
+from .cuenta_clienta import router as router_cuenta_clienta
 from .mis_citas import router as router_mis_citas
 from .reservas import router as router_reservas
 from .nucleo.api import router as router_nucleo
@@ -62,6 +63,7 @@ app = FastAPI(title="Selfie Beauty · asistente de WhatsApp y núcleo de gestió
 app.include_router(router_nucleo)
 app.include_router(router_reservas)
 app.include_router(router_mis_citas)
+app.include_router(router_cuenta_clienta)
 app.include_router(router_equipo)
 app.include_router(router_centralita)
 app.include_router(router_salud)
