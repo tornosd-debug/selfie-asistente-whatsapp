@@ -690,6 +690,8 @@ def equivalencias(solo: str = "pendientes", s: Session = Depends(sesion), _: Qui
     q = select(FlowwwEquivalencia)
     if solo == "pendientes":
         q = q.where(FlowwwEquivalencia.confirmada.is_(False), FlowwwEquivalencia.metodo.in_(("similar", "ninguno")))
+    elif solo == "sin_asignar":  # las que se decidió no asignar a ningún servicio actual
+        q = q.where(FlowwwEquivalencia.metodo == "manual", FlowwwEquivalencia.servicio_id.is_(None))
     categorias = {c.id: c.nombre for c in s.scalars(select(Categoria))}
     salida = []
     for e in s.scalars(q):
@@ -699,6 +701,22 @@ def equivalencias(solo: str = "pendientes", s: Session = Depends(sesion), _: Qui
                        "metodo": e.metodo, "confirmada": e.confirmada,
                        "propuesta": {"id": sv.id, "nombre": sv.nombre, "familia": categorias.get(sv.categoria_id, "")} if sv else None})
     return sorted(salida, key=lambda x: -x["lineas"])[:200]
+
+
+@router.get("/flowww/contadores")
+def contadores(s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
+    """Lo que queda por decidir: clientas dudosas (y posibles familiares) y servicios por confirmar."""
+    def n(q) -> int:
+        return s.scalar(q) or 0
+    pend = n(select(func.count()).select_from(FlowwwEquivalencia).where(
+        FlowwwEquivalencia.confirmada.is_(False), FlowwwEquivalencia.metodo.in_(("similar", "ninguno"))))
+    sin = n(select(func.count()).select_from(FlowwwEquivalencia).where(
+        FlowwwEquivalencia.metodo == "manual", FlowwwEquivalencia.servicio_id.is_(None)))
+    cola = select(func.count()).select_from(FlowwwClienta).where(
+        FlowwwClienta.manual.is_(False), FlowwwClienta.candidata_id.is_not(None))
+    return {"clientas_por_revisar": n(cola.where(FlowwwClienta.estado == "dudosa")),
+            "clientas_posibles_familiares": n(cola.where(FlowwwClienta.estado == "sin_vincular")),
+            "servicios_por_confirmar": pend, "servicios_sin_equivalencia": sin}
 
 
 @router.get("/flowww/servicios-destino")
@@ -725,6 +743,20 @@ def decidir_equivalencia(eid: int, d: Equivalencia, s: Session = Depends(sesion)
     s.execute(update(LineaVenta).where(
         LineaVenta.concepto == e.producto[:300], LineaVenta.categoria == familia_olivia(e.familia)[:120],
         LineaVenta.venta_id.in_(select(Venta.id).where(Venta.origen == "flowww"))).values(servicio_id=d.servicio_id))
+    s.commit()
+    return {"ok": True}
+
+
+@router.post("/flowww/equivalencias/{eid}/reabrir")
+def reabrir_equivalencia(eid: int, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
+    """Deshace «No asignar» (o una confirmación): vuelve a la lista de pendientes y las ventas conservan su nombre."""
+    e = s.get(FlowwwEquivalencia, eid)
+    if e is None:
+        raise HTTPException(404, "No existe")
+    e.servicio_id, e.metodo, e.confirmada, e.por = None, "ninguno", False, ""
+    s.execute(update(LineaVenta).where(
+        LineaVenta.concepto == e.producto[:300], LineaVenta.categoria == familia_olivia(e.familia)[:120],
+        LineaVenta.venta_id.in_(select(Venta.id).where(Venta.origen == "flowww"))).values(servicio_id=None))
     s.commit()
     return {"ok": True}
 

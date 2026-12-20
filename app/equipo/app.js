@@ -1000,7 +1000,11 @@ async function pintarFlowww() {
   const c = r.clientas || {};
   caja.innerHTML = `<b>Clientas de Flowww:</b> ${c.vinculada || 0} enlazadas · ${c.dudosa || 0} por revisar · ${c.sin_vincular || 0} sin enlazar.
     <table><thead><tr><th>Año</th><th>Serie mensual</th><th>Tickets Flowww</th><th>Nº tickets</th><th>Diferencia</th></tr></thead><tbody>${filas}</tbody></table>`;
-  let eq = [], destinos = [];
+  let eq = [], destinos = [], sinAsignar = [], cont = {};
+  try { [cont, sinAsignar] = await Promise.all([api("/flowww/contadores"), api("/flowww/equivalencias?solo=sin_asignar")]); } catch { /* sin permiso */ }
+  $("#flowww-contadores").innerHTML = `<b>Por decidir:</b> ${cont.clientas_por_revisar ?? "—"} clientas dudosas
+    (+ ${cont.clientas_posibles_familiares ?? "—"} posibles familiares) · ${cont.servicios_por_confirmar ?? "—"} servicios por confirmar
+    · ${cont.servicios_sin_equivalencia ?? "—"} servicios sin equivalencia`;
   try { [eq, destinos] = await Promise.all([api("/flowww/equivalencias"), api("/flowww/servicios-destino")]); } catch { /* sin permiso */ }
   // Desplegable por familias; la de la propuesta (y la del propio servicio) va primero
   const opciones = (x) => {
@@ -1017,7 +1021,11 @@ async function pintarFlowww() {
     <p class="nota">Elige el servicio actual que corresponde. Si hay propuesta ya viene marcada.</p>` +
     eq.slice(0, 25).map((x) => `<div class="tarjeta" data-eq="${x.id}">
     <b>${esc(x.producto)}</b> <span class="nota">(${esc(x.familia)} · ${x.lineas} líneas · ${euros(x.total)})</span><br>
-    <select>${opciones(x)}</select> <button data-confirmar>Confirmar</button></div>`).join("") : "";
+    <select>${opciones(x)}</select> <button data-confirmar>Confirmar</button>
+    <button class="secundario" data-noasignar>No asignar</button></div>`).join("") : "";
+  $("#flowww-equivalencias").innerHTML += sinAsignar.length ? `<details><summary>Servicios sin equivalencia (${sinAsignar.length})</summary>` +
+    sinAsignar.map((x) => `<div class="tarjeta" data-eq="${x.id}"><b>${esc(x.producto)}</b>
+    <span class="nota">(${esc(x.familia)} · ${x.lineas} líneas)</span> <button class="secundario" data-reabrir>Deshacer</button></div>`).join("") + "</details>" : "";
   let items = [];
   try { items = await api("/flowww/revision"); } catch { /* sin permiso o sin conexión */ }
   cola.innerHTML = items.slice(0, 40).map((x) => `<div class="tarjeta" data-id="${x.id_flowww}">
@@ -1027,6 +1035,16 @@ async function pintarFlowww() {
     <button data-accion="vincular">Es la misma</button> <button class="secundario" data-accion="no_es_la_misma">No es la misma</button></div>`).join("");
 }
 $("#flowww-equivalencias").addEventListener("click", async (e) => {
+  const nb = e.target.closest("button[data-noasignar], button[data-reabrir]");
+  if (nb) {
+    const id = nb.closest("[data-eq]").dataset.eq;
+    try {
+      if (nb.dataset.reabrir !== undefined) await api(`/flowww/equivalencias/${id}/reabrir`, { method: "POST" });
+      else await api(`/flowww/equivalencias/${id}`, { method: "POST", body: JSON.stringify({ servicio_id: null }) });
+      pintarFlowww();
+    } catch (err) { alert(err.message); }
+    return;
+  }
   const b = e.target.closest("button[data-confirmar]");
   if (!b) return;
   const tarjeta = b.closest("[data-eq]");
