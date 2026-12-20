@@ -220,8 +220,8 @@ def nueva_extraccion(d: Extraccion, s: Session = Depends(sesion), q: Quien = Dep
     if any(k not in BILLETES or not 0 <= v <= 100000 for k, v in d.recuento.items()):
         raise HTTPException(422, "Recuento de billetes y monedas no válido")
     rec = {k: v for k, v in d.recuento.items() if v}
-    if rec and d.sobre_id is not None:
-        raise HTTPException(422, "Los billetes y monedas solo se cuentan al sacar del cambio suelto")
+    if d.sobre_id is not None:
+        raise HTTPException(422, "Los pagos y adelantos salen del efectivo de la caja 2, no de los sobres de retirada")
     importe = suma_recuento(rec) if rec else d.importe
     if not importe or importe <= 0:
         raise HTTPException(422, "Escribe el importe")

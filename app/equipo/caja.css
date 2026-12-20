@@ -70,3 +70,12 @@ tr[data-venta] { cursor: pointer; }
 .cj-suma { margin: .6rem 0; }
 .cj-suma th { text-align: left; }
 .cj-suma th.num { text-align: right; }
+
+/* Caja 2: sobres (ámbar, van al banco) separados del efectivo de caja 2 (verde, exceso de monedas y billetes) */
+.cj-bloque { margin: 14px 0; border-left: 6px solid transparent; }
+.cj-bloque > h3 { margin-top: 0; }
+.cj-sobres { background: #fff6e0; border-left-color: #e0a100; }
+.cj-sobres > h3 { color: #8a5a00; }
+.cj-efectivo2 { background: #e8f5ec; border-left-color: #2e9e5b; }
+.cj-efectivo2 > h3 { color: #1d6b3d; }
+.cj-bloque .tarjeta { background: rgba(255, 255, 255, .7); }
