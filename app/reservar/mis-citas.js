@@ -198,7 +198,7 @@ async function cambiar(c) {
   cargarDias();
 }
 
-// Crear cuenta: móvil + código por WhatsApp + datos + política de privacidad (la publicidad es aparte y va desmarcada).
+// Crear cuenta: móvil + código por WhatsApp + datos; la privacidad se informa en una línea y la publicidad es aparte y va desmarcada.
 async function registro() {
   let privacidad = "";
   try { privacidad = (await llamar("/api/clienta", "/info")).privacidad_url; } catch { /* sin enlace */ }
@@ -210,7 +210,6 @@ async function registro() {
   const [lA2, a2] = campo("Segundo apellido (opcional)", "apellido2", { maxlength: "60" });
   const [lMail, mail] = campo("Correo electrónico", "email", { type: "email", autocomplete: "email", maxlength: "120" });
   const [lNac, nac] = campo("Fecha de nacimiento", "fecha_nacimiento", { type: "date", autocomplete: "bday" });
-  const priv = el("input", { type: "checkbox", name: "privacidad" });
   const pub = el("input", { type: "checkbox", name: "publicidad" });
   const trampa = el("input", { name: "web", tabindex: "-1", autocomplete: "off", style: "position:absolute;left:-9999px", "aria-hidden": "true" });
   const msg = el("p", { class: "error", role: "alert" });
@@ -219,11 +218,10 @@ async function registro() {
   const wa = botonCodigoWhatsApp(() => { msg.textContent = ""; lCod.hidden = false; cod.focus(); });
   const ayuda = el("p", { class: "nota" }, AYUDA_CODIGO);
   const form = el("form", { class: "tarjeta", novalidate: true }, lTel, wa, ayuda, el("div", {}, pedir), lCod, lNom, lA1, lA2, lMail, lNac,
-    el("label", { class: "campo", style: "display:flex;gap:.5rem;align-items:flex-start" }, priv,
-      el("span", {}, "He leído y acepto la ", privacidad ? el("a", { href: privacidad, target: "_blank", rel: "noopener" }, "política de privacidad") : "política de privacidad",
-        ". Selfie Beauty guardará mis datos para gestionar mis citas; puedo verlos, corregirlos o pedir que se borren cuando quiera.")),
+    el("p", { class: "nota" }, "Espacios Nervión S.L. usa tus datos para gestionar tus citas y para enviarte por WhatsApp o correo información de servicios parecidos a los que usas; puedes darte de baja cuando quieras. Puedes verlos, corregirlos o borrarlos. Más información en la ",
+      privacidad ? el("a", { href: privacidad, target: "_blank", rel: "noopener" }, "política de privacidad") : "política de privacidad", "."),
     el("label", { class: "campo", style: "display:flex;gap:.5rem;align-items:flex-start" }, pub,
-      el("span", {}, "(Opcional) Quiero recibir ofertas y novedades por correo y SMS. Puedo retirarlo cuando quiera.")),
+      el("span", {}, "(Opcional) Quiero recibir también otras ofertas y novedades por WhatsApp, correo y SMS. Puedo retirarlo cuando quiera.")),
     trampa, crear, msg);
   app.replaceChildren(el("button", { class: "atras", type: "button", onclick: () => entrar() }, "‹ Volver"),
     el("h1", {}, "Crear mi cuenta"), el("p", { class: "nota" }, "Tu cuenta es tu ficha en Selfie Beauty: sin contraseñas, entras siempre con tu móvil."), form);
@@ -239,7 +237,6 @@ async function registro() {
   };
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault(); msg.textContent = "";
-    if (!priv.checked) { msg.textContent = "Hay que aceptar la política de privacidad."; return; }
     crear.disabled = true;
     try {
       const r = await llamar("/api/clienta", "/alta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
