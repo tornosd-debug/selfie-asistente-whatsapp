@@ -19,7 +19,6 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .api import Quien, quien, sesion, solo_admin, permiso
-from .baja_publicidad import PIE_BAJA
 from .modelos import (AjustesMarketing, Cita, Clienta, Conversacion, EstadoCita, LineaVenta, Mensaje,
                       MovimientoTarjetaRegalo, ResenaPedida, TarjetaRegalo, Venta)
 
@@ -28,19 +27,13 @@ ZONA = ZoneInfo("Europe/Madrid")
 CERO = Decimal("0")
 
 TEXTO_RESENA = ("¡Hola, {nombre}! 👋 Gracias por venir a Selfie Beauty. Si te ha gustado, ¿nos dejas una reseña "
-                "en Google? Nos ayuda muchísimo ⭐ {enlace} " + PIE_BAJA)
-TEXTO_CUMPLE = "¡Feliz cumpleaños, {nombre}! 🎂 Todo el equipo de Selfie Beauty te desea un día precioso. " + PIE_BAJA
+                "en Google? Nos ayuda muchísimo ⭐ {enlace}")
+TEXTO_CUMPLE = "¡Feliz cumpleaños, {nombre}! 🎂 Todo el equipo de Selfie Beauty te desea un día precioso."
 # Sin volver a pedir reseña a la misma persona en este tiempo
 DIAS_SIN_REPETIR_RESENA = 180
 # Una cita cuenta para el embudo del chat si es en los 60 días siguientes al primer mensaje
 DIAS_CHAT_A_CITA = 60
 LETRAS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # sin 0/O ni 1/I, que se confunden al dictarlo
-
-
-def _con_baja(texto: str) -> str:
-    """Todo mensaje comercial lleva la forma de darse de baja (LSSI art. 21), también los textos que escriba el equipo."""
-    texto = (texto or "").strip()
-    return texto if not texto or "BAJA" in texto.upper() else f"{texto} {PIE_BAJA}"
 
 
 def _ajustes(s: Session) -> AjustesMarketing:
@@ -53,8 +46,8 @@ def _ajustes(s: Session) -> AjustesMarketing:
 
 
 def _ajustes_dict(a: AjustesMarketing) -> dict:
-    return {"enlace_resenas": a.enlace_resenas, "texto_resena": _con_baja(a.texto_resena) or TEXTO_RESENA,
-            "texto_cumple": _con_baja(a.texto_cumple) or TEXTO_CUMPLE}
+    return {"enlace_resenas": a.enlace_resenas, "texto_resena": a.texto_resena or TEXTO_RESENA,
+            "texto_cumple": a.texto_cumple or TEXTO_CUMPLE}
 
 
 def _realizada(nombre: str | None) -> bool:
@@ -100,9 +93,8 @@ def guardar_ajustes(datos: AjustesDatos, s: Session = Depends(sesion), _: Quien 
         raise HTTPException(400, "El enlace de reseñas tiene que empezar por https://")
     a = _ajustes(s)
     a.enlace_resenas = enlace
-    nueva_resena, nuevo_cumple = _con_baja(datos.texto_resena.strip()), _con_baja(datos.texto_cumple.strip())
-    a.texto_resena = "" if nueva_resena == TEXTO_RESENA else nueva_resena
-    a.texto_cumple = "" if nuevo_cumple == TEXTO_CUMPLE else nuevo_cumple
+    a.texto_resena = "" if datos.texto_resena.strip() == TEXTO_RESENA else datos.texto_resena.strip()
+    a.texto_cumple = "" if datos.texto_cumple.strip() == TEXTO_CUMPLE else datos.texto_cumple.strip()
     s.commit()
     return _ajustes_dict(a)
 
@@ -216,7 +208,7 @@ def resenas(dias: int = Query(default=3, ge=0, le=30), s: Session = Depends(sesi
     lista.sort(key=lambda x: x["pedida_en"] is not None)
     a = _ajustes(s)
     s.commit()
-    return {"enlace_resenas": a.enlace_resenas, "texto": _con_baja(a.texto_resena) or TEXTO_RESENA, "clientes": lista,
+    return {"enlace_resenas": a.enlace_resenas, "texto": a.texto_resena or TEXTO_RESENA, "clientes": lista,
             "dias_sin_repetir": DIAS_SIN_REPETIR_RESENA}
 
 
@@ -257,7 +249,7 @@ def cumpleanos_proximos(dias: int = Query(default=7, ge=0, le=60), s: Session = 
     lista.sort(key=lambda x: (x["en_dias"], x["nombre"]))
     a = _ajustes(s)
     s.commit()
-    return {"texto": _con_baja(a.texto_cumple) or TEXTO_CUMPLE, "clientes": lista}
+    return {"texto": a.texto_cumple or TEXTO_CUMPLE, "clientes": lista}
 
 
 # --- Tarjetas regalo ----------------------------------------------------------------------

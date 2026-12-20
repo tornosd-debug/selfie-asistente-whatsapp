@@ -1,6 +1,7 @@
 """Baja de la publicidad por WhatsApp: la clienta responde «BAJA» a un mensaje comercial y se le quita el permiso.
 
-Los avisos de sus citas no son publicidad y siguen llegando. LSSI art. 21: cada comunicación comercial debe
+Los avisos de sus citas no son publicidad y siguen llegando. La línea «responde BAJA» la incluye quien manda
+el envío (hoy, los vídeos de david). LSSI art. 21: cada comunicación comercial debe
 ofrecer una forma sencilla y gratuita de oponerse; esta es esa forma.
 """
 from __future__ import annotations
@@ -14,7 +15,6 @@ from sqlalchemy import and_, or_, select
 from .modelos import Clienta
 from .sync import normalizar_movil
 
-PIE_BAJA = "Si no quieres más mensajes así, responde BAJA."
 RESPUESTA_BAJA = "Hecho ✅ No te enviaremos más publicidad. Los avisos de tus citas sí te seguirán llegando."
 
 _PETICIONES = (

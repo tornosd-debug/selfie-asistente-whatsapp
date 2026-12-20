@@ -1,9 +1,7 @@
-"""BAJA por WhatsApp quita la publicidad y los textos comerciales llevan la forma de darse de baja."""
+"""BAJA por WhatsApp quita la publicidad (la línea «responde BAJA» la pone quien haga el envío)."""
 
 from app.nucleo import baja_publicidad as bp
-from app.nucleo.marketing import PIE_BAJA, TEXTO_CUMPLE, TEXTO_RESENA, _con_baja
 from app.nucleo.modelos import Clienta
-from tests.test_equipo import ADMIN, entrar
 from tests.test_marketing import _datos
 from tests.test_nucleo import cliente_api, entorno  # noqa: F401
 
@@ -25,19 +23,6 @@ def test_dar_de_baja_quita_publicidad_y_deja_nota(cliente_api):
         assert not ana.acepta_sms and not ana.acepta_email and "baja de la publicidad" in ana.notas
         assert "baja" not in (s.get(Clienta, eva_id).notas or "")
     assert bp.dar_de_baja(n, "699999999") == 0  # un móvil que no es de ninguna ficha no rompe nada
-
-
-def test_textos_comerciales_llevan_la_baja(cliente_api):
-    _, n, c = cliente_api
-    assert PIE_BAJA in TEXTO_RESENA and PIE_BAJA in TEXTO_CUMPLE
-    assert _con_baja("Hola {nombre}, tenemos novedades") == f"Hola {{nombre}}, tenemos novedades {PIE_BAJA}"
-    assert _con_baja(f"Texto {PIE_BAJA}") == f"Texto {PIE_BAJA}"
-    h = {"Authorization": "Bearer t0k3n"}
-    # Un texto propio del equipo sin la baja se guarda y se sirve con ella
-    r = c.put("/api/v1/marketing/ajustes", headers=h, json={"enlace_resenas": "", "texto_resena": "Gracias {nombre}", "texto_cumple": ""})
-    assert r.status_code == 200, r.text
-    assert PIE_BAJA in c.get("/api/v1/marketing/resenas", headers=h).json()["texto"]
-    assert c.get("/api/v1/marketing/cumpleanos/proximos", headers=h).json()["texto"] == TEXTO_CUMPLE
 
 
 def test_procesar_baja_responde_sin_pasar_por_la_ia(cliente_api, monkeypatch):

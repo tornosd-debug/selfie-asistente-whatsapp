@@ -62,7 +62,7 @@ def test_resenas_y_ajustes(cliente_api):
     assert a["enlace_resenas"] == "https://g.page/r/x/review" and a["texto_cumple"].startswith("¡Feliz")
     assert c.post("/api/v1/marketing/resenas", headers=yo, json={"clienta_id": ana}).status_code == 201
     d = c.get("/api/v1/marketing/resenas", headers=yo).json()
-    assert d["clientes"][0]["pedida_en"] and d["texto"] == "Hola {nombre} {enlace} Si no quieres más mensajes así, responde BAJA."
+    assert d["clientes"][0]["pedida_en"] and d["texto"] == "Hola {nombre} {enlace}"
     assert c.get("/api/v1/marketing/resumen", headers=yo).json()["resenas_pedidas_30_dias"] == 1
 
 
