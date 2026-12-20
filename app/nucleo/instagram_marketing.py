@@ -183,5 +183,6 @@ def estadisticas(n=Depends(autorizado), _: Quien = Depends(quien)) -> dict:
     return {"conectado": True, "usuario": perfil.get("username", ""), "seguidores": perfil.get("followers_count"),
             "siguiendo": perfil.get("follows_count"), "publicaciones": perfil.get("media_count"),
             "ultimas": [{"id": p.get("id"), "texto": (p.get("caption") or "")[:140], "tipo": p.get("media_type"),
-                         "enlace": p.get("permalink"), "fecha": p.get("timestamp"),
+                         "enlace": p.get("permalink"),
+                         "imagen": p.get("thumbnail_url") or p.get("media_url"), "fecha": p.get("timestamp"),
                          "me_gusta": p.get("like_count"), "comentarios": p.get("comments_count")} for p in posts]}

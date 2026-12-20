@@ -656,7 +656,7 @@ def imprimir(ticket_id: int, s: Session = Depends(sesion), _: Quien = Depends(qu
            if original else "")
     nombre = t.emisor.get("nombre_comercial", "")
     if LOGO_TICKET:
-        cabecera = f"<img src='data:image/png;base64,{LOGO_TICKET}' alt='{e(nombre or 'Selfie Beauty')}' style='width:68mm;display:block;margin:0 auto 4px'>"
+        cabecera = f"<img src='data:image/png;base64,{LOGO_TICKET}' alt='{e(nombre or 'Selfie Beauty')}' style='width:34mm;display:block;margin:0 auto 4px'>"
     else:
         cabecera = f"<b style='font-size:15px'>{e(nombre)}</b><br>" if nombre else ""
     cuerpo = f"""<!doctype html><html lang="es"><meta charset="utf-8"><title>{e(t.numero_serie)}</title>

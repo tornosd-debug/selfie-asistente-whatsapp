@@ -168,3 +168,16 @@ def test_cliente_responde_comentarios_y_lee_cuenta():
     assert ig.perfil()["followers_count"] == 10 and ig.publicaciones()[0]["id"] == "p1"
     assert llamadas[0][1].endswith("/c1/replies") and "message=Hola" in llamadas[0][2]
     assert llamadas[1][1].endswith("/999/messages") and '"comment_id":"c1"' in llamadas[1][2].replace(" ", "")
+
+
+def test_token_en_la_url_solo_con_graph_instagram():
+    vistas = []
+
+    def falso(req: httpx.Request) -> httpx.Response:
+        vistas.append(dict(req.url.params))
+        return httpx.Response(200, json={"username": "selfie"})
+
+    http = httpx.Client(transport=httpx.MockTransport(falso))
+    InstagramClient("tok", http=http, envio_id="999", host="graph.instagram.com").perfil()
+    InstagramClient("tok", http=http, envio_id="999", host="graph.facebook.com").perfil()
+    assert vistas[0]["access_token"] == "tok" and "access_token" not in vistas[1]
