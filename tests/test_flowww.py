@@ -252,3 +252,16 @@ def test_columnas_caben_los_datos_reales_de_flowww():
     assert FlowwwEquivalencia.__table__.c.familia.type.length >= 159
     assert FlowwwEquivalencia.__table__.c.producto.type.length >= 293
     assert familia_olivia("01. Laser Mujer,01. Laser Mujer,6 PROMOCIONES y OTROS") == "Laser Mujer"
+
+
+def test_servicios_destino_agrupados_por_familia(cliente_api):
+    _, n, c = cliente_api
+    with n.sesiones() as s:
+        a, b = Categoria(nombre="Manos"), Categoria(nombre="Cera Mujer")
+        s.add_all([a, b])
+        s.flush()
+        s.add_all([Servicio(nombre="Manicura", categoria_id=a.id), Servicio(nombre="Axilas (M)", categoria_id=b.id),
+                   Servicio(nombre="Antiguo", categoria_id=b.id, activo=False)])
+        s.commit()
+    r = c.get("/api/v1/flowww/servicios-destino", headers=ADMIN).json()
+    assert [(x["familia"], x["nombre"]) for x in r] == [("Cera Mujer", "Axilas (M)"), ("Manos", "Manicura")]
