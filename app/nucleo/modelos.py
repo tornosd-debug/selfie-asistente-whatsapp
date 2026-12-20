@@ -719,7 +719,8 @@ class CierreCaja(Base):
 class MovimientoReserva(Base):
     """Caja 2 (reserva): apoyo de la caja del día. Guarda el cambio (monedas y billetes que sobran o faltan en la
     caja 1) y los sobres de retirada del arqueo hasta que se llevan al banco. Registro interno de OlivIA.
-    tipo: cambio_entra (de caja 1 a caja 2), cambio_sale (de caja 2 a caja 1) o sobre (retirada de un cierre)."""
+    tipo: cambio_entra (de caja 1 a caja 2), cambio_sale (de caja 2 a caja 1), sobre (retirada de un cierre) o
+    extraccion (salida de la caja 2: pago varios o adelanto a una trabajadora; sale del cambio o de un sobre)."""
     __tablename__ = "movimientos_reserva"
     id: Mapped[int] = mapped_column(primary_key=True)
     fecha: Mapped[date] = mapped_column(Date, index=True)
@@ -729,6 +730,13 @@ class MovimientoReserva(Base):
     descripcion: Mapped[str] = mapped_column(Text, default="")
     cierre_fecha: Mapped[date | None] = mapped_column(Date, unique=True)  # sobre que viene del cierre de ese día
     llevado_banco: Mapped[date | None] = mapped_column(Date)  # día que el sobre se llevó al banco
+    # Extracciones: motivo (pago | adelanto), de qué sobre sale (vacío = del cambio suelto) y, si es un adelanto, a quién
+    # y en qué nómina (mes «2026-12») se descuenta
+    motivo: Mapped[str] = mapped_column(String(20), default="")
+    sobre_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    profesional_id: Mapped[int | None] = mapped_column(ForeignKey("profesionales.id"), index=True)
+    mes_descuento: Mapped[str | None] = mapped_column(String(7))
+    descontado: Mapped[bool] = mapped_column(Boolean, default=False)
     llevado_por: Mapped[str] = mapped_column(String(120), default="")
     hecho_por: Mapped[str] = mapped_column(String(120), default="")
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
