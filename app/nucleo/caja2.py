@@ -191,6 +191,27 @@ def llevar_al_banco(mid: int, d: Banco, s: Session = Depends(sesion), q: Quien =
     return _mov(m)
 
 
+class LlevarBanco(BaseModel):
+    sobre_ids: list[int] = Field(min_length=1, max_length=60)
+    fecha: date | None = None
+
+
+@router.post("/caja2/banco", dependencies=[Depends(permiso("caja"))])
+def llevar_sobres_al_banco(d: LlevarBanco, s: Session = Depends(sesion), q: Quien = Depends(quien)) -> dict:
+    """Motivo «a banco»: se eligen los días (sobres) que se llevan al banco y se marcan todos juntos."""
+    sobres = [s.get(MovimientoReserva, i) for i in dict.fromkeys(d.sobre_ids)]
+    if any(m is None or m.tipo != "sobre" for m in sobres):
+        raise HTTPException(404, "Algún sobre no existe")
+    if any(m.llevado_banco is not None for m in sobres):
+        raise HTTPException(409, "Algún sobre ya se llevó al banco")
+    dia = d.fecha or datetime.now(ZONA).date()
+    for m in sobres:
+        m.llevado_banco = dia
+        m.llevado_por = q.nombre[:120]
+    s.commit()
+    return {"sobres": len(sobres), "importe": _e(sum((m.importe for m in sobres), CERO)), "fecha": dia.isoformat()}
+
+
 @router.delete("/caja2/sobres/{mid}/banco", dependencies=[Depends(permiso("caja"))])
 def desmarcar_banco(mid: int, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     m = s.get(MovimientoReserva, mid)
@@ -220,8 +241,8 @@ def nueva_extraccion(d: Extraccion, s: Session = Depends(sesion), q: Quien = Dep
     if any(k not in BILLETES or not 0 <= v <= 100000 for k, v in d.recuento.items()):
         raise HTTPException(422, "Recuento de billetes y monedas no válido")
     rec = {k: v for k, v in d.recuento.items() if v}
-    if rec and d.sobre_id is not None:
-        raise HTTPException(422, "Los billetes y monedas solo se cuentan al sacar del cambio suelto")
+    if d.sobre_id is not None:
+        raise HTTPException(422, "Los pagos y adelantos salen del efectivo de la caja 2, no de los sobres de retirada")
     importe = suma_recuento(rec) if rec else d.importe
     if not importe or importe <= 0:
         raise HTTPException(422, "Escribe el importe")

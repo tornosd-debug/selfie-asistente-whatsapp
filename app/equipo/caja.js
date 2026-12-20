@@ -350,21 +350,23 @@ async function abrirCaja2() {
     const puede = tienePermiso("caja");
     const campo = (b) => `<label class="cj-billete"><span>${b.replace(".", ",")}</span><input type="number" min="0" step="1" data-t="${b}" placeholder="0"></label>`;
     $(".cj-cuerpo", caja).innerHTML = `
-      <p class="nota">La caja 2 apoya a la caja del día: guarda el cambio que sobra (monedas y billetes) y los sobres de retirada hasta que los llevas al banco. Los sobres salen del arqueo (campo «Retirada»).</p>
-      <div class="cj-cifras">
-        <div class="tarjeta"><span class="nota">Total en caja 2</span><b>${euros(r.total)}</b></div>
-        <div class="tarjeta"><span class="nota">Cambio</span><b>${euros(r.cambio)}</b></div>
-        <div class="tarjeta"><span class="nota">Sobres sin llevar al banco</span><b>${euros(r.en_sobres)}</b></div>
-      </div>
-      <h4>Sobres pendientes de llevar al banco</h4>
+      <p class="nota">La caja 2 tiene dos cosas separadas: los <b>sobres</b> de retirada del arqueo, que solo esperan a que los lleves al banco, y el <b>efectivo de caja 2</b>, el exceso de monedas y billetes que no caben en la caja 1. Los pagos y adelantos salen solo del efectivo de caja 2, nunca de los sobres.</p>
+      <section class="tarjeta cj-bloque cj-sobres">
+      <h3>📨 Sobres (van al banco)</h3>
+      <div class="cj-cifras"><div class="tarjeta"><span class="nota">Sobres sin llevar al banco</span><b>${euros(r.en_sobres)}</b></div></div>
+      <h4>Pendientes de llevar al banco</h4>
       ${r.sobres_pendientes.length ? `<table class="tabla"><tbody>${r.sobres_pendientes.map((m) => `<tr>
-        <td>${esc(fechaCaja(m.fecha))}</td><td>${esc(m.hecho_por)}</td><td class="num"><b>${euros(m.pendiente)}</b>${m.sacado ? ` <span class="nota">(de ${euros(m.importe)}; sacado ${euros(m.sacado)})</span>` : ""}</td>
+        <td>${esc(fechaCaja(m.fecha))}</td><td>${esc(m.hecho_por)}</td><td class="num"><b>${euros(m.pendiente)}</b></td>
         <td>${puede ? `<button type="button" class="secundario" data-banco="${m.id}">Llevado al banco</button>` : ""}</td></tr>`).join("")}</tbody></table>`
         : `<p class="vacio">No hay sobres pendientes.</p>`}
       ${r.sobres_llevados.length ? `<details><summary>Sobres ya llevados al banco (últimos ${r.sobres_llevados.length})</summary><table class="tabla"><tbody>${r.sobres_llevados.map((m) => `<tr>
         <td>${esc(fechaCaja(m.fecha))}</td><td class="num">${euros(m.importe)}</td><td>Banco el ${new Date(m.llevado_banco + "T12:00:00").toLocaleDateString("es-ES")}${m.llevado_por ? ` · ${esc(m.llevado_por)}` : ""}</td>
         <td>${puede ? `<button type="button" class="enlace" data-deshacer="${m.id}">Deshacer</button>` : ""}</td></tr>`).join("")}</tbody></table></details>` : ""}
-      <h4>Cambio en la caja 2</h4>
+      </section>
+      <section class="tarjeta cj-bloque cj-efectivo2">
+      <h3>💰 Efectivo de caja 2 (exceso de monedas y billetes)</h3>
+      <div class="cj-cifras"><div class="tarjeta"><span class="nota">Efectivo en caja 2</span><b>${euros(r.cambio)}</b></div></div>
+      <h4>Billetes y monedas que hay</h4>
       ${comp.length ? `<p>${comp.map(([k, n]) => `<span class="marca-olivia">${n} × ${nombreBillete(k)}</span>`).join(" ")}</p>` : `<p class="vacio">Sin billetes ni monedas contados.</p>`}
       ${puede ? `<form id="cj-form-traspaso" class="cj-form">
         <label>Movimiento <select name="sentido"><option value="a_caja2">Pasar de la caja 1 a la caja 2 (me sobra cambio)</option>
@@ -376,15 +378,18 @@ async function abrirCaja2() {
         <p class="nota">Si ese día ya hiciste el arqueo, se recalcula solo.</p>
         <p class="error" role="alert"></p>
         <button type="submit">💾 Apuntar</button></form>` : ""}
-      ${puede ? `<h4>Sacar dinero de la caja 2</h4>
+      ${puede ? `<h4>Pagar o dar un adelanto con el efectivo de caja 2</h4>
       <form id="cj-form-extraccion" class="cj-form">
-        <label>Motivo <select name="motivo"><option value="pago">Pago (proveedor, gasto…)</option><option value="adelanto">Adelanto a una trabajadora</option></select></label>
+        <label>Motivo <select name="motivo"><option value="pago">Pago (proveedor, gasto…)</option><option value="adelanto">Adelanto a una trabajadora</option><option value="banco">A banco (elegir los días de sobres)</option></select></label>
         <label class="cj-ext-adelanto" hidden>Trabajadora <select name="profesional_id">${r.trabajadoras.map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join("")}</select></label>
         <label class="cj-ext-adelanto" hidden>Se resta en la nómina de <input type="month" name="mes_descuento" value="${hoyISO().slice(0, 7)}"></label>
-        <label>Sale de <select name="sobre_id"><option value="">Del cambio suelto (${euros(r.cambio)})</option>${r.sobres_pendientes.map((m) => `<option value="${m.id}">Sobre del ${new Date(m.fecha + "T12:00:00").toLocaleDateString("es-ES")} (quedan ${euros(m.pendiente)})</option>`).join("")}</select></label>
+        <fieldset class="cj-ext-banco" hidden><legend>Marca los días de sobres que llevas al banco</legend>
+          ${r.sobres_pendientes.length ? r.sobres_pendientes.map((m) => `<label><input type="checkbox" data-sobre="${m.id}"> ${esc(fechaCaja(m.fecha))} · <b>${euros(m.pendiente)}</b></label>`).join("<br>")
+            : `<span class="vacio">No hay sobres pendientes.</span>`}
+          <p>Total marcado: <b class="cj-banco-total">0,00 €</b></p></fieldset>
         <label>Fecha <input type="date" name="fecha" value="${hoyISO()}" required></label>
-        <label>Importe (€) <input type="number" name="importe" min="0.01" step="0.01" required></label>
-        <label>Descripción <input name="descripcion" maxlength="300" placeholder="Opcional"></label>
+        <label class="cj-ext-dinero">Importe (€) <input type="number" name="importe" min="0.01" step="0.01"></label>
+        <label class="cj-ext-dinero">Descripción <input name="descripcion" maxlength="300" placeholder="Opcional"></label>
         <p class="error cj-err-ext" role="alert"></p>
         <button type="submit">💾 Sacar</button></form>` : ""}
       ${(() => {
@@ -394,16 +399,17 @@ async function abrirCaja2() {
           <td>${m.descontado ? `✔ descontado` : `<b>por descontar</b>`}</td>
           <td>${puede ? `<button type="button" class="enlace" data-descontado="${m.id}" data-valor="${m.descontado ? 0 : 1}">${m.descontado ? "Desmarcar" : "Marcar descontado"}</button>` : ""}</td></tr>`).join("")}</tbody></table>` : "";
       })()}
-      ${r.movimientos.length ? `<h4>Día a día (últimos 90 días)</h4><table class="tabla"><tbody>${r.movimientos.map((m) => {
+      ${r.movimientos.filter((m) => m.tipo !== "sobre").length ? `<h4>Día a día del efectivo (últimos 90 días)</h4><table class="tabla"><tbody>${r.movimientos.filter((m) => m.tipo !== "sobre").map((m) => {
         const que = m.tipo === "sobre" ? `Sobre del cierre${m.llevado_banco ? ` · llevado al banco el ${new Date(m.llevado_banco + "T12:00:00").toLocaleDateString("es-ES")}` : ""}`
           : m.tipo === "cambio_entra" ? "Cambio a caja 2" : m.tipo === "cambio_sale" ? "Cambio a caja 1"
           : m.motivo === "adelanto" ? `Adelanto a ${m.profesional}` : `Pago${m.descripcion && m.descripcion !== "Pago desde la caja 2" ? `: ${m.descripcion}` : ""}`;
-        const saca = m.tipo === "extraccion" ? ` <span class="nota">${m.sobre_id ? "del sobre" : "del cambio"}</span>` : "";
+        const saca = "";
         const quita = puede && (m.tipo === "extraccion" ? `data-sacar="${m.id}"` : m.tipo.startsWith("cambio") ? `data-quitar="${m.id}"` : "");
         return `<tr><td>${esc(fechaCaja(m.fecha))}</td><td>${esc(que)}${saca}</td><td class="num">${m.tipo === "extraccion" || m.tipo === "cambio_sale" ? "−" : ""}${euros(m.importe)}</td>
           <td>${esc(Object.entries(m.recuento).map(([k, n]) => `${n}×${k.replace(".", ",")}`).join(" "))}</td>
           <td>${quita ? `<button type="button" class="enlace" ${quita}>Quitar</button>` : ""}</td></tr>`;
-      }).join("")}</tbody></table>` : ""}`;
+      }).join("")}</tbody></table>` : ""}
+      </section>`;
     const accion = async (fn, sel = ".error") => { try { await fn(); await pintar(); if (estado.vista === "caja") cargarDiasCaja(); } catch (err) { const e = $(sel, caja); if (e) e.textContent = err.message; else alert(err.message); } };
     $$("[data-banco]", caja).forEach((b) => b.addEventListener("click", () => accion(() =>
       api(`/caja2/sobres/${b.dataset.banco}/banco`, { method: "PUT", body: JSON.stringify({ fecha: hoyISO() }) }))));
@@ -417,15 +423,33 @@ async function abrirCaja2() {
       api(`/caja2/adelantos/${b.dataset.descontado}/descontado`, { method: "PUT", body: JSON.stringify({ descontado: b.dataset.valor === "1" }) }))));
     const ext = $("#cj-form-extraccion", caja);
     if (ext) {
-      const mostrar = () => $$(".cj-ext-adelanto", ext).forEach((x) => { x.hidden = ext.motivo.value !== "adelanto"; });
+      const mostrar = () => {
+        const banco = ext.motivo.value === "banco";
+        $$(".cj-ext-adelanto", ext).forEach((x) => { x.hidden = ext.motivo.value !== "adelanto"; });
+        $(".cj-ext-banco", ext).hidden = !banco;
+        $$(".cj-ext-dinero", ext).forEach((x) => { x.hidden = banco; });
+        ext.importe.required = !banco;
+      };
+      const marcados = () => $$("[data-sobre]:checked", ext).map((i) => Number(i.dataset.sobre));
+      ext.addEventListener("change", (e) => {
+        if (e.target.matches("[data-sobre]")) {
+          const suma = r.sobres_pendientes.filter((m) => marcados().includes(m.id)).reduce((a, m) => a + m.pendiente, 0);
+          $(".cj-banco-total", ext).textContent = euros(Math.round(suma * 100) / 100);
+        }
+      });
       ext.motivo.addEventListener("change", mostrar);
       mostrar();
       ext.addEventListener("submit", (e) => {
         e.preventDefault();
+        if (ext.motivo.value === "banco") {
+          const ids = marcados();
+          if (!ids.length) { $(".cj-err-ext", caja).textContent = "Marca al menos un día de sobres."; return; }
+          accion(() => api("/caja2/banco", { method: "POST", body: JSON.stringify({ sobre_ids: ids, fecha: ext.fecha.value }) }), ".cj-err-ext");
+          return;
+        }
         const adelanto = ext.motivo.value === "adelanto";
         accion(() => api("/caja2/extracciones", { method: "POST", body: JSON.stringify({
           motivo: ext.motivo.value, fecha: ext.fecha.value, importe: Number(ext.importe.value), descripcion: ext.descripcion.value,
-          sobre_id: ext.sobre_id.value ? Number(ext.sobre_id.value) : null,
           profesional_id: adelanto ? Number(ext.profesional_id.value) : null, mes_descuento: adelanto ? ext.mes_descuento.value : null }) }), ".cj-err-ext");
       });
     }
