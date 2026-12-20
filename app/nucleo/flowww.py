@@ -164,7 +164,10 @@ def emparejar(s: Session, manuales: dict | None = None) -> dict:
     por_email: dict[str, list[Clienta]] = defaultdict(list)
     por_tel: dict[str, list[Clienta]] = defaultdict(list)
     por_nombre: dict[str, list[Clienta]] = defaultdict(list)
+    por_nacimiento: dict[date, list[Clienta]] = defaultdict(list)
     for c in fichas:
+        if c.fecha_nacimiento:
+            por_nacimiento[c.fecha_nacimiento].append(c)
         if _email(c):
             por_email[_email(c)].append(c)
         if _telefono(c):
@@ -195,6 +198,8 @@ def emparejar(s: Session, manuales: dict | None = None) -> dict:
             candidatas.update({c.id: c for c in por_tel.get(_telefono(sombra), [])})
         if _clave_nombre(sombra):
             candidatas.update({c.id: c for c in por_nombre.get(_clave_nombre(sombra), [])})
+        if sombra.fecha_nacimiento:  # misma fecha de nacimiento: comparar decide si el nombre encaja (con erratas)
+            candidatas.update({c.id: c for c in por_nacimiento.get(sombra.fecha_nacimiento, [])})
         fuertes, dudosas, vinculos = [], [], []
         for c in candidatas.values():
             r = comparar(sombra, c)
@@ -321,7 +326,10 @@ def proponer_equivalencias(s: Session) -> dict:
             propias = {_nombre_servicio(c.nombre): c for c in por_categoria.get(cat, [])}
             parecidos = difflib.get_close_matches(n, list(propias), 1, 0.55) if n else []
             if parecidos:
-                elegido, metodo = propias[parecidos[0]], "similar"
+                # Errata, plural, orden de las palabras: se da por igual sin preguntar. Lo demás, a confirmar.
+                casi = difflib.SequenceMatcher(None, n, parecidos[0]).ratio() >= 0.9 or \
+                    " ".join(sorted(n.split())) == " ".join(sorted(parecidos[0].split()))
+                elegido, metodo = propias[parecidos[0]], ("casi" if casi else "similar")
         if e is None:
             e = FlowwwEquivalencia(producto=producto, familia=familia)
             s.add(e)
@@ -344,7 +352,7 @@ def materializar(s: Session) -> dict:
     s.execute(delete(Venta).where(Venta.origen == "flowww"))
     equiv = proponer_equivalencias(s)
     servicio_de = {(e.producto, e.familia): e.servicio_id for e in s.scalars(select(FlowwwEquivalencia))
-                   if e.metodo in ("exacto", "manual") or e.confirmada}
+                   if e.metodo in ("exacto", "casi", "manual") or e.confirmada}
     lineas = list(s.scalars(select(FlowwwLinea).order_by(FlowwwLinea.ticket, FlowwwLinea.id)))
     nombres = {n for ln in lineas for n in (_persona(ln.vendedor), _persona(ln.profesional)) if n}
     prof = _profesionales(s, nombres)

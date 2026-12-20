@@ -191,7 +191,7 @@ def test_ventas_de_flowww_son_ventas_normales(cliente_api):
         s.commit()
     p = paquete()
     p["lineas"][3]["rect"] = True  # la rectificativa (serie SR)
-    p["lineas"] += [dict(L("1T/1", "2023-01-05", 3, producto="Cejas con hilos", total=6.0), vendedor="2 DAVID,4 MAITE",
+    p["lineas"] += [dict(L("1T/1", "2023-01-05", 3, producto="Cejas diseño hilo", total=6.0), vendedor="2 DAVID,4 MAITE",
                          profesional="9 LUCY")]
     with n.sesiones() as s:
         cifras = cargar(s, p)
@@ -201,7 +201,7 @@ def test_ventas_de_flowww_son_ventas_normales(cliente_api):
         v = ventas["FW-2022-1T/1"]
         assert len(v.lineas) == 2 and float(v.total) == 15.0 and v.clienta_id == elvira
         assert v.fecha.hour == 10 and v.origen == "flowww"
-        # Servicio exacto enlazado; «Cejas con hilos» solo se propone (similar) y queda sin enlazar hasta confirmar
+        # Servicio exacto enlazado; «Cejas diseño hilo» solo se propone (similar) y queda sin enlazar hasta confirmar
         assert v.lineas[0].servicio_id is not None and v.lineas[0].tipo == "servicio"
         otra = ventas["FW-2023-1T/1"]
         assert otra.lineas[0].servicio_id is None
@@ -219,7 +219,7 @@ def test_ventas_de_flowww_son_ventas_normales(cliente_api):
         assert len(list(s.scalars(select(LineaVenta)))) == len(p["lineas"])
     # Confirmar la equivalencia dudosa la enlaza en las líneas ya creadas
     pend = c.get("/api/v1/flowww/equivalencias", headers=ADMIN).json()
-    dudosa = next(e for e in pend if e["producto"] == "Cejas con hilos")
+    dudosa = next(e for e in pend if e["producto"] == "Cejas diseño hilo")
     assert dudosa["propuesta"]["nombre"] == "Cejas con hilo"
     assert c.post(f"/api/v1/flowww/equivalencias/{dudosa['id']}", headers=ADMIN,
                   json={"servicio_id": dudosa["propuesta"]["id"]}).json()["ok"]
@@ -265,3 +265,36 @@ def test_servicios_destino_agrupados_por_familia(cliente_api):
         s.commit()
     r = c.get("/api/v1/flowww/servicios-destino", headers=ADMIN).json()
     assert [(x["familia"], x["nombre"]) for x in r] == [("Cera Mujer", "Axilas (M)"), ("Manos", "Manicura")]
+
+
+def test_erratas_se_dan_por_iguales_pero_lucy_no_es_lucia(cliente_api):
+    _, n, _ = cliente_api
+    with n.sesiones() as s:
+        cat = Categoria(nombre="Cera Mujer")
+        s.add(cat)
+        s.flush()
+        s.add_all([Servicio(nombre="Cejas con hilo", categoria_id=cat.id),
+                   Clienta(nombre="Esperanza", apellido1="Rodríguez", email="espe@x.es"),
+                   Clienta(nombre="Lucía", apellido1="Gil", movil_normalizado="34600000077",
+                           fecha_nacimiento=date(1990, 1, 1)),
+                   Clienta(nombre="Carmen", apellido1="Ortiz", fecha_nacimiento=date(1980, 3, 3))])
+        s.commit()
+    p = paquete()
+    p["clientas"] = [
+        # Errata en el nombre y el apellido, mismo email: es ella
+        dict(id=10, nombre="Esperansa", apellido1="Rodriguez", email="espe@x.es", movil="", en_listado=True),
+        # Lucy con el teléfono y nacimiento de Lucía: nunca se igualan
+        dict(id=11, nombre="Lucy", apellido1="Gil", email="", movil="600000077", nacimiento="1990-01-01"),
+        # Mismo nacimiento y nombre casi igual, sin email ni teléfono: es ella
+        dict(id=12, nombre="Carmem", apellido1="Ortis", email="", movil="", nacimiento="1980-03-03")]
+    p["lineas"] = [L("1T/1", "2022-02-01", 10, producto="Cejas con hilos")]
+    with n.sesiones() as s:
+        cargar(s, p)
+        f = {x.id_flowww: x for x in s.scalars(select(FlowwwClienta))}
+        assert f[10].estado == "vinculada" and f[12].estado == "vinculada"
+        assert f[11].estado != "vinculada" and f[11].clienta_id is None
+        # El servicio con una letra de más se enlaza sin preguntar
+        v = s.scalar(select(Venta).where(Venta.ticket == "FW-2022-1T/1"))
+        assert v.lineas[0].servicio_id is not None
+        e = s.scalar(select(FlowwwEquivalencia))
+        assert e.metodo == "casi" and not e.confirmada
