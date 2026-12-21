@@ -1463,3 +1463,28 @@ class Campana(Base):
     web: Mapped[bool] = mapped_column(Boolean, default=False)  # banner en la web mientras dura
     foto_propia: Mapped[bytes | None] = mapped_column(LargeBinary)  # foto subida por el equipo (JPEG ≤ 1600 px)
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
+class AjustesContactos(Base):
+    """Una sola fila (id 1): conexión con Google Contactos. Cliente OAuth y refresh token, cifrados."""
+    __tablename__ = "ajustes_contactos"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cliente_oauth: Mapped[str] = mapped_column(Text, default="")  # JSON {client_id, client_secret} cifrado
+    refresh_token: Mapped[str] = mapped_column(Text, default="")  # cifrado
+    cuenta: Mapped[str] = mapped_column(String(160), default="")
+    grupo: Mapped[str] = mapped_column(String(80), default="")  # resourceName del grupo «Clientas OlivIA»
+    estado_oauth: Mapped[str] = mapped_column(String(60), default="")
+    estado_oauth_hasta: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    conectada_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ultimo_error: Mapped[str] = mapped_column(String(300), default="")
+    ultima_pasada: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ContactoGoogle(Base):
+    """Contacto de Google creado por OlivIA para una clienta (solo se toca lo que está aquí)."""
+    __tablename__ = "contactos_google"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    clienta_id: Mapped[int] = mapped_column(ForeignKey("clientas.id", ondelete="CASCADE"), unique=True)
+    recurso: Mapped[str] = mapped_column(String(80), default="")  # people/c123…
+    etag: Mapped[str] = mapped_column(String(80), default="")
+    huella: Mapped[str] = mapped_column(String(64), default="")

@@ -84,6 +84,8 @@ async def bucle(nucleo: Nucleo, zona: str = "Europe/Madrid") -> None:
             await asyncio.to_thread(ciclo_en_segundo_plano, nucleo)
             from .hoja_facturas import ciclo_en_segundo_plano as hoja_facturas  # hoja de la gestoría: facturas confirmadas
             await asyncio.to_thread(hoja_facturas, nucleo)
+            from .google_contactos import ciclo_en_segundo_plano as google_contactos  # clientas → contactos de Google
+            await asyncio.to_thread(google_contactos, nucleo)
         except Exception:  # noqa: BLE001 - se registra y se reintenta en la siguiente vuelta
             log.exception("Falló una tarea periódica del núcleo")
         await asyncio.sleep(MINUTOS_REPASO_CORTO * 60)

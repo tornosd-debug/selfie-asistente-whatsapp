@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contactos de Google · OlivIA</title>
+<style>
+  body { font-family: Arial, sans-serif; max-width: 600px; margin: 32px auto; padding: 0 16px; color: #222; }
+  h1 { font-size: 20px; }
+  .caja { border: 1px solid #ddd; border-radius: 10px; padding: 16px; margin: 16px 0; }
+  button { background: #111; color: #fff; border: 0; border-radius: 8px; padding: 10px 16px; font-size: 15px; cursor: pointer; margin: 4px 0; }
+  button.sec { background: #fff; color: #111; border: 1px solid #999; }
+  .ok { color: #1a7f37; } .mal { color: #b42318; } small { color: #666; } code { word-break: break-all; }
+</style>
+</head>
+<body>
+<h1>Clientas en los contactos de Google</h1>
+<p><small>OlivIA crea y mantiene en tu lista de contactos de Google una ficha por clienta activa, con el código delante del nombre («1234 · Ana Pérez»), móvil, fijo, correo y cumpleaños. No envía notas ni datos de salud.</small></p>
+<div class="caja" id="estado">Cargando…</div>
+<div class="caja">
+  <p><b>1. Subir la clave del cliente OAuth</b><br><small>En Google Cloud (proyecto selfieresview): activa «Google People API», crea un «ID de cliente de OAuth» de tipo Aplicación web con esta URI de redireccionamiento: <code id="uri">…</code>. Pon la pantalla de consentimiento «En producción» y descarga el .json.</small></p>
+  <input type="file" id="archivo" accept=".json,application/json">
+  <p><button id="subir">Subir clave</button></p>
+  <p id="r1"></p>
+</div>
+<div class="caja">
+  <p><b>2. Conectar la cuenta de Google del centro</b></p>
+  <p><button id="conectar">Conectar con Google</button></p>
+  <p id="r2"></p>
+  <p><button id="ahora" class="sec">Copiar un lote ahora</button> <button id="quitar" class="sec">Desconectar</button></p>
+  <p id="r3"></p>
+</div>
+<script>
+const pase = localStorage.getItem("pase");
+const cab = pase ? { Authorization: `Bearer ${pase}` } : {};
+const $ = (id) => document.getElementById(id);
+const texto = (el, t, cls) => { el.textContent = t; el.className = cls || ""; };
+async function llamar(ruta, opc = {}) {
+  const r = await fetch(`/api/v1/google-contactos${ruta}`, { ...opc, headers: { ...cab, ...(opc.headers || {}) } });
+  const d = r.status === 204 ? {} : await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : `Error ${r.status}`);
+  return d;
+}
+async function estado() {
+  if (!pase) { texto($("estado"), "Abre primero OlivIA (/equipo/) e inicia sesión como propietaria, y vuelve a esta página.", "mal"); return; }
+  let d;
+  try { d = await llamar(""); } catch (e) { texto($("estado"), `${e.message}. ¿Eres la propietaria?`, "mal"); return; }
+  $("uri").textContent = d.redirect_uri;
+  const el = $("estado");
+  el.textContent = "";
+  const a = document.createElement("div");
+  texto(a, d.conectada ? `Conectada con ${d.cuenta || "Google"}` : (d.cliente_listo ? "Clave subida; falta conectar la cuenta" : "Sin conectar todavía"), d.conectada ? "ok" : "mal");
+  const b = document.createElement("div");
+  texto(b, `Contactos creados: ${d.contactos} de ${d.deberian} clientas activas con teléfono o correo${d.ultima ? " · última pasada " + new Date(d.ultima).toLocaleString("es-ES") : ""}`);
+  el.append(a, b);
+  if (d.ultimo_error) { const c = document.createElement("div"); texto(c, "Aviso: " + d.ultimo_error, "mal"); el.append(c); }
+}
+$("subir").addEventListener("click", async () => {
+  const f = $("archivo").files[0];
+  if (!f) { texto($("r1"), "Elige primero el archivo .json", "mal"); return; }
+  const fd = new FormData(); fd.append("archivo", f);
+  try { await llamar("/credenciales", { method: "POST", body: fd }); texto($("r1"), "Clave guardada. Ahora pulsa «Conectar con Google».", "ok"); } catch (e) { texto($("r1"), e.message, "mal"); }
+  estado();
+});
+$("conectar").addEventListener("click", async () => {
+  try { const d = await llamar("/conectar", { method: "POST" }); location.href = d.url; } catch (e) { texto($("r2"), e.message, "mal"); }
+});
+$("ahora").addEventListener("click", async () => {
+  texto($("r3"), "Copiando…");
+  try { const d = await llamar("/sincronizar", { method: "POST" });
+    texto($("r3"), d.error ? `Google dice: ${d.error}` : `Creados ${d.creados}, actualizados ${d.actualizados}, quitados ${d.quitados}${d.pendientes ? `; quedan ${d.pendientes} para las próximas pasadas` : ""}.`, d.error ? "mal" : "ok");
+  } catch (e) { texto($("r3"), e.message, "mal"); }
+  estado();
+});
+$("quitar").addEventListener("click", async () => {
+  try { await llamar("", { method: "DELETE" }); texto($("r3"), "Desconectada. Los contactos ya creados se quedan en Google.", "ok"); } catch (e) { texto($("r3"), e.message, "mal"); }
+  estado();
+});
+estado();
+</script>
+</body>
+</html>
