@@ -379,6 +379,12 @@ class AgendaOlivia:
         with self._sesiones() as s:
             return [self._cliente(c) for c in clientas_por_telefono(s, movil, maximo)]
 
+    def cliente_anonimo(self) -> dict:
+        """La ficha «Anónimo»: para quien quiere cita sin crear ficha."""
+        from .activas import obtener_anonima
+        with self._sesiones() as s:
+            return self._cliente(obtener_anonima(s))
+
     def crear_cliente(self, *, telefono: str, nombre: str, apellido1: str = "", apellido2: str = "",
                       email: str = "", fecha_nacimiento: str = "", sexo: str = "",
                       origen: str = "WhatsApp") -> dict:

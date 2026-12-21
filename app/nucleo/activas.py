@@ -75,3 +75,13 @@ def ultima_visita(s: Session, c: Clienta) -> str | None:
     if v is not None:
         return v.astimezone(ZONA).date().isoformat()
     return (c.fecha_ultima_cita or "")[:10] or None
+
+
+def obtener_anonima(s: Session) -> Clienta:
+    """La ficha genérica «Anónimo» (para citas y ventas de quien no quiere crear ficha); se crea la primera vez."""
+    c = s.scalar(select(Clienta).where(Clienta.es_anonima.is_(True), Clienta.unida_a_id.is_(None)).order_by(Clienta.id))
+    if c is None:
+        c = Clienta(nombre="Anónimo", es_anonima=True, activa=True, acepta_email=False, acepta_sms=False)
+        s.add(c)
+        s.commit()
+    return c
