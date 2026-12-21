@@ -146,7 +146,7 @@ def test_campana_editar_anuncios_y_web(cliente_api):
     assert r.status_code == 201, r.text
     cid = r.json()["id"]
     assert c.put(f"/api/v1/marketing/campanas/{cid}", headers=ADMIN, json={"fin": (HOY - timedelta(days=1)).isoformat()}).status_code == 422
-    for formato, tipo in [("feed", "image/jpeg"), ("story", "image/jpeg"), ("cartel", "application/pdf"), ("web", "image/webp")]:
+    for formato, tipo in [("feed", "image/jpeg"), ("story", "image/jpeg"), ("cartel", "application/pdf"), ("tv", "image/jpeg"), ("web", "image/webp")]:
         a = c.get(f"/api/v1/marketing/campanas/{cid}/anuncio?formato={formato}", headers=ADMIN)
         assert a.status_code == 200 and a.headers["content-type"] == tipo and len(a.content) > 1000
     assert c.get(f"/api/v1/marketing/campanas/{cid}/anuncio?formato=otro", headers=ADMIN).status_code == 422
@@ -170,8 +170,10 @@ def test_campana_video(cliente_api):
     crear(c)
     cid = c.post("/api/v1/marketing/campanas", headers=ADMIN, json={
         "titulo": "Prueba", "inicio": HOY.isoformat(), "fin": HOY.isoformat()}).json()["id"]
-    v = c.get(f"/api/v1/marketing/campanas/{cid}/video", headers=ADMIN)
-    assert v.status_code == 200 and v.headers["content-type"] == "video/mp4" and v.content[4:8] == b"ftyp"
+    for formato in ("story", "tv"):
+        v = c.get(f"/api/v1/marketing/campanas/{cid}/video?formato={formato}", headers=ADMIN)
+        assert v.status_code == 200 and v.headers["content-type"] == "video/mp4" and v.content[4:8] == b"ftyp"
+    assert c.get(f"/api/v1/marketing/campanas/{cid}/video?formato=a4", headers=ADMIN).status_code == 422
 
 
 def test_campana_enlace_canva(cliente_api):
@@ -202,3 +204,11 @@ def test_campana_foto_propia(cliente_api):
     story = c.get(f"{url}/anuncio?formato=story", headers=ADMIN)
     assert story.status_code == 200 and Image.open(io.BytesIO(story.content)).size == (1080, 1920)
     assert c.delete(f"{url}/foto", headers=ADMIN).json()["foto_propia"] is False
+
+
+def test_calendario_por_anio(cliente_api):
+    _, n, c = cliente_api
+    crear(c)
+    d = c.get(f"/api/v1/marketing/campanas?anio={HOY.year + 1}", headers=ADMIN).json()
+    assert d["anio"] == HOY.year + 1 and d["mes"] == f"{HOY.year + 1}-01"
+    assert all(x["inicio"] <= f"{HOY.year + 1}-12-31" and x["fin"] >= f"{HOY.year + 1}-01-01" for x in d["campanas"])

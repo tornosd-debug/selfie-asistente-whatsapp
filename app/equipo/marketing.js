@@ -394,15 +394,73 @@ function mkApp(caja) {
 // --- Campañas: calendario, propuestas y anuncios ---------------------------------------------
 
 const MK_FORMATOS = [["feed", "Post (feed)", "image/jpeg", "jpg"], ["story", "Story", "image/jpeg", "jpg"],
-  ["cartel", "Cartel A4 (PDF)", "application/pdf", "pdf"], ["web", "Banner web", "image/webp", "webp"]];
+  ["cartel", "Cartel 70×50 cm (PDF)", "application/pdf", "pdf"], ["tv", "TV 16:9", "image/jpeg", "jpg"],
+  ["web", "Banner web", "image/webp", "webp"]];
 const MK_ESTADO_CAMP = { propuesta: "Propuesta", aprobada: "Aprobada", descartada: "Descartada" };
 // Plantillas de marca publicadas en el Canva de Selfie Beauty (al abrirlas, Canva crea una copia para retocar)
-const MK_CANVA = [["Post", "EAHeT5Ti4oU"], ["Story", "EAHeTzNLyZY"], ["Cartel A4", "EAHeTxTh7vg"]];
-const mkc = { mes: null, datos: null, abierta: null, formato: "feed", urls: {} };
+const MK_CANVA = [["Post", "EAHeT5Ti4oU"], ["Story", "EAHeTzNLyZY"], ["Cartel 70×50", "EAHeUFAQTC8"], ["TV", "EAHeUDnXuOU"], ["Banner web", "EAHeUKEMqmw"]];
+const mkc = { vista: "anio", anio: null, mes: null, datos: null, abierta: null, formato: "feed", urls: {} };
 
 function mkIso(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
 
+function mkRefrescar(caja) { return mkc.vista === "anio" ? mkCampanasAnio(caja) : mkRefrescar(caja); }
+
+async function mkCampanasAnio(caja, anio) {
+  mkc.vista = "anio";
+  mkc.anio = anio || mkc.anio || new Date().getFullYear();
+  let d;
+  try { d = await api(`/marketing/campanas?anio=${mkc.anio}`); } catch (err) { return error(caja, err); }
+  mkc.datos = d;
+  const NOMBRE = (m) => new Date(mkc.anio, m - 1, 1).toLocaleDateString("es-ES", { month: "long" });
+  const meses = [];
+  for (let m = 1; m <= 12; m++) {
+    const clave = `${mkc.anio}-${String(m).padStart(2, "0")}`;
+    const nd = new Date(mkc.anio, m, 0).getDate();
+    const huecos = (new Date(mkc.anio, m - 1, 1).getDay() + 6) % 7;
+    const celdas = Array.from({ length: huecos }, () => `<i></i>`);
+    for (let n = 1; n <= nd; n++) {
+      const f = `${clave}-${String(n).padStart(2, "0")}`;
+      const fest = d.dias.find((x) => x.fecha === f);
+      const camp = d.campanas.filter((c) => c.inicio <= f && c.fin >= f);
+      const ev = d.campanas.some((c) => c.evento === f);
+      const cls = [fest ? (fest.tipo === "media" ? "mka-media" : "mka-fest") : "", camp.length ? (camp.some((c) => c.estado === "aprobada") ? "mka-aprob" : "mka-prop") : "", ev ? "mka-ev" : "", f === d.hoy ? "mka-hoy" : ""].join(" ");
+      celdas.push(`<b class="${cls}" title="${esc([fest?.nombre, ...camp.map((c) => c.titulo)].filter(Boolean).join(" · "))}">${n}</b>`);
+    }
+    const delMes = d.campanas.filter((c) => c.inicio.slice(0, 7) === clave || (m === 1 && c.inicio < clave + "-01"));
+    const est = d.estacionalidad.find((e) => e.mes === m);
+    meses.push(`<section class="tarjeta mka-mes">
+      <h4><button class="secundario" data-mes="${clave}">${NOMBRE(m)}</button>${est ? `<span class="mka-ind ${est.indice < 0.9 ? "mkc-flojo" : est.indice > 1.1 ? "mkc-fuerte" : ""}" title="Ventas medias: ${euros(est.media)}">${Math.round(est.indice * 100)} %</span>` : ""}</h4>
+      <div class="mka-dias">${celdas.join("")}</div>
+      ${delMes.length ? `<ul>${delMes.map((c) => `<li><button class="mkc-chip mkc-${c.estado}" data-camp="${c.id}">${esc(c.titulo)} <small>${fechaCorta(c.inicio)}</small></button></li>`).join("")}</ul>` : `<p class="nota">Sin campañas.</p>`}
+    </section>`);
+  }
+  caja.innerHTML = `
+    <p class="nota">Vista por meses, con cada día señalado a la vista: <span class="mka-leyenda mka-fest">festivo</span> <span class="mka-leyenda mka-media">media jornada</span> <span class="mka-leyenda mka-prop">campaña propuesta</span> <span class="mka-leyenda mka-aprob">aprobada</span> <span class="mka-leyenda mka-ev">día señalado</span>. El % es lo que se vende ese mes respecto a un mes normal. Pulsa el nombre de un mes para verlo día a día.</p>
+    <div class="modulo-cabecera mkc-nav"><button class="secundario" id="mka-ant">‹</button><h3>${mkc.anio}</h3><button class="secundario" id="mka-sig">›</button>
+      <button class="secundario" id="mka-hoy">Este año</button><button id="mkc-nueva">➕ Campaña propia</button></div>
+    <div class="mka-grid">${meses.join("")}</div>
+    <div id="mkc-detalle"></div>
+    <h3>Por decidir</h3>
+    ${d.por_decidir.length ? `<div class="mk-tarjetas">${d.por_decidir.map((c) => `<button class="mk-tarjeta" data-camp="${c.id}">
+      <b>${esc(c.titulo)}</b><span class="mk-estado mk-falta">${fechaCorta(c.inicio)} → ${fechaCorta(c.fin)}</span><span>${esc(c.foco)}</span></button>`).join("")}</div>` : `<p class="nota">No hay propuestas pendientes.</p>`}`;
+  $("#mka-ant").addEventListener("click", () => mkCampanasAnio(caja, mkc.anio - 1));
+  $("#mka-sig").addEventListener("click", () => mkCampanasAnio(caja, mkc.anio + 1));
+  $("#mka-hoy").addEventListener("click", () => mkCampanasAnio(caja, Number(d.hoy.slice(0, 4))));
+  $("#mkc-nueva").addEventListener("click", () => mkNuevaCampana(caja));
+  $$("[data-mes]", caja).forEach((b) => b.addEventListener("click", () => mkCampanas(caja, b.dataset.mes)));
+  $$("[data-camp]", caja).forEach((x) => x.addEventListener("click", () => {
+    const c = [...d.campanas, ...d.por_decidir].find((y) => String(y.id) === x.dataset.camp);
+    if (c) mkAbrirCampana(caja, c);
+  }));
+  if (mkc.abierta) {
+    const c = [...d.campanas, ...d.por_decidir].find((y) => y.id === mkc.abierta);
+    if (c) mkAbrirCampana(caja, c, false);
+  }
+}
+
 async function mkCampanas(caja, mes) {
+  if (!mes && mkc.vista === "anio") return mkCampanasAnio(caja);
+  mkc.vista = "mes";
   mkc.mes = mes || mkc.mes || "";
   let d;
   try { d = await api(`/marketing/campanas${mkc.mes ? `?mes=${mkc.mes}` : ""}`); } catch (err) { return error(caja, err); }
@@ -431,7 +489,7 @@ async function mkCampanas(caja, mes) {
       `<div class="mkc-barra-mes ${e.mes === m ? "mkc-actual" : ""}" title="${new Date(2000, e.mes - 1).toLocaleDateString("es-ES", { month: "long" })}: ${euros(e.media)} de media (${Math.round(e.indice * 100)} % de un mes normal)">
         <span style="height:${Math.round(e.indice / maxIdx * 100)}%" class="${e.indice < 0.9 ? "mkc-flojo" : e.indice > 1.1 ? "mkc-fuerte" : ""}"></span><i>${MES_CORTO[e.mes]}</i></div>`).join("")}</div>` : ""}
     <div class="modulo-cabecera mkc-nav">
-      <button class="secundario" id="mkc-ant">‹</button><h3>${esc(nombreMes)}</h3><button class="secundario" id="mkc-sig">›</button>
+      <button class="secundario" id="mkc-anio">← Año</button><button class="secundario" id="mkc-ant">‹</button><h3>${esc(nombreMes)}</h3><button class="secundario" id="mkc-sig">›</button>
       <button class="secundario" id="mkc-hoy">Hoy</button><button id="mkc-nueva">➕ Campaña propia</button></div>
     <div class="mkc-cab"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
     <div class="mkc-grid">${celdas.join("")}</div>
@@ -441,6 +499,7 @@ async function mkCampanas(caja, mes) {
       <b>${esc(c.titulo)}</b><span class="mk-estado mk-falta">${fechaCorta(c.inicio)} → ${fechaCorta(c.fin)}</span>
       <span>${esc(c.foco)}</span></button>`).join("")}</div>` : `<p class="nota">No hay propuestas pendientes.</p>`}`;
   const mover = (delta) => { const x = new Date(a, m - 1 + delta, 1); mkCampanas(caja, mkIso(x).slice(0, 7)); };
+  $("#mkc-anio").addEventListener("click", () => mkCampanasAnio(caja, a));
   $("#mkc-ant").addEventListener("click", () => mover(-1));
   $("#mkc-sig").addEventListener("click", () => mover(1));
   $("#mkc-hoy").addEventListener("click", () => mkCampanas(caja, d.hoy.slice(0, 7)));
@@ -467,7 +526,7 @@ function mkNuevaCampana(caja) {
     try {
       const c = await api("/marketing/campanas", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
       mkc.abierta = c.id;
-      mkCampanas(caja, c.inicio.slice(0, 7));
+      mkc.vista = "mes"; mkCampanas(caja, c.inicio.slice(0, 7));
     } catch (err) { $("#mkc-err").textContent = err.message; }
   });
   $("#mkc-detalle").scrollIntoView({ behavior: "smooth" });
@@ -525,13 +584,13 @@ function mkAbrirCampana(caja, c, desplazar = true) {
       const r = await fetch(`${API}/marketing/campanas/${c.id}/foto`, { method: "POST", body: f, headers: { Authorization: `Bearer ${localStorage.getItem("pase")}`, "Content-Type": f.type || "application/octet-stream" } });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || `Error ${r.status}`);
       const n = await r.json();
-      await mkCampanas(caja, mkc.mes);
+      await mkRefrescar(caja);
       mkAbrirCampana(caja, n, false);
     } catch (err) { $("#mkc-err").textContent = err.message; }
   });
   $("#mkc-quitar-foto")?.addEventListener("click", async () => {
     const n = await api(`/marketing/campanas/${c.id}/foto`, { method: "DELETE" });
-    await mkCampanas(caja, mkc.mes);
+    await mkRefrescar(caja);
     mkAbrirCampana(caja, n, false);
   });
   $("#mkc-cerrar").addEventListener("click", () => { mkc.abierta = null; cuerpo.innerHTML = ""; });
@@ -543,8 +602,8 @@ function mkAbrirCampana(caja, c, desplazar = true) {
     datos.estado = e.submitter?.dataset.estado || c.estado;
     try {
       const nueva = await api(`/marketing/campanas/${c.id}`, { method: "PUT", body: JSON.stringify(datos) });
-      if (nueva.estado === "descartada") { mkc.abierta = null; return mkCampanas(caja, mkc.mes); }
-      await mkCampanas(caja, mkc.mes);
+      if (nueva.estado === "descartada") { mkc.abierta = null; return mkRefrescar(caja); }
+      await mkRefrescar(caja);
       if (!mkc.abierta) mkAbrirCampana(caja, nueva);
     } catch (err) { $("#mkc-err").textContent = err.message; }
   });
@@ -574,25 +633,29 @@ async function mkPintarAnuncio(c) {
     const archivo = new File([blob], `${c.clave}-${mkc.formato}.${ext}`, { type: tipo });
     acc.innerHTML = `<a class="boton" href="${url}" download="${archivo.name}">⬇ Descargar</a>
       ${navigator.canShare?.({ files: [archivo] }) ? `<button id="mkc-compartir" class="secundario">📲 Compartir (WhatsApp, Instagram…)</button>` : ""}
-      <button id="mkc-video" class="secundario">🎬 Vídeo (story / reel)</button>
+      <button id="mkc-video" class="secundario" data-fv="story">🎬 Vídeo story / reel</button>
+      <button id="mkc-video-tv" class="secundario" data-fv="tv">📺 Vídeo para la TV</button>
       <button id="mkc-copiar" class="secundario">📋 Copiar texto</button>
       <a class="boton secundario" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(c.texto)}">Texto por WhatsApp</a>
       <span class="nota" id="mkc-nota"></span>`;
     $("#mkc-compartir")?.addEventListener("click", () => navigator.share({ files: [archivo], text: c.texto }).catch(() => {}));
     $("#mkc-copiar").addEventListener("click", () => navigator.clipboard.writeText(c.texto).then(() => { $("#mkc-nota").textContent = "Texto copiado."; }));
-    $("#mkc-video").addEventListener("click", async (e) => {
+    const hacerVideo = async (e) => {
+      const fv = e.target.dataset.fv;
       e.target.disabled = true; $("#mkc-nota").textContent = "Creando el vídeo (unos segundos)…";
       try {
-        const v = await mkBlob(`/marketing/campanas/${c.id}/video`);
+        const v = await mkBlob(`/marketing/campanas/${c.id}/video?formato=${fv}`);
         const vurl = URL.createObjectURL(v);
         caja.innerHTML = `<video src="${vurl}" controls playsinline autoplay muted loop></video>`;
-        const vf = new File([v], `${c.clave}.mp4`, { type: "video/mp4" });
+        const vf = new File([v], `${c.clave}-${fv}.mp4`, { type: "video/mp4" });
         acc.insertAdjacentHTML("afterbegin", `<a class="boton" href="${vurl}" download="${vf.name}">⬇ Descargar vídeo</a>
           ${navigator.canShare?.({ files: [vf] }) ? `<button id="mkc-compvideo" class="secundario">📲 Compartir vídeo</button>` : ""}`);
         $("#mkc-compvideo")?.addEventListener("click", () => navigator.share({ files: [vf], text: c.texto }).catch(() => {}));
         $("#mkc-nota").textContent = "";
       } catch (err) { $("#mkc-nota").textContent = err.message; }
       e.target.disabled = false;
-    });
+    };
+    $("#mkc-video").addEventListener("click", hacerVideo);
+    $("#mkc-video-tv").addEventListener("click", hacerVideo);
   } catch (err) { caja.textContent = err.message; }
 }

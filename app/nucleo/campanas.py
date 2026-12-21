@@ -318,21 +318,33 @@ def _dic(c: Campana) -> dict:
 
 
 @router.get("", dependencies=[Depends(permiso("marketing"))])
-def calendario(mes: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"), s: Session = Depends(sesion)) -> dict:
+def calendario(mes: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
+               anio: int | None = Query(default=None, ge=2000, le=2100), s: Session = Depends(sesion)) -> dict:
+    """Un mes (`mes=2027-05`) o el año entero (`anio=2027`): campañas, festivos y propuestas por decidir."""
     hoy = datetime.now(ZONA).date()
     asegurar_propuestas(s, hoy)
-    primero = date.fromisoformat(f"{mes}-01") if mes else hoy.replace(day=1)
-    siguiente = (primero.replace(day=28) + timedelta(days=4)).replace(day=1)
+    if anio:
+        primero, siguiente = date(anio, 1, 1), date(anio + 1, 1, 1)
+    else:
+        primero = date.fromisoformat(f"{mes}-01") if mes else hoy.replace(day=1)
+        siguiente = (primero.replace(day=28) + timedelta(days=4)).replace(day=1)
     camp = s.scalars(select(Campana).where(Campana.inicio < siguiente, Campana.fin >= primero, Campana.estado != "descartada")
                      .order_by(Campana.inicio)).all()
-    dias = [{"fecha": (d.fecha or date(primero.year, int(d.mes_dia[:2]), int(d.mes_dia[3:]))).isoformat(), "nombre": d.nombre,
-             "tipo": d.tipo} for d in s.scalars(select(DiaEspecial)) if (d.fecha and primero <= d.fecha < siguiente)
-            or (d.mes_dia and primero.month == int(d.mes_dia[:2]))]
+    dias = []
+    for d in s.scalars(select(DiaEspecial)):
+        fechas = [d.fecha] if d.fecha else []
+        if d.mes_dia:
+            for a in range(primero.year, siguiente.year + 1):
+                try:
+                    fechas.append(date(a, int(d.mes_dia[:2]), int(d.mes_dia[3:])))
+                except ValueError:
+                    pass
+        dias += [{"fecha": f.isoformat(), "nombre": d.nombre, "tipo": d.tipo} for f in fechas if primero <= f < siguiente]
     por_decidir = s.scalars(select(Campana).where(Campana.estado == "propuesta", Campana.fin >= hoy)
                             .order_by(Campana.inicio).limit(12)).all()
     h = historico(s, hoy)
     return {
-        "mes": primero.isoformat()[:7], "hoy": hoy.isoformat(), "campanas": [_dic(c) for c in camp], "dias": dias,
+        "mes": primero.isoformat()[:7], "anio": anio, "hoy": hoy.isoformat(), "campanas": [_dic(c) for c in camp], "dias": dias,
         "por_decidir": [_dic(c) for c in por_decidir],
         "estacionalidad": [{"mes": m, "indice": round(h["indice"][m], 2), "media": round(h["medias"][m])} for m in sorted(h["indice"])],
         "fotos": [{"clave": k, "nombre": v} for k, v in anuncios.NOMBRES_FOTO.items()],
@@ -430,20 +442,20 @@ def quitar_foto(cid: int, s: Session = Depends(sesion)) -> dict:
 
 
 @router.get("/{cid}/anuncio", dependencies=[Depends(permiso("marketing"))])
-def anuncio(cid: int, formato: str = Query(pattern="^(feed|story|cartel|web)$"), s: Session = Depends(sesion)) -> Response:
+def anuncio(cid: int, formato: str = Query(pattern="^(feed|story|cartel|tv|web)$"), s: Session = Depends(sesion)) -> Response:
     c = _campana(s, cid)
     cuerpo, tipo, ext = anuncios.imagen(_para_anuncio(c), formato)
     return Response(cuerpo, media_type=tipo, headers={"Content-Disposition": f'inline; filename="{c.clave}-{formato}.{ext}"'})
 
 
 @router.get("/{cid}/video", dependencies=[Depends(permiso("marketing"))])
-def video(cid: int, s: Session = Depends(sesion)) -> Response:
+def video(cid: int, formato: str = Query(default="story", pattern="^(story|tv)$"), s: Session = Depends(sesion)) -> Response:
     c = _campana(s, cid)
     try:
-        cuerpo = anuncios.video(_para_anuncio(c))
+        cuerpo = anuncios.video(_para_anuncio(c), formato)
     except RuntimeError as e:
         raise HTTPException(503, str(e))
-    return Response(cuerpo, media_type="video/mp4", headers={"Content-Disposition": f'inline; filename="{c.clave}.mp4"'})
+    return Response(cuerpo, media_type="video/mp4", headers={"Content-Disposition": f'inline; filename="{c.clave}-{formato}.mp4"'})
 
 
 def _para_anuncio(c: Campana) -> dict:
