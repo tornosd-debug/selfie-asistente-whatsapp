@@ -838,6 +838,10 @@ class Producto(Base):
     uso_interno: Mapped[bool] = mapped_column(Boolean, default=False)
     existencias: Mapped[int | None] = mapped_column(Integer)
     stock_minimo: Mapped[int | None] = mapped_column(Integer)
+    # Envase con varias unidades (caja de 10 ampollas): «existencias» cuenta envases cerrados y las unidades de los
+    # envases abiertos van en unidades_sueltas, de donde se va restando al gastarlas
+    unidades_por_envase: Mapped[int | None] = mapped_column(Integer)
+    unidades_sueltas: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # Editado o con stock movido en OlivIA (p. ej. por una factura): manda OlivIA y la copia de Koibox no lo pisa
     gestion_local: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     actualizado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, onupdate=ahora)
@@ -848,11 +852,14 @@ class MovimientoStock(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     producto_id: Mapped[int] = mapped_column(ForeignKey("productos.id", ondelete="CASCADE"), index=True)
     fecha: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
-    # "entrada" (pedido recibido), "salida" (venta, gasto en cabina, rotura) o "recuento" (inventario)
+    # "entrada" (pedido recibido), "salida" (venta, gasto en cabina, rotura) o "recuento" (inventario);
+    # "apertura" (envase abierto: cantidad = envases) y "unidades" (unidades sueltas gastadas)
     tipo: Mapped[str] = mapped_column(String(20))
     # Entrada/salida: unidades que suman o restan. Recuento: unidades contadas
     cantidad: Mapped[int] = mapped_column(Integer)
     existencias_despues: Mapped[int] = mapped_column(Integer)
+    # Productos con unidades: unidades sueltas que quedan tras el movimiento
+    sueltas_despues: Mapped[int | None] = mapped_column(Integer)
     nota: Mapped[str] = mapped_column(String(300), default="")
     usuaria: Mapped[str] = mapped_column(String(120), default="")
 
