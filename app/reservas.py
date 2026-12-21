@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from .assistant import Asistente, _datos_ficha_nueva, _normalizar, _orden_en_cita, mensaje_cita
 from .koibox import KoiboxError
+from .sms import enviar_sms, sms_configurado
 from .whatsapp import WhatsAppClient
 
 log = logging.getLogger("selfie.reservas")
@@ -254,15 +255,32 @@ def _guardar_codigo(tel: str, codigo: str, ahora: float, envios: list[float]) ->
                      "fallos": 0, "enviado": ahora, "envios": envios + [ahora]}
 
 
+def _canales_codigo() -> list[str]:
+    """Orden de canales para mandar el código (CODIGO_CANALES, p. ej. «sms,whatsapp»). El primero que funcione vale.
+    Sin SMS configurado se ignora «sms»."""
+    pedidos = [c.strip().lower() for c in os.environ.get("CODIGO_CANALES", "whatsapp").split(",")]
+    canales = [c for c in pedidos if c in ("sms", "whatsapp") and (c != "sms" or sms_configurado())]
+    return canales or ["whatsapp"]
+
+
 def mandar_codigo(tel: str, wa: WhatsAppClient) -> None:
-    """Manda un código de 6 cifras por WhatsApp al móvil `tel` (ya normalizado), con sus límites."""
+    """Manda un código de 6 cifras al móvil `tel` (ya normalizado), con sus límites, por el canal configurado
+    (SMS y/o WhatsApp: si falla el primero se prueba el siguiente)."""
     ahora, envios = _ritmo(tel)
     codigo = f"{secrets.randbelow(10**6):06d}"
-    try:
-        wa.enviar_codigo(tel, _plantilla_codigo(), codigo)
-    except Exception:  # noqa: BLE001 - Meta rechaza números sin WhatsApp o plantilla sin aprobar
-        log.exception("No se pudo enviar el código por WhatsApp")
-        raise HTTPException(503, "No hemos podido enviarte el código por WhatsApp; llámanos al 954 42 48 13") from None
+    enviado = False
+    for canal in _canales_codigo():
+        try:
+            if canal == "sms":
+                enviar_sms(tel, f"Tu código de Selfie Beauty es {codigo}. Caduca en {CODIGO_VALE_S // 60} minutos.")
+            else:
+                wa.enviar_codigo(tel, _plantilla_codigo(), codigo)
+            enviado = True
+            break
+        except Exception:  # noqa: BLE001 - Meta rechaza números sin WhatsApp o plantilla sin aprobar; el SMS puede fallar
+            log.exception("No se pudo enviar el código por %s", canal)
+    if not enviado:
+        raise HTTPException(503, "No hemos podido enviarte el código; llámanos al 954 42 48 13")
     _guardar_codigo(tel, codigo, ahora, envios)
 
 
