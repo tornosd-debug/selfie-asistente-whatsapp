@@ -41,6 +41,7 @@ from .nucleo.facturas import router as router_facturas
 from .nucleo.proveedores import router as router_proveedores
 from .nucleo.dropbox import router as router_dropbox
 from .nucleo.hoja_facturas import router as router_hoja_facturas
+from .nucleo.google_contactos import router as router_google_contactos
 from .nucleo.horarios import router as router_horarios
 from .nucleo.personal import router as router_personal
 from .nucleo.agenda import router as router_agenda
@@ -82,7 +83,7 @@ app.include_router(router_consultas)
 # Módulos copiados de Koibox (catálogo y stock, bonos, horarios, estadísticas)
 for _r in (router_catalogo, router_facturas, router_bonos, router_horarios, router_estadisticas, router_agenda, router_clientas_lista,
            router_nuevas, router_tickets, router_caja, router_caja2, router_beneficio, router_marketing, router_campanas, router_publico_promo, router_instagram_mk, router_duplicados,
-           router_flowww, router_personal, router_banco, router_buzon, router_redsys, router_proveedores, router_dropbox, router_hoja_facturas, router_control, router_caja_panel):
+           router_flowww, router_personal, router_banco, router_buzon, router_redsys, router_proveedores, router_dropbox, router_hoja_facturas, router_google_contactos, router_control, router_caja_panel):
     app.include_router(_r)
 
 
