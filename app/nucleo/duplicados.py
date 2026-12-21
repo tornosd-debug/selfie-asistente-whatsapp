@@ -332,6 +332,17 @@ def unir(s: Session, principal_id: int, absorbida_id: int, por: str, motivo: str
         if (mio is None or mio == "") and suyo not in (None, ""):
             antes[campo] = _guardable(mio)
             setattr(p, campo, suyo)
+    # Regla de david (21-dic-2026): si los teléfonos no coinciden, el de la otra ficha queda como secundario
+    # (en «fijo» si está libre; si no, anotado en las notas)
+    otro = (a.movil or "").strip()
+    if otro and (p.movil or "").strip() and _telefono(a) != _telefono(p) and otro not in (p.fijo or "") \
+            and otro not in (p.notas or ""):
+        if not (p.fijo or "").strip():
+            antes.setdefault("fijo", _guardable(p.fijo))
+            p.fijo = otro
+        else:
+            antes.setdefault("notas", p.notas)
+            p.notas = ((p.notas or "").rstrip() + f"\nTeléfono secundario (ficha unida): {otro}").strip()
     for campo in ("total_citas_realizadas",):
         antes[campo] = getattr(p, campo)
         setattr(p, campo, (getattr(p, campo) or 0) + (getattr(a, campo) or 0))
@@ -425,8 +436,10 @@ def lista_duplicados(nivel: str | None = Query(None, pattern="^(fuerte|dudosa|vi
     for p in trozo:
         a, b = _tarjeta(s, fichas[p["a"]]), _tarjeta(s, fichas[p["b"]])
         actividad = lambda t: t["citas"] + t["ventas"] + t["bonos"] + t["consentimientos"]  # noqa: E731
-        # Prefijado: queda como principal la ficha con más historial (a igualdad, la más antigua)
-        principal = a["id"] if (actividad(a), -a["id"]) >= (actividad(b), -b["id"]) else b["id"]
+        # Regla de david (21-dic-2026): queda como principal la de la última visita (los datos que le falten los
+        # toma de la otra al unir); a igualdad, la de más historial y luego la más antigua
+        principal = a["id"] if (a["ultima_visita"] or "", actividad(a), -a["id"]) >= \
+            (b["ultima_visita"] or "", actividad(b), -b["id"]) else b["id"]
         salida.append({**p, "a": a, "b": b, "principal_sugerida": principal})
     return {"total": len(filtradas), "por_pagina": por_pagina, "cuentas": cuentas, **info, "propuestas": salida}
 

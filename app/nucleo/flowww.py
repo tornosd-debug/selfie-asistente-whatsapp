@@ -286,6 +286,25 @@ def emparejar(s: Session, manuales: dict | None = None) -> dict:
             f.estado, f.motivo = "sin_vincular", "sin coincidencia"
         f.motivo = f.motivo[:200]
         cuenta[f.estado] += 1
+    # Regla de david (21-dic-2026): a la ficha vinculada se le rellena lo que le falte con lo que tenga Flowww
+    # (nunca se pisa un dato que ya tiene)
+    por_id = {c.id: c for c in fichas}
+    for f in flowww:
+        c = por_id.get(f.clienta_id) if f.estado == "vinculada" else None
+        if c is None:
+            continue
+        if c.fecha_nacimiento is None and f.fecha_nacimiento:
+            c.fecha_nacimiento = f.fecha_nacimiento
+        if not (c.apellido2 or "").strip() and (f.apellido2 or "").strip() and \
+                _sin(c.nombre) == _sin(f.nombre) and _sin(c.apellido1) == _sin(f.apellido1):
+            c.apellido2 = f.apellido2.strip()
+        # Teléfono distinto: el de Flowww queda como secundario (en «fijo» si está libre)
+        tf = (f.movil_normalizado or "")
+        if len(tf) >= 9 and (c.movil or "").strip() and _telefono(c) != tf and not (c.fijo or "").strip() \
+                and tf[-9:] not in (c.fijo or "") and normalizar_movil(c.fijo or "") != tf:
+            c.fijo = tf[-9:]
+        if not _email(c) and _email(_sombra(f)) and _email(_sombra(f)) not in comunes:
+            c.email = f.email
     return {"vinculadas": cuenta["vinculada"], "dudosas": cuenta["dudosa"], "sin_vincular": cuenta["sin_vincular"]}
 
 
