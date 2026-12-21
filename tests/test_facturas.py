@@ -131,26 +131,24 @@ def test_permisos_y_archivos_no_validos(cliente_api):
     assert subir(c, {"es_factura": False, "lineas": []}).status_code == 422
 
 
-def test_producto_de_koibox_recibe_stock_y_la_copia_no_lo_pisa(cliente_api):
+def test_producto_de_koibox_no_se_toca_al_confirmar_una_factura(cliente_api):
+    """Regla de david (2026-12-21): las cifras de Koibox son las reales; la factura no mueve su stock, coste ni precio."""
     _, n, c = cliente_api
     productos(n)
     with n.sesiones() as s:
         p = s.get(Producto, 1)
         p.koibox_id = 501
+        antes = (p.existencias, p.precio_coste, p.precio)
         s.commit()
     f = subir(c).json()
     assert f["lineas"][0]["producto_id"] == 1
     r = c.post(f"/api/v1/facturas-proveedor/{f['id']}/confirmar", headers=ADMIN, json={})
     assert r.status_code == 200, r.text
+    assert r.json()["resumen"]["sin_efecto_koibox"] >= 1
     with n.sesiones() as s:
         p = s.get(Producto, 1)
-        assert (p.existencias, p.precio_coste, p.gestion_local) == (20, Decimal("9"), True)
-    # La copia nocturna de Koibox trae el stock y el coste antiguos: no los pisa
-    with n.sesiones() as s:
-        n.sync.guardar_producto(s, {"id": 501, "nombre": "Gel", "precio_coste": 8.0, "stock": {"existencias": 3}})
-        s.commit()
-        p = s.get(Producto, 1)
-        assert (p.existencias, p.precio_coste) == (20, Decimal("9"))
+        assert (p.existencias, p.precio_coste, p.precio) == antes
+        assert p.gestion_local is False
 
 
 def test_facturas_confirmadas_sustituyen_el_producto_del_mes_en_caja(cliente_api):
