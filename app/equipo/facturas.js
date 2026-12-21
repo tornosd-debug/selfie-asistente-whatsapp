@@ -273,9 +273,22 @@ async function confirmarFactura(e) {
     }
     const s = r.resumen;
     fa.f = r.factura;
+    const hecho = fa.f.categoria !== "producto" ? `Hecho: gasto de «${fa.f.categoria_nombre}» confirmado; ya suma en Caja.` : `Hecho: ${s.entradas} entradas de stock, ${s.creados} productos nuevos, ${s.costes_cambiados} costes y ${s.precios_cambiados} precios de venta actualizados.`;
+    // Pasa solo a la siguiente factura por revisar (la anterior en la lista; si no hay, la más reciente)
+    let sig = null;
+    try {
+      const pend = await api("/facturas-proveedor?estado=borrador");
+      sig = pend.find((x) => x.id < fa.f.id) || pend[0] || null;
+    } catch { /* si falla, se queda en la confirmada */ }
+    if (sig) {
+      await abrirFactura(sig.id);
+      $("#fa-error").className = "nota";
+      $("#fa-error").textContent = `${hecho} Siguiente factura por revisar.`;
+      return;
+    }
     pintarRevision();
     $("#fa-error").className = "nota";
-    $("#fa-error").textContent = fa.f.categoria !== "producto" ? `Hecho: gasto de «${fa.f.categoria_nombre}» confirmado; ya suma en Caja.` : `Hecho: ${s.entradas} entradas de stock, ${s.creados} productos nuevos, ${s.costes_cambiados} costes y ${s.precios_cambiados} precios de venta actualizados.`;
+    $("#fa-error").textContent = `${hecho} No quedan más facturas por revisar.`;
   } catch (x) { err.textContent = x.message; }
 }
 
