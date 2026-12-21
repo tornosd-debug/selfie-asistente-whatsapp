@@ -103,7 +103,7 @@ def test_vuelca_confirmadas_sin_duplicadas_y_solo_si_cambia(cliente_api, monkeyp
         r = hoja.sincronizar(s)
         assert r == {"activa": True, "filas": 2, "contabilizadas": 0, "cambios": True, "error": ""}
         assert g.valores[0][:3] == ["'F-2026/119", 46328, "Cosmética Sur S.L."]  # ordenadas por fecha
-        assert g.valores[1] == ["'F-2026/118", 46371, "Cosmética Sur S.L.", "B41123456", 150.0, 31.5, 181.5, False]
+        assert g.valores[1] == ["'F-2026/118", 46371, "Cosmética Sur S.L.", "B41123456", 150.0, 31.5, 181.5, False, ""]
         assert g.valores[0][3] == "B41123456"  # el CIF se aprende del proveedor
         assert g.valores[0][7] is False and g.tiene_contab and g.formatos  # casilla desmarcada, pestaña y formato creados
         escrituras = len([x for x in g.llamadas if x[0] == "PUT"])
@@ -119,10 +119,13 @@ def test_casilla_marcada_pasa_a_contabilizadas_y_vuelve_si_se_desmarca(cliente_a
     with n.sesiones() as s:
         hoja.sincronizar(s)
         g.hoja["Facturas"][1][7] = True  # david marca la 118 (la segunda por fecha) en Google
+        g.hoja["Facturas"][1][8] = "pagada por transferencia"  # y escribe una nota en la columna I
+        g.hoja["Facturas"][0][8] = "falta albarán"  # nota en la otra, que no se marca
         r = hoja.sincronizar(s)
         assert r["filas"] == 1 and r["contabilizadas"] == 1
         assert [x[0] for x in g.valores] == ["'F-2026/119"] and g.valores[0][7] is False
         assert [x[0] for x in g.contab] == ["'F-2026/118"] and g.contab[0][7] is True
+        assert g.contab[0][8] == "pagada por transferencia" and g.valores[0][8] == "falta albarán"  # las notas viajan con su fila
         assert hoja.sincronizar(s)["cambios"] is False  # no vuelve a la primera pestaña
         g.hoja["Contabilizadas"][0][7] = False  # se desmarca por error: regresa
         r = hoja.sincronizar(s)
