@@ -226,6 +226,17 @@ def buscar_clientas(q: str = Query(min_length=2), no_activas: bool = False, s: S
     return [_clienta(c) for c in s.scalars(consulta.order_by(Clienta.nombre).limit(50))]
 
 
+@router.get("/clientas/anonima")
+def clienta_anonima(s: Session = Depends(sesion)) -> dict:
+    """La ficha «Anónimo» para citas y ventas de quien no quiere crear ficha (la crea la primera vez)."""
+    c = s.scalar(select(Clienta).where(Clienta.es_anonima.is_(True), Clienta.unida_a_id.is_(None)).order_by(Clienta.id))
+    if c is None:
+        c = Clienta(nombre="Anónimo", es_anonima=True, activa=True, acepta_email=False, acepta_sms=False)
+        s.add(c)
+        s.commit()
+    return {"id": c.id, "nombre_completo": c.nombre_completo, "nombre": c.nombre_completo}
+
+
 @router.get("/clientas/{clienta_id}")
 def ficha(clienta_id: int, s: Session = Depends(sesion), n: Nucleo = Depends(nucleo_actual)) -> dict:
     """La ficha que se ve al lado de la conversación: datos, citas, mensajes, llamadas y tareas."""

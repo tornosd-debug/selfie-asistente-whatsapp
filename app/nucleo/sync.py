@@ -579,6 +579,8 @@ class Sincronizador:
         codigo = c.get("manual_code") or c.get("code")
         if codigo not in (None, ""):
             fila.codigo = _txt(codigo)[:30]
+        if c.get("is_anonymous"):
+            fila.es_anonima = True  # la ficha genérica «Anónimo» de Koibox: no es una clienta
         if fila.movil:
             prefijo = _txt(c.get("prefijo_tel")) or "34"
             fila.movil_normalizado = normalizar_movil(fila.movil, prefijo if prefijo.isdigit() else "34")

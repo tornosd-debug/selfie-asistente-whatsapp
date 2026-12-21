@@ -2,7 +2,8 @@
 
 No activa = Koibox la tiene de baja, alguien la marcó a mano, no tiene fecha de última visita, o su última
 visita es de 2023 o antes con menos de 100 € gastados en total. Las no activas no salen en búsquedas, ni en
-duplicados o familias, ni en las cifras; solo se ven en Clientes con el filtro «No activas».
+duplicados o familias, ni en las cifras; solo se ven en Clientes con el filtro «No activas». La ficha «Anónimo» (cita sin ficha) tampoco cuenta nunca
+como clienta ni sale como no activa.
 """
 from __future__ import annotations
 
@@ -46,7 +47,7 @@ def expresion_no_activa(g, proteger_nuevas: bool = False):
         sin_fecha = sin_fecha & ~pendiente & (Clienta.creado < ahora() - timedelta(days=90))
     vieja = func.coalesce(g.c.ultima < inicio_dia(date(ULTIMO_ANIO_VIEJO + 1, 1, 1)), False) | \
         (g.c.ultima.is_(None) & (ultima_texto != "") & (ultima_texto < f"{ULTIMO_ANIO_VIEJO + 1}-01-01"))
-    return Clienta.activa.is_(False) | Clienta.baja_manual.is_(True) | sin_fecha | (vieja & (ingresos < GASTO_MINIMO))
+    return Clienta.activa.is_(False) | Clienta.baja_manual.is_(True) | Clienta.es_anonima.is_(True) | sin_fecha | (vieja & (ingresos < GASTO_MINIMO))
 
 
 def ids_no_activas_sql():
@@ -61,7 +62,7 @@ def solo_activas(consulta):
 
 
 def solo_no_activas(consulta):
-    return consulta.where(Clienta.id.in_(ids_no_activas_sql()))
+    return consulta.where(Clienta.id.in_(ids_no_activas_sql()), Clienta.es_anonima.is_(False))
 
 
 def ids_no_activas(s: Session) -> set[int]:

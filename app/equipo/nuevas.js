@@ -38,6 +38,21 @@ function buscadorClienta(raiz, inicial) {
   const lista = $(".nv-clienta-lista", raiz);
   const oculto = $("[name=clienta_id]", raiz);
   if (inicial) { oculto.value = inicial.id; entrada.value = inicial.nombre; }
+  // «Sin ficha»: para quien no quiere crearse ficha (cita o venta a nombre de la ficha genérica «Anónimo»)
+  const sinFicha = document.createElement("button");
+  sinFicha.type = "button";
+  sinFicha.className = "enlace nv-sin-ficha";
+  sinFicha.textContent = "Sin ficha (Anónimo)";
+  entrada.insertAdjacentElement("afterend", sinFicha);
+  sinFicha.addEventListener("click", async () => {
+    try {
+      const a = await api("/clientas/anonima");
+      oculto.value = a.id;
+      entrada.value = a.nombre_completo;
+      lista.innerHTML = "";
+      oculto.dispatchEvent(new Event("change"));
+    } catch (err) { lista.innerHTML = `<li class="error">${esc(err.message)}</li>`; }
+  });
   let espera;
   entrada.addEventListener("input", () => {
     oculto.value = "";

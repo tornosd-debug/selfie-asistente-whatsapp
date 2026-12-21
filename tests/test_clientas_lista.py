@@ -176,3 +176,19 @@ def test_activos_segun_regla_de_david(cliente_api):
     assert len(_nombres(c, "&activa=todas")) == 7
     filas = c.get("/api/v1/clientas-lista?orden=nombre&activa=todas", headers=ADMIN).json()["clientas"]
     assert {x["nombre"]: x["activa"] for x in filas}["Vieja"] is False
+
+
+def test_ficha_anonima_no_cuenta_como_clienta(cliente_api):
+    _, n, c = cliente_api
+    reciente = date.today().isoformat()
+    with n.sesiones() as s:
+        s.add(Clienta(nombre="Eva", apellido1="Ruiz", fecha_ultima_cita=reciente))
+        s.commit()
+    a = c.get("/api/v1/clientas/anonima", headers=ADMIN).json()
+    assert a["nombre"] == "Anónimo"
+    assert c.get("/api/v1/clientas/anonima", headers=ADMIN).json()["id"] == a["id"]  # siempre la misma ficha
+    # No sale en búsquedas, ni entre las activas ni entre las no activas
+    assert [x["id"] for x in c.get("/api/v1/clientas?q=An%C3%B3nimo", headers=ADMIN).json()] == []
+    assert [x["id"] for x in c.get("/api/v1/clientas?q=An%C3%B3nimo&no_activas=true", headers=ADMIN).json()] == []
+    with n.sesiones() as s:
+        assert s.get(Clienta, a["id"]).es_anonima is True
