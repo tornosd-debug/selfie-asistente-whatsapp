@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .cifrado import Cifrador
 from .unificar import unificar_combinados
-from .modelos import (Bloqueo, Categoria, color_de_familia, Cita, Clienta, EstadoCita, Horario, FaseServicio, PasoCombinado, Producto,
+from .modelos import (Bloqueo, Categoria, color_de_familia, Cita, Clienta, CorreoQuitado, EstadoCita, Horario, FaseServicio, PasoCombinado, Producto,
                       MovimientoCaja, Profesional, Recurso, Servicio, ServicioCombinado, Sincronizacion, Venta,
                       ahora)
 
@@ -575,7 +575,12 @@ class Sincronizador:
             fila.nombre = fila.nombre or _txt(c.get("text"))
         for campo in ("movil", "fijo", "email", "notas"):
             if c.get(campo) is not None:
-                setattr(fila, campo, _txt(c.get(campo)))
+                valor = _txt(c.get(campo))
+                if campo == "email" and fila.id is not None and valor and sesion.scalar(
+                        select(CorreoQuitado.id).where(CorreoQuitado.clienta_id == fila.id,
+                                                       func.lower(CorreoQuitado.email) == valor.lower())):
+                    continue  # correo quitado a mano por ser de otra clienta: Koibox no lo vuelve a poner
+                setattr(fila, campo, valor)
         codigo = c.get("manual_code") or c.get("code")
         if codigo not in (None, ""):
             fila.codigo = _txt(codigo)[:30]

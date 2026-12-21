@@ -1180,6 +1180,17 @@ class ParejaRevisada(Base):
     creada: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
 
 
+class CorreoQuitado(Base):
+    """Correo que se quitó de una ficha por estar puesto por error (el de otra clienta). Guarda el original para
+    deshacer y evita que la sincronización con Koibox lo vuelva a poner."""
+    __tablename__ = "correos_quitados"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    clienta_id: Mapped[int] = mapped_column(ForeignKey("clientas.id", ondelete="CASCADE"), index=True)
+    email: Mapped[str] = mapped_column(String(200))
+    motivo: Mapped[str] = mapped_column(String(300), default="")
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
 class VinculoClienta(Base):
     """«`clienta` es <tipo> de `otra`». El inverso (hijo/a ↔ madre/padre) se calcula al leer."""
     __tablename__ = "vinculos_clientas"

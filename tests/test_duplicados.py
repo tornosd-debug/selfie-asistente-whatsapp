@@ -180,3 +180,16 @@ def test_boton_poner_no_activa_y_volver_a_activar(cliente_api):
     assert c.get(f"/api/v1/clientas/{a}/vinculos", headers=ADMIN).json()["vinculos"] == []
     assert c.post(f"/api/v1/clientas/{b}/activa", headers=ADMIN).status_code == 200
     assert _propuestas(c)["total"] == 1
+
+
+def test_email_en_muchas_fichas_no_cuenta_como_coincidencia(cliente_api):
+    _, n, c = cliente_api
+    _fichas(n, *[dict(nombre=nom, apellido1="Delgado", email="rita@x.es") for nom in ("Rita", "Ana", "Eva", "Lola")])
+    # Cuatro fichas con el mismo correo: es un error de datos, no una coincidencia
+    assert [p for p in _propuestas(c)["propuestas"] if "mismo email" in p["motivos"]] == []
+
+
+def test_email_en_dos_fichas_sigue_siendo_coincidencia(cliente_api):
+    _, n, c = cliente_api
+    _fichas(n, dict(nombre="Eva", apellido1="Ruiz", email="e@x.es"), dict(nombre="Eva", apellido1="Ruiz", email="e@x.es"))
+    assert _propuestas(c)["total"] == 1

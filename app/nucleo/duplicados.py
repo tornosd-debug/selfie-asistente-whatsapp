@@ -41,6 +41,7 @@ CAMPOS_RELLENABLES = ("apellido2", "movil", "movil_normalizado", "fijo", "email"
                       "dni_cifrado", "informacion_clinica_cifrada", "condiciones_cifradas")
 # Cifras que se suman o se adelantan
 CAMPOS_FECHA = ("fecha_nacimiento",)
+EMAIL_COMUN_DESDE = 4  # un email en 4 fichas o más es de la tienda o un error: no cuenta como coincidencia
 GRUPO_MAXIMO = 6  # un teléfono o email en más fichas que esto es de la tienda o de un error, no de una familia
 
 # tipo -> (inverso, texto de «X es ... de Y»)
@@ -128,11 +129,11 @@ def _telefono(c: Clienta) -> str:
     return n if len(n) >= 9 else ""
 
 
-def comparar(c1: Clienta, c2: Clienta) -> dict | None:
+def comparar(c1: Clienta, c2: Clienta, emails_comunes: frozenset[str] | set[str] = frozenset()) -> dict | None:
     """Propuesta para un par, o None si no hay nada que decir. nivel: fuerte | dudosa | vinculo."""
     compatibles, por_que_no = _compatibles(c1, c2)
     mismo_nacimiento = bool(c1.fecha_nacimiento and c1.fecha_nacimiento == c2.fecha_nacimiento)
-    mismo_email = bool(_email(c1) and _email(c1) == _email(c2))
+    mismo_email = bool(_email(c1) and _email(c1) == _email(c2) and _email(c1) not in emails_comunes)
     mismo_telefono = bool(_telefono(c1) and _telefono(c1) == _telefono(c2))
     motivos: list[str] = []
     if mismo_email:
@@ -205,17 +206,25 @@ def _par(a: int, b: int) -> tuple[int, int]:
     return (a, b) if a < b else (b, a)
 
 
+def emails_comunes(s: Session) -> set[str]:
+    """Emails que están en muchas fichas (p. ej. el de una clienta puesto en todos sus familiares): no sirven para unir."""
+    e = func.lower(func.trim(Clienta.email))
+    return {x for x in s.scalars(select(e).where(Clienta.unida_a_id.is_(None), Clienta.email != "")
+                                 .group_by(e).having(func.count(Clienta.id) >= EMAIL_COMUN_DESDE))}
+
+
 def proponer(s: Session) -> tuple[list[dict], dict]:
     """Recorre todas las fichas visibles y devuelve las propuestas ordenadas de más a menos segura."""
     # Las no activas no entran: ni se cuentan ni salen en duplicados o familias
     fichas = list(s.scalars(solo_activas(select(Clienta).where(Clienta.unida_a_id.is_(None)))))
     por_id = {c.id: c for c in fichas}
+    comunes = emails_comunes(s)
     descartadas = {(a, b) for a, b in s.execute(select(ParejaRevisada.a_id, ParejaRevisada.b_id))}
     vinculadas = {_par(a, b) for a, b in s.execute(select(VinculoClienta.clienta_id, VinculoClienta.otra_id))}
 
     grupos: dict[tuple[str, str], list[int]] = defaultdict(list)
     for c in fichas:
-        if _email(c):
+        if _email(c) and _email(c) not in comunes:
             grupos[("e", _email(c))].append(c.id)
         if _telefono(c):
             grupos[("t", _telefono(c))].append(c.id)
@@ -238,7 +247,7 @@ def proponer(s: Session) -> tuple[list[dict], dict]:
     for a, b in pares:
         if (a, b) in descartadas:
             continue
-        r = comparar(por_id[a], por_id[b])
+        r = comparar(por_id[a], por_id[b], comunes)
         if r is None:
             continue
         if r["nivel"] == "vinculo" and (a, b) in vinculadas:
@@ -479,7 +488,7 @@ def datos_para_ia(s: Session, a: Clienta, b: Clienta) -> dict:
     def ficha(c):
         return {"nombre": c.nombre, "apellido1": c.apellido1, "apellido2": c.apellido2,
                 "nacimiento": c.fecha_nacimiento.isoformat() if c.fecha_nacimiento else None, **_cifras(s, c)}
-    r = comparar(a, b) or {"motivos": []}
+    r = comparar(a, b, emails_comunes(s)) or {"motivos": []}
     return {"ficha_a": ficha(a), "ficha_b": ficha(b),
             "coincidencias": [m for m in r["motivos"] if "email" not in m and "teléfono" not in m] +
                              (["coincide el email"] if "mismo email" in r["motivos"] else []) +
@@ -583,7 +592,7 @@ def vinculos(clienta_id: int, s: Session = Depends(sesion), _: Quien = Depends(q
     condiciones = []
     if _telefono(c):
         condiciones.append(Clienta.movil_normalizado == _telefono(c))
-    if _email(c):
+    if _email(c) and _email(c) not in emails_comunes(s):
         condiciones.append(func.lower(Clienta.email) == _email(c))
     if condiciones:
         for o in s.scalars(solo_activas(select(Clienta).where(Clienta.id != c.id, Clienta.unida_a_id.is_(None),
