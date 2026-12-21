@@ -108,6 +108,13 @@ async function abrirFactura(id) {
   } catch (err) { alert(err.message); }
 }
 
+function textoDestino(l) {
+  if (l.accion === "crear") return "Crear producto nuevo";
+  if (l.accion === "ignorar") return "No dar entrada";
+  const p = fa.productos.find((x) => x.id === l.producto_id);
+  return p ? `${p.nombre}${p.referencia ? ` · ${p.referencia}` : ""}` : "";
+}
+
 function opcionesProducto(l) {
   const sel = l.accion === "crear" ? "crear" : l.accion === "ignorar" ? "ignorar" : `p:${l.producto_id}`;
   const prod = fa.productos.map((p) => `<option value="p:${p.id}" ${sel === `p:${p.id}` ? "selected" : ""}>${esc(p.nombre)}${p.referencia ? ` · ${esc(p.referencia)}` : ""}${p.de_koibox ? " (Koibox)" : ""}</option>`).join("");
@@ -122,11 +129,11 @@ function filaLinea(l, i, solo) {
   const valorPrecio = l.precio_venta ?? prop;
   const marcado = l.precio_venta != null ? l.aplicar_precio : prop != null;
   return `<tr class="${l.dudosa ? "fa-dudosa" : ""}" data-i="${i}">
-    <td><input name="descripcion" value="${esc(l.descripcion)}" ${dis}><br><input name="referencia" class="fa-ref" placeholder="referencia" value="${esc(l.referencia)}" ${dis}>
+    <td><input name="descripcion" value="${esc(l.descripcion)}" title="${esc(l.descripcion)}" ${dis}><br><input name="referencia" class="fa-ref" placeholder="referencia" value="${esc(l.referencia)}" ${dis}>
       ${l.dudosa ? `<small class="fa-aviso">Revisa esta línea</small>` : ""}</td>
     <td><input name="unidades" type="number" min="0" step="1" value="${l.unidades ?? ""}" ${dis}></td>
     <td><input name="coste_unitario" type="number" min="0" step="0.0001" value="${l.coste_unitario ?? ""}" ${dis}><small class="nota"> sin IVA</small></td>
-    <td><select name="destino" ${dis}>${opcionesProducto(l)}</select>
+    <td><select name="destino" title="${esc(textoDestino(l))}" ${dis}>${opcionesProducto(l)}</select>
       ${l.producto ? `<small class="nota">Coste ${l.producto.precio_coste == null ? "—" : euros(l.producto.precio_coste)} → <b>${l.coste_resultante == null ? "—" : euros(l.coste_resultante)}</b>${l.subida_coste_pct ? ` (${l.subida_coste_pct > 0 ? "+" : ""}${numero(l.subida_coste_pct, 1)} %)` : ""} · stock ${l.producto.existencias ?? 0}</small>` : ""}</td>
     <td class="fa-precio">${l.producto && l.accion === "stock" ? `${euros(l.producto.precio)} →
       <input name="precio_venta" type="number" min="0" step="0.01" value="${valorPrecio ?? ""}" ${dis} data-propuesta="${prop ?? ""}">
@@ -193,6 +200,7 @@ function pintarRevision() {
     await guardarFactura(false, true);
   }));
   $$("[name=precio_venta], [name=aplicar_precio]", caja).forEach((i) => i.addEventListener("change", () => { i.closest("tr").dataset.tocado = "1"; }));
+  $$("[name=descripcion]", caja).forEach((i) => i.addEventListener("input", () => { i.title = i.value; }));
   $$("[name=destino]", caja).forEach((s) => s.addEventListener("change", async () => { await guardarFactura(false, true); }));
   $("#fa-form [name=categoria]").addEventListener("change", async () => { await guardarFactura(false, true); });
   const selMetodo = $("#fa-form [name=metodo]");
