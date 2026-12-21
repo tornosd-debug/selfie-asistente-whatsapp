@@ -176,7 +176,7 @@ def _leer_hojas(h: dict, sid: str, pestana: str) -> tuple[dict, list[list], list
             raise RuntimeError(f"No se pudo crear la pestaña «{PESTANA_CONTABILIZADAS}» ({r.status_code}): {r.text[:200]}")
         hojas[PESTANA_CONTABILIZADAS] = {"properties": r.json()["replies"][0]["addSheet"]["properties"]}
     r = _request("GET", f"{API}/{sid}/values:batchGet", headers=h, params={
-        "ranges": [f"'{pestana}'!A2:H{FILAS_MAX}", f"'{PESTANA_CONTABILIZADAS}'!A2:H{FILAS_MAX}"], "valueRenderOption": "UNFORMATTED_VALUE"})
+        "ranges": [f"'{pestana}'!A2:I{FILAS_MAX}", f"'{PESTANA_CONTABILIZADAS}'!A2:I{FILAS_MAX}"], "valueRenderOption": "UNFORMATTED_VALUE"})
     if r.status_code != 200:
         raise RuntimeError(f"No se pudo leer las casillas ({r.status_code}): {r.text[:200]}")
     rangos = r.json().get("valueRanges", [])
@@ -205,19 +205,24 @@ def sincronizar(s: Session, forzar: bool = False, n: Nucleo | None = None) -> di
             if _marcada(r) and any(str(c).strip() for c in r[:7]):
                 k = clave_fila(r)
                 contab.setdefault(k, por_clave.get(k) or (list(r[:7]) + [""] * (7 - len(r[:7]))))
+        notas: dict[tuple, str] = {}  # columna I: lo que se escriba a mano viaja con la factura
+        for r in actuales + contab_actuales:
+            if len(r) > 8 and str(r[8]).strip() and any(str(c).strip() for c in r[:7]):
+                notas.setdefault(clave_fila(r), r[8])
         pendientes = [r for r in datos if clave_fila(r) not in contab]
         contabilizadas = sorted(contab.values(), key=_orden)
-        huella = hashlib.sha256(json.dumps([pendientes, contabilizadas], default=str).encode()).hexdigest()
+        huella = hashlib.sha256(json.dumps([pendientes, contabilizadas, sorted(map(str, notas.items()))], default=str).encode()).hexdigest()
         if not forzar and huella == _ultimo["huella"]:
             return {"activa": True, "filas": len(pendientes), "cambios": False, "error": ""}
         base = f"{API}/{sid}/values"
-        for nombre, filas_h in ((pestana, [r + [False] for r in pendientes]), (PESTANA_CONTABILIZADAS, [r + [True] for r in contabilizadas])):
-            r = _post(f"{base}/'{nombre}'!A2:H{FILAS_MAX}:clear", headers=h, json={})
+        for nombre, filas_h in ((pestana, [r + [False, notas.get(clave_fila(r), "")] for r in pendientes]),
+                                (PESTANA_CONTABILIZADAS, [r + [True, notas.get(clave_fila(r), "")] for r in contabilizadas])):
+            r = _post(f"{base}/'{nombre}'!A2:I{FILAS_MAX}:clear", headers=h, json={})
             if r.status_code != 200:
                 raise RuntimeError(f"No se pudo limpiar la hoja ({r.status_code}): {r.text[:200]}")
-            cab = CABECERA + ["Contabilizado"] if nombre == PESTANA_CONTABILIZADAS else ["Contabilizado"]
+            cab = CABECERA + ["Contabilizado", "Notas"] if nombre == PESTANA_CONTABILIZADAS else ["Contabilizado"]
             ini = "A1" if nombre == PESTANA_CONTABILIZADAS else "H1"
-            for rango, valores in ((f"'{nombre}'!{ini}", [cab]), (f"'{nombre}'!A2:H{len(filas_h) + 1}", filas_h)):
+            for rango, valores in ((f"'{nombre}'!{ini}", [cab]), (f"'{nombre}'!A2:I{len(filas_h) + 1}", filas_h)):
                 if not valores:
                     continue
                 r = _request("PUT", f"{base}/{rango}", headers=h, params={"valueInputOption": "USER_ENTERED"}, json={"values": valores})
