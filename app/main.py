@@ -266,6 +266,13 @@ def conectar_whatsapp_a_bandeja(n) -> None:
         return (respuesta.get("messages") or [{}])[0].get("id")
 
     n.enviar_whatsapp = enviar
+
+    def fichas_por_llamada() -> int:
+        from .confirmar_ficha import ciclo
+        _, store, wa, _ = componentes()
+        return ciclo(n, store, wa)
+
+    n.ciclo_fichas_por_llamada = fichas_por_llamada
     n.pausar_asistente = lambda telefono: componentes()[1].pasar_a_humano(telefono, por="equipo")
     n.estado_asistente = lambda telefono: componentes()[1].pausa_hasta(telefono)
     n.reanudar_asistente = lambda telefono: componentes()[1].devolver_al_asistente(telefono)

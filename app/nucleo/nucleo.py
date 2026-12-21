@@ -81,6 +81,8 @@ class Nucleo:
         self.olvidar_asistente: Callable[[str], None] | None = None
         # «Modo OlivIA» (agenda_propia.py): el asistente trabaja con los ids de OlivIA, no con los de Koibox
         self.modo_olivia = False
+        # Lo pone main.py: repaso de fichas abiertas en una llamada para confirmarlas por WhatsApp
+        self.ciclo_fichas_por_llamada: Callable[[], int] | None = None
 
     @classmethod
     def desde_entorno(cls) -> "Nucleo":
@@ -254,6 +256,22 @@ class Nucleo:
                 c.apellido2 = apellido2[:120]
             if fecha_nacimiento and c.fecha_nacimiento is None:
                 c.fecha_nacimiento = fecha_nacimiento
+            s.commit()
+        return True
+
+    def corregir_ficha(self, koibox_id: int, cambios: dict) -> bool:
+        """La clienta corrige sus propios datos (confirmación de ficha creada por teléfono): aquí SÍ se pisa."""
+        from datetime import date
+
+        with self.sesiones() as s:
+            c = self._clienta(s, koibox_id)
+            if c is None:
+                return False
+            for campo in ("nombre", "apellido1", "apellido2", "email"):
+                if cambios.get(campo):
+                    setattr(c, campo, str(cambios[campo]).strip()[:200])
+            if cambios.get("fecha_nacimiento"):
+                c.fecha_nacimiento = date.fromisoformat(str(cambios["fecha_nacimiento"])[:10])
             s.commit()
         return True
 
