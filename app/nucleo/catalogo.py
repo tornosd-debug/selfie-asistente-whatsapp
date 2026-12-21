@@ -264,6 +264,18 @@ def cambiar_categoria(categoria_id: int, d: DatosCategoria, _: Quien = Depends(p
 
 # --- Productos ---------------------------------------------------------------
 
+_UNIDADES = re.compile(
+    r"(?:\bx\s?(\d{1,3})\b|\b(\d{1,3})\s*(?:uds?\.?|unidades|ampollas?|viales?|sobres?|monodosis|dosis|capsulas|cápsulas|parches)\b)",
+    re.IGNORECASE)
+
+
+def sugerir_unidades(nombre: str) -> int | None:
+    """«Ampollas x10», «Caja 12 unidades»…: las unidades que el nombre dice que trae el envase (2 a 500)."""
+    m = _UNIDADES.search(nombre or "")
+    n = int(m.group(1) or m.group(2)) if m else 0
+    return n if 2 <= n <= 500 else None
+
+
 def _producto(p: Producto) -> dict:
     bajo = p.existencias is not None and p.stock_minimo is not None and p.existencias <= p.stock_minimo
     margen = None
@@ -274,7 +286,10 @@ def _producto(p: Producto) -> dict:
             "proveedor": p.proveedor, "detalle": p.detalle, "precio": float(p.precio or 0),
             "precio_coste": _num(p.precio_coste), "iva": _num(p.iva), "margen_pct": margen, "activo": p.activo,
             "uso_interno": p.uso_interno, "existencias": p.existencias, "stock_minimo": p.stock_minimo,
-            "bajo_minimo": bajo}
+            "bajo_minimo": bajo, "unidades_por_envase": p.unidades_por_envase,
+            "unidades_sueltas": p.unidades_sueltas or 0, "unidades_sugeridas": sugerir_unidades(p.nombre),
+            "unidades_totales": (p.existencias or 0) * p.unidades_por_envase + (p.unidades_sueltas or 0)
+            if p.unidades_por_envase else None}
 
 
 @router.get("/productos")
@@ -304,6 +319,8 @@ class DatosProducto(BaseModel):
     activo: bool | None = None
     uso_interno: bool | None = None
     stock_minimo: int | None = Field(default=None, ge=0, le=100000)
+    # Unidades que trae cada envase; vacío = se cuenta por envases enteros
+    unidades_por_envase: int | None = Field(default=None, ge=2, le=1000)
 
 
 def _aplicar(p: Producto, d: DatosProducto) -> None:
@@ -347,7 +364,7 @@ def movimientos(producto_id: int, s: Session = Depends(sesion)) -> list[dict]:
     q = (select(MovimientoStock).where(MovimientoStock.producto_id == producto_id)
          .order_by(MovimientoStock.id.desc()).limit(100))
     return [{"id": m.id, "fecha": m.fecha.isoformat(), "tipo": m.tipo, "cantidad": m.cantidad,
-             "existencias_despues": m.existencias_despues, "nota": m.nota, "usuaria": m.usuaria}
+             "existencias_despues": m.existencias_despues, "sueltas_despues": m.sueltas_despues, "nota": m.nota, "usuaria": m.usuaria}
             for m in s.scalars(q)]
 
 
@@ -374,6 +391,58 @@ def mover_stock(producto_id: int, d: DatosMovimiento, q: Quien = Depends(quien),
     p.gestion_local = True
     s.add(MovimientoStock(producto_id=p.id, tipo=d.tipo, cantidad=d.cantidad, existencias_despues=nuevas,
                           nota=d.nota.strip(), usuaria=q.nombre))
+    s.commit()
+    return _producto(p)
+
+
+class DatosGasto(BaseModel):
+    cantidad: int = Field(ge=1, le=100000)
+    nota: str = Field(default="", max_length=300)
+
+
+def _con_unidades(s: Session, producto_id: int) -> Producto:
+    p = s.get(Producto, producto_id)
+    if p is None:
+        raise HTTPException(404, "No existe")
+    if not p.unidades_por_envase:
+        raise HTTPException(400, "Este producto no está dividido en unidades: indica cuántas trae cada envase")
+    return p
+
+
+def _apuntar(s: Session, p: Producto, tipo: str, cantidad: int, q: Quien, nota: str) -> None:
+    p.gestion_local = True
+    s.add(MovimientoStock(producto_id=p.id, tipo=tipo, cantidad=cantidad, existencias_despues=p.existencias or 0,
+                          sueltas_despues=p.unidades_sueltas, nota=nota.strip()[:300], usuaria=q.nombre))
+
+
+@router.post("/productos/{producto_id}/abrir-envase", status_code=201)
+def abrir_envase(producto_id: int, d: DatosGasto, q: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
+    """Abre envases cerrados: cada uno resta 1 de las existencias y suma sus unidades a las sueltas."""
+    p = _con_unidades(s, producto_id)
+    if d.cantidad > (p.existencias or 0):
+        raise HTTPException(400, f"Solo quedan {p.existencias or 0} envases cerrados")
+    p.existencias = (p.existencias or 0) - d.cantidad
+    p.unidades_sueltas = (p.unidades_sueltas or 0) + d.cantidad * p.unidades_por_envase
+    _apuntar(s, p, "apertura", d.cantidad, q, d.nota)
+    s.commit()
+    return _producto(p)
+
+
+@router.post("/productos/{producto_id}/gastar-unidades", status_code=201)
+def gastar_unidades(producto_id: int, d: DatosGasto, q: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
+    """Gasta unidades sueltas (cabina, venta suelta, rotura). Si no bastan, abre los envases cerrados que hagan falta."""
+    p = _con_unidades(s, producto_id)
+    sueltas, cerrados, n = p.unidades_sueltas or 0, p.existencias or 0, p.unidades_por_envase
+    if d.cantidad > sueltas + cerrados * n:
+        raise HTTPException(400, f"Solo quedan {sueltas + cerrados * n} unidades")
+    faltan = max(0, d.cantidad - sueltas)
+    abrir = -(-faltan // n)  # envases a abrir, redondeando hacia arriba
+    if abrir:
+        p.existencias = cerrados - abrir
+        p.unidades_sueltas = sueltas + abrir * n
+        _apuntar(s, p, "apertura", abrir, q, "Abierto automáticamente al gastar unidades")
+    p.unidades_sueltas -= d.cantidad
+    _apuntar(s, p, "unidades", d.cantidad, q, d.nota)
     s.commit()
     return _producto(p)
 

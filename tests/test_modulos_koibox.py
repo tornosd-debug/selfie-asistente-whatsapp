@@ -352,3 +352,28 @@ def test_colores_de_familia_en_la_agenda(cliente_api):
     assert any(x["color"] == "#f9952f" for x in agenda)
     servicios = c.get("/api/v1/catalogo/servicios", headers=ADMIN).json()
     assert next(x for x in servicios["categorias"] if x["nombre"] == "Láser")["color"] == "#f9952f"
+
+
+def test_producto_dividido_en_unidades(cliente_api):
+    from app.nucleo.catalogo import sugerir_unidades
+
+    assert sugerir_unidades("Ampollas vitamina C x10") == 10
+    assert sugerir_unidades("Caja 12 unidades") == 12 and sugerir_unidades("Crema solar 50") is None
+    _, n, c = cliente_api
+    crear(c)
+    marga = entrar(c)
+    pid = c.post("/api/v1/productos", headers=ADMIN, json={"nombre": "Ampollas x10"}).json()["id"]
+    url = f"/api/v1/productos/{pid}"
+    c.post(f"{url}/movimientos", headers=marga, json={"tipo": "entrada", "cantidad": 2})
+    assert c.post(f"{url}/gastar-unidades", headers=marga, json={"cantidad": 1}).status_code == 400
+    assert c.patch(url, headers=marga, json={"unidades_por_envase": 10}).status_code == 403
+    assert c.patch(url, headers=ADMIN, json={"unidades_por_envase": 10}).json()["unidades_totales"] == 20
+    r = c.post(f"{url}/gastar-unidades", headers=marga, json={"cantidad": 3}).json()
+    assert (r["existencias"], r["unidades_sueltas"], r["unidades_totales"]) == (1, 7, 17)
+    r = c.post(f"{url}/gastar-unidades", headers=marga, json={"cantidad": 12}).json()
+    assert (r["existencias"], r["unidades_sueltas"]) == (0, 5)
+    assert c.post(f"{url}/gastar-unidades", headers=marga, json={"cantidad": 6}).status_code == 400
+    assert c.post(f"{url}/abrir-envase", headers=marga, json={"cantidad": 1}).status_code == 400
+    movs = c.get(f"{url}/movimientos", headers=marga).json()
+    assert movs[0]["tipo"] == "unidades" and movs[0]["sueltas_despues"] == 5
+    assert c.patch(url, headers=ADMIN, json={"unidades_por_envase": None}).json()["unidades_totales"] is None

@@ -310,7 +310,7 @@ function pintarCatalogo() {
           <td>${esc(p.nombre)}${p.uso_interno ? ` <small class="nota">· uso interno</small>` : ""}${p.referencia ? `<br><small class="nota">${esc(p.referencia)}</small>` : ""}</td>
           <td>${esc(p.categoria)}</td><td>${esc(p.proveedor)}</td><td>${euros(p.precio)}</td>
           <td>${p.precio_coste == null ? "" : euros(p.precio_coste)}</td><td>${p.margen_pct == null ? "" : `${numero(p.margen_pct, 1)} %`}</td>
-          <td><b>${p.existencias ?? ""}</b></td><td>${p.stock_minimo ?? ""}</td>
+          <td><b>${p.existencias ?? ""}</b>${p.unidades_por_envase ? `<br><small class="nota">+ ${p.unidades_sueltas} sueltas (${p.unidades_totales} uds.)</small>` : ""}</td><td>${p.stock_minimo ?? ""}</td>
           <td><button class="secundario" data-stock="${p.id}">Stock</button></td>
         </tr>
         <tr class="fila-stock" id="stock-${p.id}" hidden><td colspan="9"></td></tr>`).join("")}
@@ -324,7 +324,28 @@ async function abrirStock(id) {
   if (!fila.hidden) { fila.hidden = true; return; }
   fila.hidden = false;
   const celda = fila.firstElementChild;
-  celda.innerHTML = `
+  const prod = mod.productos.find((x) => x.id === id) || {};
+  const n = prod.unidades_por_envase;
+  const sugerido = prod.unidades_sugeridas;
+  const unidadesHtml = n ? `
+    <form class="form-stock form-unidades">
+      <b>Unidades:</b> ${prod.existencias ?? 0} envases cerrados de ${n} + ${prod.unidades_sueltas} sueltas = <b>${prod.unidades_totales}</b>
+      <input name="unidades" type="number" min="1" required placeholder="Unidades gastadas">
+      <input name="nota" maxlength="300" placeholder="Nota (opcional)">
+      <button type="submit" data-accion="gastar-unidades">Restar unidades</button>
+      <button type="submit" class="secundario" data-accion="abrir-envase">Abrir envase(s)</button>
+      ${puedeCatalogo() ? `<button type="button" class="secundario" data-quitar-unidades>Dejar de dividir</button>` : ""}
+      <span class="error" role="alert"></span>
+    </form>
+    <p class="nota">Al restar unidades se abre solo un envase cerrado si las sueltas no bastan.</p>` : (puedeCatalogo() ? `
+    <form class="form-stock form-dividir">
+      <b>Dividir en unidades:</b>
+      <input name="n" type="number" min="2" max="1000" required placeholder="Unidades por envase" value="${sugerido ?? ""}">
+      <button type="submit" class="secundario">Dividir</button>
+      ${sugerido ? `<small class="nota">El nombre dice ${sugerido}.</small>` : ""}
+      <span class="error" role="alert"></span>
+    </form>` : "");
+  celda.innerHTML = unidadesHtml + `
     <form class="form-stock">
       <select name="tipo"><option value="entrada">Entrada (pedido recibido)</option><option value="salida">Salida (venta, cabina, rotura)</option><option value="recuento">Recuento (lo que hay)</option></select>
       <input name="cantidad" type="number" min="0" required placeholder="Unidades">
@@ -342,10 +363,38 @@ async function abrirStock(id) {
       abrirStock(id);
     } catch (err) { $(".error", celda).textContent = err.message; }
   });
+  const refrescar = async () => { await cargarCatalogo(); abrirStock(id); };
+  const unidades = $(".form-unidades", celda);
+  if (unidades) {
+    unidades.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const accion = e.submitter?.dataset.accion || "gastar-unidades";
+      const f = new FormData(unidades);
+      try {
+        await api(`/productos/${id}/${accion}`, { method: "POST", body: JSON.stringify({ cantidad: Number(f.get("unidades")), nota: f.get("nota") }) });
+        await refrescar();
+      } catch (err) { $(".error", unidades).textContent = err.message; }
+    });
+    $("[data-quitar-unidades]", unidades)?.addEventListener("click", async () => {
+      try {
+        await api(`/productos/${id}`, { method: "PATCH", body: JSON.stringify({ unidades_por_envase: null }) });
+        await refrescar();
+      } catch (err) { $(".error", unidades).textContent = err.message; }
+    });
+  }
+  const dividir = $(".form-dividir", celda);
+  if (dividir) dividir.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api(`/productos/${id}`, { method: "PATCH", body: JSON.stringify({ unidades_por_envase: Number(new FormData(dividir).get("n")) }) });
+      await refrescar();
+    } catch (err) { $(".error", dividir).textContent = err.message; }
+  });
   try {
     const movs = await api(`/productos/${id}/movimientos`);
+    const rotulo = { apertura: "envase abierto", unidades: "unidades gastadas" };
     $(".movimientos", celda).innerHTML = movs.length ? movs.slice(0, 10).map((m) =>
-      `${new Date(m.fecha).toLocaleDateString("es-ES")} · ${esc(m.tipo)} ${m.cantidad} → quedan ${m.existencias_despues} · ${esc(m.usuaria)}${m.nota ? ` · ${esc(m.nota)}` : ""}`).join("<br>") : "Sin movimientos todavía.";
+      `${new Date(m.fecha).toLocaleDateString("es-ES")} · ${esc(rotulo[m.tipo] || m.tipo)} ${m.cantidad} → quedan ${m.existencias_despues}${m.sueltas_despues != null ? ` + ${m.sueltas_despues} sueltas` : ""} · ${esc(m.usuaria)}${m.nota ? ` · ${esc(m.nota)}` : ""}`).join("<br>") : "Sin movimientos todavía.";
   } catch (err) { $(".movimientos", celda).textContent = err.message; }
 }
 
