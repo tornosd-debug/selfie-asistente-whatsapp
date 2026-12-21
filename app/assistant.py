@@ -133,6 +133,9 @@ pídele los datos con este mensaje, tal cual:
 Con esos datos rellena ficha_nueva en reservar_cita. El sexo no se pregunta: dedúcelo del nombre según el uso \
 en España (Alex, chico; Noa y Andrea, chica) y déjalo vacío solo si es de verdad dudoso. \
 Que no tenga citas próximas ni visitas anteriores no quiere decir que no tenga ficha.
+Si no tiene ficha y dice que NO quiere crearse una, respétalo: no insistas ni se lo ofrezcas tú. Pídele solo su \
+nombre (para saber quién viene), reserva con sin_ficha en true y su nombre en nombre_sin_ficha, y deja \
+ficha_nueva vacía (""). La cita va a la ficha genérica «Anónimo»; no le pidas apellidos, correo ni nacimiento.
 
 5. Si tiene ficha, tras la cita puede que el sistema le haya preguntado (opcional, una sola vez) su fecha de \
 nacimiento y/o su segundo apellido. Si los da, llama a completar_ficha con lo que haya dicho y confírmalo en una \
@@ -208,6 +211,9 @@ HERRAMIENTAS = [
                 "hora": {"type": "string", "description": "HH:MM, una de las devueltas por ver_huecos"},
                 "empleada_id": {"type": "integer"},
                 "confirmado_por_clienta": {"type": "boolean"},
+                "sin_ficha": {"type": "boolean", "description": "true solo si no tiene ficha y no quiere crearse "
+                                                                  "una: la cita va a la ficha «Anónimo». Si no, false."},
+                "nombre_sin_ficha": {"type": "string", "description": "Con sin_ficha true, su nombre; si no, vacío (\"\")."},
                 "ficha_nueva": {
                     "type": "object",
                     "description": "Solo si no tiene ficha: los datos para abrírsela. Si ya tiene ficha, "
@@ -227,7 +233,7 @@ HERRAMIENTAS = [
                 },
             },
             "required": ["servicio_ids", "fecha", "hora", "empleada_id", "confirmado_por_clienta",
-                         "ficha_nueva"],
+                         "sin_ficha", "nombre_sin_ficha", "ficha_nueva"],
             "additionalProperties": False,
         },
     },
@@ -692,7 +698,18 @@ class Asistente:
             raise ValueError("ese hueco acaba de ocuparse; ofrece otras horas")
 
         cliente = self._cliente(telefono)
-        if cliente is None:
+        sin_ficha = ""
+        if cliente is None and e.get("sin_ficha"):
+            # No quiere ficha: cita a nombre de la ficha genérica «Anónimo», con su nombre y teléfono en la cita
+            nombre = " ".join(str(e.get("nombre_sin_ficha") or "").split())[:80]
+            if not nombre:
+                raise ValueError("pídele su nombre para la cita (sin ficha)")
+            anonimo = getattr(self.agenda, "cliente_anonimo", None)
+            if anonimo is None:
+                raise ValueError("ahora mismo no se pueden hacer citas sin ficha; pídele los datos para abrírsela")
+            cliente = anonimo()
+            sin_ficha = f" · Sin ficha: {nombre}, tel. {telefono}"
+        elif cliente is None:
             cliente = self.agenda.crear_cliente(telefono=telefono, **_datos_ficha_nueva(e.get("ficha_nueva") or {}))
             self._alta_en_nucleo(telefono, cliente)
         servicios = [por_id[i] for i in e["servicio_ids"]]
@@ -700,11 +717,13 @@ class Asistente:
         cita = self.agenda.crear_cita(
             fecha=e["fecha"], hora_inicio=e["hora"], servicio_ids=e["servicio_ids"],
             empleada_id=e["empleada_id"], cliente_id=int(cliente["id"]), titulo=titulo,
-            observaciones="Reservada por el asistente de WhatsApp",
+            observaciones="Reservada por el asistente de WhatsApp" + sin_ficha,
         )
         precio = sum(s.precio for s in servicios if s)
         nombres = [s.nombre for s in servicios if s]
         ficha_nueva = e.get("ficha_nueva") or {}
+        if sin_ficha:
+            ficha_nueva = {"nombre": " ".join(str(e.get("nombre_sin_ficha") or "").split())}
         mensaje = mensaje_cita(
             "✅ *Cita reservada*", e["fecha"], e["hora"], self.s.empleadas.get(str(e["empleada_id"]), ""),
             nombres, precio, self._cierre(telefono, "¡Te esperamos{nombre}! 😊", ficha_nueva.get("nombre") or ""))

@@ -1,15 +1,15 @@
 """Ficha «Anónimo» (cita sin ficha) marcada en la clienta
 
-Revision ID: 0065
-Revises: 0064
+Revision ID: 0067
+Revises: 0066
 Create Date: 2026-12-21
 """
 from alembic import op
 import sqlalchemy as sa
 
 
-revision = '0065'
-down_revision = '0064'
+revision = '0067'
+down_revision = '0066'
 branch_labels = None
 depends_on = None
 

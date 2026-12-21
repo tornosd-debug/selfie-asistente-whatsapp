@@ -217,3 +217,39 @@ def test_media_jornada_recorta_huecos_y_avisa(ag):
     despues = horas(a, ids, ["corte"])
     assert despues and all(h < "10:00" for h in despues)
     assert a.aviso_dia(F) == "Nochebuena: el centro cierra a las 10:00"
+
+
+def test_asistente_reserva_sin_ficha_a_nombre_de_anonimo(ag, tmp_path):
+    from dataclasses import replace
+    from datetime import timedelta
+
+    from app.assistant import Asistente
+    from app.config import Settings
+    from app.nucleo.agenda_propia import EmpleadasOlivia
+    from app.nucleo.modelos import Cita, Clienta
+    from app.store import Store
+
+    a, n, ids = ag
+    manana = date.today() + timedelta(days=3)
+    while manana.weekday() != 0:
+        manana += timedelta(days=1)
+    f = manana.isoformat()
+    s = replace(Settings(koibox_api_key="k"), modo_olivia=True, cambios_citas=True,
+                estado_anulada_id=a.estado_anulada_id(), empleadas=EmpleadasOlivia(n.sesiones), horas_minimas_cambio=1)
+    asis = Asistente(s, a, Store(str(tmp_path / "c.sqlite3")), claude=object(), fichas=n)
+    tel = "34600777666"
+    asis._ver_huecos(tel, [ids["corte"]], f, ids["p"])
+    datos = {"servicio_ids": [ids["corte"]], "fecha": f, "hora": "09:00", "empleada_id": ids["p"],
+             "confirmado_por_clienta": True, "sin_ficha": True, "nombre_sin_ficha": "", "ficha_nueva": {}}
+    try:
+        asis._reservar(tel, datos)
+        assert False, "sin nombre no debe reservar"
+    except ValueError:
+        pass
+    r = asis._reservar(tel, {**datos, "nombre_sin_ficha": "Marta"})
+    assert r["ok"] and "Cita reservada" in r["mensaje_whatsapp"]
+    with n.sesiones() as ss:
+        cita = ss.get(Cita, r["cita_id"])
+        an = ss.get(Clienta, cita.clienta_id)
+        assert an.es_anonima and "Marta" in cita.observaciones and tel in cita.observaciones
+        assert ss.query(Clienta).filter(Clienta.movil_normalizado == tel).count() == 0  # no se crea ficha

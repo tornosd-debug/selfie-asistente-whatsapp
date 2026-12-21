@@ -229,11 +229,8 @@ def buscar_clientas(q: str = Query(min_length=2), no_activas: bool = False, s: S
 @router.get("/clientas/anonima")
 def clienta_anonima(s: Session = Depends(sesion)) -> dict:
     """La ficha «Anónimo» para citas y ventas de quien no quiere crear ficha (la crea la primera vez)."""
-    c = s.scalar(select(Clienta).where(Clienta.es_anonima.is_(True), Clienta.unida_a_id.is_(None)).order_by(Clienta.id))
-    if c is None:
-        c = Clienta(nombre="Anónimo", es_anonima=True, activa=True, acepta_email=False, acepta_sms=False)
-        s.add(c)
-        s.commit()
+    from .activas import obtener_anonima
+    c = obtener_anonima(s)
     return {"id": c.id, "nombre_completo": c.nombre_completo, "nombre": c.nombre_completo}
 
 
