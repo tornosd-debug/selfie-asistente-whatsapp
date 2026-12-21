@@ -148,3 +148,35 @@ def test_erratas_en_nombre_y_apellido_no_impiden_el_emparejado(cliente_api):
     pares = {(p["a"]["id"], p["b"]["id"]): p for p in _propuestas(c)["propuestas"]}
     assert pares[(a, b)]["nivel"] == "fuerte"
     assert pares[(lucy, lucia)]["nivel"] != "fuerte"  # nombres de pila distintos: nunca se igualan
+
+
+def test_no_activas_no_salen_en_duplicados_familias_ni_busquedas(cliente_api):
+    _, n, c = cliente_api
+    reciente = date.today().isoformat()
+    a, b, m = _fichas(n, dict(nombre="Eva", apellido1="Ruiz", email="e@x.es", fecha_ultima_cita=reciente),
+                      dict(nombre="Eva", apellido1="Ruiz", email="e@x.es", fecha_ultima_cita="2021-03-01"),
+                      dict(nombre="Marta", apellido1="Sanz", fecha_ultima_cita=reciente))
+    # Eva (b) lleva años sin venir y gastó poco: no activa por la regla, no entra en duplicados
+    assert _propuestas(c)["total"] == 0
+    assert [x["id"] for x in c.get("/api/v1/clientas?q=Eva", headers=ADMIN).json()] == [a]
+    assert [x["id"] for x in c.get("/api/v1/clientas?q=Eva&no_activas=true", headers=ADMIN).json()] == [b]
+
+
+def test_boton_poner_no_activa_y_volver_a_activar(cliente_api):
+    _, n, c = cliente_api
+    reciente = date.today().isoformat()
+    a, b, h = _fichas(n, dict(nombre="Eva", apellido1="Ruiz", email="e@x.es", fecha_ultima_cita=reciente),
+                      dict(nombre="Eva", apellido1="Ruiz", email="e@x.es", fecha_ultima_cita=reciente),
+                      dict(nombre="Lola", apellido1="Ruiz", fecha_ultima_cita=reciente))
+    p = _propuestas(c)
+    assert p["total"] == 1 and p["propuestas"][0]["a"]["ultima_visita"] == reciente
+    assert c.post(f"/api/v1/clientas/{h}/vinculos", headers=ADMIN, json={"otra_id": a, "tipo": "familiar"}).status_code == 201
+    assert len(c.get(f"/api/v1/clientas/{a}/vinculos", headers=ADMIN).json()["vinculos"]) == 1
+    assert c.post(f"/api/v1/clientas/{b}/no-activa", headers=ADMIN).status_code == 200
+    assert _propuestas(c)["total"] == 0
+    assert c.get(f"/api/v1/clientas/{b}", headers=ADMIN).json()["clienta"]["activa"] is False
+    # También sale de los parentescos
+    assert c.post(f"/api/v1/clientas/{h}/no-activa", headers=ADMIN).status_code == 200
+    assert c.get(f"/api/v1/clientas/{a}/vinculos", headers=ADMIN).json()["vinculos"] == []
+    assert c.post(f"/api/v1/clientas/{b}/activa", headers=ADMIN).status_code == 200
+    assert _propuestas(c)["total"] == 1

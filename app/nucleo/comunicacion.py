@@ -36,7 +36,8 @@ def clientas_por_telefono(sesion: Session, telefono: str, maximo: int = 10) -> l
     if not numero:
         return []
     return list(sesion.scalars(select(Clienta).where(Clienta.movil_normalizado == numero,
-                                                     Clienta.activa.is_(True), Clienta.unida_a_id.is_(None))
+                                                     Clienta.activa.is_(True), Clienta.baja_manual.is_(False),
+                                                     Clienta.unida_a_id.is_(None))
                                .order_by(Clienta.ficha_leida_en.desc().nulls_last(), Clienta.id).limit(maximo)))
 
 
@@ -59,7 +60,7 @@ def reenlazar_conversaciones(sesion: Session, clienta: Clienta) -> int:
     """Una ficha nueva (o con móvil nuevo) pasa a ser la de los chats de ese número que aún no tienen
     ficha confirmada. Con el número en varias fichas no se adivina: el chat queda como estaba."""
     numero = clienta.movil_normalizado
-    if not numero or not clienta.activa or clienta.id is None:
+    if not numero or not clienta.activa or clienta.baja_manual or clienta.id is None:
         return 0
     n = 0
     for conv in sesion.scalars(select(Conversacion).where(Conversacion.canal.in_(("whatsapp", "telefono")),

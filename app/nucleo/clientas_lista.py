@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session, selectinload
 from .api import Quien, _cita, _consulta_citas, sesion, solo_admin, permiso
 from .modelos import (DIAS_CLIENTA_NUEVA, BonoVendido, Cita, Clienta, EstadoCita, FirmaConsentimiento, LineaVenta, Venta,
                       cita_servicios)
+from .activas import ULTIMO_ANIO_VIEJO, GASTO_MINIMO, expresion_no_activa
 from .nuevas import es_de_olivia
 from .sync import normalizar_movil
 
@@ -28,8 +29,6 @@ ZONA = ZoneInfo("Europe/Madrid")
 POR_PAGINA = 50
 # Regla de david (18-dic-2026): no activo = sin fecha de última visita, o última visita de 2023 o antes con menos
 # de 100 € gastados en total. También lo es quien Koibox tiene dado de baja (is_active = falso).
-ULTIMO_ANIO_VIEJO = 2023
-GASTO_MINIMO = 100
 
 
 def _inicio(d: date) -> datetime:
@@ -91,11 +90,7 @@ def _consulta(q: str | None, nombre: str | None, apellido1: str | None, apellido
     if importe_max is not None:
         condiciones.append(ingresos <= importe_max)
     if _si_no(activa) is not None:
-        ultima_texto = func.coalesce(func.nullif(Clienta.fecha_ultima_cita, ""), "")
-        sin_fecha = g.c.ultima.is_(None) & (ultima_texto == "")
-        vieja = func.coalesce(g.c.ultima < _inicio(date(ULTIMO_ANIO_VIEJO + 1, 1, 1)), False) | \
-                (g.c.ultima.is_(None) & (ultima_texto != "") & (ultima_texto < f"{ULTIMO_ANIO_VIEJO + 1}-01-01"))
-        inactiva = Clienta.activa.is_(False) | sin_fecha | (vieja & (ingresos < GASTO_MINIMO))
+        inactiva = expresion_no_activa(g)
         condiciones.append(~inactiva if _si_no(activa) else inactiva)
     if servicio_id:
         en_cita = exists().where(Cita.clienta_id == Clienta.id, cita_servicios.c.cita_id == Cita.id,
@@ -151,7 +146,7 @@ def _fila(c: Clienta, ingresos, tickets, ultima, primera=None, deuda=None) -> di
     else:
         nueva = primera is not None and (date.today() - primera.astimezone(ZONA).date()).days < DIAS_CLIENTA_NUEVA
     visita = ultima.astimezone(ZONA).date().isoformat() if ultima else (c.fecha_ultima_cita or None)
-    activa = bool(c.activa) and bool(visita) and not (visita[:4] <= str(ULTIMO_ANIO_VIEJO)
+    activa = bool(c.activa) and not c.baja_manual and bool(visita) and not (visita[:4] <= str(ULTIMO_ANIO_VIEJO)
                                                        and float(ingresos or 0) < GASTO_MINIMO)
     return {"id": c.id, "nombre": c.nombre, "apellido1": c.apellido1, "apellido2": c.apellido2,
             "nombre_completo": c.nombre_completo, "movil": c.movil, "fijo": c.fijo, "email": c.email,

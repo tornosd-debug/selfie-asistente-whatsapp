@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
+from .activas import ids_no_activas, solo_activas
 from .api import Quien, sesion, solo_admin, permiso
 from .modelos import Cita, Clienta, Profesional, Venta
 from .nuevas import es_de_olivia
@@ -162,8 +163,9 @@ def clientas_perdidas(meses: int = Query(default=6, ge=2, le=36), minimo_visitas
     filas = s.execute(select(Venta.clienta_id, func.max(Venta.fecha), func.count(Venta.id), func.sum(Venta.total))
                       .where(Venta.clienta_id.is_not(None), es_de_olivia(Venta.origen)).group_by(Venta.clienta_id)
                       .having(func.count(Venta.id) >= minimo_visitas)).all()
+    apartadas = ids_no_activas(s)  # las no activas no se cuentan ni salen
     perdidas = [(cid, _local(ultima), n, float(t or 0)) for cid, ultima, n, t in filas
-                if ultima is not None and _local(ultima) < limite_fecha]
+                if ultima is not None and _local(ultima) < limite_fecha and cid not in apartadas]
     perdidas.sort(key=lambda f: -f[3])
     ids = [f[0] for f in perdidas[:limite]]
     clientas = {c.id: c for c in s.scalars(select(Clienta).where(Clienta.id.in_(ids)))} if ids else {}
@@ -178,8 +180,8 @@ def clientas_perdidas(meses: int = Query(default=6, ge=2, le=36), minimo_visitas
 def cumpleanos(mes: int | None = Query(default=None, ge=1, le=12), _: Quien = Depends(permiso("marketing")),
                s: Session = Depends(sesion)) -> list[dict]:
     mes = mes or date.today().month
-    lista = [c for c in s.scalars(select(Clienta).where(Clienta.fecha_nacimiento.is_not(None),
-                                                         Clienta.activa.is_(True)))
+    lista = [c for c in s.scalars(solo_activas(select(Clienta).where(Clienta.fecha_nacimiento.is_not(None),
+                                                                      Clienta.unida_a_id.is_(None))))
              if c.fecha_nacimiento.month == mes]
     lista.sort(key=lambda c: c.fecha_nacimiento.day)
     return [{"id": c.id, "nombre": c.etiqueta, "dia": c.fecha_nacimiento.day, "movil": c.movil,

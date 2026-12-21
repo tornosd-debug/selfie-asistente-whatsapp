@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from .activas import solo_activas
 from .api import Quien, quien, sesion, solo_admin, permiso
 from .modelos import (AjustesMarketing, Cita, Clienta, Conversacion, EstadoCita, LineaVenta, Mensaje,
                       MovimientoTarjetaRegalo, ResenaPedida, TarjetaRegalo, Venta)
@@ -164,7 +165,7 @@ def embudo(desde: date | None = None, hasta: date | None = None, s: Session = De
             _paso("Vinieron", tot["vinieron"], tot["con_cita"])]
 
     # 2) De cliente nuevo a fiel: altas del periodo y cuántas veces han venido desde entonces
-    nuevos = [c for c in s.scalars(select(Clienta).where(Clienta.fecha_alta != ""))
+    nuevos = [c for c in s.scalars(solo_activas(select(Clienta).where(Clienta.fecha_alta != "")))
               if c.alta is not None and desde <= c.alta <= hasta]
     vinieron = [sum(1 for _, e in citas_por_clienta.get(c.id, []) if _realizada(e)) for c in nuevos]
     n1 = sum(1 for v in vinieron if v >= 1)
@@ -236,7 +237,8 @@ def cumpleanos_proximos(dias: int = Query(default=7, ge=0, le=60), s: Session = 
     hoy = date.today()
     fechas = {(hoy + timedelta(days=i)).strftime("%m-%d"): i for i in range(dias + 1)}
     lista = []
-    for c in s.scalars(select(Clienta).where(Clienta.fecha_nacimiento.is_not(None), Clienta.activa.is_(True))):
+    for c in s.scalars(solo_activas(select(Clienta).where(Clienta.fecha_nacimiento.is_not(None),
+                                                          Clienta.unida_a_id.is_(None)))):
         md = c.fecha_nacimiento.strftime("%m-%d")
         if md == "02-29" and "02-29" not in fechas and "03-01" in fechas:
             md = "03-01"  # los del 29 de febrero, el 1 de marzo en años no bisiestos

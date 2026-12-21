@@ -75,9 +75,21 @@ function columnaFicha(f, principal, nombreRadio, sinRadio) {
   const dato = (t, v) => (v ? `<div><span>${t}</span> ${esc(v)}</div>` : `<div class="vacio"><span>${t}</span> —</div>`);
   return `<label class="dup-ficha"><span class="dup-titulo">${sinRadio ? "" : `<input type="radio" name="${nombreRadio}" value="${f.id}" ${principal === f.id ? "checked" : ""}>`}
     <strong>${esc(f.nombre)}</strong>${sinRadio ? "" : " <small>(se queda como principal)</small>"}</span>
-    ${dato("Móvil", f.movil || f.fijo)}${dato("Email", f.email)}${dato("Nacimiento", f.fecha_nacimiento)}${dato("Código", f.codigo)}
+    ${dato("Móvil", f.movil || f.fijo)}${dato("Email", f.email)}${dato("Nacimiento", f.fecha_nacimiento)}${dato("Código", f.codigo)}${dato("Última visita", fechaCorta(f.ultima_visita))}
     <div class="dup-cifras">${f.citas} citas · ${f.ventas} ventas · ${f.bonos} bonos · ${f.consentimientos} consentimientos</div>
-    <a href="#" class="dup-abrir" data-id="${f.id}">Abrir ficha</a></label>`;
+    <a href="#" class="dup-abrir" data-id="${f.id}">Abrir ficha</a>
+    <button type="button" class="secundario dup-no-activa" data-id="${f.id}">Poner no activa</button></label>`;
+}
+
+function fechaCorta(iso) {
+  return iso ? iso.slice(0, 10).split("-").reverse().join("/") : "";
+}
+
+// Aparta a la clienta de búsquedas, duplicados, familias y cifras (se puede volver a activar desde su ficha)
+async function ponerNoActiva(id, nombre) {
+  if (!confirm(`«${nombre}» pasará a no activa: dejará de salir en búsquedas, duplicados, familias y cifras. Solo se ve en Clientes con el filtro «No activas», y allí se puede volver a activar.`)) return false;
+  try { await api(`/clientas/${id}/no-activa`, { method: "POST" }); return true; }
+  catch (e) { alert(e.message); return false; }
 }
 
 function tarjetaDuplicado(p) {
@@ -101,6 +113,11 @@ function tarjetaDuplicado(p) {
     abrirFichaClienta(Number(a.dataset.id));
   }));
   const quitar = () => { el.remove(); dup.datos.cuentas[p.nivel]--; cargarDuplicadosSiVacio(); };
+  $$(".dup-no-activa", el).forEach((b) => b.addEventListener("click", async (ev) => {
+    ev.preventDefault();
+    const f = Number(b.dataset.id) === p.a.id ? p.a : p.b;
+    if (await ponerNoActiva(f.id, f.nombre)) { quitar(); cargarDuplicados(); }
+  }));
   const unirBoton = $(".dup-unir", el);
   if (unirBoton) unirBoton.addEventListener("click", async () => {
     const principal = Number($(`input[name="${nombre}"]:checked`, el).value);
@@ -213,7 +230,10 @@ async function cargarVinculos() {
     d.vinculos.forEach((v) => {
       const li = document.createElement("li");
       li.innerHTML = `<strong>${esc(v.texto)}:</strong> <a href="#" data-id="${v.otra_id}">${esc(v.otra)}</a> ${v.movil ? `<small>${esc(v.movil)}</small>` : ""}
-        ${v.nota ? `<small>— ${esc(v.nota)}</small>` : ""} <button type="button" class="secundario vin-borrar">Quitar</button>`;
+        <small>Última visita: ${esc(fechaCorta(v.ultima_visita) || "—")}</small>
+        ${v.nota ? `<small>— ${esc(v.nota)}</small>` : ""} <button type="button" class="secundario vin-borrar">Quitar</button>
+        <button type="button" class="secundario vin-no-activa">Poner no activa</button>`;
+      $(".vin-no-activa", li).addEventListener("click", async () => { if (await ponerNoActiva(v.otra_id, v.otra)) cargarVinculos(); });
       $("a", li).addEventListener("click", (e) => { e.preventDefault(); abrirFichaClienta(v.otra_id); });
       $(".vin-borrar", li).addEventListener("click", async () => {
         if (!confirm("¿Quitar este vínculo?")) return;
@@ -227,11 +247,13 @@ async function cargarVinculos() {
       const s = o.parentesco;
       // «o es <tipo> de esta clienta»: si la sugerencia dice que la otra es la mayor, es madre/padre de esta
       const tipoPara = s ? (s.mayor_id === o.id ? s.tipo : ({ progenitor: "hijo", abuelo: "nieto" }[s.tipo] || s.tipo)) : "familiar";
-      li.innerHTML = `<a href="#">${esc(o.nombre)}</a> <small>${esc(o.motivo)}</small>
+      li.innerHTML = `<a href="#">${esc(o.nombre)}</a> <small>${esc(o.motivo)}</small> <small>Última visita: ${esc(fechaCorta(o.ultima_visita) || "—")}</small>
         ${s ? `<em>${esc(s.texto)} (${esc(s.pistas.join(", "))})</em>` : ""}
-        <select>${opcionesTipo(tipoPara)}</select> <button type="button">Confirmar vínculo</button>`;
+        <select>${opcionesTipo(tipoPara)}</select> <button type="button" class="vin-confirmar">Confirmar vínculo</button>
+        <button type="button" class="secundario vin-no-activa">Poner no activa</button>`;
+      $(".vin-no-activa", li).addEventListener("click", async () => { if (await ponerNoActiva(o.id, o.nombre)) cargarVinculos(); });
       $("a", li).addEventListener("click", (e) => { e.preventDefault(); abrirFichaClienta(o.id); });
-      $("button", li).addEventListener("click", async () => {
+      $(".vin-confirmar", li).addEventListener("click", async () => {
         try {
           await api(`/clientas/${o.id}/vinculos`, { method: "POST", body: JSON.stringify({ otra_id: id, tipo: $("select", li).value }) });
           cargarVinculos();
