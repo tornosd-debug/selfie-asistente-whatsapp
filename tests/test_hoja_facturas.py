@@ -17,21 +17,53 @@ def clave_pem():
 
 
 class FalsaGoogle:
+    """Simula la API de Sheets: dos pestañas con valores, casillas en H y peticiones batchUpdate."""
+
     def __init__(self):
-        self.llamadas, self.valores = [], None
+        self.llamadas, self.valores, self.contab, self.peticiones = [], None, None, []
+        self.hoja = {"Facturas": [], "Contabilizadas": []}  # lo que "hay" en A2:H de cada pestaña
+        self.tiene_contab = False
+        self.formatos = False
 
     def post(self, url, **kw):
         self.llamadas.append(("POST", url))
         if url == hoja.TOKEN_URL:
             assert kw["data"]["assertion"].count(".") == 2
             return SimpleNamespace(status_code=200, text="", json=lambda: {"access_token": "AT", "expires_in": 3600})
-        assert kw["headers"]["Authorization"] == "Bearer AT" and url.endswith(":clear")
+        assert kw["headers"]["Authorization"] == "Bearer AT"
+        if url.endswith(":batchUpdate"):
+            for q in kw["json"]["requests"]:
+                if "addSheet" in q:
+                    self.tiene_contab = True
+                    return SimpleNamespace(status_code=200, text="", json=lambda: {"replies": [{"addSheet": {"properties": {"sheetId": 2, "title": "Contabilizadas"}}}]})
+                if "addConditionalFormatRule" in q:
+                    self.formatos = True
+            self.peticiones.append(kw["json"]["requests"])
+            return SimpleNamespace(status_code=200, text="", json=lambda: {})
+        assert url.endswith(":clear")
+        self.hoja["Contabilizadas" if "Contabilizadas" in url else "Facturas"] = []
+        if "Contabilizadas" in url:
+            self.contab = []
         return SimpleNamespace(status_code=200, text="", json=lambda: {})
 
     def request(self, metodo, url, **kw):
         self.llamadas.append((metodo, url))
-        self.valores = kw["json"]["values"]
+        if metodo == "GET" and url.endswith("values:batchGet"):
+            return SimpleNamespace(status_code=200, text="", json=lambda: {"valueRanges": [{"values": self.hoja["Facturas"]}, {"values": self.hoja["Contabilizadas"]}]})
+        if metodo == "GET":
+            hojas = [{"properties": {"sheetId": 1, "title": "Facturas"}, "conditionalFormats": [{}] if self.formatos else []}]
+            if self.tiene_contab:
+                hojas.append({"properties": {"sheetId": 2, "title": "Contabilizadas"}})
+            return SimpleNamespace(status_code=200, text="", json=lambda: {"sheets": hojas})
         assert kw["params"]["valueInputOption"] == "USER_ENTERED"
+        if url.endswith("!H1") or url.endswith("!A1"):
+            return SimpleNamespace(status_code=200, text="", json=lambda: {})
+        if "Contabilizadas" in url:
+            self.contab = kw["json"]["values"]
+            self.hoja["Contabilizadas"] = [[*r] for r in self.contab]
+        else:
+            self.valores = kw["json"]["values"]
+            self.hoja["Facturas"] = [[*r] for r in self.valores]
         return SimpleNamespace(status_code=200, text="", json=lambda: {})
 
 
@@ -69,13 +101,32 @@ def test_vuelca_confirmadas_sin_duplicadas_y_solo_si_cambia(cliente_api, monkeyp
     subir(c, {**FACTURA, "numero_factura": "BORRADOR"})  # sin confirmar: no entra
     with n.sesiones() as s:
         r = hoja.sincronizar(s)
-        assert r == {"activa": True, "filas": 2, "cambios": True, "error": ""}
+        assert r == {"activa": True, "filas": 2, "contabilizadas": 0, "cambios": True, "error": ""}
         assert g.valores[0][:3] == ["'F-2026/119", 46328, "Cosmética Sur S.L."]  # ordenadas por fecha
-        assert g.valores[1] == ["'F-2026/118", 46371, "Cosmética Sur S.L.", "B41123456", 150.0, 31.5, 181.5]
+        assert g.valores[1] == ["'F-2026/118", 46371, "Cosmética Sur S.L.", "B41123456", 150.0, 31.5, 181.5, False]
         assert g.valores[0][3] == "B41123456"  # el CIF se aprende del proveedor
-        antes = len(g.llamadas)
-        assert hoja.sincronizar(s)["cambios"] is False and len(g.llamadas) == antes
+        assert g.valores[0][7] is False and g.tiene_contab and g.formatos  # casilla desmarcada, pestaña y formato creados
+        escrituras = len([x for x in g.llamadas if x[0] == "PUT"])
+        assert hoja.sincronizar(s)["cambios"] is False and len([x for x in g.llamadas if x[0] == "PUT"]) == escrituras
         assert hoja.sincronizar(s, forzar=True)["cambios"] is True
+
+
+def test_casilla_marcada_pasa_a_contabilizadas_y_vuelve_si_se_desmarca(cliente_api, monkeypatch):
+    _, n, c = cliente_api
+    g = activar(monkeypatch)
+    confirmar(c, FACTURA)
+    confirmar(c, {**FACTURA, "numero_factura": "F-2026/119", "fecha": "2026-11-02", "base_imponible": 10, "iva_importe": 2.1, "total": 12.1})
+    with n.sesiones() as s:
+        hoja.sincronizar(s)
+        g.hoja["Facturas"][1][7] = True  # david marca la 118 (la segunda por fecha) en Google
+        r = hoja.sincronizar(s)
+        assert r["filas"] == 1 and r["contabilizadas"] == 1
+        assert [x[0] for x in g.valores] == ["'F-2026/119"] and g.valores[0][7] is False
+        assert [x[0] for x in g.contab] == ["'F-2026/118"] and g.contab[0][7] is True
+        assert hoja.sincronizar(s)["cambios"] is False  # no vuelve a la primera pestaña
+        g.hoja["Contabilizadas"][0][7] = False  # se desmarca por error: regresa
+        r = hoja.sincronizar(s)
+        assert r["filas"] == 2 and g.contab == []
 
 
 def test_error_de_google_se_cuenta_y_se_reintenta(cliente_api, monkeypatch):
