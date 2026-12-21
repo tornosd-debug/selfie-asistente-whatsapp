@@ -85,3 +85,23 @@
   .mkc-dia { min-height: 62px; }
   .mkc-fest, .mkc-chip { font-size: .58rem; }
 }
+
+/* Campañas: vista por meses */
+.mka-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .7rem; margin: .6rem 0; }
+.mka-mes { padding: .6rem .7rem; }
+.mka-mes h4 { margin: 0 0 .4rem; display: flex; justify-content: space-between; align-items: center; }
+.mka-mes h4 button { text-transform: capitalize; padding: .15rem .6rem; }
+.mka-ind { font-size: .75rem; color: var(--suave); }
+.mka-ind.mkc-fuerte { color: var(--ok); }
+.mka-ind.mkc-flojo { color: var(--aviso); }
+.mka-dias { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-bottom: .4rem; }
+.mka-dias b, .mka-dias i { font-size: .68rem; font-weight: normal; text-align: center; border-radius: 4px; padding: 2px 0; color: var(--suave); }
+.mka-dias b.mka-fest, .mka-leyenda.mka-fest { background: #fbe9e9; color: var(--error); }
+.mka-dias b.mka-media, .mka-leyenda.mka-media { background: #fff4e0; color: var(--aviso); }
+.mka-dias b.mka-prop, .mka-leyenda.mka-prop { background: #ffe0bf; color: #7a4a00; }
+.mka-dias b.mka-aprob, .mka-leyenda.mka-aprob { background: var(--acento); color: #fff; }
+.mka-dias b.mka-ev, .mka-leyenda.mka-ev { outline: 2px solid var(--ok); }
+.mka-dias b.mka-hoy { text-decoration: underline; font-weight: bold; }
+.mka-leyenda { font-size: .72rem; padding: 1px 6px; border-radius: 4px; margin-right: .3rem; }
+.mka-mes ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.mka-mes .mkc-chip { width: 100%; }

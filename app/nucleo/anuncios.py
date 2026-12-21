@@ -1,5 +1,5 @@
 """Anuncios de una campaña, hechos con Pillow (gratis, sin IA de imágenes): foto del centro + titular + oferta +
-datos de reserva, en los formatos que se necesitan (feed, story, cartel A4, banner web) y un vídeo corto para
+datos de reserva, en los formatos que se necesitan (feed, story, cartel 70×50 cm, TV, banner web) y un vídeo corto para
 stories/reels con ffmpeg. Todo sale de la foto y el texto de la campaña, así que cada anuncio es repetible."""
 from __future__ import annotations
 
@@ -35,7 +35,8 @@ NOMBRES_FOTO = {
     "centro-salon": "El centro (salón)", "centro-sala": "El centro (sala)", "centro-fachada": "Fachada",
 }
 FORMATOS = {  # nombre → (ancho, alto)
-    "feed": (1080, 1350), "story": (1080, 1920), "cartel": (1654, 2339), "web": (1600, 520),
+    "feed": (1080, 1350), "story": (1080, 1920), "web": (1600, 520), "tv": (1920, 1080),
+    "cartel": (3307, 2362),  # 700 × 500 mm horizontal a 120 ppp (imprenta: 70 × 50 cm)
 }
 
 
@@ -169,6 +170,73 @@ def _vertical(c: dict, w: int, h: int, *, margen_sup: int, margen_inf: int, esce
     return im.convert("RGB")
 
 
+def _apaisado(c: dict, w: int, h: int, *, escena: str = "todo", foto: str | None = None,
+              propia: bytes | None = None) -> Image.Image:
+    """Cartel 70×50 y pantalla de TV: foto a pantalla completa, texto a la izquierda sobre un degradado ciruela."""
+    pb = propia if propia is not None else (c.get("foto_bytes") if foto is None else None)
+    im = ImageOps.fit(foto_para(foto or c["foto"], pb), (w, h), Image.LANCZOS, centering=(0.6, 0.4)).convert("RGBA")
+    degradado = Image.new("L", (w, 1))
+    for x in range(w):
+        t = x / (w - 1)
+        degradado.putpixel((x, 0), int(255 * min(0.93, 0.93 - 0.80 * min(1.0, t / 0.75) ** 1.1 + 0.0)))
+    capa = Image.new("RGBA", (w, h), CIRUELA + (255,))
+    capa.putalpha(degradado.resize((w, h)))
+    im = Image.alpha_composite(im, capa)
+    d = ImageDraw.Draw(im)
+    m = int(h * 0.09)
+    ancho = int(w * 0.52)
+    _logo(im, int(h * 0.30), m, m)
+    pie = f"Reserva en {WEB_URL}  ·  {TELEFONO}"
+    f_pie, l_pie = _bloque(d, pie, True, int(h * 0.042), ancho, 1)
+    y = h - m - f_pie.size
+    d.text((m, y), l_pie[0], font=f_pie, fill=BLANCO)
+    y -= int(h * 0.05)
+    if escena == "cierre":
+        f_g, l_g = _bloque(d, "Te esperamos", True, int(h * 0.15), ancho, 2, serif=True)
+        y -= int(f_g.size * 1.2)
+        d.text((m, y), l_g[0], font=f_g, fill=BLANCO)
+        return im.convert("RGB")
+    limite = m + int(h * 0.30 * 283 / 520) + int(h * 0.05)  # por debajo del logo
+    y0 = y
+    for k in (1.0, 0.88, 0.76, 0.66, 0.56):
+        y = y0
+        ops = []  # (x, y, texto, fuente, color) o ("pildora", y, texto, tam)
+        if escena in ("todo", "oferta") and c.get("oferta"):
+            tam = int(h * 0.05 * k)
+            y -= int(tam * 1.9)
+            ops.append(("pildora", y, c["oferta"], tam))
+            y -= int(h * 0.04 * k)
+        if escena == "oferta" and c.get("foco"):
+            f_f, l_f = _bloque(d, c["foco"], False, int(h * 0.075 * k), ancho, 2)
+            y -= int(f_f.size * 1.25) * len(l_f)
+            ops += [(m, y + i * int(f_f.size * 1.25), l, f_f, BLANCO) for i, l in enumerate(l_f)]
+            y -= int(h * 0.035 * k)
+        if escena in ("todo", "gancho"):
+            sub = c.get("subtitulo") or ""
+            if sub:
+                f_s, l_s = _bloque(d, sub, False, int(h * 0.045 * k), ancho, 2)
+                y -= int(f_s.size * 1.3) * len(l_s)
+                ops += [(m, y + i * int(f_s.size * 1.3), l, f_s, (240, 226, 232)) for i, l in enumerate(l_s)]
+                y -= int(h * 0.035 * k)
+            f_g, l_g = _bloque(d, c.get("gancho") or c.get("titulo") or "", True, int(h * 0.125 * k), ancho, 3, serif=True)
+            paso = int(f_g.size * 1.12)
+            y -= paso * len(l_g)
+            ops += [(m, y + i * paso, l, f_g, BLANCO) for i, l in enumerate(l_g)]
+            acento = (c.get("titulo") or "").strip()
+            if acento and acento.lower() != (c.get("gancho") or "").strip().lower() and len(acento) <= 32:
+                f_c = _script(int(h * 0.10 * k))
+                y -= int(f_c.size * 1.05)
+                ops.append((m, y, acento, f_c, (255, 190, 207)))
+        if y >= limite:
+            break
+    for op in ops:
+        if op[0] == "pildora":
+            _pildora(d, op[2], m, op[1], op[3])
+        else:
+            d.text((op[0], op[1]), op[2], font=op[3], fill=op[4])
+    return im.convert("RGB")
+
+
 def _banner(c: dict, w: int, h: int) -> Image.Image:
     im = _fondo(c["foto"], w, h, oscuro=0.25, propia=c.get("foto_bytes"))
     d = ImageDraw.Draw(im)
@@ -198,13 +266,13 @@ def imagen(c: dict, formato: str) -> tuple[bytes, str, str]:
         im = _banner(c, w, h)
     elif formato == "story":
         im = _vertical(c, w, h, margen_sup=250, margen_inf=380)
-    elif formato == "cartel":
-        im = _vertical(c, w, h, margen_sup=110, margen_inf=170)
+    elif formato in ("cartel", "tv"):
+        im = _apaisado(c, w, h)
     else:
         im = _vertical(c, w, h, margen_sup=70, margen_inf=110)
     buf = io.BytesIO()
     if formato == "cartel":
-        im.save(buf, "PDF", resolution=200.0)  # 1654×2339 px a 200 ppp = A4
+        im.save(buf, "PDF", resolution=120.0)  # 3307×2362 px a 120 ppp = 700×500 mm
         return buf.getvalue(), "application/pdf", "pdf"
     if formato == "web":
         im.save(buf, "WEBP", quality=88)
@@ -224,12 +292,14 @@ def _ffmpeg() -> str | None:
         return None
 
 
-def video(c: dict) -> bytes:
-    """MP4 vertical de ~9 s para stories y reels: gancho → oferta → cierre, con un barrido lento sobre la foto."""
+def video(c: dict, formato: str = "story") -> bytes:
+    """MP4 de ~9 s: gancho → oferta → cierre, con un barrido lento sobre la foto. «story» = vertical para stories y
+    reels; «tv» = horizontal 1920×1080 para la pantalla del centro."""
     exe = _ffmpeg()
     if exe is None:
         raise RuntimeError("Este servidor no tiene ffmpeg")
-    w, h = FORMATOS["story"]
+    tv = formato == "tv"
+    w, h = FORMATOS["tv"] if tv else FORMATOS["story"]
     escenas = ["gancho", "oferta" if (c.get("oferta") or c.get("foco")) else "cierre", "cierre"]
     # cada escena con una foto distinta: la de la campaña (o la propia), el interior del centro y la fachada
     segunda = "centro-sala" if c["foto"] == "centro-salon" else "centro-salon"
@@ -238,11 +308,14 @@ def video(c: dict) -> bytes:
         entradas = []
         for i, e in enumerate(escenas):
             ruta = os.path.join(tmp, f"e{i}.jpg")
-            _vertical(c, w, h, margen_sup=250, margen_inf=380, escena=e, foto=fotos[i],
-                      propia=c.get("foto_bytes") if i == 0 else None).save(ruta, "JPEG", quality=90)
+            pb = c.get("foto_bytes") if i == 0 else None
+            im = (_apaisado(c, w, h, escena=e, foto=fotos[i], propia=pb) if tv else
+                  _vertical(c, w, h, margen_sup=250, margen_inf=380, escena=e, foto=fotos[i], propia=pb))
+            im.save(ruta, "JPEG", quality=90)
             entradas += ["-loop", "1", "-t", "3.5", "-framerate", "25", "-i", ruta]
         # Cada escena: ampliada un 8 % y barrida despacio; las tres se funden entre sí medio segundo
-        zoom = [f"[{i}:v]scale=1166:2074,crop=1080:1920:x='43*t/3.5':y='77-77*t/3.5',setsar=1,format=yuv420p[v{i}]"
+        ex, ey = round(w * 0.08), round(h * 0.08)
+        zoom = [f"[{i}:v]scale={w + ex}:{h + ey},crop={w}:{h}:x='{ex}*t/3.5':y='{ey}-{ey}*t/3.5',setsar=1,format=yuv420p[v{i}]"
                 for i in range(3)]
         mezcla = ("[v0][v1]xfade=transition=fade:duration=0.5:offset=3[x1];"
                   "[x1][v2]xfade=transition=fade:duration=0.5:offset=6[v]")
