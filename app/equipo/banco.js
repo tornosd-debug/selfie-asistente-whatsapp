@@ -17,7 +17,7 @@ async function abrirBanco(destino = "#facturas") {
   try {
     bk.res = await api("/banco/resumen");
     const lista = await api(`/banco/movimientos?estado=${bk.estado}`);
-    const sinCargo = bk.estado === "emparejado" ? await api("/banco/facturas-sin-cargo") : [];
+    const sinCargo = ["emparejado", "pendiente"].includes(bk.estado) ? await api("/banco/facturas-sin-cargo") : [];
     pintarBanco(lista, sinCargo);
   } catch (err) { caja.innerHTML = `<p class="error">${esc(err.message)}</p>`; }
 }
@@ -39,9 +39,10 @@ function pintarBanco(lista, sinCargo) {
     ${bk.estado === "pendiente" ? `<p class="bk-alerta">${n("pendiente") ? `<b>${n("pendiente")} cargos (${euros(pend)}) sin factura.</b> Sube la factura al escáner, o márcalos como «no necesita factura».` : "No queda ningún cargo sin factura."}</p>` : ""}
     ${lista.length ? `<div class="fa-tabla"><table class="tabla"><thead><tr><th>Fecha</th><th>Concepto</th><th>Importe</th><th></th></tr></thead><tbody>
       ${lista.map(filaBanco).join("")}</tbody></table></div>` : `<p class="vacio">Nada aquí.</p>`}
-    ${bk.estado === "emparejado" ? `<h4>Facturas sin cargo en el banco (${sinCargo.length})</h4>
-      <p class="nota">Facturas confirmadas dentro del periodo del extracto que no tienen ningún cargo unido: ¿están sin pagar, o se pagaron por otra vía?</p>
-      ${sinCargo.length ? `<table class="tabla"><tbody>${sinCargo.map((f) => `<tr><td>${f.fecha ? fechaCorta(f.fecha) : ""}</td><td>${esc(f.proveedor)} ${esc(f.numero)}</td><td>${euros(f.total)}</td></tr>`).join("")}</tbody></table>` : `<p class="vacio">Todas tienen su cargo.</p>`}` : ""}`;
+    ${["emparejado", "pendiente"].includes(bk.estado) ? `<h4>Facturas y gastos sin cargo en el banco (${sinCargo.length})</h4>
+      <p class="nota">Facturas confirmadas dentro del periodo del extracto que no tienen ningún cargo unido: ¿están sin pagar, o se pagaron por otra vía? Si se pagaron en efectivo, márcalo y dejan de esperar el cargo.</p>
+      ${sinCargo.length ? `<table class="tabla"><tbody>${sinCargo.map((f) => `<tr><td>${f.fecha ? fechaCorta(f.fecha) : ""}</td><td>${esc(f.proveedor)} ${esc(f.numero)}</td><td>${euros(f.total)}</td>
+        <td><button class="secundario" data-acc="efectivo" data-factura="${f.id}">Pagada en efectivo</button></td></tr>`).join("")}</tbody></table>` : `<p class="vacio">Todas tienen su cargo.</p>`}` : ""}`;
   $("#bk-volver")?.addEventListener("click", pintarListaFacturas);
   $("#bk-subir").addEventListener("submit", subirExtracto);
   $$("[data-estado]", caja).forEach((b) => b.addEventListener("click", () => { bk.estado = b.dataset.estado; bk.msg = ""; abrirBanco(bk.destino); }));
@@ -68,7 +69,10 @@ async function accionBanco(b) {
   const id = b.dataset.id;
   try {
     let r = null;
-    if (b.dataset.acc === "unir") r = await api(`/banco/movimientos/${id}/emparejar`, { method: "POST", body: JSON.stringify({ factura_id: Number(b.dataset.factura) }) });
+    if (b.dataset.acc === "efectivo") {
+      const r = await api(`/facturas-proveedor/${b.dataset.factura}/pago-efectivo`, { method: "POST" });
+      bk.msg = r.salio_de === "sobre" ? "Marcada como pagada en efectivo: sale de un sobre de la caja 2." : "Marcada como pagada en efectivo: sale de la caja del día (no hay sobre con saldo).";
+    } else if (b.dataset.acc === "unir") r = await api(`/banco/movimientos/${id}/emparejar`, { method: "POST", body: JSON.stringify({ factura_id: Number(b.dataset.factura) }) });
     else if (b.dataset.acc === "sin") await api(`/banco/movimientos/${id}/sin-factura`, { method: "POST", body: JSON.stringify({
       categoria: $(`[data-cat="${id}"]`).value, recordar: $(`[data-recordar="${id}"]`).checked }) });
     else await api(`/banco/movimientos/${id}/deshacer`, { method: "POST" });
