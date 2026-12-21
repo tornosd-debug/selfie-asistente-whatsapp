@@ -670,6 +670,9 @@ class FirmaConsentimiento(Base):
     # Casillas marcadas, por posición en VersionConsentimiento.casillas
     casillas_marcadas: Mapped[list | None] = mapped_column(JSON)
     firmada: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+    # Firma por enlace: móvil de la ficha al que se mandó el código por SMS y hora en que lo escribió bien
+    sms_movil: Mapped[str] = mapped_column(String(20), default="")
+    sms_verificado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     clienta: Mapped[Clienta] = relationship()
     version: Mapped[VersionConsentimiento] = relationship()

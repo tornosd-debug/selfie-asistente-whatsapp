@@ -85,6 +85,13 @@
         <div class="fila"><span class="nota">Puedes borrarla y repetirla.</span><button type="button" class="secundario" id="borrar">Borrar firma</button></div>
         ${(d.casillas || []).length ? `<p class="nota" style="margin-top:1rem">La fecha y la hora se registran automáticamente al firmar.</p>`
           : `<label class="casilla" style="margin-top:1rem"><input type="checkbox" id="acepta"> He leído el texto, he podido preguntar mis dudas y doy mi consentimiento.</label>`}
+        ${d.pide_codigo ? `<div id="bloque-codigo" style="margin-top:1rem">
+          <div>Código por SMS</div>
+          <p class="nota">Para comprobar que eres tú, te mandamos un código por SMS al móvil de tu ficha (${esc(d.movil)}).</p>
+          <button type="button" class="secundario" id="pedir-codigo">Enviarme el código por SMS</button>
+          <label class="campo" style="margin-top:.6rem">Código de 6 cifras <input type="text" id="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="10" pattern="[0-9]*"></label>
+          <p class="nota" id="aviso-codigo" role="status"></p>
+        </div>` : ""}
         <button class="enviar" type="submit" id="enviar">Firmar</button>
         <p class="error" id="error" role="alert"></p>
       </form>`;
@@ -93,6 +100,18 @@
       ninguna.addEventListener("change", () => { if (ninguna.checked) caja.querySelectorAll("[name=condicion]").forEach((x) => { x.checked = false; }); });
       caja.querySelectorAll("[name=condicion]").forEach((x) => x.addEventListener("change", () => { if (x.checked) ninguna.checked = false; }));
     }
+    const pedir = document.getElementById("pedir-codigo");
+    if (pedir) pedir.addEventListener("click", async () => {
+      const aviso = document.getElementById("aviso-codigo");
+      pedir.disabled = true; aviso.textContent = "Enviando…";
+      try {
+        const r = await fetch(`/api/v1/firma/${encodeURIComponent(token)}/codigo`, { method: "POST" });
+        const res = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(typeof res.detail === "string" ? res.detail : "No se pudo enviar el código.");
+        aviso.textContent = "Código enviado. Te llegará en unos segundos; escríbelo aquí.";
+        setTimeout(() => { pedir.disabled = false; pedir.textContent = "Reenviar el código"; }, 45000);
+      } catch (err) { aviso.textContent = err.message; pedir.disabled = false; }
+    });
     const lienzo = prepararLienzo();
     document.getElementById("borrar").addEventListener("click", lienzo.borrar);
     document.getElementById("form").addEventListener("submit", async (e) => {
@@ -104,6 +123,7 @@
       const hayCasillas = (d.casillas || []).length > 0;
       if (hayCasillas && [...caja.querySelectorAll("[name=casilla][data-obligatoria='1']")].some((x) => !x.checked)) return (error.textContent = "Marca todas las casillas obligatorias para poder firmar.");
       if (!hayCasillas && !document.getElementById("acepta").checked) return (error.textContent = "Marca la casilla de consentimiento.");
+      if (d.pide_codigo && !/^\d{4,10}$/.test(document.getElementById("codigo").value.trim())) return (error.textContent = "Escribe el código que te hemos mandado por SMS.");
       const boton = document.getElementById("enviar");
       boton.disabled = true;
       error.textContent = "";
@@ -111,7 +131,8 @@
         const r = await fetch(`/api/v1/firma/${encodeURIComponent(token)}`, {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ nombre: document.getElementById("nombre").value.trim(), firma_png: lienzo.png(), acepta: true, condiciones: marcadas,
-            casillas: [...caja.querySelectorAll("[name=casilla]:checked")].map((x) => Number(x.value)) }),
+            casillas: [...caja.querySelectorAll("[name=casilla]:checked")].map((x) => Number(x.value)),
+            codigo: d.pide_codigo ? document.getElementById("codigo").value.trim() : "" }),
         });
         const res = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(typeof res.detail === "string" ? res.detail : "Revisa los datos.");
