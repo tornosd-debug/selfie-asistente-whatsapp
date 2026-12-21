@@ -304,6 +304,8 @@ class Clienta(Base):
     activa: Mapped[bool] = mapped_column(Boolean, default=True)
     # Marcada a mano como no activa: la sincronización con Koibox no la toca (activa sí se pisa)
     baja_manual: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Ficha «Anónimo»: para quien pide cita sin crear ficha. No tiene código y no cuenta como clienta (ver activas.py)
+    es_anonima: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     total_citas_realizadas: Mapped[int] = mapped_column(Integer, default=0)
     importe_ventas: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
     fecha_ultima_cita: Mapped[str] = mapped_column(String(40), default="")

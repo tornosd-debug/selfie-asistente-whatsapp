@@ -91,7 +91,7 @@ def _consulta(q: str | None, nombre: str | None, apellido1: str | None, apellido
         condiciones.append(ingresos <= importe_max)
     if _si_no(activa) is not None:
         inactiva = expresion_no_activa(g)
-        condiciones.append(~inactiva if _si_no(activa) else inactiva)
+        condiciones.append(~inactiva if _si_no(activa) else inactiva & Clienta.es_anonima.is_(False))
     if servicio_id:
         en_cita = exists().where(Cita.clienta_id == Clienta.id, cita_servicios.c.cita_id == Cita.id,
                                  cita_servicios.c.servicio_id == servicio_id)
