@@ -36,7 +36,7 @@ from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.orm import Session
 
 from .api import Quien, nucleo_actual, quien, sesion, solo_admin
-from .duplicados import _email, _telefono, comparar
+from .duplicados import EMAIL_COMUN_DESDE, _email, _telefono, comparar, emails_comunes
 from .modelos import (Categoria, Clienta, FacturacionFamilia, FacturacionMensual, FlowwwClienta, FlowwwEquivalencia,
                       FlowwwLinea, FlowwwPago, LineaVenta, Profesional, Servicio, Sincronizacion, Venta, ahora)
 from .nucleo import Nucleo
@@ -221,6 +221,14 @@ def emparejar(s: Session, manuales: dict | None = None) -> dict:
             from .duplicados import _nombre
             por_inicial[(_nombre(c) or "?")[0]].append(c)
     manuales = manuales or {}
+    # Un email repetido en muchas clientas (el de una persona puesto en todas, o uno de relleno como a@gmail.com)
+    # no vale para emparejar: ni en las fichas de OlivIA ni en las del propio Flowww
+    comunes = emails_comunes(s)
+    por_correo_flowww: dict[str, int] = defaultdict(int)
+    for f in flowww:
+        if _email(_sombra(f)):
+            por_correo_flowww[_email(_sombra(f))] += 1
+    comunes |= {e for e, n in por_correo_flowww.items() if n >= EMAIL_COMUN_DESDE}
     cuenta = defaultdict(int)
     for f in flowww:
         if f.id_flowww in manuales:
@@ -232,7 +240,7 @@ def emparejar(s: Session, manuales: dict | None = None) -> dict:
                 continue
         sombra = _sombra(f)
         candidatas: dict[int, Clienta] = {}
-        if _email(sombra):
+        if _email(sombra) and _email(sombra) not in comunes:
             candidatas.update({c.id: c for c in por_email.get(_email(sombra), [])})
         if _telefono(sombra):
             candidatas.update({c.id: c for c in por_tel.get(_telefono(sombra), [])})
@@ -242,7 +250,7 @@ def emparejar(s: Session, manuales: dict | None = None) -> dict:
             candidatas.update({c.id: c for c in por_nacimiento.get(sombra.fecha_nacimiento, [])})
         fuertes, dudosas, vinculos = [], [], []
         for c in candidatas.values():
-            r = comparar(sombra, c)
+            r = comparar(sombra, c, comunes)
             if r is None:
                 continue
             {"fuerte": fuertes, "dudosa": dudosas, "vinculo": vinculos}[r["nivel"]].append((c, r))
@@ -791,6 +799,16 @@ def reabrir_equivalencia(eid: int, s: Session = Depends(sesion), _: Quien = Depe
         LineaVenta.venta_id.in_(select(Venta.id).where(Venta.origen == "flowww"))).values(servicio_id=None))
     s.commit()
     return {"ok": True}
+
+
+@router.post("/flowww/reemparejar")
+def reemparejar(_: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+    """Vuelve a emparejar las clientas de Flowww con las fichas (respeta lo decidido a mano) y rehace las ventas."""
+    manuales = {f.id_flowww: (f.estado, f.motivo, f.clienta_id, f.revisada_por, f.revisada_en)
+                for f in s.scalars(select(FlowwwClienta).where(FlowwwClienta.manual.is_(True)))}
+    cifras = emparejar(s, manuales)
+    s.commit()
+    return {**cifras, **materializar(s)}
 
 
 @router.post("/flowww/ventas/recalcular")

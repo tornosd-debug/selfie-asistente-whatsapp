@@ -346,3 +346,23 @@ def test_revision_por_lotes(cliente_api):
         {"id_flowww": x["id_flowww"], "accion": "no_es_la_misma"} for x in cola] + [{"id_flowww": 99999, "accion": "vincular"}]})
     assert r.json() == {"ok": True, "hechas": len(cola), "saltadas": 1}
     assert c.get("/api/v1/flowww/revision", headers=ADMIN).json() == []
+
+
+def test_email_de_relleno_repetido_no_empareja_y_se_puede_reemparejar(cliente_api):
+    _, n, c = cliente_api
+    with n.sesiones() as s:
+        rita = Clienta(nombre="Rita", apellido1="Delgado", apellido2="Fraile", email="a@gmail.com")
+        s.add(rita)
+        s.commit()
+    pq = paquete()
+    pq["clientas"] += [dict(id=100 + i, nombre=nom, apellido1="Otra", email="a@gmail.com") for i, nom in
+                       enumerate(("Noelia", "Mari", "Pili", "Carmen"))]
+    with n.sesiones() as s:
+        cargar(s, pq)
+        s.commit()
+    with n.sesiones() as s:
+        assert [f.id_flowww for f in s.scalars(select(FlowwwClienta).where(FlowwwClienta.candidata_id.is_not(None)))
+                if f.id_flowww >= 100] == []
+    assert c.get("/api/v1/flowww/revision", headers=ADMIN).json() == [] or all(
+        "mismo email" not in x["motivo"] for x in c.get("/api/v1/flowww/revision", headers=ADMIN).json())
+    assert c.post("/api/v1/flowww/reemparejar", headers=ADMIN).status_code == 200
