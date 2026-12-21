@@ -193,3 +193,32 @@ def test_email_en_dos_fichas_sigue_siendo_coincidencia(cliente_api):
     _, n, c = cliente_api
     _fichas(n, dict(nombre="Eva", apellido1="Ruiz", email="e@x.es"), dict(nombre="Eva", apellido1="Ruiz", email="e@x.es"))
     assert _propuestas(c)["total"] == 1
+
+
+def test_principal_prefijado_es_la_de_la_ultima_visita_y_toma_lo_que_falta(cliente_api):
+    _, n, c = cliente_api
+    vieja, nueva = _fichas(n, dict(nombre="Eva", apellido1="Ruiz", email="e@x.es", fecha_nacimiento=date(1990, 1, 2),
+                                   fecha_ultima_cita="2025-05-01"),
+                           dict(nombre="Eva", apellido1="Ruiz", email="e@x.es", fecha_ultima_cita=date.today().isoformat()))
+    p = _propuestas(c)["propuestas"][0]
+    assert p["principal_sugerida"] == nueva
+    assert c.post("/api/v1/duplicados/unir", headers=ADMIN, json={"principal_id": nueva, "absorbida_id": vieja}).status_code == 201
+    with n.sesiones() as s:
+        assert s.get(Clienta, nueva).fecha_nacimiento == date(1990, 1, 2)
+
+
+def test_unir_con_telefonos_distintos_deja_el_otro_como_secundario_y_se_deshace(cliente_api):
+    _, n, c = cliente_api
+    reciente = date.today().isoformat()
+    a, b = _fichas(n, dict(nombre="Eva", apellido1="Ruiz", email="e@x.es", movil="600111222", movil_normalizado="34600111222",
+                           fecha_ultima_cita=reciente),
+                   dict(nombre="Eva", apellido1="Ruiz", email="e@x.es", movil="655999888", movil_normalizado="34655999888",
+                        fecha_ultima_cita="2025-01-01"))
+    r = c.post("/api/v1/duplicados/unir", headers=ADMIN, json={"principal_id": a, "absorbida_id": b})
+    assert r.status_code == 201, r.text
+    with n.sesiones() as s:
+        f = s.get(Clienta, a)
+        assert f.movil == "600111222" and f.fijo == "655999888"
+    c.post(f"/api/v1/duplicados/uniones/{r.json()['union_id']}/deshacer", headers=ADMIN)
+    with n.sesiones() as s:
+        assert s.get(Clienta, a).fijo == ""
