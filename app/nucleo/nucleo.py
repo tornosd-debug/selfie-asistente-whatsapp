@@ -235,7 +235,7 @@ class Nucleo:
             igual = False
             if (c.nombre or "").strip() and (c.apellido1 or "").strip():
                 igual = s.scalar(select(Clienta.id).where(
-                    Clienta.id != c.id, Clienta.activa.is_(True),
+                    Clienta.id != c.id, Clienta.activa.is_(True), Clienta.baja_manual.is_(False),
                     func.lower(func.trim(Clienta.nombre)) == c.nombre.strip().lower(),
                     func.lower(func.trim(Clienta.apellido1)) == c.apellido1.strip().lower()).limit(1)) is not None
             return {"nacimiento": c.fecha_nacimiento is None, "apellido2": not (c.apellido2 or "").strip(),

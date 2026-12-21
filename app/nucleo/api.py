@@ -122,7 +122,8 @@ def _clienta(c: Clienta) -> dict:
     return {
         "id": c.id, "koibox_id": c.koibox_id, "nombre": c.nombre_completo, "codigo": (c.codigo or "").strip(), "etiqueta": c.etiqueta, "movil": c.movil, "email": c.email,
         "fecha_nacimiento": c.fecha_nacimiento.isoformat() if c.fecha_nacimiento else None, "notas": c.notas,
-        "acepta_sms": c.acepta_sms, "acepta_email": c.acepta_email, "activa": c.activa,
+        "acepta_sms": c.acepta_sms, "acepta_email": c.acepta_email, "activa": bool(c.activa) and not c.baja_manual,
+        "baja_manual": bool(c.baja_manual),
         "total_citas_realizadas": c.total_citas_realizadas, "importe_ventas": float(c.importe_ventas or 0),
         "fecha_ultima_cita": c.fecha_ultima_cita or None, "ficha_completa": c.ficha_leida_en is not None,
         "nueva": c.es_nueva, "alta": c.alta.isoformat() if c.alta else None,
@@ -211,15 +212,18 @@ def _con_avisos(s: Session, n: Nucleo, filas: list[Cita]) -> list[dict]:
 
 
 @router.get("/clientas")
-def buscar_clientas(q: str = Query(min_length=2), s: Session = Depends(sesion)) -> list[dict]:
+def buscar_clientas(q: str = Query(min_length=2), no_activas: bool = False, s: Session = Depends(sesion)) -> list[dict]:
+    """Las no activas no salen, salvo que se pida expresamente (no_activas=true)."""
+    from .activas import solo_activas, solo_no_activas
     patron = f"%{q.strip()}%"
     condiciones = [Clienta.nombre.ilike(patron), Clienta.apellido1.ilike(patron), Clienta.apellido2.ilike(patron),
                    Clienta.email.ilike(patron)]
     numero = normalizar_movil(q)
     if len(numero) >= 6:
         condiciones.append(Clienta.movil_normalizado.contains(numero))
-    filas = s.scalars(select(Clienta).where(Clienta.unida_a_id.is_(None), or_(*condiciones)).order_by(Clienta.nombre).limit(50))
-    return [_clienta(c) for c in filas]
+    consulta = select(Clienta).where(Clienta.unida_a_id.is_(None), or_(*condiciones))
+    consulta = solo_no_activas(consulta) if no_activas else solo_activas(consulta)
+    return [_clienta(c) for c in s.scalars(consulta.order_by(Clienta.nombre).limit(50))]
 
 
 @router.get("/clientas/{clienta_id}")

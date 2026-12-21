@@ -154,7 +154,7 @@ def _plano(columna):
     return func.lower(expr)
 
 
-def buscar_clientes(s: Session, texto: str) -> list[dict]:
+def buscar_clientes(s: Session, texto: str, no_activas: bool = False) -> list[dict]:
     """Sin importar tildes ni mayúsculas: «lucia garcia» encuentra a «Lucía García»."""
     texto = texto.strip()
     if len(texto) < 2:
@@ -172,6 +172,8 @@ def buscar_clientes(s: Session, texto: str) -> list[dict]:
         q = q.where(Clienta.movil_normalizado.contains(numero))
     else:
         q = q.where(and_(*condiciones))
+    from .activas import solo_activas, solo_no_activas
+    q = solo_no_activas(q) if no_activas else solo_activas(q)  # las no activas solo salen si se piden
     return [_cliente_corto(c) for c in s.scalars(q.order_by(Clienta.nombre).limit(15))]
 
 

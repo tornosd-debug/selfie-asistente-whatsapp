@@ -26,6 +26,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .api import Quien, quien, sesion, permiso
+from .activas import solo_activas, ultima_visita
 from .modelos import (AccesoDatos, BonoVendido, Cita, Clienta, Conversacion, EsperaAgenda, FirmaConsentimiento,
                       Llamada, ParejaRevisada, ResenaPedida, SolicitudFirma, Tarea, UnionClienta, Venta,
                       VinculoClienta, ahora)
@@ -206,7 +207,8 @@ def _par(a: int, b: int) -> tuple[int, int]:
 
 def proponer(s: Session) -> tuple[list[dict], dict]:
     """Recorre todas las fichas visibles y devuelve las propuestas ordenadas de más a menos segura."""
-    fichas = list(s.scalars(select(Clienta).where(Clienta.unida_a_id.is_(None))))
+    # Las no activas no entran: ni se cuentan ni salen en duplicados o familias
+    fichas = list(s.scalars(solo_activas(select(Clienta).where(Clienta.unida_a_id.is_(None)))))
     por_id = {c.id: c for c in fichas}
     descartadas = {(a, b) for a, b in s.execute(select(ParejaRevisada.a_id, ParejaRevisada.b_id))}
     vinculadas = {_par(a, b) for a, b in s.execute(select(VinculoClienta.clienta_id, VinculoClienta.otra_id))}
@@ -393,7 +395,8 @@ def _tarjeta(s: Session, c: Clienta) -> dict:
     return {"id": c.id, "nombre": c.etiqueta or "(sin nombre)", "movil": c.movil, "fijo": c.fijo, "email": c.email,
             "fecha_nacimiento": c.fecha_nacimiento.isoformat() if c.fecha_nacimiento else None,
             "codigo": c.codigo, "alta": c.fecha_alta[:10] if c.fecha_alta else None,
-            "ultima_cita": c.fecha_ultima_cita[:10] if c.fecha_ultima_cita else None, **_cifras(s, c)}
+            "ultima_cita": c.fecha_ultima_cita[:10] if c.fecha_ultima_cita else None,
+            "ultima_visita": ultima_visita(s, c), **_cifras(s, c)}
 
 
 class _Sombra:
@@ -532,17 +535,41 @@ def _vinculos_de(s: Session, cid: int) -> list[dict]:
     filas = list(s.scalars(select(VinculoClienta).where(or_(VinculoClienta.clienta_id == cid,
                                                              VinculoClienta.otra_id == cid))))
     otras = {(v.otra_id if v.clienta_id == cid else v.clienta_id) for v in filas}
-    nombres = {c.id: c for c in s.scalars(select(Clienta).where(Clienta.id.in_(otras)))} if otras else {}
+    # Las no activas no aparecen como parientes (el vínculo se conserva por si vuelven a estarlo)
+    nombres = {c.id: c for c in s.scalars(solo_activas(select(Clienta).where(Clienta.id.in_(otras))))} if otras else {}
     salida = []
     for v in filas:
         propio = v.clienta_id == cid
         otra = nombres.get(v.otra_id if propio else v.clienta_id)
+        if otra is None:
+            continue
         # «otra es <tipo> de mí»: si yo soy el lado clienta, la otra es el inverso de v.tipo
         tipo_otra = TIPOS[v.tipo][0] if propio else v.tipo
-        salida.append({"id": v.id, "otra_id": otra.id if otra else None,
-                       "otra": otra.etiqueta if otra else "", "movil": otra.movil if otra else "",
+        salida.append({"id": v.id, "otra_id": otra.id,
+                       "otra": otra.etiqueta, "movil": otra.movil, "ultima_visita": ultima_visita(s, otra),
                        "tipo": tipo_otra, "texto": TIPOS[tipo_otra][1], "nota": v.nota, "por": v.por})
     return sorted(salida, key=lambda x: x["otra"])
+
+
+@router.post("/clientas/{clienta_id}/no-activa", dependencies=[Depends(permiso("duplicados"))])
+def poner_no_activa(clienta_id: int, s: Session = Depends(sesion), q: Quien = Depends(quien)) -> dict:
+    """La aparta de búsquedas, duplicados, familias y cifras; Koibox no la reactiva. Se revierte con /activa."""
+    c = s.get(Clienta, clienta_id)
+    if c is None:
+        raise HTTPException(404, "No existe")
+    c.baja_manual = True
+    s.commit()
+    return {"id": c.id, "activa": False}
+
+
+@router.post("/clientas/{clienta_id}/activa", dependencies=[Depends(permiso("duplicados"))])
+def quitar_baja_manual(clienta_id: int, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
+    c = s.get(Clienta, clienta_id)
+    if c is None:
+        raise HTTPException(404, "No existe")
+    c.baja_manual = False
+    s.commit()
+    return {"id": c.id, "baja_manual": False}
 
 
 @router.get("/clientas/{clienta_id}/vinculos", dependencies=[Depends(permiso("duplicados"))])
@@ -559,10 +586,11 @@ def vinculos(clienta_id: int, s: Session = Depends(sesion), _: Quien = Depends(q
     if _email(c):
         condiciones.append(func.lower(Clienta.email) == _email(c))
     if condiciones:
-        for o in s.scalars(select(Clienta).where(Clienta.id != c.id, Clienta.unida_a_id.is_(None), or_(*condiciones))
-                           .limit(10)):
+        for o in s.scalars(solo_activas(select(Clienta).where(Clienta.id != c.id, Clienta.unida_a_id.is_(None),
+                                                              or_(*condiciones))).limit(10)):
             if o.id not in ya:
                 sugeridas.append({"id": o.id, "nombre": o.etiqueta, "movil": o.movil,
+                                  "ultima_visita": ultima_visita(s, o),
                                   "motivo": "mismo teléfono" if _telefono(o) == _telefono(c) else "mismo email",
                                   "parentesco": sugerir_parentesco(c, o)})
     return {"vinculos": _vinculos_de(s, c.id), "sugeridas": sugeridas,

@@ -181,7 +181,13 @@ async function cargarCabeceraClienta(id) {
         ${wa ? botonWhatsApp(c.movil, f.proximas_citas?.length ? textoRecordatorio({ ...f.proximas_citas[0], clienta: c.nombre }) : "",
           f.proximas_citas?.length ? "Recordatorio de su próxima cita por WhatsApp" : "Escribir por WhatsApp") : ""}
         ${c.activa === false ? `<span class="etiqueta">No activa</span>` : ""}
+        ${c.baja_manual ? `<button type="button" class="secundario" id="cl-reactivar">Volver a activar</button>` : ""}
       </div>`;
+    const reactivar = $("#cl-reactivar");
+    if (reactivar) reactivar.addEventListener("click", async () => {
+      try { await api(`/clientas/${c.id}/activa`, { method: "POST" }); abrirFichaClienta(c.id); }
+      catch (e) { alert(e.message); }
+    });
     let acumulado = 0;
     const partes = r.citas_por_estado.map((e) => {
       const color = COLOR_ESTADO[e.estado.toLowerCase()] || "#c9c2cc";
