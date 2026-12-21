@@ -209,3 +209,31 @@ def test_enlace_de_privacidad_solo_si_es_https(entorno, monkeypatch):
     assert c.get("/api/reservas/catalogo").json()["privacidad_url"] == "https://selfie-beauty.com/privacidad/"
     monkeypatch.setenv("POLITICA_PRIVACIDAD_URL", "javascript:alert(1)")
     assert c.get("/api/reservas/catalogo").json()["privacidad_url"] == ""
+
+
+def test_codigo_por_sms_con_respaldo_de_whatsapp(entorno, monkeypatch):
+    c, _ = entorno
+    sms = []
+    monkeypatch.setenv("CODIGO_CANALES", "sms,whatsapp")
+    monkeypatch.setenv("SMS_GATEWAY_USER", "u")
+    monkeypatch.setenv("SMS_GATEWAY_PASSWORD", "p")
+    monkeypatch.setattr(reservas, "enviar_sms", lambda tel, texto: sms.append((tel, texto)))
+    assert c.post("/api/reservas/codigo", json={"telefono": "600112233"}).status_code == 200
+    assert sms and sms[0][0] == "34600112233" and not c.wa.enviados
+
+    def roto(tel, texto):
+        raise RuntimeError("móvil apagado")
+    monkeypatch.setattr(reservas, "enviar_sms", roto)
+    assert c.post("/api/reservas/codigo", json={"telefono": "611223344"}).status_code == 200
+    assert c.wa.enviados and c.wa.enviados[0][0] == "34611223344"  # respaldo por WhatsApp
+
+    c.wa.falla = True
+    assert c.post("/api/reservas/codigo", json={"telefono": "622334455"}).status_code == 503
+
+
+def test_sms_sin_configurar_usa_whatsapp(entorno, monkeypatch):
+    c, _ = entorno
+    monkeypatch.setenv("CODIGO_CANALES", "sms")
+    monkeypatch.delenv("SMS_GATEWAY_USER", raising=False)
+    assert c.post("/api/reservas/codigo", json={"telefono": "600112233"}).status_code == 200
+    assert c.wa.enviados
