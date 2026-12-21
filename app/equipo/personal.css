@@ -17,3 +17,16 @@
 .pers-ok { color: #2f7d4f; } .pers-mal { color: #b3392f; }
 .pers-inactiva { opacity: .6; }
 .pers-filtro { margin: .6rem 0 1rem; }
+
+/* Control de asistencia */
+.asis-fondo { z-index: 60; }
+.asis-ficha, .asis-mio { width: min(30rem, 94vw); max-height: 90vh; overflow: auto; display: flex; flex-direction: column; gap: .6rem; }
+.asis-mio { width: min(40rem, 96vw); }
+.asis-ficha label { display: flex; flex-direction: column; gap: .2rem; }
+.asis-ficha input[type=time] { font-size: 1.6rem; }
+.asis-botones { display: flex; gap: .6rem; flex-wrap: wrap; }
+.asis-chip { margin-left: .4rem; font-size: .85rem; padding: .2rem .6rem; }
+.asis-dia { align-items: flex-start; }
+.asis-tramo { margin: .15rem 0 .15rem .8rem; }
+.asis-anulado { text-decoration: line-through; opacity: .6; }
+.asis-aviso { margin-left: .4rem; font-size: .75rem; color: #a15c00; background: #fff3dc; border-radius: 1rem; padding: .05rem .5rem; }

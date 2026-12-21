@@ -31,7 +31,7 @@
     const propietaria = Boolean(y && y.rol === "admin");
     boton.hidden = !y || propietaria || !y.profesional_id;
     boton.textContent = "Mi perfil";
-    $("#nav-equipo").dataset.tambien = "catalogo bonos horarios tickets" + (propietaria ? " personal control" : "");
+    $("#nav-equipo").dataset.tambien = "catalogo bonos horarios tickets" + (propietaria ? " personal control asistencia" : "");
     $$("[data-solo-propietaria]").forEach((b) => { b.hidden = !propietaria; });
   };
   new MutationObserver(sincronizar).observe($("#quien"), { childList: true, characterData: true, subtree: true });

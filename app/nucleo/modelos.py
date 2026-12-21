@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
 
-from sqlalchemy import (JSON, event, false, Boolean, Column, Date, DateTime, ForeignKey, Integer, LargeBinary, Numeric, String,
+from sqlalchemy import (JSON, event, false, true, Boolean, Column, Date, DateTime, ForeignKey, Integer, LargeBinary, Numeric, String,
                         Table, Text, Time, UniqueConstraint)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -221,6 +221,38 @@ class PerfilPersonal(Base):
     dias_vacaciones: Mapped[int] = mapped_column(Integer, default=30)  # días naturales al año (30 por ley)
     dias_asuntos: Mapped[int] = mapped_column(Integer, default=0)
     datos_cifrados: Mapped[str | None] = mapped_column(Text)
+    # Debe fichar su jornada al abrir la app (registro de jornada, art. 34.9 ET); la propietaria puede quitárselo
+    registra_jornada: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+
+
+class Fichaje(Base):
+    """Un tramo de jornada de una trabajadora (entrada y salida). Un día partido tiene dos tramos. Nunca se borra
+    (el registro se conserva 4 años, art. 34.9 ET): una corrección o una anulación queda en `FichajeCambio`.
+    La hora la confirma ella: `propuesta_*` es lo que se le propuso y `registrada_*` el instante real del servidor."""
+    __tablename__ = "fichajes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profesional_id: Mapped[int] = mapped_column(ForeignKey("profesionales.id"), index=True)
+    fecha: Mapped[date] = mapped_column(Date, index=True)
+    entrada: Mapped[time] = mapped_column(Time)
+    salida: Mapped[time | None] = mapped_column(Time)
+    propuesta_entrada: Mapped[time | None] = mapped_column(Time)
+    registrada_entrada: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+    registrada_salida: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    origen: Mapped[str] = mapped_column(String(10), default="app")  # app | cobro | manual (la añadió administración)
+    anulado: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+
+
+class FichajeCambio(Base):
+    """Historial de un fichaje: quién lo creó, cerró, corrigió o anuló, cuándo, qué había antes y por qué."""
+    __tablename__ = "fichaje_cambios"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fichaje_id: Mapped[int] = mapped_column(ForeignKey("fichajes.id"), index=True)
+    cuando: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+    quien: Mapped[str] = mapped_column(String(80))
+    accion: Mapped[str] = mapped_column(String(12))  # entrada | salida | corregir | anular | crear
+    antes: Mapped[dict | None] = mapped_column(JSON)
+    despues: Mapped[dict | None] = mapped_column(JSON)
+    motivo: Mapped[str] = mapped_column(String(300), default="")
 
 
 class DocumentoPersonal(Base):
