@@ -142,6 +142,12 @@ nacimiento y/o su segundo apellido. Si los da, llama a completar_ficha con lo qu
 frase corta. Si no quiere o dice que no tiene, acéptalo sin insistir y no vuelvas a pedirlo. Nunca los pidas tú por \
 tu cuenta.
 
+6. Si el contexto dice que le hemos mandado los datos de su ficha (abierta en una llamada) para confirmarlos: si \
+dice que está bien ("sí", "todo correcto"), llama a confirmar_ficha y dale las gracias en una frase. Si corrige \
+algo, llama a corregir_ficha SOLO con lo que cambia (el resto "") y confírmale en una frase cómo ha quedado. \
+El móvil no lo puedes cambiar tú: si ese es el dato malo, pasa_a_persona. Es su ficha y sus datos: no le pidas \
+nada más.
+
 Si el número de quien escribe está en varias fichas (lo verás entre corchetes o te lo dirá una herramienta), \
 pregúntale quién es con ofrecer_opciones: un botón por cada ficha (solo su nombre, tal cual) y un último botón \
 "🙋 Otra persona". Cuando conteste, llama a elegir_ficha con su respuesta antes de \
@@ -249,6 +255,31 @@ HERRAMIENTAS = [
                 "fecha_nacimiento": {"type": "string", "description": "AAAA-MM-DD, o \"\""},
             },
             "required": ["apellido2", "fecha_nacimiento"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "confirmar_ficha",
+        "description": "La clienta confirma que los datos de su ficha (abierta en una llamada y mandados por "
+                       "WhatsApp) están bien. Cierra la confirmación.",
+        "strict": True,
+        "input_schema": {"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+    },
+    {
+        "name": "corregir_ficha",
+        "description": "La clienta corrige datos de la ficha que se le mandó para confirmar. Pon solo lo que "
+                       "cambia; deja \"\" lo demás.",
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "nombre": {"type": "string"},
+                "apellido1": {"type": "string"},
+                "apellido2": {"type": "string"},
+                "email": {"type": "string"},
+                "fecha_nacimiento": {"type": "string", "description": "AAAA-MM-DD, o \"\""},
+            },
+            "required": ["nombre", "apellido1", "apellido2", "email", "fecha_nacimiento"],
             "additionalProperties": False,
         },
     },
@@ -440,6 +471,9 @@ class Asistente:
             contexto += " " + NOTA_INSTAGRAM
         if pausa == "asistente":
             contexto += " " + NOTA_YA_PASADA
+        if telefono.startswith("ig:") is False and self.store.confirmacion_pendiente(telefono) is not None:
+            contexto += (" Le hemos mandado los datos de su ficha (abierta en una llamada) para que los confirme o "
+                         "corrija: sigue el punto 6.")
         varias = self._aviso_varias_fichas(telefono)
         if varias:
             contexto += " " + varias
@@ -558,7 +592,7 @@ class Asistente:
     # --- Herramientas ---------------------------------------------------
     def _ejecutar(self, telefono: str, nombre: str, entrada: dict) -> object:
         if telefono.startswith("ig:") and nombre in ("reservar_cita", "cambiar_cita", "anular_cita", "completar_ficha",
-                                                     "mis_citas", "servicios_ultima_vez", "elegir_ficha"):
+                                                     "confirmar_ficha", "corregir_ficha", "mis_citas", "servicios_ultima_vez", "elegir_ficha"):
             # Por Instagram no hay teléfono con el que identificar la ficha: lo gestiona una compañera
             self._pasar(telefono, f"Por Instagram piden «{nombre}»: hace falta su nombre y móvil")
             return {"ok": False, "pasada_a_recepcion": True,
@@ -586,6 +620,10 @@ class Asistente:
                                 "que una compañera lo hará a mano en horario del centro."}
         if nombre == "completar_ficha":
             return self._completar_ficha(telefono, entrada)
+        if nombre == "confirmar_ficha":
+            return self._confirmar_ficha(telefono)
+        if nombre == "corregir_ficha":
+            return self._corregir_ficha(telefono, entrada)
         if nombre == "mis_citas":
             return self._mis_citas(telefono)
         if nombre == "servicios_ultima_vez":
@@ -791,6 +829,49 @@ class Asistente:
                 self.fichas.completar_ficha(kid, **local)
             except Exception:  # noqa: BLE001 - Koibox ya lo tiene; la copia se pondrá al día en la sincronización
                 log.exception("No se pudo guardar el dato en el núcleo")
+        return {"ok": True, "guardado": sorted(cambios)}
+
+    def _confirmar_ficha(self, telefono: str) -> dict:
+        ident = self.store.confirmacion_pendiente(telefono)
+        if ident is None:
+            return {"ok": False, "nota": "No hay ninguna ficha pendiente de confirmar para este número."}
+        self.store.cerrar_confirmacion(ident)
+        return {"ok": True}
+
+    def _corregir_ficha(self, telefono: str, e: dict) -> dict:
+        """Solo sobre la ficha cuyos datos le mandamos por WhatsApp y aún no cerró: es ella corrigiendo lo suyo."""
+        ident = self.store.confirmacion_pendiente(telefono)
+        if ident is None:
+            return {"ok": False, "nota": "No hay ninguna ficha pendiente de confirmar para este número."}
+        cambios = {}
+        for campo in ("nombre", "apellido1", "apellido2"):
+            valor = " ".join(str(e.get(campo) or "").split())
+            if valor:
+                if len(valor) > 60 or any(c.isdigit() for c in valor):
+                    raise ValueError(f"ese {campo} no parece correcto; pídeselo de nuevo")
+                cambios[campo] = valor
+        email = str(e.get("email") or "").strip()
+        if email:
+            if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+                raise ValueError("ese correo no parece válido; pídeselo de nuevo")
+            cambios["email"] = email
+        nacimiento = str(e.get("fecha_nacimiento") or "").strip()
+        if nacimiento:
+            try:
+                d = date.fromisoformat(nacimiento)
+            except ValueError:
+                raise ValueError("fecha_nacimiento debe ir como AAAA-MM-DD") from None
+            if not (1900 <= d.year <= date.today().year):
+                raise ValueError("esa fecha de nacimiento no parece correcta; pregúntasela de nuevo")
+            cambios["fecha_nacimiento"] = nacimiento
+        if not cambios:
+            return {"ok": True, "guardado": []}
+        self.agenda.actualizar_cliente(ident, cambios)
+        if self.fichas is not None and getattr(self.fichas, "modo_olivia", False) is False:
+            try:
+                self.fichas.corregir_ficha(ident, cambios)
+            except Exception:  # noqa: BLE001 - Koibox ya lo tiene; la copia se pondrá al día en la sincronización
+                log.exception("No se pudo guardar la corrección en el núcleo")
         return {"ok": True, "guardado": sorted(cambios)}
 
     def _alta_en_nucleo(self, telefono: str, cliente: dict) -> None:

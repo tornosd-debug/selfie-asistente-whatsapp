@@ -86,6 +86,8 @@ async def bucle(nucleo: Nucleo, zona: str = "Europe/Madrid") -> None:
             await asyncio.to_thread(hoja_facturas, nucleo)
             from .google_contactos import ciclo_en_segundo_plano as google_contactos  # clientas → contactos de Google
             await asyncio.to_thread(google_contactos, nucleo)
+            if getattr(nucleo, "ciclo_fichas_por_llamada", None):  # fichas abiertas en una llamada → WhatsApp
+                await asyncio.to_thread(nucleo.ciclo_fichas_por_llamada)
         except Exception:  # noqa: BLE001 - se registra y se reintenta en la siguiente vuelta
             log.exception("Falló una tarea periódica del núcleo")
         await asyncio.sleep(MINUTOS_REPASO_CORTO * 60)

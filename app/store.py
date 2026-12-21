@@ -57,6 +57,13 @@ class Store:
                     cliente_id INTEGER PRIMARY KEY,
                     ts REAL NOT NULL
                 );
+                -- Fichas creadas en una llamada cuyos datos se mandaron al WhatsApp de la clienta para que los confirme
+                CREATE TABLE IF NOT EXISTS confirmar_ficha (
+                    cliente_id INTEGER PRIMARY KEY,
+                    telefono TEXT NOT NULL,
+                    ts REAL NOT NULL,
+                    cerrada INTEGER NOT NULL DEFAULT 0
+                );
                 -- Respuestas reales del equipo desde el móvil: de aquí se aprende el estilo
                 CREATE TABLE IF NOT EXISTS ejemplos_equipo (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -95,6 +102,31 @@ class Store:
     def marcar_datos_pedidos(self, cliente_id: int) -> None:
         with self._lock:
             self._db.execute("INSERT OR IGNORE INTO datos_pedidos VALUES (?, ?)", (cliente_id, time.time()))
+            self._db.commit()
+
+    # --- Ficha creada por teléfono: confirmación por WhatsApp -------------
+    def confirmacion_enviada(self, cliente_id: int) -> bool:
+        with self._lock:
+            return self._db.execute("SELECT 1 FROM confirmar_ficha WHERE cliente_id = ?",
+                                    (cliente_id,)).fetchone() is not None
+
+    def marcar_confirmacion(self, cliente_id: int, telefono: str) -> None:
+        with self._lock:
+            self._db.execute("INSERT OR IGNORE INTO confirmar_ficha (cliente_id, telefono, ts) VALUES (?, ?, ?)",
+                             (cliente_id, telefono, time.time()))
+            self._db.commit()
+
+    def confirmacion_pendiente(self, telefono: str, dias: float = 7) -> int | None:
+        """La ficha de este número cuyos datos se mandaron y aún no confirmó ni corrigió del todo."""
+        with self._lock:
+            fila = self._db.execute("SELECT cliente_id FROM confirmar_ficha WHERE telefono = ? AND cerrada = 0 "
+                                    "AND ts > ? ORDER BY ts DESC LIMIT 1",
+                                    (telefono, time.time() - dias * 86400)).fetchone()
+        return fila[0] if fila else None
+
+    def cerrar_confirmacion(self, cliente_id: int) -> None:
+        with self._lock:
+            self._db.execute("UPDATE confirmar_ficha SET cerrada = 1 WHERE cliente_id = ?", (cliente_id,))
             self._db.commit()
 
     # --- Deduplicación (Meta puede reenviar el mismo mensaje) -------------
