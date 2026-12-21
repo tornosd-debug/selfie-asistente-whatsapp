@@ -159,6 +159,10 @@ def pdf_firma(f: FirmaConsentimiento, negocio: str = "Selfie Beauty") -> bytes:
     pdf.multi_cell(0, 5, new_x="LMARGIN", new_y="NEXT", text=_latin1(
         f"Fecha y hora: {momento:%d/%m/%Y %H:%M}  -  Forma: {'enlace en su móvil' if f.metodo == 'enlace' else 'tablet del centro'}"
         + (f"  -  Recogido por: {f.recogida_por}" if f.recogida_por else "")))
+    if f.sms_verificado_en is not None:
+        v = (f.sms_verificado_en if f.sms_verificado_en.tzinfo else f.sms_verificado_en.replace(tzinfo=ZoneInfo("UTC"))).astimezone(ZoneInfo("Europe/Madrid"))
+        pdf.multi_cell(0, 5, new_x="LMARGIN", new_y="NEXT", text=_latin1(
+            f"Verificado con un código por SMS al móvil terminado en {f.sms_movil[-3:]} el {v:%d/%m/%Y a las %H:%M}."))
     try:
         datos = base64.b64decode(f.firma_png.split(",", 1)[1])
         pdf.image(io.BytesIO(datos), w=70)

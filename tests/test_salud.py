@@ -250,3 +250,41 @@ def test_web_publica_se_sirve_en_la_raiz():
     assert c.get("/tarifas/").status_code == 200
     assert c.get("/salud").status_code == 200  # la app sigue por delante de la web
     assert c.get("/no-existe-xyz/").status_code == 404
+
+
+def test_firma_por_enlace_pide_codigo_sms(preparado, monkeypatch):
+    from app.nucleo import salud
+    n, c, laser, lucia = preparado
+    crear(c)
+    p = c.post("/api/v1/consentimientos", headers=ADMIN, json={"nombre": "Láser diodo", "texto": TEXTO, "servicio_ids": [laser]}).json()
+    with n.sesiones() as s:
+        s.get(Clienta, lucia).movil_normalizado = "34600112233"
+        s.commit()
+    monkeypatch.setenv("SMS_GATEWAY_USER", "u")
+    monkeypatch.setenv("SMS_GATEWAY_PASSWORD", "p")
+    mandados = []
+    monkeypatch.setattr(salud, "enviar_sms", lambda tel, texto: mandados.append((tel, texto)))
+    salud._codigos_firma.clear()
+    sol = c.post(f"/api/v1/clientas/{lucia}/firmas/solicitud", headers=ADMIN, json={"plantilla_id": p["id"]}).json()
+    token = sol["url"].rsplit("/", 1)[1]
+    pagina = c.get(f"/api/v1/firma/{token}").json()
+    assert pagina["pide_codigo"] is True and pagina["movil"].endswith("233") and "600112233" not in str(pagina)
+    assert _firmar(c, sol["url"]).status_code == 400  # sin pedir código
+    assert c.post(f"/api/v1/firma/{token}/codigo").status_code == 200
+    assert c.post(f"/api/v1/firma/{token}/codigo").status_code == 429  # muy seguido
+    assert mandados[0][0] == "34600112233"
+    codigo = mandados[0][1].split(" es ")[1].split(".")[0]
+    assert _firmar(c, sol["url"], codigo="000000" if codigo != "000000" else "111111").status_code == 400
+    assert _firmar(c, sol["url"], codigo=codigo).status_code == 200
+    assert _firmar(c, sol["url"], codigo=codigo).status_code == 410
+    salud_c = c.get(f"/api/v1/clientas/{lucia}/salud", headers=ADMIN).json()
+    firma = salud_c["consentimientos"][0]["firma"]
+    with n.sesiones() as s:
+        f = s.get(FirmaConsentimiento, firma["id"])
+        assert f.sms_movil == "34600112233" and f.sms_verificado_en is not None
+    assert c.get(f"/api/v1/firmas/{firma['id']}/pdf", headers=ADMIN).status_code == 200
+    # En la tablet del centro no hace falta código
+    sol2 = c.post(f"/api/v1/clientas/{lucia}/firmas/solicitud", headers=ADMIN,
+                  json={"plantilla_id": p["id"], "metodo": "tablet"}).json()
+    assert c.get(f"/api/v1/firma/{sol2['url'].rsplit('/', 1)[1]}").json()["pide_codigo"] is False
+    assert _firmar(c, sol2["url"]).status_code == 200

@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import logging
 import os
+import hashlib
+import hmac
 import secrets
+import time
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -12,6 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from ..sms import enviar_sms, sms_configurado
 from .api import Quien, _consulta_citas, nucleo_actual, quien, sesion, solo_admin
 from .comunicacion import registrar_mensaje
 from .consentimientos import (condiciones, firmas_vigentes, guardar_condiciones, huella_firma, pdf_firma,
@@ -66,6 +70,7 @@ class Firma(BaseModel):
     acepta: bool
     condiciones: list[str] = []
     casillas: list[int] = []  # posiciones de las casillas marcadas
+    codigo: str = Field(default="", max_length=10)  # código SMS, obligatorio en la firma por enlace si hay SMS
 
 
 def _plantilla(p: PlantillaConsentimiento) -> dict:
@@ -291,6 +296,24 @@ def _solicitud(s: Session, token: str) -> SolicitudFirma:
     return sol
 
 
+# Código por SMS para firmar por enlace: se guarda (con hash) en memoria, por enlace. Si el servidor se reinicia,
+# se pide otro. 10 minutos de vida, 5 intentos, 45 s entre envíos y 4 envíos por hora.
+CODIGO_VALE_S, CODIGO_INTENTOS, CODIGO_ESPERA_S, CODIGO_POR_HORA = 600, 5, 45, 4
+_codigos_firma: dict[str, dict] = {}
+
+
+def _pide_codigo(sol: SolicitudFirma) -> bool:
+    return sol.metodo == "enlace" and sms_configurado()  # en la tablet del centro firma la clienta delante de nosotras
+
+
+def _hash_codigo(token: str, codigo: str, sal: str) -> str:
+    return hashlib.sha256(f"{sal}:{token}:{codigo}".encode()).hexdigest()
+
+
+def _movil_oculto(tel: str) -> str:
+    return "•••••• " + tel[-3:] if tel else ""
+
+
 def _sesion_publica(n: Nucleo = Depends(nucleo_actual)):
     with n.sesiones() as s:
         yield s
@@ -303,7 +326,48 @@ def ver_para_firmar(token: str, s: Session = Depends(_sesion_publica)) -> dict:
     return {"centro": "Selfie Beauty", "clienta": sol.clienta.nombre, "nombre_completo": sol.clienta.nombre_completo,
             "consentimiento": v.plantilla.nombre,
             "version": v.numero, "texto": v.texto, "pide_cuestionario": v.plantilla.pide_cuestionario,
-            "casillas": v.casillas or [], "condiciones": CONDICIONES_SALUD, "metodo": sol.metodo}
+            "casillas": v.casillas or [], "condiciones": CONDICIONES_SALUD, "metodo": sol.metodo,
+            "pide_codigo": _pide_codigo(sol), "movil": _movil_oculto(sol.clienta.movil_normalizado)}
+
+
+@router.post("/firma/{token}/codigo")
+def pedir_codigo_firma(token: str, s: Session = Depends(_sesion_publica)) -> dict:
+    """Manda por SMS un código de 6 cifras al móvil de la ficha, para comprobar que firma su dueña."""
+    sol = _solicitud(s, token)
+    if not _pide_codigo(sol):
+        raise HTTPException(400, "Este consentimiento no necesita código")
+    tel = sol.clienta.movil_normalizado
+    if not tel:
+        raise HTTPException(409, "No tenemos tu móvil en la ficha: pide que lo firmes en el centro")
+    ahora_m = time.monotonic()
+    previo = _codigos_firma.get(token)
+    if previo and ahora_m - previo["enviado"] < CODIGO_ESPERA_S:
+        raise HTTPException(429, "Espera unos segundos antes de pedir otro código")
+    envios = [t for t in (previo or {}).get("envios", []) if ahora_m - t < 3600]
+    if len(envios) >= CODIGO_POR_HORA:
+        raise HTTPException(429, "Ya te hemos enviado varios códigos; prueba más tarde o llámanos al 954 42 48 13")
+    codigo = f"{secrets.randbelow(10**6):06d}"
+    try:
+        enviar_sms(tel, f"Tu código para firmar en Selfie Beauty es {codigo}. Caduca en {CODIGO_VALE_S // 60} minutos.")
+    except Exception:  # noqa: BLE001
+        log.exception("No se pudo mandar el código de firma por SMS")
+        raise HTTPException(503, "No hemos podido mandarte el código; llámanos al 954 42 48 13 o fírmalo en el centro") from None
+    sal = secrets.token_hex(8)
+    _codigos_firma[token] = {"hash": _hash_codigo(token, codigo, sal), "sal": sal, "caduca": ahora_m + CODIGO_VALE_S,
+                             "fallos": 0, "enviado": ahora_m, "envios": envios + [ahora_m]}
+    return {"ok": True, "movil": _movil_oculto(tel), "vale_s": CODIGO_VALE_S}
+
+
+def _comprobar_codigo_firma(token: str, codigo: str) -> None:
+    c = _codigos_firma.get(token)
+    if not c or time.monotonic() > c["caduca"]:
+        raise HTTPException(400, "Pide un código por SMS para poder firmar")
+    if c["fallos"] >= CODIGO_INTENTOS:
+        _codigos_firma.pop(token, None)
+        raise HTTPException(400, "Demasiados intentos; pide un código nuevo")
+    if not hmac.compare_digest(c["hash"], _hash_codigo(token, codigo.strip(), c["sal"])):
+        c["fallos"] += 1
+        raise HTTPException(400, "El código no es correcto")
 
 
 @router.post("/firma/{token}")
@@ -314,6 +378,8 @@ def firmar(token: str, datos: Firma, request: Request, n: Nucleo = Depends(nucle
         raise HTTPException(400, "Tienes que marcar que has leído y aceptas el consentimiento")
     if not datos.firma_png.startswith("data:image/png;base64,") or len(datos.firma_png) < 200:
         raise HTTPException(400, "Falta la firma")
+    if _pide_codigo(sol):
+        _comprobar_codigo_firma(token, datos.codigo)
     cuando = ahora()  # la fecha y la hora las pone el servidor en el momento de firmar
     v = sol.version
     marcadas = sorted(set(datos.casillas))
@@ -329,9 +395,12 @@ def firmar(token: str, datos: Firma, request: Request, n: Nucleo = Depends(nucle
             or (request.client.host if request.client else ""))[:64],
         navegador=request.headers.get("user-agent", "")[:300], firmada=cuando,
         casillas_marcadas=marcadas if pedidas else None,
+        sms_movil=sol.clienta.movil_normalizado if _pide_codigo(sol) else "",
+        sms_verificado_en=cuando if _pide_codigo(sol) else None,
         huella=huella_firma(v.texto + (f"\nCasillas marcadas: {marcadas}" if pedidas else ""), datos.firma_png, datos.nombre.strip(), cuando.isoformat()))
     s.add(f)
     sol.usada_en = cuando
+    _codigos_firma.pop(token, None)
     if v.plantilla.pide_cuestionario:
         try:
             guardar_condiciones(n.cifrador, sol.clienta, datos.condiciones)
