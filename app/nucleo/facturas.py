@@ -532,7 +532,7 @@ def confirmar(factura_id: int, d: Confirmar, q: Quien = Depends(permiso("documen
         raise HTTPException(409, {"mensaje": f"Ya hay una factura confirmada de {f.proveedor} con el número {f.numero}.",
                                   "duplicada_de": dup})
     nota = f"Factura {f.proveedor} {f.numero}"[:300]
-    resumen = {"entradas": 0, "creados": 0, "precios_cambiados": 0, "costes_cambiados": 0, "ignoradas": 0}
+    resumen = {"entradas": 0, "creados": 0, "precios_cambiados": 0, "costes_cambiados": 0, "ignoradas": 0, "sin_efecto_koibox": 0}
     for l in f.lineas:
         if l.accion == "ignorar" or f.categoria != "producto":
             resumen["ignoradas"] += 1
@@ -551,7 +551,10 @@ def confirmar(factura_id: int, d: Confirmar, q: Quien = Depends(permiso("documen
             p = s.get(Producto, l.producto_id) if l.producto_id else None
             if p is None:
                 raise HTTPException(400, f"«{l.descripcion}»: elige el producto")
-            p.gestion_local = True  # también si viene de Koibox: la copia nocturna ya no lo pisa
+            if p.koibox_id is not None:  # regla de david (2026-12-21): las cifras de Koibox son las reales; la factura no las toca
+                resumen["sin_efecto_koibox"] += 1
+                continue
+            p.gestion_local = True
             if l.coste_unitario is not None:
                 nuevo = coste_nuevo(p, l.unidades, l.coste_unitario, metodo)
                 if nuevo != p.precio_coste:

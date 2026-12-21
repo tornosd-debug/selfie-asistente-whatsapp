@@ -281,7 +281,7 @@ async function confirmarFactura(e) {
     }
     const s = r.resumen;
     fa.f = r.factura;
-    const hecho = fa.f.categoria !== "producto" ? `Hecho: gasto de «${fa.f.categoria_nombre}» confirmado; ya suma en Caja.` : `Hecho: ${s.entradas} entradas de stock, ${s.creados} productos nuevos, ${s.costes_cambiados} costes y ${s.precios_cambiados} precios de venta actualizados.`;
+    const hecho = fa.f.categoria !== "producto" ? `Hecho: gasto de «${fa.f.categoria_nombre}» confirmado; ya suma en Caja.` : `Hecho: ${s.entradas} entradas de stock, ${s.creados} productos nuevos, ${s.costes_cambiados} costes y ${s.precios_cambiados} precios de venta actualizados.${s.sin_efecto_koibox ? ` ${s.sin_efecto_koibox} líneas de productos de Koibox no tocan su stock ni su coste (manda Koibox).` : ""}`;
     // Pasa solo a la siguiente factura por revisar (la anterior en la lista; si no hay, la más reciente)
     let sig = null;
     try {
