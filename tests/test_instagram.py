@@ -181,3 +181,14 @@ def test_token_en_la_url_solo_con_graph_instagram():
     InstagramClient("tok", http=http, envio_id="999", host="graph.instagram.com").perfil()
     InstagramClient("tok", http=http, envio_id="999", host="graph.facebook.com").perfil()
     assert vistas[0]["access_token"] == "tok" and "access_token" not in vistas[1]
+
+
+def test_comentario_contesta_aunque_nadie_haya_abierto_la_pestana(cliente_api):
+    """Las palabras de partida deben existir en la base de datos sin haber abierto Marketing › Instagram."""
+    from app.nucleo.instagram_marketing import atender_comentario
+    _, n, _ = cliente_api
+    ig = IgFalso()
+    with n.sesiones() as s:
+        privado = atender_comentario(s, {"id": "z1", "igsid": "9", "usuario": "ana", "texto": "LASER"}, ig)
+        s.commit()
+    assert privado is not None and ig.publicos[0][0] == "z1"
