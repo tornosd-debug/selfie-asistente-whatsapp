@@ -435,3 +435,14 @@ def test_alta_en_koibox_por_sync_une_el_chat(entorno):
         n.sync.guardar_clienta(s, {"id": 55, "nombre": "Eva", "apellido1": "Ruiz", "movil": "622333444"})
         s.commit()
         assert s.scalar(select(Conversacion)).clienta.nombre_completo == "Eva Ruiz"
+
+
+def test_ficha_de_instagram_no_crea_chat_de_whatsapp(entorno):
+    """Con la clave «ig:<id>» el asistente pregunta por fichas: no debe nacer un chat vacío de WhatsApp con ese id."""
+    _, n = entorno
+    n.registrar_whatsapp(telefono="ig:17841400000000001", sentido="entrante", autor="clienta", texto="hola")
+    assert n.fichas_de_telefono("ig:17841400000000001") == {"elegida": None, "fichas": []}
+    assert n.elegir_ficha("ig:17841400000000001", 5) is False
+    with n.sesiones() as s:
+        canales = [(c.canal, c.contacto) for c in s.scalars(select(Conversacion))]
+    assert canales == [("instagram", "17841400000000001")]

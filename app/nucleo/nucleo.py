@@ -209,9 +209,11 @@ class Nucleo:
     def fichas_de_telefono(self, telefono: str) -> dict:
         """{"elegida": koibox_id | None, "fichas": [{"koibox_id", "nombre"}]} de ese WhatsApp.
         Solo fichas que existen en Koibox: el asistente reserva allí."""
+        canal, contacto = canal_de_clave(telefono)  # «ig:<id>» es Instagram: nunca crear un chat de WhatsApp con ese id
         with self.sesiones() as s:
-            conv = conversacion(s, "whatsapp", telefono)
-            clientas = [c for c in clientas_por_telefono(s, telefono) if self._id_clienta(c)]
+            conv = conversacion(s, canal, contacto)
+            clientas = ([c for c in clientas_por_telefono(s, telefono) if self._id_clienta(c)]
+                        if canal == "whatsapp" else [])
             # La ficha que el equipo unió a mano en el Chat cuenta aunque su móvil sea otro
             if conv.clienta and self._id_clienta(conv.clienta) and conv.clienta not in clientas:
                 clientas.insert(0, conv.clienta)
@@ -277,9 +279,11 @@ class Nucleo:
 
     def elegir_ficha(self, telefono: str, koibox_id: int) -> bool:
         """La clienta ha dicho quién es: la conversación queda unida a esa ficha."""
+        canal, contacto = canal_de_clave(telefono)
         with self.sesiones() as s:
-            conv = conversacion(s, "whatsapp", telefono)
-            ficha = next((c for c in clientas_por_telefono(s, telefono) if self._id_clienta(c) == koibox_id), None)
+            conv = conversacion(s, canal, contacto)
+            ficha = next((c for c in clientas_por_telefono(s, telefono) if self._id_clienta(c) == koibox_id), None) \
+                if canal == "whatsapp" else None
             if ficha is None:
                 return False
             confirmar_clienta(s, conv, ficha)
