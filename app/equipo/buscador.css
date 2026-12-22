@@ -1,6 +1,6 @@
 /* Buscador con IA: lupa en la barra de arriba que abre el buscador */
 /* OlivIA (mascota): medio escondida en el borde derecho; al tocarla se abre el cuadro de preguntas */
-.bus { position: fixed; right: 0; bottom: 1rem; z-index: 60; --ms-h: 130px; transform: translateX(58%); transition: transform .3s ease; }
+.bus { position: fixed; right: 0; bottom: 1rem; z-index: 60; --ms-h: 170px; transform: translateX(58%); transition: transform .3s ease; }
 .bus:hover, .bus:focus-within, .bus.abierto, .bus.jugando { transform: none; }
 body:has(#app[hidden]) .bus { display: none; }
 .bus-lupa { display: block; padding: 0; background: transparent; border: 0; border-radius: 0; cursor: pointer; width: auto; height: auto; }
@@ -47,7 +47,7 @@ body:has(#app[hidden]) .bus { display: none; }
 .bus-pie .enlace { color: var(--acento); }
 
 @media (max-width: 700px) {
-  .bus { --ms-h: 108px; }
+  .bus { --ms-h: 130px; }
   .bus-pie .nota { display: none; }
   .bus-panel { max-height: 60vh; }
 }
