@@ -222,3 +222,19 @@ def test_unir_con_telefonos_distintos_deja_el_otro_como_secundario_y_se_deshace(
     c.post(f"/api/v1/duplicados/uniones/{r.json()['union_id']}/deshacer", headers=ADMIN)
     with n.sesiones() as s:
         assert s.get(Clienta, a).fijo == ""
+
+
+def test_unir_mueve_tambien_las_clientas_de_flowww_y_se_deshace(cliente_api):
+    from app.nucleo.modelos import FlowwwClienta
+    _, n, c = cliente_api
+    a, b = _fichas(n, dict(nombre="Eva", apellido1="Ruiz", email="e@x.es"), dict(nombre="Eva", apellido1="Ruiz", email="e@x.es"))
+    with n.sesiones() as s:
+        s.add(FlowwwClienta(id_flowww=900, nombre="Eva", apellido1="Ruiz", estado="vinculada", clienta_id=b))
+        s.commit()
+    r = c.post("/api/v1/duplicados/unir", headers=ADMIN, json={"principal_id": a, "absorbida_id": b})
+    assert r.status_code == 201, r.text
+    with n.sesiones() as s:
+        assert s.get(FlowwwClienta, 900).clienta_id == a
+    c.post(f"/api/v1/duplicados/uniones/{r.json()['union_id']}/deshacer", headers=ADMIN)
+    with n.sesiones() as s:
+        assert s.get(FlowwwClienta, 900).clienta_id == b

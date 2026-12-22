@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 
 from .api import Quien, quien, sesion, permiso
 from .activas import solo_activas, ultima_visita
-from .modelos import (AccesoDatos, BonoVendido, Cita, Clienta, Conversacion, EsperaAgenda, FirmaConsentimiento,
+from .modelos import (AccesoDatos, FlowwwClienta, PagoRedsys, CorreoQuitado, BonoVendido, Cita, Clienta, Conversacion, EsperaAgenda, FirmaConsentimiento,
                       Llamada, ParejaRevisada, ResenaPedida, SolicitudFirma, Tarea, UnionClienta, Venta,
                       VinculoClienta, ahora)
 
@@ -35,7 +35,7 @@ router = APIRouter(prefix="/api/v1", tags=["duplicados"])
 
 # Tablas con clienta_id que pasan a la ficha principal al unir
 TABLAS = (Cita, Conversacion, Llamada, Tarea, Venta, BonoVendido, EsperaAgenda, ResenaPedida, SolicitudFirma,
-          FirmaConsentimiento, AccesoDatos)
+          FirmaConsentimiento, AccesoDatos, PagoRedsys, CorreoQuitado)
 # Datos de la ficha principal que se rellenan si están vacíos (nunca se pisa lo que ya tiene)
 CAMPOS_RELLENABLES = ("apellido2", "movil", "movil_normalizado", "fijo", "email", "fecha_nacimiento", "codigo",
                       "dni_cifrado", "informacion_clinica_cifrada", "condiciones_cifradas")
@@ -310,6 +310,17 @@ def unir(s: Session, principal_id: int, absorbida_id: int, por: str, motivo: str
             s.query(modelo).filter(modelo.id.in_(ids)).update({"clienta_id": p.id}, synchronize_session=False)
             movidos[modelo.__tablename__] = ids
 
+    # Clientas del histórico de Flowww enlazadas a la absorbida (sus ventas de Flowww ya van en Venta): pasan a la
+    # principal, o al rehacer las ventas de Flowww volverían a la ficha oculta
+    flowww = {"clienta": list(s.scalars(select(FlowwwClienta.id_flowww).where(FlowwwClienta.clienta_id == a.id))),
+              "candidata": list(s.scalars(select(FlowwwClienta.id_flowww).where(FlowwwClienta.candidata_id == a.id)))}
+    if flowww["clienta"]:
+        s.query(FlowwwClienta).filter(FlowwwClienta.id_flowww.in_(flowww["clienta"])) \
+            .update({"clienta_id": p.id}, synchronize_session=False)
+    if flowww["candidata"]:
+        s.query(FlowwwClienta).filter(FlowwwClienta.id_flowww.in_(flowww["candidata"])) \
+            .update({"candidata_id": p.id}, synchronize_session=False)
+
     # Vínculos: los que unían las dos fichas desaparecen (se guardan para deshacer); el resto pasa a la principal
     vinculos_borrados, vinculos_movidos = [], []
     for v in list(s.scalars(select(VinculoClienta).where(or_(VinculoClienta.clienta_id == a.id,
@@ -357,7 +368,7 @@ def unir(s: Session, principal_id: int, absorbida_id: int, por: str, motivo: str
 
     originales = {c: _guardable(getattr(a, c)) for c in ("nombre", "apellido1", "apellido2", "movil", "fijo", "email",
                                                           "fecha_nacimiento", "codigo", "notas", "koibox_id")}
-    detalle = {"movidos": movidos, "antes": antes, "originales": originales, "activa_antes": a.activa,
+    detalle = {"movidos": movidos, "flowww": flowww, "antes": antes, "originales": originales, "activa_antes": a.activa,
                "vinculos_borrados": vinculos_borrados, "vinculos_movidos": vinculos_movidos}
     a.unida_a_id, a.unida_en, a.activa = p.id, ahora(), False
     u = UnionClienta(principal_id=p.id, absorbida_id=a.id, por=por, motivo=motivo[:300],
@@ -382,6 +393,13 @@ def deshacer(s: Session, union_id: int) -> UnionClienta:
         if ids:
             s.query(modelo).filter(modelo.id.in_(ids), modelo.clienta_id == p.id) \
                 .update({"clienta_id": a.id}, synchronize_session=False)
+    fw = d.get("flowww") or {}
+    if fw.get("clienta"):
+        s.query(FlowwwClienta).filter(FlowwwClienta.id_flowww.in_(fw["clienta"]), FlowwwClienta.clienta_id == p.id) \
+            .update({"clienta_id": a.id}, synchronize_session=False)
+    if fw.get("candidata"):
+        s.query(FlowwwClienta).filter(FlowwwClienta.id_flowww.in_(fw["candidata"]), FlowwwClienta.candidata_id == p.id) \
+            .update({"candidata_id": a.id}, synchronize_session=False)
     for campo, valor in d.get("antes", {}).items():
         if campo in CAMPOS_FECHA:
             valor = _leer_fecha(valor)
