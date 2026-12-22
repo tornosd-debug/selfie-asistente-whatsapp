@@ -71,6 +71,7 @@ def atender_comentario(s: Session, c: dict, ig) -> dict | None:
     """
     if s.scalar(select(ComentarioInstagram.id).where(ComentarioInstagram.comentario_id == c["id"])):
         return None
+    sembrar(s)  # sin esto, si nadie abrió la pestaña las palabras de partida no existían y nada se contestaba
     regla = buscar_regla(s, c["texto"])
     fila = ComentarioInstagram(comentario_id=c["id"], igsid=c["igsid"], usuario=c.get("usuario", ""),
                                texto=c["texto"][:2000], regla_id=regla.id if regla else None,
@@ -114,6 +115,7 @@ def _regla(r: ReglaInstagram, n_comentarios: int = 0) -> dict:
 @router.get("/reglas", dependencies=[Depends(permiso("marketing"))])
 def reglas(s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     sembrar(s)
+    s.commit()  # sin commit las palabras de partida solo existían en pantalla, no en la base de datos
     cuentas = dict(s.execute(select(ComentarioInstagram.regla_id, func.count()).group_by(
         ComentarioInstagram.regla_id)).all())
     return {"reglas": [_regla(r, cuentas.get(r.id, 0)) for r in s.scalars(select(ReglaInstagram).order_by(ReglaInstagram.id))]}
