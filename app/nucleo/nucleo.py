@@ -51,6 +51,9 @@ class Nucleo:
                 unificar_combinados(s)
                 retirar_pestanas_de_10_min(s)
                 s.commit()
+                from .uva import reasignar_uva
+                reasignar_uva(s)
+                s.commit()
         except Exception:  # noqa: BLE001 - no debe impedir el arranque
             logging.getLogger("selfie.nucleo").exception("No se pudieron unificar los servicios combinados")
 

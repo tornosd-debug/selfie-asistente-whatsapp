@@ -25,6 +25,7 @@ from typing import IO
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .uva import aplicar_uva
 from .modelos import Cita, Clienta, EstadoCita, LineaVenta, Profesional, Servicio, Venta
 from .sync import Sincronizador, _dinero, _fecha, _hora, _id, _recursos, _txt, normalizar_movil
 
@@ -259,6 +260,7 @@ class ImportadorJSON:
                 if venta.clienta_id is None:
                     r["sin_clienta"] += 1
                 lineas = venta.lineas
+                aplicar_uva(s, venta)
                 s.add(venta)
                 ya.add(ticket)
                 r["importados"] += 1

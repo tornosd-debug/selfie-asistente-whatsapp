@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .caja import ZONA, _inicio
 from .modelos import Cita, EstadoCita, NominaMes, Profesional, Venta
+from .uva import es_uva
 
 CERO = Decimal(0)
 IVA = Decimal("1.21")
@@ -72,6 +73,8 @@ def resumen_rango(s: Session, desde: date, hasta: date) -> dict[int, dict]:
                               func.coalesce(Venta.origen, "") != "olivia"))
     for v in ventas:
         for l in v.lineas:
+            if es_uva(l):
+                continue  # UVA es del centro: no cuenta como venta ni producción de ninguna trabajadora
             if _es_bono(l):
                 pid = v.cobrada_por_id or l.realizada_por_id
                 if pid:

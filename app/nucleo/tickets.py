@@ -33,6 +33,7 @@ from sqlalchemy.orm import Session
 
 from .api import Quien, quien, sesion, solo_admin, permiso
 from .caja import FORMAS, ORIGEN_TICKET
+from .uva import aplicar_uva
 from .modelos import (MovimientoStock, Producto, AjustesTickets, BonoVendido, BonoVendidoServicio, Clienta, ContadorTicket, EventoSif,
                       LineaVenta, MovimientoCaja, MovimientoTarjetaRegalo, Servicio, TarjetaRegalo, TicketPropio,
                       Venta)
@@ -530,6 +531,7 @@ def usar_sesion(bono_id: int, datos: SesionBono, q: Quien = Depends(quien), s: S
               cobrada_por_id=datos.profesional_id, observaciones=f"Sesión del bono «{b.nombre}»")
     v.lineas.append(LineaVenta(concepto=x.nombre, servicio_id=x.servicio_id, realizada_por_id=datos.profesional_id, tipo="sesion_bono",
                                cantidad=1, subtotal=CERO, cuota=CERO, descuento=CERO, total=CERO))
+    aplicar_uva(s, v)
     s.add(v)
     s.flush()
     v.ticket = f"BONO-{v.id:06d}"
