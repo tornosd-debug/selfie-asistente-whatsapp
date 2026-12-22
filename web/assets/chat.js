@@ -1,4 +1,4 @@
-// OlivIA flotante: asistente de la web. Se puede arrastrar, sus ojos siguen el cursor y contesta con IA.
+// OlivIA flotante: asistente de la web. Es la mascota (mascota.js): pasea sola, se puede arrastrar y contesta con IA.
 // No guarda nada en el dispositivo salvo la posición del avatar; los mensajes se envían a /api/web-chat.
 (function () {
   "use strict";
@@ -9,8 +9,7 @@
 
   function el(t, c, h) { var e = document.createElement(t); if (c) e.className = c; if (h) e.innerHTML = h; return e; }
   var raiz = el("div", "oc"); raiz.id = "oc";
-  var boton = el("button", "oc-avatar",
-    '<span class="oc-halo"></span><span class="oc-cara"><i class="oc-ojo"></i><i class="oc-ojo"></i></span>');
+  var boton = el("button", "oc-avatar");
   boton.type = "button"; boton.setAttribute("aria-label", "Abrir el chat con OlivIA, asistente de Selfie Beauty");
   var globo = el("div", "oc-globo", "¿Te ayudo con precios u horarios? 💬"); globo.hidden = true;
   var panel = el("section", "oc-panel"); panel.hidden = true; panel.setAttribute("role", "dialog"); panel.setAttribute("aria-label", "Chat con OlivIA");
@@ -56,14 +55,8 @@
       .then(function () { ocupado = false; log.scrollTop = log.scrollHeight; });
   };
 
-  // Ojos que siguen al cursor
-  var ojos = boton.querySelectorAll(".oc-ojo");
-  if (!reducir) document.addEventListener("pointermove", function (e) {
-    var r = boton.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
-    var d = Math.max(1, Math.hypot(dx, dy)), k = Math.min(3, d / 40);
-    var tx = (dx / d) * k, ty = (dy / d) * k;
-    ojos.forEach(function (o) { o.style.transform = "translate(" + tx + "px," + ty + "px)"; });
-  }, { passive: true });
+  // Mascota: adorno de temporada, paseo por la pantalla y juegos tras 1 minuto sin actividad
+  if (window.OliviaMascota) OliviaMascota.crear({ host: boton, modo: "web", ocupada: function () { return abierto || !!arr; } });
 
   // Arrastrar (ratón o dedo); un toque corto abre el chat
   var arr = null, movido = false;

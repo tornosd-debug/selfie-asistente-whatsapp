@@ -131,7 +131,12 @@
   }
   function nodo(tag, cls) { var e = document.createElement(tag); if (cls) e.className = cls; e.setAttribute("aria-hidden", "true"); nodos.push(e); return e; }
 
+  function avisar() { try { window.dispatchEvent(new CustomEvent("olivia-temporada")); } catch (e) {} }
   function montar() {
+    montar1();
+    avisar();
+  }
+  function montar1() {
     desmontar();
     actual = activa();
     var t = TEMAS[actual];
@@ -195,7 +200,7 @@
         b.title = (apagada ? "Encender" : "Apagar") + " el adorno de temporada en este dispositivo";
       };
       b.addEventListener("click", function () {
-        apagada = !apagada; guardar(apagada ? "off" : ""); document.body.classList.toggle("tp-off", apagada); pinta();
+        apagada = !apagada; guardar(apagada ? "off" : ""); document.body.classList.toggle("tp-off", apagada); pinta(); avisar();
       });
       pinta(); salir.parentNode.insertBefore(b, salir);
     }
@@ -216,6 +221,8 @@
 
   window.OliviaTemporadas = {
     ventanas: ventanas, vigente: vigente,
+    // Tema activo ahora mismo (para la mascota): {id, icono, sim, col} o null si no hay o está apagado en este dispositivo
+    tema: function () { var t = TEMAS[actual]; return !t || apagada ? null : { id: actual, icono: t.icono, sim: t.sim, col: t.col }; },
     cambios: function () { return JSON.parse(JSON.stringify(ov)); },
     fijar: function (c) { ov = c || {}; try { localStorage.setItem(CACHE, JSON.stringify(ov)); } catch (e) {} montar(); }
   };
