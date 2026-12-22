@@ -269,9 +269,12 @@ button.enlace { background: none; }
 .barra nav button.activa { background: rgba(255,255,255,.16); }
 input, select, textarea { border-radius: 12px; }
 
-.barra .logo { height: 34px; width: auto; }
 .acceso .logo-acceso { display: block; height: 56px; width: auto; margin: 0 auto .6rem; }
-@media (max-width: 700px) { .barra .logo { height: 26px; } }
 
 /* Avisos del sistema dentro de un chat (p. ej. «OlivIA la ha unido a la ficha…») */
 .mensaje.sistema { font-style: italic; opacity: .85; border: 1px dashed currentColor; background: transparent; }
+
+/* Logo abajo, un 50 % más grande que el de la barra (34 → 51 px), encima de la escena y sin tapar botones */
+.logo-pie { position: fixed; left: max(10px, env(safe-area-inset-left)); bottom: 6px; z-index: 9; height: 51px; width: auto;
+  pointer-events: none; filter: drop-shadow(0 0 5px rgba(255, 255, 255, .95)) drop-shadow(0 1px 2px rgba(255, 255, 255, .9)); }
+@media (max-width: 700px) { .logo-pie { height: 42px; } }
