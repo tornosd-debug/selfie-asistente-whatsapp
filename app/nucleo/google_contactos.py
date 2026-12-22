@@ -48,8 +48,8 @@ API = "https://people.googleapis.com/v1"
 AMBITOS = "https://www.googleapis.com/auth/contacts https://www.googleapis.com/auth/userinfo.email"
 GRUPO = "Clientas OlivIA"
 CAMPOS = "names,phoneNumbers,emailAddresses,birthdays"
-CREAR_LOTE = 100  # por pasada (límite de la API: 200 por llamada)
-ACTUALIZAR_LOTE = 40
+CREAR_LOTE = 200  # por pasada (máximo de la API por llamada)
+ACTUALIZAR_LOTE = 60
 QUITAR_LOTE = 200
 _acceso: tuple[str, float] = ("", 0.0)
 
@@ -333,6 +333,9 @@ def callback(code: str = Query(default=""), state: str = Query(default=""), erro
         d = r.json() if r.status_code == 200 else {}
         if not d.get("refresh_token"):
             return _pagina("Google no ha entregado el acceso permanente. Vuelve a intentarlo.", 400)
+        if "auth/contacts" not in d.get("scope", ""):
+            return _pagina("Google te conectó, pero sin el permiso de <b>contactos</b>: en la pantalla de permisos hay que dejar "
+                           "marcadas <b>todas</b> las casillas. Vuelve a pulsar «Conectar con Google» y márcalas.", 400)
         cuenta = ""
         try:
             i = _request("GET", USERINFO, headers={"Authorization": f"Bearer {d['access_token']}"})
