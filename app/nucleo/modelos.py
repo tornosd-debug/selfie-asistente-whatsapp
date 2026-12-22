@@ -1086,6 +1086,8 @@ class AjustesMarketing(Base):
     enlace_resenas: Mapped[str] = mapped_column(String(500), default="")
     texto_resena: Mapped[str] = mapped_column(Text, default="")
     texto_cumple: Mapped[str] = mapped_column(Text, default="")
+    # Calendario de fondos de temporada: JSON con las fechas que el equipo ha cambiado (ver nucleo/temporadas.py).
+    calendario_fondos: Mapped[str] = mapped_column(Text, default="")
 
 
 class ReglaInstagram(Base):

@@ -5,7 +5,7 @@
 const mk = { pestana: "inicio", resumen: null, ajustes: null, tarjeta: null };
 const MK_PESTANAS = [
   ["inicio", "Resumen"], ["campanas", "Campañas"], ["embudo", "Embudo", true], ["resenas", "Reseñas Google"], ["cumple", "Cumpleaños"],
-  ["tarjetas", "Tarjeta regalo"], ["instagram", "Instagram"], ["web", "Página web"], ["app", "App clientes"],
+  ["tarjetas", "Tarjeta regalo"], ["instagram", "Instagram"], ["web", "Página web"], ["app", "App clientes"], ["fondos", "Fondos", true],
 ];
 
 (function montarMarketing() {
@@ -36,7 +36,7 @@ function pestanaMk(id) {
   const caja = $("#mk-cuerpo");
   caja.innerHTML = `<p class="nota">Cargando…</p>`;
   ({ inicio: mkInicio, campanas: mkCampanas, embudo: mkEmbudo, resenas: mkResenas, cumple: mkCumple, tarjetas: mkTarjetas,
-    instagram: mkInstagram, web: mkWeb, app: mkApp }[id] || mkInicio)(caja);
+    instagram: mkInstagram, web: mkWeb, app: mkApp, fondos: mkFondos }[id] || mkInicio)(caja);
 }
 
 function rellenarTexto(plantilla, datos) {
@@ -59,6 +59,7 @@ async function mkInicio(caja) {
     ["tarjetas", "Tarjeta regalo", "listo", r.tarjetas_vivas ? `${r.tarjetas_vivas} activas · ${euros(r.saldo_tarjetas)} por gastar.` : "Código, saldo y canjes. Venta online: falta el TPV."],
     ["instagram", "Instagram", ig ? "listo" : "cuenta", ig ? `${ig} conversaciones en el Chat.` : "Falta conectar la cuenta de Instagram a Meta."],
     ["web", "Página web", "listo", "Web nueva publicada. Falta apuntar el dominio selfie-beauty.com."],
+    ["fondos", "Fondos de temporada", "listo", "Calendario de adornos y fondos por fechas: Navidad, Feria, verano…", true],
     ["app", "App clientes", "pendiente", "Puntos, invitar amigas y reservar. Después de la web."],
   ].filter((t) => !t[4] || esAdminMk());
   const ETQ = { listo: "Listo", falta: "Falta un dato", cuenta: "Necesita tu cuenta", pendiente: "Más adelante" };
@@ -658,4 +659,58 @@ async function mkPintarAnuncio(c) {
     $("#mkc-video").addEventListener("click", hacerVideo);
     $("#mkc-video-tv").addEventListener("click", hacerVideo);
   } catch (err) { caja.textContent = err.message; }
+}
+
+
+// --- Fondos de temporada ---------------------------------------------------------------------
+// Las fechas por defecto salen de temporada.js (Semana Santa, Feria y Rocío se calculan solas cada año).
+
+async function mkFondos(caja, anio = new Date().getFullYear()) {
+  const T = window.OliviaTemporadas;
+  if (!T) { caja.innerHTML = `<p class="error">No se ha cargado el calendario de temporadas.</p>`; return; }
+  let cambios;
+  try { cambios = await api("/marketing/temporadas"); } catch (err) { return error(caja, err); }
+  const vigente = T.vigente(new Date(), cambios);
+  const nombre = Object.fromEntries(T.ventanas(anio, {}).map((v) => [v.id, v.nombre]));
+  const filas = T.ventanas(anio, cambios).map((v) => {
+    const cambiada = v.desde !== v.defecto[0] || v.hasta !== v.defecto[1];
+    return `<tr data-id="${v.id}" data-d0="${v.defecto[0]}" data-d1="${v.defecto[1]}">
+      <td><label><input type="checkbox" class="fd-activa" ${v.activa ? "checked" : ""}> <b>${esc(v.nombre)}</b></label>
+        ${vigente === v.id ? `<span class="mk-estado mk-listo">Ahora</span>` : ""}</td>
+      <td><input type="date" class="fd-desde" value="${v.desde}"></td>
+      <td><input type="date" class="fd-hasta" value="${v.hasta}"></td>
+      <td class="nota">${cambiada ? "Cambiada" : "Automática"}</td></tr>`;
+  }).join("");
+  caja.innerHTML = `<div class="tarjeta fd-tarjeta">
+    <h3>Fondos y adornos de temporada · ${anio}</h3>
+    <p class="nota">Cambian solos por fechas en esta app, en las reservas y en la web. Semana Santa, Feria y Rocío se calculan cada año. Cambia las fechas de ${anio} o apaga una temporada. Cada persona puede apagar el adorno en su dispositivo con el botón «Adorno» de la barra.</p>
+    <p><button class="secundario" id="fd-ant">‹ ${anio - 1}</button> <button class="secundario" id="fd-sig">${anio + 1} ›</button></p>
+    <table class="fd-tabla"><thead><tr><th>Temporada</th><th>Desde</th><th>Hasta</th><th></th></tr></thead><tbody>${filas}</tbody></table>
+    <p><button id="fd-guardar">Guardar</button> <button class="secundario" id="fd-restablecer">Volver a las fechas automáticas</button> <span class="nota" id="fd-msg"></span></p>
+  </div>`;
+  $("#fd-ant", caja).addEventListener("click", () => mkFondos(caja, anio - 1));
+  $("#fd-sig", caja).addEventListener("click", () => mkFondos(caja, anio + 1));
+  const guardar = async (nuevo) => {
+    try {
+      const g = await api("/marketing/temporadas", { method: "PUT", body: JSON.stringify(nuevo) });
+      T.fijar(g);
+      mkFondos(caja, anio);
+    } catch (err) { $("#fd-msg", caja).textContent = err.message; }
+  };
+  $("#fd-guardar", caja).addEventListener("click", () => {
+    const nuevo = JSON.parse(JSON.stringify(cambios));
+    $$("tr[data-id]", caja).forEach((tr) => {
+      const id = tr.dataset.id, d = $(".fd-desde", tr).value, h = $(".fd-hasta", tr).value;
+      const c = nuevo[id] || {};
+      if ($(".fd-activa", tr).checked) delete c.activa; else c.activa = false;
+      if (d && h && (d !== tr.dataset.d0 || h !== tr.dataset.d1)) c[String(anio)] = [d, h]; else delete c[String(anio)];
+      if (Object.keys(c).length) nuevo[id] = c; else delete nuevo[id];
+    });
+    guardar(nuevo);
+  });
+  $("#fd-restablecer", caja).addEventListener("click", () => {
+    const nuevo = JSON.parse(JSON.stringify(cambios));
+    Object.keys(nuevo).forEach((id) => { delete nuevo[id][String(anio)]; if (!Object.keys(nuevo[id]).length) delete nuevo[id]; });
+    guardar(nuevo);
+  });
 }
