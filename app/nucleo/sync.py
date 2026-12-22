@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .cifrado import Cifrador
 from .unificar import unificar_combinados
+from .uva import UVA, aplicar_uva, nombre_interno
 from .modelos import (Bloqueo, Categoria, color_de_familia, Cita, Clienta, CorreoQuitado, EstadoCita, Horario, FaseServicio, PasoCombinado, Producto,
                       MovimientoCaja, Profesional, Recurso, Servicio, ServicioCombinado, Sincronizacion, Venta,
                       ahora)
@@ -315,13 +316,15 @@ class Sincronizador:
             return None
         fila = _por_koibox(sesion, Profesional, kid)
         nombre = _txt(valor.get("text")) if isinstance(valor, dict) else ""
-        nombre = self.profesionales_conocidas.get(str(kid)) or nombre
+        nombre = nombre_interno(self.profesionales_conocidas.get(str(kid)) or nombre)
         if fila is None:
             fila = Profesional(koibox_id=kid, nombre=nombre or f"Profesional {kid}")
             sesion.add(fila)
             sesion.flush()
         elif nombre:
             fila.nombre = nombre
+        if fila.nombre == UVA:
+            fila.activa = False  # el antiguo «Mostrador»: nunca es una columna de la agenda
         if isinstance(valor, dict) and valor.get("color"):
             fila.color = _txt(valor["color"])
         return fila
@@ -790,6 +793,9 @@ class Sincronizador:
                     if fila.origen in ("", "koibox_api", "koibox_json"):
                         fila.origen = "koibox_api"
                         fila.lineas = lineas
+                destino = fila if fila is not None else nueva
+                if (destino.origen or "") != "olivia":
+                    aplicar_uva(sesion, destino)  # UVA es del centro, no de la empleada que la cobró
                 sesion.flush()
                 n += 1
             ventas = dict(sesion.execute(select(Venta.koibox_id, Venta.id).where(Venta.koibox_id.is_not(None))).all())

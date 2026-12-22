@@ -21,16 +21,9 @@ from .activas import ids_no_activas, solo_activas
 from .api import Quien, sesion, solo_admin, permiso
 from .modelos import Cita, Clienta, Profesional, Venta
 from .nuevas import es_de_olivia
+from .uva import UVA, es_uva  # noqa: F401  (se reexportan)
 
 YA_NO = "Ya no trabajan"
-UVA = "UVA"  # decisión de david (2026-12-18): UVA no cuenta como venta ni producción de ninguna empleada
-_RE_UVA = re.compile(r"\buva\b", re.IGNORECASE)
-
-
-def es_uva(linea) -> bool:
-    """Línea de UVA (servicio, bono o sesión de bono). Koibox la deja unas veces en la empleada y otras
-    en Mostrador, así que se reconoce por su nombre/categoría y va aparte, sin empleada."""
-    return bool(_RE_UVA.search(f"{linea.concepto or ''} {linea.categoria or ''}"))
 
 router = APIRouter(prefix="/api/v1", tags=["estadisticas"])
 ZONA = ZoneInfo("Europe/Madrid")
@@ -77,12 +70,12 @@ def _cifras(s: Session, desde: date, hasta: date, con_iva: bool = True) -> dict:
     for v in ventas:
         por_mes[_local(v.fecha).strftime("%Y-%m")] += imp(v)
         por_pago[(v.forma_pago or "Sin indicar").strip() or "Sin indicar"] += imp(v)
-        quien = (v.cobrada_por.nombre if v.cobrada_por.activa else YA_NO) if v.cobrada_por else "Sin indicar"
+        quien = (v.cobrada_por.nombre if (v.cobrada_por.activa or v.cobrada_por.nombre == UVA) else YA_NO) if v.cobrada_por else "Sin indicar"
         cobradas[quien]["tickets"] += 1
         cobradas[quien]["importe"] += imp(v)
 
     # Quien ya no trabaja en el centro va junta en «Ya no trabajan», para que los totales sigan cuadrando
-    profesionales = {pid: (nombre if activa else YA_NO)
+    profesionales = {pid: (nombre if (activa or nombre == UVA) else YA_NO)
                      for pid, nombre, activa in s.execute(select(Profesional.id, Profesional.nombre, Profesional.activa))}
     hechas: dict[str, dict] = defaultdict(lambda: {"importe": 0.0, "servicios": 0})
     familias: dict[str, float] = defaultdict(float)

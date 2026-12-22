@@ -211,7 +211,7 @@ def consulta_ventas(s: Session, e: dict, nuevo_id) -> tuple[Tabla | None, dict]:
     except HTTPException as ex:
         return None, {"error": ex.detail}
     con_iva = e.get("con_iva", True) is not False
-    nombres = {pid: (n if activa else YA_NO)
+    nombres = {pid: (n if (activa or n == "UVA") else YA_NO)
                for pid, n, activa in s.execute(select(Profesional.id, Profesional.nombre, Profesional.activa))}
     filtro_empleada = _plano(e["empleada"]) if e.get("empleada") else ""
     notas: list[str] = []

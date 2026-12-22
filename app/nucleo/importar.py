@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from .cifrado import Cifrador
 from .modelos import Clienta, ahora
+from .uva import nombre_interno
 from .sync import normalizar_movil
 
 log = logging.getLogger("selfie.nucleo.importar")
@@ -510,6 +511,7 @@ def importar_ventas(s: Session, filas: list[list]) -> dict:
     def profesional(nombre: str) -> Profesional | None:
         if not nombre:
             return None
+        nombre = nombre_interno(nombre)
         p = profesionales.get(_clave(nombre))
         if p is None:
             p = Profesional(nombre=nombre[:120], activa=False)

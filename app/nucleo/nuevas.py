@@ -19,6 +19,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .api import Quien, _cita, _consulta_citas, quien, sesion, permiso
+from .uva import aplicar_uva
 from .modelos import (Cita, Clienta, EstadoCita, LineaVenta, Producto, Profesional, Recurso, Servicio, Venta,
                       cita_recursos)
 
@@ -364,6 +365,7 @@ def crear_venta(s: Session, datos: VentaNueva, origen: str = ORIGEN) -> Venta:
         impuestos_venta += total - base
         total_venta += total
     venta.subtotal, venta.impuestos, venta.total = subtotal_venta, impuestos_venta, total_venta
+    aplicar_uva(s, venta)  # UVA no se apunta a ninguna empleada, ni a quien la cobra
     venta.descuento = _centimos(bruto - total_venta)
     s.add(venta)
     s.flush()
