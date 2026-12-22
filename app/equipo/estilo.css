@@ -1,15 +1,16 @@
 :root {
-  --fondo: #f6f3f1;
+  --fondo: #f8f7fe;
   --papel: #ffffff;
-  --tinta: #2f2a33;
-  --suave: #6f6874;
-  --linea: #e4dfdb;
-  --acento: #a2546f;
-  --acento-claro: #f5e7ec;
+  --tinta: #17131f;
+  --suave: #625c72;
+  --linea: #e7e3f3;
+  --acento: #b52a7a;
+  --acento-claro: #f1eefc;
   --ok: #2e7d5b;
   --aviso: #b26b00;
   --error: #b3261e;
-  --radio: 10px;
+  --radio: 14px;
+  --grad: linear-gradient(120deg,#d92d47 0%,#b52a7a 58%,#6b4ff0 100%);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--tinta);
   background: var(--fondo);
@@ -51,7 +52,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
   background: var(--tinta); color: #fff; flex-wrap: wrap;
 }
 .marca { font-size: 1.1rem; letter-spacing: .02em; }
-.marca span, .acceso h1 span { color: #e7a9bf; font-weight: 700; }
+.marca span, .acceso h1 span { color: #ff9db0; font-weight: 700; }
 .acceso h1 span { color: var(--acento); }
 .barra nav { display: flex; gap: .25rem; flex: 1; overflow-x: auto; }
 .barra nav button { background: transparent; color: #d9d2dc; padding: .45rem .8rem; white-space: nowrap; }
@@ -258,3 +259,16 @@ body.sin-documentos [data-acc="unir"], body.sin-documentos [data-acc="sin"], bod
 body.sin-caja #vista-caja [data-accion="ingreso"], body.sin-caja #vista-caja [data-accion="extraccion"],
 body.sin-caja #vista-caja [data-accion="cierre"], body.sin-caja #vista-caja [data-borrar] { display: none !important; }
 body.sin-cobrar .tk-deuda, body.sin-cobrar #ag-cobrar-olivia { display: none !important; }
+
+/* Sistema visual «aurora» (común con la web y /reservar/) */
+button { background: var(--grad); border-radius: 999px; font-weight: 600; }
+button.secundario { background: var(--acento-claro); color: var(--acento); }
+button.enlace { background: none; }
+.barra { background: #120f1d; background-image: radial-gradient(60% 200% at 0% 0%, rgba(217,45,71,.3), transparent 60%), radial-gradient(50% 200% at 100% 0%, rgba(107,79,240,.35), transparent 60%); }
+.barra nav button { background: transparent; border-radius: 999px; }
+.barra nav button.activa { background: rgba(255,255,255,.16); }
+input, select, textarea { border-radius: 12px; }
+
+.barra .logo { height: 34px; width: auto; }
+.acceso .logo-acceso { display: block; height: 56px; width: auto; margin: 0 auto .6rem; }
+@media (max-width: 700px) { .barra .logo { height: 26px; } }

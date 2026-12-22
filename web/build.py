@@ -159,12 +159,13 @@ def tarjetas():
 def inicio():
     revs = "".join(
         f'<figure class="rev"><div class="stars" aria-label="5 estrellas">★★★★★</div><blockquote>{e(t)}</blockquote><figcaption class="muted small">{e(n)} · Google</figcaption></figure>' for n, t in R)
-    cuerpo = f"""<section class="hero band"><div class="in grid2"><div><p class="kick">Centro de estética y peluquería · Nervión, Sevilla · desde 2001</p>
-<h1>Tu centro de belleza de confianza en Nervión</h1>
+    cuerpo = f"""<section class="hero band"><div class="in grid2"><div><img class="hero-logo" src="/marca/logo-blanco.png" width="150" height="82" alt="Selfie Beauty">
+<p class="kick">Centro de estética y peluquería · Nervión, Sevilla · desde 2001</p>
+<h1>Tu centro de belleza de confianza en <span class="g">Nervión</span></h1>
 <p>Depilación láser, estética facial y corporal, peluquería, mirada y uñas, en un mismo sitio y con más de 20 años de experiencia.</p>
 <div class="row"><a class="btn" href="{RESERVAR}">Reservar cita</a><a class="btn wa" href="{wa('Hola, quería información')}">Escríbenos por WhatsApp</a></div>
 <div class="facts"><div><b>2001</b><span>abrimos en Nervión</span></div><div><b>+700</b><span>reseñas en Google</span></div><div><b>6</b><span>áreas de tratamiento</span></div></div></div>
-<div class="hero-foto">{imagen("centro-fachada", "(min-width: 900px) 560px, 100vw", eager=True)}</div></div></section>
+<div class="hero-foto">{imagen("portada-estetica", "(min-width: 900px) 560px, 100vw", eager=True)}</div></div></section>
 <section class="band"><div class="in"><h2>Qué hacemos</h2><p class="muted">Elige un área para ver tratamientos, precios y preguntas frecuentes.</p><div class="grid">{tarjetas()}</div><p class="mt"><a href="/tarifas/">Ver todas las tarifas 2026 →</a></p></div></section>
 <section class="band blush"><div class="in split"><div><h2>Pregunta y reserva por WhatsApp</h2>
 <p>Escríbenos al {TEL_HUMANO}. Te contesta el asistente de Selfie Beauty: te dice precios y huecos libres y te deja la cita hecha. Si hace falta, te pasa con el equipo.</p>
