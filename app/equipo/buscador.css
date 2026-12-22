@@ -1,24 +1,20 @@
 /* Buscador con IA: lupa en la barra de arriba que abre el buscador */
-.bus { position: relative; flex: 0 0 auto; }
-.bus-lupa {
-  display: inline-flex; align-items: center; justify-content: center; width: 2.3rem; height: 2.3rem; padding: 0;
-  border-radius: 50%; background: transparent; color: #fff; border: 1px solid rgba(255, 255, 255, .25);
-}
-.bus-lupa:hover, .bus-lupa:focus-visible, .bus.abierto .bus-lupa { background: rgba(255, 255, 255, .14); }
+/* OlivIA (mascota): medio escondida en el borde derecho; al tocarla se abre el cuadro de preguntas */
+.bus { position: fixed; right: 0; bottom: 1rem; z-index: 60; --ms-h: 130px; transform: translateX(58%); transition: transform .3s ease; }
+.bus:hover, .bus:focus-within, .bus.abierto, .bus.jugando { transform: none; }
+body:has(#app[hidden]) .bus { display: none; }
+.bus-lupa { display: block; padding: 0; background: transparent; border: 0; border-radius: 0; cursor: pointer; width: auto; height: auto; }
+.bus-lupa:hover, .bus-lupa:focus-visible, .bus.abierto .bus-lupa { background: transparent; }
+.bus-lupa:focus-visible { outline: 2px solid var(--acento); border-radius: 12px; }
 .bus input { display: none; }
-.bus.abierto input {
-  display: block; position: absolute; z-index: 61; right: calc(100% + .4rem); top: 50%; transform: translateY(-50%);
-  width: min(34rem, 60vw);
-}
+.bus.abierto input { display: block; position: absolute; z-index: 61; right: .5rem; bottom: calc(100% + .4rem); width: min(34rem, 92vw); }
 .bus input {
-  width: 100%; box-sizing: border-box; padding: .45rem .7rem; border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, .25); background: rgba(255, 255, 255, .12); color: #fff; font: inherit;
+  width: 100%; box-sizing: border-box; padding: .55rem .9rem; border-radius: 999px;
+  border: 1px solid var(--linea); background: #fff; color: var(--tinta); font: inherit; box-shadow: 0 6px 20px rgba(0, 0, 0, .15);
 }
-.bus input::placeholder { color: #d9d2dc; }
-.bus input:focus { outline: none; background: #fff; color: var(--tinta); border-color: var(--acento); }
-.bus input:focus::placeholder { color: var(--suave); }
+.bus input:focus { outline: none; border-color: var(--acento); }
 .bus-panel {
-  position: absolute; right: 0; top: calc(100% + .6rem); z-index: 60; width: min(34rem, 92vw);
+  position: absolute; right: .5rem; bottom: calc(100% + 3.4rem); z-index: 60; width: min(34rem, 92vw);
   max-height: 70vh; display: flex; flex-direction: column; overflow: hidden;
   background: var(--papel); color: var(--tinta); border: 1px solid var(--linea); border-radius: var(--radio);
   box-shadow: 0 10px 30px rgba(0, 0, 0, .18);
@@ -51,7 +47,7 @@
 .bus-pie .enlace { color: var(--acento); }
 
 @media (max-width: 700px) {
-  .bus.abierto input { position: fixed; left: .4rem; right: 3.2rem; top: .45rem; transform: none; width: auto; }
+  .bus { --ms-h: 108px; }
   .bus-pie .nota { display: none; }
-  .bus-panel { position: fixed; left: .4rem; right: .4rem; top: 3.2rem; width: auto; }
+  .bus-panel { max-height: 60vh; }
 }

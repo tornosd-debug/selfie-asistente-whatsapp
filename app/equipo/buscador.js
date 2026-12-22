@@ -1,4 +1,4 @@
-// Buscador con IA: una lupa arriba en la barra; al pulsarla (o Ctrl+K o «/») se abre el buscador.
+// Preguntar a OlivIA: ella (la mascota) espera medio escondida en el borde de la pantalla; al tocarla (o Ctrl+K o «/») se abre el cuadro.
 // Mientras se escribe enseña clientes y servicios al momento (sin IA, gratis); con Intro pregunta a la IA,
 // que contesta con datos de OlivIA y botones para ir a la pantalla (ficha, día de agenda…).
 // Usa las utilidades de app.js (api, esc, euros, $, $$, estado, irA) y abrirFichaClienta de clientas.js.
@@ -12,13 +12,15 @@ const ABRIR = /^\s*(abre|abrir|abreme|ábreme|ve a|vete a|ir a|ll[eé]vame|lleva
   caja.className = "bus";
   caja.id = "bus";
   caja.innerHTML = `
-    <button type="button" id="bus-lupa" class="bus-lupa" title="Buscar con IA (Ctrl K)" aria-label="Abrir el buscador">
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-    </button>
+    <button type="button" id="bus-lupa" class="bus-lupa" title="Preguntar a OlivIA (Ctrl K)" aria-label="Preguntar a OlivIA"></button>
     <input type="search" id="bus-texto" placeholder="✨ Pregunta o busca… (Ctrl K)" autocomplete="off"
       aria-label="Buscador con IA" enterkeyhint="search">
     <div id="bus-panel" class="bus-panel" hidden role="dialog" aria-label="Resultados del buscador"></div>`;
-  $(".barra").insertBefore(caja, $("#partir"));
+  document.body.appendChild(caja);
+  if (window.OliviaMascota) {
+    OliviaMascota.crear({ host: $("#bus-lupa", caja), modo: "app", ancla: caja, claseJuego: "jugando",
+      ocupada: () => caja.classList.contains("abierto") });
+  }
 })();
 
 const busTexto = $("#bus-texto");

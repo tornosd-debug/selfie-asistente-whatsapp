@@ -200,14 +200,11 @@ footer{background:var(--plum);background-image:radial-gradient(50% 120% at 85% 0
 .hero-logo{display:block;width:150px;height:auto;margin:0 0 18px}
 
 /* ===== OlivIA flotante (chat de la web) ===== */
-.oc{position:fixed;left:max(16px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));z-index:40;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-.oc-avatar{position:relative;width:64px;height:64px;border:0;border-radius:50%;padding:0;cursor:grab;touch-action:none;background:radial-gradient(circle at 30% 25%,#ff8a9b 0%,#b52a7a 45%,#6b4ff0 100%);box-shadow:0 14px 34px -10px rgba(107,79,240,.8),inset 0 -6px 12px rgba(0,0,0,.18),inset 0 4px 10px rgba(255,255,255,.35);animation:oc-flota 4s ease-in-out infinite}
+.oc{--ms-h:150px;position:fixed;left:max(16px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));z-index:40;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.oc-avatar{position:relative;display:block;border:0;padding:0;background:none;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent}
 .oc.arrastrando .oc-avatar{cursor:grabbing;animation:none}
-.oc-halo{position:absolute;inset:-8px;border-radius:50%;border:2px solid rgba(181,42,122,.45);animation:oc-pulso 2.6s ease-out infinite;pointer-events:none}
-.oc-cara{position:absolute;inset:14px 12px 16px;border-radius:40% 40% 46% 46%;background:rgba(18,15,29,.88);display:flex;align-items:center;justify-content:center;gap:9px;box-shadow:inset 0 0 10px rgba(107,79,240,.6)}
-.oc-ojo{display:block;width:8px;height:12px;border-radius:50%;background:#9ff0ff;box-shadow:0 0 8px #6fe3ff;animation:oc-parpadeo 5s infinite}
-.oc-globo{position:absolute;bottom:76px;left:0;width:max-content;max-width:220px;background:#fff;color:#17131f;border-radius:16px 16px 16px 4px;padding:10px 14px;font-size:14px;box-shadow:0 14px 34px -14px rgba(80,60,160,.55);border:1px solid #e7e3f3}
-.oc-panel{position:absolute;bottom:76px;left:0;width:min(360px,calc(100vw - 32px));height:min(480px,calc(100vh - 120px));display:flex;flex-direction:column;background:#fff;border:1px solid #e7e3f3;border-radius:22px;box-shadow:0 30px 70px -24px rgba(60,40,140,.6);overflow:hidden}
+.oc-globo{position:absolute;bottom:calc(var(--ms-h) + 10px);left:0;width:max-content;max-width:220px;background:#fff;color:#17131f;border-radius:16px 16px 16px 4px;padding:10px 14px;font-size:14px;box-shadow:0 14px 34px -14px rgba(80,60,160,.55);border:1px solid #e7e3f3}
+.oc-panel{position:absolute;bottom:calc(var(--ms-h) + 10px);left:0;width:min(360px,calc(100vw - 32px));height:min(480px,calc(100vh - 120px));display:flex;flex-direction:column;background:#fff;border:1px solid #e7e3f3;border-radius:22px;box-shadow:0 30px 70px -24px rgba(60,40,140,.6);overflow:hidden}
 .oc-panel[hidden],.oc-globo[hidden]{display:none}
 .oc-panel header{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;color:#fff;background:linear-gradient(120deg,#d92d47,#b52a7a 58%,#6b4ff0)}
 .oc-panel header small{display:block;opacity:.85;font-size:12px}
@@ -227,5 +224,5 @@ footer{background:var(--plum);background-image:radial-gradient(50% 120% at 85% 0
 @keyframes oc-flota{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
 @keyframes oc-pulso{0%{transform:scale(.9);opacity:.8}100%{transform:scale(1.35);opacity:0}}
 @keyframes oc-parpadeo{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
-@media(prefers-reduced-motion:reduce){.oc-avatar,.oc-halo,.oc-ojo{animation:none}}
-@media(max-width:480px){.oc-panel{position:fixed;left:8px;right:8px;bottom:84px;width:auto}}
+
+@media(max-width:480px){.oc{--ms-h:112px}.oc-panel{position:fixed;left:8px;right:8px;bottom:calc(var(--ms-h) + 20px);width:auto}}

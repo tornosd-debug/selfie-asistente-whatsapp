@@ -1,0 +1,158 @@
+// Mascota de OlivIA: la chica que da la cara por el asistente (web y app del equipo).
+// - Lleva el adorno de la temporada vigente (gorro de Navidad, clavel de Feria…) que da OliviaTemporadas.
+// - modo "web": está a la vista y pasea sola por el borde de la pantalla.
+// - Tras 1 minuto sin actividad hace cosas divertidas por toda la pantalla; al tocar (ratón, dedo o tecla) vuelve a su sitio.
+// Imágenes: /mascota/<pose>.webp (saludo, pensando, ok). Si falta alguna, se usa /mascota/placeholder.svg.
+(function () {
+  "use strict";
+  var RUTA = "/mascota/", ESPERA = 60000;
+  var reducir = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function el(t, c) { var e = document.createElement(t); if (c) e.className = c; return e; }
+
+  var GORRO = "url(\"data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 32"><path d="M6 27C8 12 17 4 30 3c-5 4-6 9-5 14l8 10z" fill="#d8232a"/><rect x="3" y="24" width="32" height="8" rx="4" fill="#fff"/><circle cx="31" cy="4" r="4" fill="#fff"/></svg>') + "\")";
+  var ADORNO = { "navidad": "gorro", "san-valentin": "💖", "semana-santa": "🌸", "feria": "🌺", "rocio": "🌼", "verano": "👒",
+    "rebajas-verano": "🏷️", "rebajas-invierno": "🏷️", "otono": "🍂", "blackfriday": "🏷️", "primavera": "🌸" };
+  var DICHOS = ["¡Mira cómo corro! 🏃‍♀️", "¿Me echabas de menos?", "¡Tócame y vuelvo a mi sitio!", "¿Hacemos una pausa? ☕", "Yo aquí, dando una vuelta 💃",
+    "Pregúntame lo que quieras ✨", "¡Ya me aburría!", "¿Jugamos al pilla-pilla?"];
+  var DICHOS_T = { "navidad": "¡Felices fiestas! 🎄", "san-valentin": "¡Cuídate mucho! 💖", "feria": "¡Vamos a la Feria! 💃", "rocio": "¡Viva el Rocío! 🌼",
+    "semana-santa": "Que tengas una buena Semana Santa", "verano": "¡Qué calor! ¿Una depilación para la playa? ☀️", "otono": "¡Llega el otoño! 🍂",
+    "blackfriday": "¡Black Friday! 🖤", "rebajas-verano": "¡Rebajas! 🏷️", "rebajas-invierno": "¡Rebajas! 🏷️", "primavera": "¡Primavera! 🌸" };
+
+  var ESTILO = ".ms-mov{position:relative;display:block;will-change:transform;pointer-events:auto}" +
+    ".ms-giro{display:block;transform-origin:50% 60%}" +
+    ".ms-fig{position:relative;display:block}" +
+    ".ms-img{display:block;height:var(--ms-h,150px);width:auto;max-width:none;filter:drop-shadow(0 8px 10px rgba(80,40,140,.35));-webkit-user-drag:none;user-select:none}" +
+    ".ms-adorno{position:absolute;left:50%;top:-3%;transform:translateX(-50%) rotate(-10deg);width:34%;aspect-ratio:40/32;background:center/contain no-repeat;" +
+    "font-size:calc(var(--ms-h,150px)*.16);line-height:1;text-align:center;pointer-events:none}" +
+    ".ms-adorno[hidden]{display:none}" +
+    ".ms-anda .ms-fig{animation:ms-bob .5s ease-in-out infinite}" +
+    ".ms-salto .ms-fig{animation:ms-salto .7s ease-out}" +
+    ".ms-gira .ms-giro{animation:ms-gira .9s ease-in-out}" +
+    ".ms-dicho{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);width:max-content;max-width:190px;background:#fff;color:#2b1a3d;border-radius:14px;padding:7px 11px;" +
+    "font:600 13px/1.3 system-ui,sans-serif;box-shadow:0 10px 26px -10px rgba(80,60,160,.6);border:1px solid #e7e3f3;pointer-events:none;margin-bottom:4px}" +
+    ".ms-fx{position:fixed;inset:0;pointer-events:none;z-index:2147483002;overflow:hidden}" +
+    ".ms-fx span{position:absolute;line-height:1;animation:ms-chispa 1.3s ease-out forwards}" +
+    "@keyframes ms-bob{50%{transform:translateY(-6px)}}" +
+    "@keyframes ms-salto{40%{transform:translateY(-70px) scale(1.04,.97)}70%{transform:translateY(0) scale(1.06,.92)}100%{transform:none}}" +
+    "@keyframes ms-gira{to{transform:rotateY(360deg)}}" +
+    "@keyframes ms-chispa{to{transform:translate(var(--dx),var(--dy)) scale(.4);opacity:0}}" +
+    "@media (prefers-reduced-motion:reduce){.ms-anda .ms-fig,.ms-salto .ms-fig,.ms-gira .ms-giro{animation:none}.ms-fx{display:none}}";
+  var estiloPuesto = false;
+
+  // o: { host (botón o contenedor donde va), modo: "web"|"app", ancla (elemento con el desplazamiento «medio escondida», opcional),
+  //      claseJuego (clase que se pone al ancla mientras juega), ocupada: function→bool }
+  function crear(o) {
+    if (!estiloPuesto) { var st = el("style"); st.textContent = ESTILO; document.head.appendChild(st); estiloPuesto = true; }
+    var host = o.host, ancla = o.ancla || null;
+    var mov = el("span", "ms-mov"), giro = el("span", "ms-giro"), fig = el("span", "ms-fig"), img = el("img", "ms-img"), ad = el("span", "ms-adorno");
+    img.alt = ""; img.draggable = false;
+    fig.appendChild(img); fig.appendChild(ad); giro.appendChild(fig); mov.appendChild(giro); host.appendChild(mov);
+    var fx = null, jugando = false, tJuego = null, tPaseo = null, ultima = Date.now(), home = null, tHabla = null, dicho = null;
+
+    function pose(n) {
+      var antes = img.getAttribute("data-pose");
+      if (antes === n) return;
+      img.setAttribute("data-pose", n);
+      img.onerror = function () { img.onerror = null; img.src = RUTA + "placeholder.svg"; };
+      img.src = RUTA + n + ".webp";
+    }
+    function adorno() {
+      var T = window.OliviaTemporadas && OliviaTemporadas.tema && OliviaTemporadas.tema();
+      var a = T && ADORNO[T.id];
+      ad.style.backgroundImage = a === "gorro" ? GORRO : "";
+      ad.textContent = a && a !== "gorro" ? a : "";
+      ad.hidden = !a;
+      return T;
+    }
+    function ir(dx, dy, ms, mirar) {
+      mov.style.transition = ms ? "transform " + ms + "ms ease-in-out" : "none";
+      mov.style.transform = "translate(" + dx.toFixed(0) + "px," + dy.toFixed(0) + "px)";
+      if (mirar) giro.style.transform = dx >= (ir.x || 0) ? "scaleX(1)" : "scaleX(-1)";
+      ir.x = dx; ir.y = dy;
+    }
+    ir.x = 0; ir.y = 0;
+    function caja() { var r = host.getBoundingClientRect(); return home || { left: r.left, top: r.top, w: r.width, h: r.height }; }
+    function destino(todo) { // desplazamiento a un punto cualquiera de la pantalla (todo) o a la franja de abajo
+      var b = caja(), w = b.w, h = b.h, x, y;
+      x = rnd(8, Math.max(9, innerWidth - w - 8));
+      y = todo ? rnd(8, Math.max(9, innerHeight - h - 8)) : rnd(Math.max(8, innerHeight * 0.55), Math.max(9, innerHeight - h - 8));
+      return [x - b.left, y - b.top];
+    }
+    function anda(ms) { mov.classList.add("ms-anda"); setTimeout(function () { mov.classList.remove("ms-anda"); }, ms); }
+    function chispas(n) {
+      var T = window.OliviaTemporadas && OliviaTemporadas.tema && OliviaTemporadas.tema();
+      var sim = T ? T.sim : ["✨", "💖", "⭐"], col = T && T.col;
+      if (!fx) { fx = el("div", "ms-fx"); fx.setAttribute("aria-hidden", "true"); document.body.appendChild(fx); }
+      var r = mov.getBoundingClientRect();
+      for (var i = 0; i < n; i++) {
+        var s = el("span"); s.textContent = sim[i % sim.length];
+        s.style.left = (r.left + r.width / 2 + rnd(-20, 20)).toFixed(0) + "px"; s.style.top = (r.top + r.height * rnd(.3, .9)).toFixed(0) + "px";
+        s.style.fontSize = rnd(12, 24).toFixed(0) + "px"; if (col) s.style.color = col[i % col.length];
+        s.style.setProperty("--dx", rnd(-50, 50).toFixed(0) + "px"); s.style.setProperty("--dy", rnd(-70, 30).toFixed(0) + "px");
+        fx.appendChild(s); (function (x) { setTimeout(function () { if (x.parentNode) x.parentNode.removeChild(x); }, 1400); })(s);
+      }
+    }
+    function habla(txt, ms) {
+      quitaDicho(); dicho = el("span", "ms-dicho"); dicho.textContent = txt; mov.appendChild(dicho);
+      tHabla = setTimeout(quitaDicho, ms || 2600);
+    }
+    function quitaDicho() { clearTimeout(tHabla); if (dicho && dicho.parentNode) dicho.parentNode.removeChild(dicho); dicho = null; }
+    function una(clase, ms) { mov.classList.remove(clase); void mov.offsetWidth; mov.classList.add(clase); setTimeout(function () { mov.classList.remove(clase); }, ms); }
+
+    // Paseo suave por la franja baja (solo web)
+    function paseo() {
+      clearTimeout(tPaseo);
+      tPaseo = setTimeout(function () {
+        if (!jugando && !document.hidden && !(o.ocupada && o.ocupada()) && o.modo === "web") {
+          var d = destino(false), ms = 3500 + Math.abs(d[0]) * 6;
+          ir(d[0], d[1] * 0.4, ms, true); anda(ms);
+        }
+        paseo();
+      }, rnd(12000, 22000));
+    }
+
+    function jugar() {
+      if (jugando || reducir) return;
+      jugando = true;
+      if (ancla) { var m = new DOMMatrix(getComputedStyle(ancla).transform), r = host.getBoundingClientRect();
+        home = { left: r.left - m.m41, top: r.top - m.m42, w: r.width, h: r.height }; ancla.classList.add(o.claseJuego || "ms-jugando");
+      } else home = null;
+      var T = window.OliviaTemporadas && OliviaTemporadas.tema && OliviaTemporadas.tema();
+      var paso = 0;
+      (function siguiente() {
+        if (!jugando) return;
+        var k = paso++ % 5;
+        if (k === 0) { var d = destino(true), ms = Math.min(3200, 1200 + Math.hypot(d[0] - ir.x, d[1] - ir.y) * 2); ir(d[0], d[1], ms, true); anda(ms); chispas(4); tJuego = setTimeout(siguiente, ms + 300); }
+        else if (k === 1) { pose("ok"); una("ms-salto", 700); chispas(8); tJuego = setTimeout(siguiente, 1400); }
+        else if (k === 2) { pose("saludo"); habla((T && DICHOS_T[T.id] && Math.random() < .6) ? DICHOS_T[T.id] : DICHOS[Math.floor(Math.random() * DICHOS.length)], 3000); tJuego = setTimeout(siguiente, 3400); }
+        else if (k === 3) { var e = destino(true), me = Math.min(3200, 1200 + Math.hypot(e[0] - ir.x, e[1] - ir.y) * 2); ir(e[0], e[1], me, true); anda(me); tJuego = setTimeout(function () { pose("pensando"); una("ms-gira", 900); chispas(6); tJuego = setTimeout(siguiente, 1800); }, me + 200); }
+        else { pose("saludo"); una("ms-gira", 900); chispas(8); tJuego = setTimeout(siguiente, 1500); }
+      })();
+    }
+    function parar() {
+      if (!jugando) return;
+      jugando = false; clearTimeout(tJuego); quitaDicho();
+      mov.classList.remove("ms-anda", "ms-salto", "ms-gira");
+      if (ancla) ancla.classList.remove(o.claseJuego || "ms-jugando");
+      home = null; giro.style.transform = ""; ir(0, 0, 500, false); pose("saludo");
+    }
+    function actividad() {
+      ultima = Date.now();
+      if (jugando) parar();
+    }
+    ["pointerdown", "keydown", "touchstart", "wheel"].forEach(function (ev) { addEventListener(ev, actividad, { passive: true, capture: true }); });
+    addEventListener("scroll", actividad, { passive: true, capture: true });
+    var mv = 0; addEventListener("pointermove", function (e) { if (e.pointerType === "mouse" && Date.now() - mv > 400) { mv = Date.now(); actividad(); } }, { passive: true });
+    setInterval(function () {
+      if (!jugando && Date.now() - ultima > ESPERA && !document.hidden && !(o.ocupada && o.ocupada())) jugar();
+    }, 4000);
+    addEventListener("olivia-temporada", adorno);
+
+    pose("saludo"); adorno();
+    if (!reducir && o.modo === "web") paseo();
+    return { pose: pose, adorno: adorno, habla: habla, parar: parar, jugando: function () { return jugando; } };
+  }
+
+  window.OliviaMascota = { crear: crear };
+})();
