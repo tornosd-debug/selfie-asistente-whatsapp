@@ -7,7 +7,10 @@
 (function () {
   "use strict";
   var RUTA = "/mascota/", ESPERA = 60000;
-  var DUR = { saludo: 5200, pensando: 5200, bailando: 6200, columpio: 6200 }; // ms de cada clip
+  var DUR = { saludo: 5200, pensando: 5200, bailando: 6200, corriendo: 5000, asomando: 6500, columpio: 6500 }; // ms de cada clip
+  // Tamaño en píxeles de cada vídeo (ancho, alto) con la misma escala que las imágenes fijas (366x640)
+  var CABEZA = { corriendo: [0.52, 0.04] }; // dónde está lo alto de la cabeza en el vídeo (fracción del ancho y alto), para colocar el adorno
+  var TAM = { saludo: [366, 640], pensando: [366, 640], bailando: [366, 640], corriendo: [306, 602], asomando: [366, 640], columpio: [172, 624] };
   var SAFARI = /iPad|iPhone|iPod/.test(navigator.userAgent) || /^((?!chrome|android|crios|fxios|edg).)*safari/i.test(navigator.userAgent);
   var AHORRO = !!(navigator.connection && navigator.connection.saveData);
   var reducir = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -27,12 +30,13 @@
     ".ms-giro{display:block;transform-origin:50% 60%}" +
     ".ms-fig{position:relative;display:block}" +
     ".ms-img{display:block;height:var(--ms-h,150px);width:auto;max-width:none;filter:drop-shadow(0 8px 10px rgba(80,40,140,.35));-webkit-user-drag:none;user-select:none}" +
-    ".ms-vid{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;pointer-events:none;display:none;background:transparent}" +
+    ".ms-vid{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:auto;max-width:none;pointer-events:none;display:none;background:transparent}" +
     ".ms-hablando .ms-img{visibility:hidden}.ms-hablando .ms-vid{display:block}" +
     ".ms-col{position:fixed;top:0;z-index:2147483002;pointer-events:none;transform-origin:50% 0;transform:translateY(-110%);transition:transform .7s ease-out}" +
-    ".ms-col.ms-col-in{transform:translateY(0);animation:ms-pendulo 2.6s ease-in-out .7s infinite alternate}" +
+    ".ms-col.ms-col-in{transform:translateY(0);animation:ms-pendulo 2.8s ease-in-out .7s infinite alternate}" +
+    ".ms-asoma{position:fixed;bottom:0;z-index:2147483002;pointer-events:none}.ms-asoma video,.ms-asoma img{display:block;height:100%;width:auto}" +
     ".ms-col video,.ms-col img{display:block;height:100%;width:auto}" +
-    "@keyframes ms-pendulo{from{transform:rotate(-9deg)}to{transform:rotate(9deg)}}" +
+    "@keyframes ms-pendulo{from{transform:rotate(-11deg)}to{transform:rotate(11deg)}}" +
     ".ms-adorno{position:absolute;left:50%;top:-3%;transform:translateX(-50%) rotate(-10deg);width:34%;aspect-ratio:40/32;background:center/contain no-repeat;" +
     "font-size:calc(var(--ms-h,150px)*.16);line-height:1;text-align:center;pointer-events:none}" +
     ".ms-adorno[hidden]{display:none}" +
@@ -47,7 +51,7 @@
     "@keyframes ms-salto{40%{transform:translateY(-70px) scale(1.04,.97)}70%{transform:translateY(0) scale(1.06,.92)}100%{transform:none}}" +
     "@keyframes ms-gira{to{transform:rotateY(360deg)}}" +
     "@keyframes ms-chispa{to{transform:translate(var(--dx),var(--dy)) scale(.4);opacity:0}}" +
-    "@media (prefers-reduced-motion:reduce){.ms-col{display:none}.ms-anda .ms-fig,.ms-salto .ms-fig,.ms-gira .ms-giro{animation:none}.ms-fx{display:none}}";
+    "@media (prefers-reduced-motion:reduce){.ms-col,.ms-asoma{display:none}.ms-anda .ms-fig,.ms-salto .ms-fig,.ms-gira .ms-giro{animation:none}.ms-fx{display:none}}";
   var estiloPuesto = false;
 
   // o: { host (botón o contenedor donde va), modo: "web"|"app", ancla (elemento con el desplazamiento «medio escondida», opcional),
@@ -60,7 +64,7 @@
     var vid = el(SAFARI ? "img" : "video", "ms-vid"); vid.setAttribute("aria-hidden", "true");
     if (!SAFARI) { vid.muted = true; vid.setAttribute("playsinline", ""); vid.preload = "none"; }
     fig.appendChild(img); fig.appendChild(vid); fig.appendChild(ad); giro.appendChild(fig); mov.appendChild(giro); host.appendChild(mov);
-    var fx = null, col = null, tClip = null, tCol = null, jugando = false, tJuego = null, tPaseo = null, ultima = Date.now(), home = null, tHabla = null, dicho = null;
+    var fx = null, col = null, tAsoma = null, tClip = null, tCol = null, jugando = false, tJuego = null, tPaseo = null, ultima = Date.now(), home = null, tHabla = null, dicho = null;
 
     function pose(n) {
       var antes = img.getAttribute("data-pose");
@@ -91,6 +95,8 @@
       y = todo ? rnd(8, Math.max(9, innerHeight - h - 8)) : rnd(Math.max(8, innerHeight * 0.55), Math.max(9, innerHeight - h - 8));
       return [x - b.left, y - b.top];
     }
+    // Desplazamiento: vídeo de ella corriendo (el sentido lo da giro); sin vídeo, salta un poco
+    function corre(ms) { if (!clip("corriendo", ms, true)) anda(ms); }
     function anda(ms) { mov.classList.add("ms-anda"); setTimeout(function () { mov.classList.remove("ms-anda"); }, ms); }
     function chispas(n) {
       var T = window.OliviaTemporadas && OliviaTemporadas.tema && OliviaTemporadas.tema();
@@ -112,23 +118,27 @@
     function quitaDicho() { clearTimeout(tHabla); if (dicho && dicho.parentNode) dicho.parentNode.removeChild(dicho); dicho = null; }
     function una(clase, ms) { mov.classList.remove(clase); void mov.offsetWidth; mov.classList.add(clase); setTimeout(function () { mov.classList.remove(clase); }, ms); }
 
-    function sinClip() { clearTimeout(tClip); mov.classList.remove("ms-hablando"); if (!SAFARI) { try { vid.pause(); } catch (e) {} } else vid.removeAttribute("src"); }
+    function sinClip() { clearTimeout(tClip); ad.style.left = ""; ad.style.top = ""; mov.classList.remove("ms-hablando"); if (!SAFARI) { try { vid.pause(); } catch (e) {} } else vid.removeAttribute("src"); }
     // Vídeo corto de ella encima de la imagen fija; al acabar vuelve a la imagen
-    function clip(n) {
+    function clip(n, dur, bucle) {
       if (reducir || AHORRO) return 0;
       clearTimeout(tClip);
+      var tm = TAM[n] || [366, 640]; vid.style.height = "calc(var(--ms-h,150px) * " + (tm[1] / 640).toFixed(4) + ")";
+      var hc = CABEZA[n];
+      if (hc) { ad.style.left = (50 + (hc[0] - 0.5) * (tm[0] / 366) * 100 / 0.5719 * 0.5719).toFixed(1) + "%"; ad.style.top = (((640 - tm[1]) / 640 + hc[1] * tm[1] / 640 - 0.089) * 100).toFixed(1) + "%"; } else { ad.style.left = ""; ad.style.top = ""; }
       if (SAFARI) vid.src = RUTA + n + ".anim.webp?" + Date.now();
-      else { vid.src = RUTA + n + ".webm"; vid.loop = false; vid.currentTime = 0; var pr = vid.play(); if (pr && pr.catch) pr.catch(function () { sinClip(); }); }
+      else { vid.src = RUTA + n + ".webm"; vid.loop = !!bucle; vid.currentTime = 0; var pr = vid.play(); if (pr && pr.catch) pr.catch(function () { sinClip(); }); }
       mov.classList.add("ms-hablando");
-      tClip = setTimeout(sinClip, DUR[n] || 5000);
-      return DUR[n] || 5000;
+      var d = dur || DUR[n] || 5000;
+      tClip = setTimeout(sinClip, d);
+      return d;
     }
     // Columpio: cuelga de lo alto de la pantalla (cuerdas incluidas) y se balancea; ella desaparece de su sitio mientras tanto
     function columpio(ms) {
       if (reducir || AHORRO || col) return 0;
-      var h = Math.round(Math.min(innerHeight * 0.55, 400));
+      var h = Math.round(Math.min(innerHeight * 0.62, 480));
       col = el("div", "ms-col"); col.setAttribute("aria-hidden", "true"); col.style.height = h + "px";
-      col.style.left = Math.round(rnd(4, Math.max(5, innerWidth - h * 0.572 - 4))) + "px";
+      col.style.left = Math.round(rnd(4, Math.max(5, innerWidth - h * 0.2756 - 4))) + "px";
       var v = el(SAFARI ? "img" : "video");
       if (SAFARI) v.src = RUTA + "columpio.anim.webp?" + Date.now();
       else { v.src = RUTA + "columpio.webm"; v.muted = true; v.loop = true; v.setAttribute("playsinline", ""); v.autoplay = true; }
@@ -145,13 +155,35 @@
       mov.classList.remove("ms-oculta");
     }
 
+    // Se asoma desde un lateral de la pantalla (el vídeo nace en el borde izquierdo; a la derecha se voltea) y saluda
+    function asoma(lado) {
+      if (reducir || AHORRO || document.getElementById("ms-asoma")) return 0;
+      lado = lado || (Math.random() < .5 ? "izq" : "der");
+      var h = Math.round(Math.min(innerHeight * 0.5, 360)), a = el("div", "ms-asoma"); a.id = "ms-asoma"; a.setAttribute("aria-hidden", "true");
+      a.style.height = h + "px"; a.style[lado === "izq" ? "left" : "right"] = "0";
+      var v = el(SAFARI ? "img" : "video");
+      if (lado === "der") v.style.transform = "scaleX(-1)";
+      if (SAFARI) v.src = RUTA + "asomando.anim.webp?" + Date.now();
+      else { v.src = RUTA + "asomando.webm"; v.muted = true; v.setAttribute("playsinline", ""); v.autoplay = true; }
+      a.appendChild(v); document.body.appendChild(a);
+      if (!SAFARI) { var pr = v.play(); if (pr && pr.catch) pr.catch(function () {}); }
+      mov.classList.add("ms-oculta");
+      tAsoma = setTimeout(quitaAsoma, DUR.asomando);
+      return DUR.asomando + 300;
+    }
+    function quitaAsoma() {
+      clearTimeout(tAsoma);
+      var a = document.getElementById("ms-asoma"); if (a && a.parentNode) a.parentNode.removeChild(a);
+      if (!col) mov.classList.remove("ms-oculta");
+    }
+
     // Paseo suave por la franja baja (solo web)
     function paseo() {
       clearTimeout(tPaseo);
       tPaseo = setTimeout(function () {
         if (!jugando && !document.hidden && !(o.ocupada && o.ocupada()) && o.modo === "web") {
-          var d = destino(false), ms = 3500 + Math.abs(d[0]) * 6;
-          ir(d[0], d[1] * 0.4, ms, true); anda(ms);
+          var d = destino(false), ms = Math.min(6500, 1800 + Math.abs(d[0] - ir.x) * 4);
+          ir(d[0], d[1] * 0.4, ms, true); corre(ms);
           if (Math.random() < .5) setTimeout(function () { if (!jugando && !(o.ocupada && o.ocupada())) clip("saludo"); }, ms + 400);
         }
         paseo();
@@ -169,17 +201,17 @@
       (function siguiente() {
         if (!jugando) return;
         var k = paso++ % 6;
-        if (k === 0) { var d = destino(true), ms = Math.min(3200, 1200 + Math.hypot(d[0] - ir.x, d[1] - ir.y) * 2); ir(d[0], d[1], ms, true); anda(ms); chispas(4); tJuego = setTimeout(siguiente, ms + 300); }
+        if (k === 0) { var d = destino(true), ms = Math.min(5000, 1200 + Math.hypot(d[0] - ir.x, d[1] - ir.y) * 3.2); ir(d[0], d[1], ms, true); corre(ms); chispas(4); tJuego = setTimeout(siguiente, ms + 300); }
         else if (k === 1) { var t1 = clip("bailando"); chispas(8); tJuego = setTimeout(siguiente, (t1 || 1400) + 300); }
         else if (k === 2) { habla((T && DICHOS_T[T.id] && Math.random() < .6) ? DICHOS_T[T.id] : DICHOS[Math.floor(Math.random() * DICHOS.length)], 3000); var t2 = clip("saludo"); tJuego = setTimeout(siguiente, Math.max(3400, t2 + 300)); }
-        else if (k === 3) { var e = destino(true), me = Math.min(3200, 1200 + Math.hypot(e[0] - ir.x, e[1] - ir.y) * 2); ir(e[0], e[1], me, true); anda(me); tJuego = setTimeout(function () { var t3 = clip("pensando"); if (!t3) { pose("pensando"); una("ms-gira", 900); } chispas(6); tJuego = setTimeout(siguiente, (t3 || 1800) + 300); }, me + 200); }
+        else if (k === 3) { var e = destino(true), me = Math.min(5000, 1200 + Math.hypot(e[0] - ir.x, e[1] - ir.y) * 3.2); ir(e[0], e[1], me, true); corre(me); tJuego = setTimeout(function () { var t3 = clip("pensando"); if (!t3) { pose("pensando"); una("ms-gira", 900); } chispas(6); tJuego = setTimeout(siguiente, (t3 || 1800) + 300); }, me + 200); }
         else if (k === 4) { var t4 = columpio(9000); if (!t4) { pose("ok"); una("ms-salto", 700); chispas(8); t4 = 1500; } tJuego = setTimeout(function () { quitaColumpio(); siguiente(); }, t4); }
-        else { pose("saludo"); una("ms-gira", 900); chispas(8); tJuego = setTimeout(siguiente, 1500); }
+        else { var t5 = asoma(); if (!t5) { pose("saludo"); una("ms-gira", 900); chispas(8); t5 = 1500; } tJuego = setTimeout(function () { quitaAsoma(); siguiente(); }, t5); }
       })();
     }
     function parar() {
       if (!jugando) return;
-      jugando = false; clearTimeout(tJuego); quitaDicho(); sinClip(); quitaColumpio();
+      jugando = false; clearTimeout(tJuego); quitaDicho(); sinClip(); quitaColumpio(); quitaAsoma();
       mov.classList.remove("ms-anda", "ms-salto", "ms-gira");
       if (ancla) ancla.classList.remove(o.claseJuego || "ms-jugando");
       home = null; giro.style.transform = ""; ir(0, 0, 500, false); pose("reposo");
@@ -195,10 +227,19 @@
       if (!jugando && Date.now() - ultima > ESPERA && !document.hidden && !(o.ocupada && o.ocupada())) jugar();
     }, 4000);
     addEventListener("olivia-temporada", adorno);
+    // En la app, escondida en el lateral: cada unos 3 minutos se asoma y saluda desde ese lado
+    if (o.modo === "app" && !reducir) {
+      (function asomadas() {
+        setTimeout(function () {
+          if (!jugando && !document.hidden && !(o.ocupada && o.ocupada()) && !(document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))) asoma("der");
+          asomadas();
+        }, rnd(165000, 200000));
+      })();
+    }
 
     pose("reposo"); adorno();
     if (!reducir && o.modo === "web") paseo();
-    var api = { pose: pose, adorno: adorno, habla: habla, parar: parar, clip: clip, columpio: columpio, quitaColumpio: quitaColumpio, jugar: jugar, jugando: function () { return jugando; } };
+    var api = { asoma: asoma, quitaAsoma: quitaAsoma, pose: pose, adorno: adorno, habla: habla, parar: parar, clip: clip, columpio: columpio, quitaColumpio: quitaColumpio, jugar: jugar, jugando: function () { return jugando; } };
     window.OliviaMascota.actual = api;
     return api;
   }
