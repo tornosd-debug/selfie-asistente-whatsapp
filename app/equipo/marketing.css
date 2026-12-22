@@ -105,3 +105,7 @@
 .mka-leyenda { font-size: .72rem; padding: 1px 6px; border-radius: 4px; margin-right: .3rem; }
 .mka-mes ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
 .mka-mes .mkc-chip { width: 100%; }
+
+.fd-tabla { width: 100%; border-collapse: collapse; margin: .6rem 0; }
+.fd-tabla th, .fd-tabla td { text-align: left; padding: .3rem .4rem; border-bottom: 1px solid var(--borde, #e5e0e6); }
+.fd-tabla input[type=date] { width: auto; }
