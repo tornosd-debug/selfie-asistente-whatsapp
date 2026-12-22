@@ -159,7 +159,7 @@
     function asoma(lado) {
       if (reducir || AHORRO || document.getElementById("ms-asoma")) return 0;
       lado = lado || (Math.random() < .5 ? "izq" : "der");
-      var h = Math.round(Math.min(innerHeight * 0.5, 360)), a = el("div", "ms-asoma"); a.id = "ms-asoma"; a.setAttribute("aria-hidden", "true");
+      var h = Math.round(Math.min(innerHeight * 0.36, 300)), a = el("div", "ms-asoma"); a.id = "ms-asoma"; a.setAttribute("aria-hidden", "true");
       a.style.height = h + "px"; a.style[lado === "izq" ? "left" : "right"] = "0";
       var v = el(SAFARI ? "img" : "video");
       if (lado === "der") v.style.transform = "scaleX(-1)";
