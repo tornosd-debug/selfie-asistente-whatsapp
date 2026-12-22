@@ -1,7 +1,7 @@
 """Clientas de OlivIA → Google Contactos (david, 2026-12-21).
 
-OlivIA mantiene en la lista de contactos de Google del centro una ficha por clienta activa, con el código delante del nombre
-(«1234 · Ana» + apellidos), móvil, fijo, correo y cumpleaños. Así el móvil del equipo reconoce quién llama o escribe. Nunca se
+OlivIA mantiene en la lista de contactos de Google del centro una ficha por clienta activa, con el código de clienta en el campo «Prefijo»
+(sale delante del nombre: «1234 Ana Pérez»), móvil, fijo, correo y cumpleaños. Así el móvil del equipo reconoce quién llama o escribe. Nunca se
 envían notas, datos de salud ni DNI. Solo se tocan los contactos que OlivIA creó (quedan apuntados en `contactos_google` y en el
 grupo «Clientas OlivIA»); los contactos que ya tuvieras en Google no se modifican ni se borran. Una clienta que pasa a no activa,
 o que se une a otra ficha, se quita de Google. Lo que se edite a mano en un contacto de OlivIA se pisa en la siguiente pasada.
@@ -122,9 +122,11 @@ def telefono(c: Clienta, fijo: bool = False) -> str:
 def contacto(c: Clienta) -> dict:
     """Lo que se escribe en Google. Regla de la app: el código de clienta siempre delante del nombre."""
     nombre = c.nombre.strip() or c.apellido1.strip()
-    dado = f"{c.codigo.strip()} · {nombre}" if c.codigo.strip() else nombre
-    p: dict = {"names": [{"givenName": dado, "familyName": " ".join(x for x in (c.apellido1.strip(), c.apellido2.strip()) if x)
-                          if c.nombre.strip() else ""}]}
+    apellidos = " ".join(x for x in (c.apellido1.strip(), c.apellido2.strip()) if x) if c.nombre.strip() else ""
+    n: dict = {"givenName": nombre, "familyName": apellidos}
+    if c.codigo.strip():
+        n["honorificPrefix"] = c.codigo.strip()  # campo «Prefijo» de Google: sale delante del nombre (regla de david)
+    p: dict = {"names": [n]}
     tels = [{"value": v, "type": t} for v, t in ((telefono(c), "mobile"), (telefono(c, True), "home")) if v]
     if len(tels) == 2 and tels[0]["value"] == tels[1]["value"]:
         tels = tels[:1]

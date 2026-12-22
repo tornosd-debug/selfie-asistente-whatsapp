@@ -88,7 +88,7 @@ def test_sincroniza_con_codigo_delante_y_solo_activas(cliente_api, monkeypatch):
     r = c.post("/api/v1/google-contactos/sincronizar", headers=ADMIN).json()
     assert r["creados"] == 1 and not r["error"], r
     p = f.creados[0]
-    assert p["names"][0] == {"givenName": "1234 · Ana", "familyName": "Pérez Ruiz"}
+    assert p["names"][0] == {"givenName": "Ana", "familyName": "Pérez Ruiz", "honorificPrefix": "1234"}
     assert p["phoneNumbers"] == [{"value": "+34600111222", "type": "mobile"}]
     assert p["birthdays"][0]["date"] == {"year": 1990, "month": 5, "day": 3}
     assert "SECRETO" not in json.dumps(p) and p["memberships"][0]["contactGroupMembership"]["contactGroupResourceName"] == "contactGroups/g1"
