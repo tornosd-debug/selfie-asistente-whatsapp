@@ -262,26 +262,11 @@ function citasVisibles() {
       .toLowerCase().includes(ag.buscar)));
 }
 
-// Aviso de las empleadas que no salen porque ese día no trabajan, con «Verlas» para enseñarlas igualmente
 // Avisos flotantes: no empujan la agenda y se quitan con una X (los de un día vuelven a salir otro día)
 const avisosCerrados = new Set();
 const botonX = (clave) => `<button class="ag-x" data-cerrar-aviso="${esc(clave)}" aria-label="Quitar aviso" title="Quitar aviso">✕</button>`;
 function enlazarX(caja, repintar) {
   $$("[data-cerrar-aviso]", caja).forEach((b) => b.addEventListener("click", () => { avisosCerrados.add(b.dataset.cerrarAviso); repintar(); }));
-}
-
-function avisoSinTurno(ocultas) {
-  const caja = $("#ag-sin-turno");
-  if (!caja) return;
-  const mostrar = ocultas.length || ag.verSinTurno;
-  const clave = `sin-turno:${estado.dia}`;
-  caja.hidden = !mostrar || ag.modo !== "dia" || estado.agrupar === "recurso" || avisosCerrados.has(clave);
-  if (caja.hidden) return;
-  caja.innerHTML = botonX(clave) + (ag.verSinTurno
-    ? `Se ven también las empleadas que hoy no trabajan. <button class="enlace" id="ag-ver-sin-turno">Ocultarlas</button>`
-    : `No trabajan este día: ${ocultas.map(esc).join(", ")}. <button class="enlace" id="ag-ver-sin-turno">Verlas</button>`);
-  enlazarX(caja, () => { caja.hidden = true; });
-  $("#ag-ver-sin-turno").addEventListener("click", () => { ag.verSinTurno = !ag.verSinTurno; pintarAgenda(); });
 }
 
 // Ajusta HORA_INICIO/HORA_FIN a los turnos y citas de los días que se ven
@@ -320,10 +305,6 @@ function trabajaEseDia(nombre, iso) {
 
 function pintarAgenda() {
   const otras = ag.citas.filter(esDeOtra).length;
-  $("#ag-otras").hidden = !otras;
-  $("#ag-otras").innerHTML = otras ? `${otras} cita${otras > 1 ? "s" : ""} de personas que ya no están en el equipo ${ag.verOtras ? "a la vista" : "ocultas"}.
-    <button class="enlace" id="ag-ver-otras">${ag.verOtras ? "Ocultarlas" : "Verlas"}</button>` : "";
-  $("#ag-ver-otras")?.addEventListener("click", () => { ag.verOtras = !ag.verOtras; pintarAgenda(); });
   $("#ag-ancho").classList.toggle("activa", ag.ancho);
   $("#agenda").classList.toggle("ancha", ag.ancho);
   $("#agenda").classList.toggle("mes", ag.modo === "mes");
@@ -547,7 +528,6 @@ function pintarDia() {
       if (!columnas.has(clave)) columnas.set(clave, []);
       columnas.get(clave).push(c);
     }
-    avisoSinTurno(ocultas);
   }
   ajustarHoras([estado.dia], citas);
   const lista = [...columnas.entries()].filter(([, l]) => l.length || estado.agrupar !== "recurso");
@@ -822,7 +802,6 @@ async function cambiarFotoPerfil(id) {
 function pintarSemana() {
   const rejilla = $("#agenda");
   const citas = citasVisibles();
-  avisoSinTurno([]);
   ajustarHoras(Array.from({ length: 7 }, (_, i) => sumarDias(rango()[0], i)), citas);
   const [desde] = rango();
   const alto = (HORA_FIN - HORA_INICIO) * PX_HORA;
@@ -840,7 +819,6 @@ function pintarSemana() {
 
 function pintarMes() {
   const rejilla = $("#agenda");
-  avisoSinTurno([]);
   const citas = citasVisibles();
   const [desde, hasta] = rango();
   const mes = fechaDe(estado.dia).getMonth();
