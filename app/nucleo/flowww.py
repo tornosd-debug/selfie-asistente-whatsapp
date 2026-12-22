@@ -36,7 +36,7 @@ from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.orm import Session
 
 from .api import Quien, nucleo_actual, quien, sesion, solo_admin
-from .duplicados import EMAIL_COMUN_DESDE, _email, _telefono, comparar, emails_comunes
+from .duplicados import EMAIL_COMUN_DESDE, _email, _telefono, comparar, emails_comunes, principal_de
 from .modelos import (Categoria, Clienta, FacturacionFamilia, FacturacionMensual, FlowwwClienta, FlowwwEquivalencia,
                       FlowwwLinea, FlowwwPago, LineaVenta, Profesional, Servicio, Sincronizacion, Venta, ahora)
 from .nucleo import Nucleo
@@ -233,7 +233,11 @@ def emparejar(s: Session, manuales: dict | None = None) -> dict:
     for f in flowww:
         if f.id_flowww in manuales:
             estado, motivo, clienta_id, por, cuando = manuales[f.id_flowww]
-            if clienta_id is None or s.get(Clienta, clienta_id) is not None:
+            destino = s.get(Clienta, clienta_id) if clienta_id is not None else None
+            if destino is not None and destino.unida_a_id is not None:  # la ficha se unió a otra: va a la principal
+                destino = principal_de(s, destino)
+                clienta_id = destino.id if destino is not None else None
+            if clienta_id is None or destino is not None:
                 f.estado, f.motivo, f.clienta_id, f.manual = estado, motivo, clienta_id, True
                 f.revisada_por, f.revisada_en = por, cuando
                 cuenta[estado] += 1

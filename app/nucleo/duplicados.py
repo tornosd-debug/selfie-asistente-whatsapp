@@ -25,9 +25,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from .sync import normalizar_movil
 from .api import Quien, quien, sesion, permiso
 from .activas import solo_activas, ultima_visita
-from .modelos import (AccesoDatos, BonoVendido, Cita, Clienta, Conversacion, EsperaAgenda, FirmaConsentimiento,
+from .modelos import (AccesoDatos, FlowwwClienta, PagoRedsys, CorreoQuitado, BonoVendido, Cita, Clienta, Conversacion, EsperaAgenda, FirmaConsentimiento,
                       Llamada, ParejaRevisada, ResenaPedida, SolicitudFirma, Tarea, UnionClienta, Venta,
                       VinculoClienta, ahora)
 
@@ -35,10 +36,12 @@ router = APIRouter(prefix="/api/v1", tags=["duplicados"])
 
 # Tablas con clienta_id que pasan a la ficha principal al unir
 TABLAS = (Cita, Conversacion, Llamada, Tarea, Venta, BonoVendido, EsperaAgenda, ResenaPedida, SolicitudFirma,
-          FirmaConsentimiento, AccesoDatos)
+          FirmaConsentimiento, AccesoDatos, PagoRedsys, CorreoQuitado)
 # Datos de la ficha principal que se rellenan si están vacíos (nunca se pisa lo que ya tiene)
 CAMPOS_RELLENABLES = ("apellido2", "movil", "movil_normalizado", "fijo", "email", "fecha_nacimiento", "codigo",
                       "dni_cifrado", "informacion_clinica_cifrada", "condiciones_cifradas")
+# Datos que se pueden editar al unir (la persona decide qué queda en la ficha final)
+CAMPOS_EDITABLES = ("nombre", "apellido1", "apellido2", "movil", "fijo", "email", "fecha_nacimiento")
 # Cifras que se suman o se adelantan
 CAMPOS_FECHA = ("fecha_nacimiento",)
 EMAIL_COMUN_DESDE = 4  # un email en 4 fichas o más es de la tienda o un error: no cuenta como coincidencia
@@ -294,7 +297,8 @@ def mapa_koibox(s: Session) -> dict[int, int]:
     return {k: raiz(cid) for k, cid, _ in filas}
 
 
-def unir(s: Session, principal_id: int, absorbida_id: int, por: str, motivo: str = "") -> UnionClienta:
+def unir(s: Session, principal_id: int, absorbida_id: int, por: str, motivo: str = "",
+         datos: dict | None = None) -> UnionClienta:
     if principal_id == absorbida_id:
         raise HTTPException(400, "Elige dos fichas distintas")
     p, a = s.get(Clienta, principal_id), s.get(Clienta, absorbida_id)
@@ -309,6 +313,17 @@ def unir(s: Session, principal_id: int, absorbida_id: int, por: str, motivo: str
         if ids:
             s.query(modelo).filter(modelo.id.in_(ids)).update({"clienta_id": p.id}, synchronize_session=False)
             movidos[modelo.__tablename__] = ids
+
+    # Clientas del histórico de Flowww enlazadas a la absorbida (sus ventas de Flowww ya van en Venta): pasan a la
+    # principal, o al rehacer las ventas de Flowww volverían a la ficha oculta
+    flowww = {"clienta": list(s.scalars(select(FlowwwClienta.id_flowww).where(FlowwwClienta.clienta_id == a.id))),
+              "candidata": list(s.scalars(select(FlowwwClienta.id_flowww).where(FlowwwClienta.candidata_id == a.id)))}
+    if flowww["clienta"]:
+        s.query(FlowwwClienta).filter(FlowwwClienta.id_flowww.in_(flowww["clienta"])) \
+            .update({"clienta_id": p.id}, synchronize_session=False)
+    if flowww["candidata"]:
+        s.query(FlowwwClienta).filter(FlowwwClienta.id_flowww.in_(flowww["candidata"])) \
+            .update({"candidata_id": p.id}, synchronize_session=False)
 
     # Vínculos: los que unían las dos fichas desaparecen (se guardan para deshacer); el resto pasa a la principal
     vinculos_borrados, vinculos_movidos = [], []
@@ -343,6 +358,20 @@ def unir(s: Session, principal_id: int, absorbida_id: int, por: str, motivo: str
         else:
             antes.setdefault("notas", p.notas)
             p.notas = ((p.notas or "").rstrip() + f"\nTeléfono secundario (ficha unida): {otro}").strip()
+    # Datos que la persona editó antes de confirmar: mandan sobre lo que propone la regla
+    for campo, valor in (datos or {}).items():
+        if campo not in CAMPOS_EDITABLES:
+            continue
+        if campo == "fecha_nacimiento":
+            valor = _leer_fecha(valor) if valor else None
+        else:
+            valor = (valor or "").strip()
+        if getattr(p, campo) != valor:
+            antes.setdefault(campo, _guardable(getattr(p, campo)))
+            setattr(p, campo, valor)
+            if campo == "movil":
+                antes.setdefault("movil_normalizado", p.movil_normalizado)
+                p.movil_normalizado = normalizar_movil(valor) if valor else ""
     for campo in ("total_citas_realizadas",):
         antes[campo] = getattr(p, campo)
         setattr(p, campo, (getattr(p, campo) or 0) + (getattr(a, campo) or 0))
@@ -357,7 +386,7 @@ def unir(s: Session, principal_id: int, absorbida_id: int, por: str, motivo: str
 
     originales = {c: _guardable(getattr(a, c)) for c in ("nombre", "apellido1", "apellido2", "movil", "fijo", "email",
                                                           "fecha_nacimiento", "codigo", "notas", "koibox_id")}
-    detalle = {"movidos": movidos, "antes": antes, "originales": originales, "activa_antes": a.activa,
+    detalle = {"movidos": movidos, "flowww": flowww, "antes": antes, "originales": originales, "activa_antes": a.activa,
                "vinculos_borrados": vinculos_borrados, "vinculos_movidos": vinculos_movidos}
     a.unida_a_id, a.unida_en, a.activa = p.id, ahora(), False
     u = UnionClienta(principal_id=p.id, absorbida_id=a.id, por=por, motivo=motivo[:300],
@@ -382,6 +411,13 @@ def deshacer(s: Session, union_id: int) -> UnionClienta:
         if ids:
             s.query(modelo).filter(modelo.id.in_(ids), modelo.clienta_id == p.id) \
                 .update({"clienta_id": a.id}, synchronize_session=False)
+    fw = d.get("flowww") or {}
+    if fw.get("clienta"):
+        s.query(FlowwwClienta).filter(FlowwwClienta.id_flowww.in_(fw["clienta"]), FlowwwClienta.clienta_id == p.id) \
+            .update({"clienta_id": a.id}, synchronize_session=False)
+    if fw.get("candidata"):
+        s.query(FlowwwClienta).filter(FlowwwClienta.id_flowww.in_(fw["candidata"]), FlowwwClienta.candidata_id == p.id) \
+            .update({"candidata_id": a.id}, synchronize_session=False)
     for campo, valor in d.get("antes", {}).items():
         if campo in CAMPOS_FECHA:
             valor = _leer_fecha(valor)
@@ -412,7 +448,8 @@ def _cifras(s: Session, c: Clienta) -> dict:
 
 
 def _tarjeta(s: Session, c: Clienta) -> dict:
-    return {"id": c.id, "nombre": c.etiqueta or "(sin nombre)", "movil": c.movil, "fijo": c.fijo, "email": c.email,
+    return {"id": c.id, "nombre": c.etiqueta or "(sin nombre)", "nombre_pila": c.nombre, "apellido1": c.apellido1,
+            "apellido2": c.apellido2, "movil": c.movil, "fijo": c.fijo, "email": c.email,
             "fecha_nacimiento": c.fecha_nacimiento.isoformat() if c.fecha_nacimiento else None,
             "codigo": c.codigo, "alta": c.fecha_alta[:10] if c.fecha_alta else None,
             "ultima_cita": c.fecha_ultima_cita[:10] if c.fecha_ultima_cita else None,
@@ -448,11 +485,22 @@ class Union(BaseModel):
     principal_id: int
     absorbida_id: int
     motivo: str = Field("", max_length=300)
+    datos: dict[str, str | None] | None = None  # valores finales editados (ver CAMPOS_EDITABLES)
 
 
 @router.post("/duplicados/unir", status_code=201, dependencies=[Depends(permiso("duplicados"))])
 def unir_fichas(datos: Union, s: Session = Depends(sesion), q: Quien = Depends(quien)) -> dict:
-    u = unir(s, datos.principal_id, datos.absorbida_id, q.nombre, datos.motivo)
+    d = datos.datos or {}
+    if d.get("email") and "@" not in d["email"]:
+        raise HTTPException(400, "El correo no es válido")
+    if d.get("fecha_nacimiento"):
+        try:
+            date.fromisoformat(d["fecha_nacimiento"])
+        except ValueError:
+            raise HTTPException(400, "La fecha de nacimiento no es válida")
+    if "nombre" in d and not (d["nombre"] or "").strip():
+        raise HTTPException(400, "El nombre no puede quedar vacío")
+    u = unir(s, datos.principal_id, datos.absorbida_id, q.nombre, datos.motivo, d)
     s.commit()
     return {"union_id": u.id, "principal_id": u.principal_id, "absorbida_id": u.absorbida_id}
 
