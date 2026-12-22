@@ -30,6 +30,9 @@
     log.appendChild(d); log.scrollTop = log.scrollHeight;
   }
   function abrir() {
+    // Si estaba paseando, el chat se abre donde está ella
+    var m = window.OliviaMascota && OliviaMascota.actual;
+    if (m && m.anclar) { var d = m.anclar(), r = raiz.getBoundingClientRect(); colocar(r.left + d[0], r.top + d[1]); }
     abierto = true; panel.hidden = false; globo.hidden = true; raiz.classList.add("abierto");
     if (!log.children.length) { pintar("olivia", "¡Hola! Soy OlivIA 👋 Te cuento precios, horarios y tratamientos. ¿Qué necesitas?"); enlaces(); }
     setTimeout(function () { campo.focus(); }, 50);
