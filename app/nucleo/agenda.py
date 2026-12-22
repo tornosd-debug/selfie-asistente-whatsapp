@@ -6,7 +6,7 @@ y las notas son de OlivIA (no se escriben en Koibox).
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
@@ -59,6 +59,58 @@ def ingresos(desde: date, hasta: date | None = None, _: Quien = Depends(permiso(
             continue
         pendientes += _importe(c)
     return {"realizados": float(realizados), "pendientes": float(pendientes)}
+
+
+# --- Objetivos del día y del mes (agenda) ------------------------------------------------------
+
+def dias_de_trabajo(s: Session, mes: str) -> list[date]:
+    """Días del mes en que el centro abre: sin domingos ni días cerrados (festivos)."""
+    from .horarios import dia_del_centro
+    from .informe_personal import rango
+    d, fin = rango(mes)
+    dias = []
+    while d <= fin:
+        if d.weekday() != 6 and not dia_del_centro(s, d).cerrado:
+            dias.append(d)
+        d = d + timedelta(days=1)
+    return dias
+
+
+@router.get("/agenda/objetivos")
+def objetivos(fecha: date, q: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
+    """Objetivo diario y mensual del centro (solo con permiso de cifras) y de la usuaria que está en la app.
+    El diario es el del mes repartido entre los días que abre el centro; se mide sobre lo vendido (con IVA)."""
+    from .informe_personal import resumen_mes, resumen_rango, ventas
+    from .modelos import NominaMes, Usuaria
+    from .permisos import areas_de
+    mes = f"{fecha.year}-{fecha.month:02d}"
+    dias = dias_de_trabajo(s, mes)
+    n_dias = len(dias) or 1
+    cero = Decimal(0)
+    hoy_resumen = resumen_rango(s, fecha, fecha)
+    mes_resumen = resumen_mes(s, mes)
+
+    def tramo(objetivo: Decimal | None, dia: Decimal, mes_: Decimal) -> dict:
+        obj = Decimal(objetivo) if objetivo else None
+        return {"objetivo_mes": float(obj) if obj else None, "objetivo_dia": round(float(obj) / n_dias, 2) if obj else None,
+                "vendido_dia": float(dia), "vendido_mes": float(mes_)}
+
+    nominas = list(s.scalars(select(NominaMes).where(NominaMes.mes == mes)))
+    salida: dict = {"fecha": fecha.isoformat(), "mes": mes, "dias_mes": len(dias), "centro": None, "personal": None}
+    if q.rol == "admin" or "cifras" in areas_de(q.rol):
+        obj = next((x.objetivo_centro for x in nominas if x.objetivo_centro), None)
+        salida["centro"] = tramo(obj, sum((ventas(x) for x in hoy_resumen.values()), cero),
+                                 sum((ventas(x) for x in mes_resumen.values()), cero))
+    pid = None
+    if q.usuaria_id:
+        u = s.get(Usuaria, q.usuaria_id)
+        pid = u.profesional_id if u else None
+    if pid:
+        prof = s.get(Profesional, pid)
+        obj = next((x.objetivo_individual for x in nominas if x.profesional_id == pid and x.objetivo_individual), None)
+        salida["personal"] = {"nombre": prof.nombre if prof else q.nombre,
+                              **tramo(obj, ventas(hoy_resumen.get(pid)), ventas(mes_resumen.get(pid)))}
+    return salida
 
 
 # --- Clientas en el centro: citas de hoy en curso ------------------------------------------------
