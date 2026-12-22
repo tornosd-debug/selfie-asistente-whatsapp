@@ -1076,37 +1076,6 @@ $("#flowww-revision").addEventListener("click", async (e) => {
     pintarFlowww();
   } catch (err) { alert(err.message); b.disabled = false; }
 });
-$("#form-importar-flowww").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const salida = $(".resultado", e.target);
-  const boton = $("button", e.target);
-  boton.disabled = true;
-  salida.textContent = "Subiendo el paquete…";
-  try {
-    const r = await fetch(`${API}/importar/flowww`, { method: "POST", body: new FormData(e.target),
-      headers: { Authorization: `Bearer ${localStorage.getItem("pase")}` } });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : `Error ${r.status}`);
-    salida.textContent = "Subido. Importando…";
-    for (;;) {
-      await new Promise((ok) => setTimeout(ok, 3000));
-      const lista = await api("/importar/flowww");
-      const u = lista[0];
-      if (u && u.fin) {
-        salida.innerHTML = u.error ? `<span class="error">Falló: ${esc(u.error)}</span>`
-          : `<b>Hecho.</b> ${Object.entries(u.resumen).map(([k, v]) => `${esc(k.replaceAll("_", " "))}: ${Number(v).toLocaleString("es-ES")}`).join(" · ")}`;
-        break;
-      }
-    }
-    e.target.reset();
-    pintarFlowww();
-  } catch (err) {
-    salida.innerHTML = `<span class="error">${esc(err.message)}</span>`;
-  } finally {
-    boton.disabled = false;
-  }
-});
-
 $("#form-usuaria").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = new FormData(e.target);
