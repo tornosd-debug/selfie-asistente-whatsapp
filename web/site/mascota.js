@@ -88,11 +88,11 @@
     ir.x = 0; ir.y = 0;
     var BASE = o.modo === "app" ? "scaleX(-1)" : ""; giro.style.transform = BASE;
     function caja() { var r = host.getBoundingClientRect(); return home || { left: r.left, top: r.top, w: r.width, h: r.height }; }
-    function destino(todo) { // desplazamiento a un punto cualquiera de la pantalla (todo) o a la franja de abajo
-      var b = caja(), w = b.w, h = b.h, x, y;
-      x = rnd(8, Math.max(9, innerWidth - w - 8));
-      y = todo ? rnd(8, Math.max(9, innerHeight - h - 8)) : rnd(Math.max(8, innerHeight * 0.55), Math.max(9, innerHeight - h - 8));
-      return [x - b.left, y - b.top];
+    function suelo() { var b = caja(); return innerHeight - b.h - 2 - b.top; } // dy para que pise el borde inferior de la pantalla
+    function asomo() { var b = caja(); return innerHeight - b.top - b.h * 0.3; } // dy para que solo se vea un poco de la cabeza sobre el borde
+    function destino() { // punto de la línea de abajo: nunca sube
+      var b = caja();
+      return [rnd(8, Math.max(9, innerWidth - b.w - 8)) - b.left, suelo()];
     }
     // Desplazamiento: vídeo de ella corriendo (el sentido lo da giro); sin vídeo, salta un poco
     function corre(ms) { if (!clip("corriendo", ms, true)) anda(ms); }
@@ -178,16 +178,24 @@
 
     // Patrulla por la línea de abajo (solo web): anda a un lado y otro, parándose de vez en cuando
     function anda2(ms) { if (!clip("andando", ms, true)) anda(ms); }
+    function descansa(ms) { // espera abajo: solo asoma un poco la cabeza por el borde inferior
+      if (o.modo === "web") { giro.style.transform = BASE; ir(ir.x, asomo(), ms, false); }
+    }
     function patrulla(espera) {
       clearTimeout(tPaseo);
       tPaseo = setTimeout(function () {
         if (jugando || document.hidden || (o.ocupada && o.ocupada()) || o.modo !== "web") { patrulla(3000); return; }
-        var b = caja(), min = 8 - b.left, max = innerWidth - b.w - 8 - b.left;
+        var b = caja(), min = 8 - b.left, max = innerWidth - b.w - 8 - b.left, y = suelo();
         var tx = rnd(min, max);
         if (Math.abs(tx - ir.x) < 220) tx = ir.x > (min + max) / 2 ? min : max;
         var ms = Math.abs(tx - ir.x) / 0.07; // unos 70 px por segundo
-        ir(tx, 0, ms, true, true); anda2(ms);
-        patrulla(ms + rnd(2500, 7000)); // llega, descansa un rato y sigue
+        ir(ir.x, y, 700, false); // sube desde el borde hasta la línea de abajo
+        setTimeout(function () {
+          if (jugando || (o.ocupada && o.ocupada())) return;
+          ir(tx, y, ms, true, true); anda2(ms);
+          setTimeout(function () { if (!jugando && !(o.ocupada && o.ocupada())) descansa(700); }, ms + 300);
+        }, 750);
+        patrulla(ms + 1800 + rnd(9000, 20000)); // vuelve a su sitio y espera un buen rato
       }, espera);
     }
 
@@ -215,7 +223,7 @@
       jugando = false; clearTimeout(tJuego); quitaDicho(); sinClip(); quitaColumpio(); quitaAsoma();
       mov.classList.remove("ms-anda", "ms-salto", "ms-gira");
       if (ancla) ancla.classList.remove(o.claseJuego || "ms-jugando");
-      home = null; giro.style.transform = BASE; ir(0, 0, 500, false); pose("reposo");
+      home = null; giro.style.transform = BASE; pose("reposo"); if (o.modo === "web") descansa(500); else ir(0, 0, 500, false);
     }
     function actividad() {
       ultima = Date.now();
@@ -239,7 +247,7 @@
     }
 
     pose("reposo"); adorno();
-    if (!reducir && o.modo === "web") patrulla(rnd(1500, 4000));
+    if (!reducir && o.modo === "web") { setTimeout(function () { ir(0, asomo(), 0, false); }, 0); addEventListener("resize", function () { if (!jugando && !(o.ocupada && o.ocupada())) ir(ir.x, ir.y > suelo() + 5 ? asomo() : suelo(), 0, false); }); patrulla(rnd(6000, 10000)); }
     var api = { anclar: function () { var d = [ir.x, ir.y]; ir(0, 0, 0, false); sinClip(); return d; }, asoma: asoma, quitaAsoma: quitaAsoma, pose: pose, adorno: adorno, habla: habla, parar: parar, clip: clip, columpio: columpio, quitaColumpio: quitaColumpio, jugar: jugar, jugando: function () { return jugando; } };
     window.OliviaMascota.actual = api;
     return api;
