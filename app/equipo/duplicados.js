@@ -102,7 +102,7 @@ function tarjetaDuplicado(p) {
     ${p.parentesco ? `<p class="dup-parentesco">Sugerencia: <strong>${esc(p.parentesco.texto)}</strong> (${esc(p.parentesco.pistas.join(", "))}). Solo una pista: confírmalo tú.</p>` : ""}
     <div class="dup-ia" hidden></div>
     <div class="dup-acciones">
-      ${esFamilia ? "" : `<button type="button" class="dup-unir">Unir (queda la marcada)</button>`}
+      ${esFamilia ? "" : `<button type="button" class="dup-unir">Unir (queda la marcada)…</button>`}
       <button type="button" class="secundario dup-familia">Es familia…</button>
       <button type="button" class="secundario dup-no">${esFamilia ? "Ignorar" : "No es la misma"}</button>
       ${p.nivel === "dudosa" ? `<button type="button" class="secundario dup-ia-boton">Segunda opinión (IA)</button>` : ""}
@@ -119,16 +119,14 @@ function tarjetaDuplicado(p) {
     if (await ponerNoActiva(f.id, f.nombre)) { quitar(); cargarDuplicados(); }
   }));
   const unirBoton = $(".dup-unir", el);
-  if (unirBoton) unirBoton.addEventListener("click", async () => {
-    const principal = Number($(`input[name="${nombre}"]:checked`, el).value);
-    const absorbida = principal === p.a.id ? p.b.id : p.a.id;
-    const n = principal === p.a.id ? p.b : p.a;
-    if (!confirm(`Unir la ficha «${n.nombre}» en la principal.\n\nSu historial pasa a la principal y la ficha queda oculta con sus datos originales. Se puede deshacer en «Uniones hechas».`)) return;
-    try {
-      await api("/duplicados/unir", { method: "POST", body: JSON.stringify({ principal_id: principal, absorbida_id: absorbida, motivo: p.motivos.join(", ") }) });
-      quitar();
-    } catch (e) { alert(e.message); }
-  });
+  if (unirBoton) {
+    unirBoton.addEventListener("click", () => formularioUnion(el, p, nombre, quitar));
+    // Si cambia cuál es la principal con el formulario abierto, se recalcula lo propuesto
+    $$("input[type=radio]", el).forEach((r) => r.addEventListener("change", () => {
+      const caja = $(".dup-form", el);
+      if (!caja.hidden && caja.dataset.tipo === "union") { caja.hidden = true; formularioUnion(el, p, nombre, quitar); }
+    }));
+  }
   $(".dup-no", el).addEventListener("click", async () => {
     try {
       await api("/duplicados/no-es-la-misma", { method: "POST", body: JSON.stringify({ a_id: p.a.id, b_id: p.b.id }) });
@@ -148,6 +146,47 @@ function tarjetaDuplicado(p) {
     } catch (e) { caja.textContent = e.message; }
   });
   return el;
+}
+
+// Lo que propone la regla para la ficha final: la principal manda, los huecos se rellenan con la otra,
+// y un móvil distinto pasa a teléfono secundario (campo «fijo»). Todo se puede editar antes de confirmar.
+function propuestaUnion(prin, otra) {
+  const v = (x) => (x == null ? "" : String(x));
+  const d = {
+    nombre: v(prin.nombre_pila) || v(otra.nombre_pila), apellido1: v(prin.apellido1) || v(otra.apellido1),
+    apellido2: v(prin.apellido2) || v(otra.apellido2), movil: v(prin.movil) || v(otra.movil),
+    fijo: v(prin.fijo) || v(otra.fijo), email: v(prin.email) || v(otra.email),
+    fecha_nacimiento: v(prin.fecha_nacimiento) || v(otra.fecha_nacimiento),
+  };
+  const digitos = (s) => s.replace(/\D/g, "").slice(-9);
+  if (v(prin.movil) && v(otra.movil) && digitos(prin.movil) !== digitos(otra.movil) && !d.fijo) d.fijo = otra.movil;
+  return d;
+}
+
+const CAMPOS_UNION = [["nombre", "Nombre"], ["apellido1", "Primer apellido"], ["apellido2", "Segundo apellido"],
+  ["movil", "Móvil"], ["fijo", "Teléfono secundario"], ["email", "Email"], ["fecha_nacimiento", "Nacimiento"]];
+
+function formularioUnion(el, p, nombreRadio, quitar) {
+  const caja = $(".dup-form", el);
+  if (!caja.hidden && caja.dataset.tipo === "union") { caja.hidden = true; return; }
+  const principal = Number($(`input[name="${nombreRadio}"]:checked`, el).value);
+  const prin = principal === p.a.id ? p.a : p.b;
+  const otra = principal === p.a.id ? p.b : p.a;
+  const d = propuestaUnion(prin, otra);
+  caja.dataset.tipo = "union";
+  caja.innerHTML = `<p class="nota">Así quedará la ficha final de <strong>${esc(prin.nombre)}</strong> (con lo que propone la regla ya puesto).
+      Cámbialo si hace falta; el historial de la otra ficha pasa a esta y se puede deshacer en «Uniones hechas».</p>
+    ${CAMPOS_UNION.map(([k, t]) => `<label>${t} <input data-campo="${k}" ${k === "fecha_nacimiento" ? 'type="date"' : k === "email" ? 'type="email"' : ""} value="${esc(d[k])}" maxlength="200"></label>`).join("")}
+    <button type="button" class="dup-confirmar">Confirmar unión</button>`;
+  caja.hidden = false;
+  $(".dup-confirmar", caja).addEventListener("click", async () => {
+    const datos = {};
+    $$("input[data-campo]", caja).forEach((i) => { datos[i.dataset.campo] = i.value.trim(); });
+    try {
+      await api("/duplicados/unir", { method: "POST", body: JSON.stringify({ principal_id: prin.id, absorbida_id: otra.id, motivo: p.motivos.join(", "), datos }) });
+      quitar();
+    } catch (e) { alert(e.message); }
+  });
 }
 
 async function cargarDuplicadosSiVacio() {
