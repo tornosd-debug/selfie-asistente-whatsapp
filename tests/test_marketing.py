@@ -212,3 +212,17 @@ def test_calendario_por_anio(cliente_api):
     d = c.get(f"/api/v1/marketing/campanas?anio={HOY.year + 1}", headers=ADMIN).json()
     assert d["anio"] == HOY.year + 1 and d["mes"] == f"{HOY.year + 1}-01"
     assert all(x["inicio"] <= f"{HOY.year + 1}-12-31" and x["fin"] >= f"{HOY.year + 1}-01-01" for x in d["campanas"])
+
+
+def test_calendario_fondos_guardar_y_publico(cliente_api):
+    _, n, c = cliente_api
+    crear(c)
+    assert c.get("/api/v1/publico/temporadas").json() == {}
+    r = c.put("/api/v1/marketing/temporadas", headers=ADMIN, json={
+        "feria": {"activa": False, "2027": ["2027-04-05", "2027-04-18"]}, "inventada": {"activa": False}})
+    assert r.status_code == 200 and r.json() == {"feria": {"activa": False, "2027": ["2027-04-05", "2027-04-18"]}}
+    assert c.get("/api/v1/publico/temporadas").json() == r.json()
+    assert c.put("/api/v1/marketing/temporadas", headers=ADMIN, json={"navidad": {"2026": ["2026-12-10", "2026-12-01"]}}).status_code == 400
+    assert c.put("/api/v1/marketing/temporadas", headers=ADMIN, json={"navidad": {"2026": ["no", "fecha"]}}).status_code == 400
+    assert c.put("/api/v1/marketing/temporadas", headers=ADMIN, json={}).json() == {}
+    assert c.get("/api/v1/publico/temporadas").json() == {}
