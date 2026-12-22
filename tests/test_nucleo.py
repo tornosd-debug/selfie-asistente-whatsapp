@@ -446,3 +446,25 @@ def test_ficha_de_instagram_no_crea_chat_de_whatsapp(entorno):
     with n.sesiones() as s:
         canales = [(c.canal, c.contacto) for c in s.scalars(select(Conversacion))]
     assert canales == [("instagram", "17841400000000001")]
+
+
+def test_instagram_se_une_a_la_ficha_por_el_movil_que_dice(entorno):
+    _, n = entorno
+    with n.sesiones() as s:
+        s.add_all([Clienta(koibox_id=1, nombre="Ana", apellido1="Pérez", movil_normalizado="34611000000"),
+                   Clienta(koibox_id=2, nombre="Luz", movil_normalizado="34622000000"),
+                   Clienta(koibox_id=3, nombre="Eva", movil_normalizado="34622000000")])
+        s.commit()
+    n.registrar_whatsapp(telefono="ig:111", sentido="entrante", autor="clienta", texto="hola", nombre="ana_ig")
+    n.registrar_whatsapp(telefono="ig:222", sentido="entrante", autor="clienta", texto="hola")
+    n.registrar_whatsapp(telefono="ig:333", sentido="entrante", autor="clienta", texto="hola")
+    assert n.vincular_instagram_por_movil("ig:111", "611 00 00 00") is True      # una ficha: se une
+    assert n.vincular_instagram_por_movil("ig:222", "622000000") is False        # varias: no se adivina
+    assert n.vincular_instagram_por_movil("ig:333", "699999999") is False        # ninguna
+    assert n.vincular_instagram_por_movil("34611000000", "611000000") is False   # WhatsApp: no aplica
+    with n.sesiones() as s:
+        convs = {c.contacto: c for c in s.scalars(select(Conversacion))}
+        assert convs["111"].clienta_id is not None and convs["111"].clienta_confirmada is False
+        assert convs["222"].clienta_id is None and convs["333"].clienta_id is None
+        avisos = [m.texto for m in s.scalars(select(Mensaje).where(Mensaje.autor == "sistema"))]
+    assert len(avisos) == 3 and "no está verificado" in avisos[0]

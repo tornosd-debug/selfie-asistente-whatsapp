@@ -336,9 +336,12 @@ async function pintarFichaChat(c) {
         <select class="elegir-ficha"><option value="">${f.clienta_id ? "Volver a no saberlo" : "Sin elegir (OlivIA se lo pregunta)"}</option>${opciones}</select></label>`;
   } else if (f.confirmada) {
     caja.innerHTML = `<p class="nota">Ficha elegida a mano. <button class="enlace quitar-ficha">Quitar</button></p>`;
+  } else if (c.canal === "instagram" && f.clienta_id) {
+    caja.innerHTML = `<p class="nota">Unida por el móvil que dio por Instagram (sin verificar). <button class="enlace confirmar-ficha">Es ella</button> · <button class="enlace quitar-ficha">Quitar</button></p>`;
+    $(".confirmar-ficha", caja)?.addEventListener("click", () => unir(f.clienta_id));
   } else if (!f.clienta_id) {
     caja.innerHTML = `<h3>${esc(c.nombre || "+" + c.contacto)}</h3>
-      <p class="nota">Este número no está en ninguna ficha. Si es un cliente que escribe desde otro número, únela a su ficha:</p>
+      <p class="nota">${c.canal === "instagram" ? "Este chat de Instagram no está unido a ninguna ficha. Si es clienta del centro, búscala y únela:" : "Este número no está en ninguna ficha. Si es un cliente que escribe desde otro número, únela a su ficha:"}</p>
       <input class="buscar-ficha" placeholder="Nombre, apellido, móvil o email" autocomplete="off"><ul class="resultados opciones-ficha"></ul>`;
   } else {
     caja.innerHTML = "";
@@ -386,7 +389,7 @@ async function cargarMensajes(id, silencioso = false) {
     const d = m.creado.slice(0, 10);
     const separador = d !== dia ? `<div class="dia-separador">${fechaLarga(d)}</div>` : "";
     dia = d;
-    const autor = m.sentido === "entrante" ? "" : m.autor === "asistente" ? "OlivIA" : (m.usuaria || "Equipo");
+    const autor = m.sentido === "entrante" ? "" : m.autor === "asistente" ? "OlivIA" : m.autor === "sistema" ? "Aviso" : (m.usuaria || "Equipo");
     return `${separador}<div class="mensaje ${m.sentido} ${m.autor}"><span class="texto">${esc(m.texto)}</span><span class="pie">${autor ? esc(autor) + " · " : ""}${new Date(m.creado).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</span></div>`;
   }).join("");
   const ultimaEntrante = [...mensajes].reverse().find((m) => m.sentido === "entrante");

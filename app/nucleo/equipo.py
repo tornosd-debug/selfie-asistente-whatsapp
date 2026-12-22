@@ -397,7 +397,10 @@ def elegir_clienta(conversacion_id: int, datos: EleccionFicha, q: Quien = Depend
         raise HTTPException(404, "No existe")
     if datos.clienta_id is None:
         v.clienta_confirmada = False
-        enlazar_clienta(s, v)
+        if v.canal == "instagram":
+            v.clienta_id = None  # no hay móvil con el que volver a enlazar solo
+        else:
+            enlazar_clienta(s, v)
     else:
         c = s.get(Clienta, datos.clienta_id)
         if c is None:
