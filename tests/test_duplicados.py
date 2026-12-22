@@ -238,3 +238,24 @@ def test_unir_mueve_tambien_las_clientas_de_flowww_y_se_deshace(cliente_api):
     c.post(f"/api/v1/duplicados/uniones/{r.json()['union_id']}/deshacer", headers=ADMIN)
     with n.sesiones() as s:
         assert s.get(FlowwwClienta, 900).clienta_id == b
+
+
+def test_unir_con_datos_editados_y_se_deshace(cliente_api):
+    _, n, c = cliente_api
+    reciente = date.today().isoformat()
+    a, b = _fichas(n, dict(nombre="Eva", apellido1="Ruiz", email="e@x.es", movil="600111222", fecha_ultima_cita=reciente),
+                   dict(nombre="Eva", apellido1="Ruiz", email="e@x.es", fecha_nacimiento=date(1990, 1, 2),
+                        fecha_ultima_cita="2025-01-01"))
+    r = c.post("/api/v1/duplicados/unir", headers=ADMIN, json={"principal_id": a, "absorbida_id": b, "datos": {
+        "nombre": "Evita", "apellido2": "Lara", "movil": "655000111", "email": "nuevo@x.es", "fecha_nacimiento": "1991-03-04"}})
+    assert r.status_code == 201, r.text
+    with n.sesiones() as s:
+        f = s.get(Clienta, a)
+        assert (f.nombre, f.apellido2, f.movil, f.email, f.fecha_nacimiento) == ("Evita", "Lara", "655000111", "nuevo@x.es", date(1991, 3, 4))
+        assert f.movil_normalizado.endswith("655000111")
+    assert c.post(f"/api/v1/duplicados/uniones/{r.json()['union_id']}/deshacer", headers=ADMIN).status_code == 200
+    with n.sesiones() as s:
+        f = s.get(Clienta, a)
+        assert (f.nombre, f.apellido2, f.movil, f.email, f.fecha_nacimiento) == ("Eva", "", "600111222", "e@x.es", None)
+    assert c.post("/api/v1/duplicados/unir", headers=ADMIN, json={"principal_id": a, "absorbida_id": b,
+                                                                  "datos": {"email": "sin-arroba"}}).status_code == 400
