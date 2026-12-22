@@ -119,7 +119,7 @@ def pagina(ruta, titulo, desc, cuerpo, schema="", indexar=True):
 <div><p class="fh">Contacto</p><ul><li><a href="tel:{TEL}">{TEL_HUMANO}</a></li><li><a href="{wa('Hola, quería información')}">WhatsApp {TEL_HUMANO}</a></li><li><a href="mailto:correo@selfie-beauty.com">correo@selfie-beauty.com</a></li><li>C/ Luis Montoto 24, 41018 Sevilla</li><li>L–V 10:00–20:30 · S 9:00–14:30</li></ul></div>
 </div><p class="small legal-line">© 2026 Espacios Nervión S.L. · <a href="/aviso-legal/">Aviso legal</a> · <a href="/privacidad/">Privacidad</a> · <a href="/cookies/">Cookies</a> · <a href="{IG}">Instagram</a> · <a href="{FB}">Facebook</a></p></div></footer>
 <a class="btn wa wafab" href="{wa('Hola, quería información')}" aria-label="Escríbenos por WhatsApp"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.6-1.3a.4.4 0 0 0 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.7a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3Z"/></svg>WhatsApp</a>
-<script src="/app.js" defer></script></body></html>"""
+<script src="/app.js" defer></script><script src="/temporada.js" defer></script></body></html>"""
     ruta_fich = SALIDA / ruta.lstrip("/") / "index.html" if ruta != "/404.html" else SALIDA / "404.html"
     ruta_fich.parent.mkdir(parents=True, exist_ok=True)
     ruta_fich.write_text(html, encoding="utf-8")
@@ -298,7 +298,7 @@ def legales():
 
 
 def tecnicos():
-    for f in ("style.css", "app.js", "og.png"):
+    for f in ("style.css", "app.js", "og.png", "temporada.js"):
         shutil.copy(AQUI / "assets" / f, SALIDA / f)
     shutil.copytree(AQUI / "assets" / "marca", SALIDA / "marca")
     rutas = ["/", "/tratamientos/", "/tecnologia/", "/nutricion/", "/tarifas/", "/tarjeta-regalo/", "/centro/", "/privacidad/", "/aviso-legal/", "/cookies/"] + [f"/tratamientos/{s}/" for s in SLUG.values()]
