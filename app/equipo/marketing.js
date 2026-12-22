@@ -679,17 +679,20 @@ async function mkFondos(caja, anio = new Date().getFullYear()) {
         ${vigente === v.id ? `<span class="mk-estado mk-listo">Ahora</span>` : ""}</td>
       <td><input type="date" class="fd-desde" value="${v.desde}"></td>
       <td><input type="date" class="fd-hasta" value="${v.hasta}"></td>
-      <td class="nota">${cambiada ? "Cambiada" : "Automática"}</td></tr>`;
+      <td class="nota">${cambiada ? "Cambiada" : "Automática"}</td>
+      <td><button type="button" class="secundario fd-ver ${T.viendo() === v.id ? "activa" : ""}" data-ver="${v.id}">${T.viendo() === v.id ? "Viendo" : "Ver"}</button></td></tr>`;
   }).join("");
   caja.innerHTML = `<div class="tarjeta fd-tarjeta">
     <h3>Fondos y adornos de temporada · ${anio}</h3>
-    <p class="nota">Cambian solos por fechas en esta app, en las reservas y en la web. Semana Santa, Feria y Rocío se calculan cada año. Cambia las fechas de ${anio} o apaga una temporada. Cada persona puede apagar el adorno en su dispositivo con el botón «Adorno» de la barra.</p>
+    <p class="nota">Cambian solos por fechas en esta app, en las reservas y en la web. Semana Santa, Feria y Rocío se calculan cada año. Cambia las fechas de ${anio} o apaga una temporada. «Ver» prueba una temporada en este dispositivo (nieve, luces y la mascota); se quita con «Dejar de ver» o al recargar. Cada persona puede apagar el adorno en su dispositivo con el botón «Adorno» de la barra.</p>
     <p><button class="secundario" id="fd-ant">‹ ${anio - 1}</button> <button class="secundario" id="fd-sig">${anio + 1} ›</button></p>
-    <table class="fd-tabla"><thead><tr><th>Temporada</th><th>Desde</th><th>Hasta</th><th></th></tr></thead><tbody>${filas}</tbody></table>
-    <p><button id="fd-guardar">Guardar</button> <button class="secundario" id="fd-restablecer">Volver a las fechas automáticas</button> <span class="nota" id="fd-msg"></span></p>
+    <table class="fd-tabla"><thead><tr><th>Temporada</th><th>Desde</th><th>Hasta</th><th></th><th>Probar</th></tr></thead><tbody>${filas}</tbody></table>
+    <p><button id="fd-guardar">Guardar</button> <button class="secundario" id="fd-restablecer">Volver a las fechas automáticas</button> <button class="secundario" id="fd-dejar" ${T.viendo() ? "" : "hidden"}>Dejar de ver</button> <span class="nota" id="fd-msg"></span></p>
   </div>`;
   $("#fd-ant", caja).addEventListener("click", () => mkFondos(caja, anio - 1));
   $("#fd-sig", caja).addEventListener("click", () => mkFondos(caja, anio + 1));
+  $$(".fd-ver", caja).forEach((b) => b.addEventListener("click", () => { T.ver(b.dataset.ver); mkFondos(caja, anio); }));
+  $("#fd-dejar", caja).addEventListener("click", () => { T.ver(""); mkFondos(caja, anio); });
   const guardar = async (nuevo) => {
     try {
       const g = await api("/marketing/temporadas", { method: "PUT", body: JSON.stringify(nuevo) });

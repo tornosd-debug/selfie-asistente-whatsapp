@@ -88,9 +88,10 @@
   else if (param) { param = ALIAS[param] || param; if (TEMAS[param]) guardar("forzar:" + param); }
 
   try { ov = JSON.parse(localStorage.getItem(CACHE) || "{}") || {}; } catch (e) { ov = {}; }
-  var apagada = guardado() === "off", css = false, nodos = [], actual = "";
+  var apagada = guardado() === "off", css = false, nodos = [], actual = "", vista = ""; // vista: previsualización en memoria (no se guarda)
 
   function activa() {
+    if (vista) return vista;
     var g = guardado();
     if (g.indexOf("forzar:") === 0) return g.slice(7);
     return vigente(new Date());
@@ -143,7 +144,7 @@
     if (!t || !document.body) return;
     if (!css) { var st = document.createElement("style"); st.textContent = ESTILO; document.head.appendChild(st); css = true; }
     document.documentElement.style.setProperty("--tp-adorno", t.adorno || "none");
-    document.body.classList.toggle("tp-off", apagada);
+    document.body.classList.toggle("tp-off", apagada && !vista);
 
     var bg = nodo("div", "tp-fondo"); bg.style.background = t.fondo; document.body.appendChild(bg);
 
@@ -222,7 +223,11 @@
   window.OliviaTemporadas = {
     ventanas: ventanas, vigente: vigente,
     // Tema activo ahora mismo (para la mascota): {id, icono, sim, col} o null si no hay o está apagado en este dispositivo
-    tema: function () { var t = TEMAS[actual]; return !t || apagada ? null : { id: actual, icono: t.icono, sim: t.sim, col: t.col }; },
+    tema: function () { var t = TEMAS[actual]; return !t || (apagada && !vista) ? null : { id: actual, icono: t.icono, sim: t.sim, col: t.col }; },
+    // Previsualiza una temporada en este dispositivo (sin guardar; se quita al recargar). ver("") la quita.
+    ver: function (id) { vista = id && TEMAS[id] ? id : ""; montar(); return vista; },
+    viendo: function () { return vista; },
+    temas: function () { return Object.keys(TEMAS); },
     cambios: function () { return JSON.parse(JSON.stringify(ov)); },
     fijar: function (c) { ov = c || {}; try { localStorage.setItem(CACHE, JSON.stringify(ov)); } catch (e) {} montar(); }
   };
