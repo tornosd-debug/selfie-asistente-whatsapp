@@ -100,8 +100,6 @@ $("#ag-buscar").addEventListener("input", (e) => {
   clearTimeout(esperaBuscarAg);
   esperaBuscarAg = setTimeout(() => { ag.buscar = e.target.value.trim().toLowerCase(); pintarAgenda(); }, 150);
 });
-$("#ag-imprimir").addEventListener("click", () => window.print());
-$("#ag-exportar").addEventListener("click", exportarCitas);
 $$("[data-ag-pestana]").forEach((b) => b.addEventListener("click", () => abrirPestanaAgenda(b.dataset.agPestana)));
 document.addEventListener("click", (e) => { const d = $("#ag-secciones"); if (d?.open && !d.contains(e.target)) d.open = false; });
 
@@ -909,23 +907,6 @@ function abrirCita(id) {
 }
 
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#ag-cita").hidden) $("#ag-cerrar-cita")?.click(); });
-
-// --- Exportar las citas que se ven (archivo CSV para Excel) -------------------------------
-
-function exportarCitas() {
-  const filas = [["Fecha", "Inicio", "Fin", "Cliente", "Móvil", "Profesional", "Servicios", "Cabina o equipo", "Estado", "Importe", "Observaciones"]];
-  for (const c of citasVisibles()) {
-    filas.push([c.fecha, c.hora_inicio || "", c.hora_fin || "", c.clienta || c.titulo || "", c.clienta_movil || "", c.profesional || "",
-      c.servicios.join(", "), c.recursos.join(", "), c.estado || "", c.precio != null ? String(c.precio).replace(".", ",") : "", c.observaciones || ""]);
-  }
-  const csv = "\ufeff" + filas.map((f) => f.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(";")).join("\r\n");
-  const enlace = document.createElement("a");
-  enlace.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  const [desde, hasta] = rango();
-  enlace.download = `agenda-${desde}${hasta !== desde ? "-a-" + hasta : ""}.csv`;
-  enlace.click();
-  setTimeout(() => URL.revokeObjectURL(enlace.href), 1000);
-}
 
 // --- Pestañas: Clientes en el centro, Lista de espera, Alarmas, Notas -----------------------
 
