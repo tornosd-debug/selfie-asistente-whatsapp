@@ -24,6 +24,9 @@ const ag = {
   verSinTurno: false,      // enseñar también a las empleadas que no trabajan ese día
   soloHuecos: false,       // contador «huecos libres» pulsado: resalta los huecos y apaga las citas
 };
+// Ya no hay vistas «Mes» ni «Cabinas»: se descarta lo que quedara guardado de antes
+if (ag.modo === "mes") ag.modo = "dia";
+estado.agrupar = "profesional";
 const HUECO_MIN = 15;      // minutos: lo que sea menos no se cuenta como hueco
 
 const esAdminAg = () => tienePermiso("cifras");
