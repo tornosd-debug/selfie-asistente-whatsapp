@@ -272,3 +272,6 @@ input, select, textarea { border-radius: 12px; }
 .barra .logo { height: 34px; width: auto; }
 .acceso .logo-acceso { display: block; height: 56px; width: auto; margin: 0 auto .6rem; }
 @media (max-width: 700px) { .barra .logo { height: 26px; } }
+
+/* Avisos del sistema dentro de un chat (p. ej. «OlivIA la ha unido a la ficha…») */
+.mensaje.sistema { font-style: italic; opacity: .85; border: 1px dashed currentColor; background: transparent; }

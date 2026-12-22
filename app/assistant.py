@@ -328,6 +328,19 @@ HERRAMIENTAS = [
         },
     },
     {
+        "name": "vincular_instagram",
+        "description": "SOLO por Instagram: guarda el móvil que te dice la persona para que el equipo sepa si es "
+                       "clienta del centro (si su número está en una sola ficha, el chat se une a ella). No te "
+                       "devuelve datos de la ficha y no debes comentar si existe o no.",
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {"movil": {"type": "string", "description": "Móvil tal como lo escribió la persona"}},
+            "required": ["movil"],
+            "additionalProperties": False,
+        },
+    },
+    {
         "name": "pasar_a_persona",
         "description": "Avisa al equipo del centro para que continúe la conversación una persona.",
         "strict": True,
@@ -390,8 +403,9 @@ SILENCIO = "SILENCIO"
 NOTA_INSTAGRAM = (
     "[Esta persona te escribe por Instagram, no por WhatsApp: no tienes su teléfono ni su ficha. Contesta dudas, "
     "precios, horarios y tratamientos con normalidad y mensajes cortos, sin botones. Para reservar, cambiar o "
-    "anular una cita NO uses esas herramientas: pídele su nombre y su móvil y llama a pasar_a_persona para que "
-    "una compañera lo gestione, o invítala a reservar en la web de reservas.]"
+    "anular una cita NO uses esas herramientas: pídele su nombre y su móvil, guarda el móvil con "
+    "vincular_instagram (sin comentar si es clienta ni mencionar datos de ninguna ficha: el móvil no está verificado) "
+    "y llama a pasar_a_persona para que una compañera lo gestione, o invítala a reservar en la web de reservas.]"
 )
 
 NOTA_YA_PASADA = (
@@ -598,6 +612,11 @@ class Asistente:
             return {"ok": False, "pasada_a_recepcion": True,
                     "nota": "Por Instagram no se pueden gestionar citas: pídele nombre y móvil y dile en una frase "
                             "que una compañera se lo gestiona en cuanto pueda."}
+        if nombre == "vincular_instagram":
+            if not telefono.startswith("ig:") or self.fichas is None:
+                return {"ok": False, "nota": "Esta herramienta es solo para Instagram"}
+            self.fichas.vincular_instagram_por_movil(telefono, str(entrada["movil"]))
+            return {"ok": True, "nota": "Móvil guardado para el equipo. No digas si es clienta ni menciones su ficha."}
         if nombre == "buscar_servicios":
             return self._buscar_servicios(entrada["texto"])
         if nombre == "ver_huecos":

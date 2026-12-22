@@ -16,6 +16,7 @@ import httpx
 from sqlalchemy import select
 
 from .cifrado import Cifrador, cifrador_desde_entorno
+from .sync import normalizar_movil
 from .comunicacion import (clientas_por_telefono, confirmar_clienta, conversacion, marcar_pasada,
                            registrar_mensaje)
 from .modelos import Mensaje
@@ -276,6 +277,31 @@ class Nucleo:
                 c.fecha_nacimiento = date.fromisoformat(str(cambios["fecha_nacimiento"])[:10])
             s.commit()
         return True
+
+    def vincular_instagram_por_movil(self, clave: str, movil: str) -> bool:
+        """Una persona de Instagram dice cuál es su móvil: si ese número está en UNA sola ficha, el chat queda
+        unido a ella (sin marcarla como confirmada: el móvil no está verificado). Siempre deja un aviso en el
+        chat para el equipo. Devuelve True si quedó unido."""
+        canal, contacto = canal_de_clave(clave)
+        numero = normalizar_movil(movil)
+        if canal != "instagram" or len(numero) < 9:
+            return False
+        with self.sesiones() as s:
+            conv = conversacion(s, canal, contacto)
+            if conv.clienta_confirmada:
+                return conv.clienta_id is not None  # el equipo ya la unió a mano: no se toca
+            fichas = clientas_por_telefono(s, numero, maximo=2)
+            if len(fichas) == 1:
+                conv.clienta_id = fichas[0].id
+                aviso = (f"Dice que su móvil es +{numero} y OlivIA la ha unido a la ficha {fichas[0].etiqueta}. "
+                         "El móvil no está verificado: confírmalo antes de dar datos de la ficha.")
+            elif fichas:
+                aviso = f"Dice que su móvil es +{numero}, que está en varias fichas: elige la suya con el buscador de la derecha."
+            else:
+                aviso = f"Dice que su móvil es +{numero}, que no está en ninguna ficha (¿clienta nueva?)."
+            registrar_mensaje(s, canal=canal, contacto=contacto, sentido="saliente", autor="sistema", texto=aviso)
+            s.commit()
+            return len(fichas) == 1
 
     def elegir_ficha(self, telefono: str, koibox_id: int) -> bool:
         """La clienta ha dicho quién es: la conversación queda unida a esa ficha."""
