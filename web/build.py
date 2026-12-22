@@ -119,7 +119,7 @@ def pagina(ruta, titulo, desc, cuerpo, schema="", indexar=True):
 <div><p class="fh">Contacto</p><ul><li><a href="tel:{TEL}">{TEL_HUMANO}</a></li><li><a href="{wa('Hola, quería información')}">WhatsApp {TEL_HUMANO}</a></li><li><a href="mailto:correo@selfie-beauty.com">correo@selfie-beauty.com</a></li><li>C/ Luis Montoto 24, 41018 Sevilla</li><li>L–V 10:00–20:30 · S 9:00–14:30</li></ul></div>
 </div><p class="small legal-line">© 2026 Espacios Nervión S.L. · <a href="/aviso-legal/">Aviso legal</a> · <a href="/privacidad/">Privacidad</a> · <a href="/cookies/">Cookies</a> · <a href="{IG}">Instagram</a> · <a href="{FB}">Facebook</a></p></div></footer>
 <a class="btn wa wafab" href="{wa('Hola, quería información')}" aria-label="Escríbenos por WhatsApp"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.6-1.3a.4.4 0 0 0 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.7a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3Z"/></svg>WhatsApp</a>
-<script src="/app.js" defer></script><script src="/temporada.js" defer></script></body></html>"""
+<script src="/app.js" defer></script><script src="/temporada.js" defer></script><script src="/chat.js" defer></script></body></html>"""
     ruta_fich = SALIDA / ruta.lstrip("/") / "index.html" if ruta != "/404.html" else SALIDA / "404.html"
     ruta_fich.parent.mkdir(parents=True, exist_ok=True)
     ruta_fich.write_text(html, encoding="utf-8")
@@ -284,7 +284,7 @@ def legales():
 <p>Si reservas en la web o nos escribes por WhatsApp, usamos tu nombre, móvil y correo, el contenido de tus mensajes y los datos de tu cita. Es para responderte, reservar, cambiar o anular tu cita y enviarte la confirmación y el recordatorio. Nos basamos en que nos pides ese servicio (art. 6.1.b RGPD).</p>
 <p>En WhatsApp te atiende primero un asistente automático con inteligencia artificial. No toma decisiones sobre ti y siempre puedes pedir que te atienda una persona del equipo.</p>
 <p>Si ya eres clienta, podemos enviarte por WhatsApp o correo información de servicios parecidos a los que has usado (art. 21.2 LSSI y art. 6.1.f RGPD). Puedes darte de baja cuando quieras: avísanos o desmárcalo en Mi cuenta. Para otro tipo de ofertas te pedimos antes tu permiso. No te pedimos datos de salud por WhatsApp: si hacen falta para un tratamiento, los recogemos en el centro con tu consentimiento por escrito.</p>
-<h2>Quién nos ayuda con ellos</h2><ul class="list"><li>Meta Platforms Ireland Ltd. (WhatsApp), para enviar y recibir los mensajes.</li><li>Anthropic, el modelo de inteligencia artificial que redacta las respuestas.</li><li>Koibox, nuestro programa de agenda y fichas.</li><li>Railway Corporation, el alojamiento del asistente y de la reserva online.</li></ul>
+<h2>Quién nos ayuda con ellos</h2><ul class="list"><li>Meta Platforms Ireland Ltd. (WhatsApp), para enviar y recibir los mensajes.</li><li>Anthropic, el modelo de inteligencia artificial que redacta las respuestas, también las del chat de la web (esos mensajes no los guardamos).</li><li>Koibox, nuestro programa de agenda y fichas.</li><li>Railway Corporation, el alojamiento del asistente y de la reserva online.</li></ul>
 <p>Algunos pueden tratar datos fuera del Espacio Económico Europeo, siempre con las garantías del RGPD: el Marco de Privacidad de Datos UE-EE. UU. o las cláusulas contractuales tipo de la Comisión Europea.</p>
 <h2>Cuánto tiempo los guardamos</h2><p>Los mensajes del asistente se borran a los 90 días. Los datos de tus citas, mientras seas clienta y, después, durante los plazos que marca la ley.</p>
 <h2>Tus derechos</h2><p>Puedes pedir acceso, rectificación, supresión, oposición, limitación y portabilidad escribiendo a correo@selfie-beauty.com. Si crees que no hemos tratado bien tus datos, puedes reclamar ante la Agencia Española de Protección de Datos (<a href="https://www.aepd.es">aepd.es</a>). Los menores de 14 años necesitan la autorización de sus padres o tutores.</p>
@@ -298,8 +298,37 @@ def legales():
 <p>El mapa de la página del centro lo sirve OpenStreetMap y los botones de reservar te llevan a nuestra aplicación de reservas, que se rige por la <a href="/privacidad/">política de privacidad</a>.</p>""")
 
 
+def conocimiento():
+    """Texto público que usa el chat de la web para contestar (precios, horarios, tratamientos). Sin datos privados."""
+    L = ["CENTRO: Selfie Beauty (Espacios Nervión S.L.), centro de estética y peluquería en Nervión, Sevilla, desde 2001.",
+         "DIRECCIÓN: C/ Luis Montoto 24, 41018 Sevilla.",
+         "HORARIO: lunes a viernes 10:00-20:30; sábados 9:00-14:30; domingo cerrado.",
+         f"CONTACTO: teléfono {TEL_HUMANO}; WhatsApp {TEL_HUMANO}; correo correo@selfie-beauty.com.",
+         "RESERVAS: online en la página /reservar/ de la web, por WhatsApp o por teléfono.",
+         "TARJETA REGALO: importes de 25, 50, 75 o 100 €, o un tratamiento concreto; se pide por WhatsApp o en el centro; el pago se hace en el centro.",
+         "", "TRATAMIENTOS:"]
+    for c in D["C"]:
+        L.append(f"- {c['name']}: {c['short']} " + " ".join(c.get("body", [])))
+        if c.get("incl"):
+            L.append("  Incluye: " + "; ".join(c["incl"]))
+    for clave, area in T["areas"].items():
+        L.append(f"- {clave}: {area.get('intro', '')} " + " ".join(f"{n}: {t}" for n, t in area.get("items", [])))
+    L += ["", "TARIFAS 2026 (IVA incluido):"]
+    for g, filas in P.items():
+        laser = len(filas[0]) == 3
+        L.append(f"{g}:")
+        for r in filas:
+            L.append(f"- {r[0]}: {eur(r[1])}" + (f" (bono 5 sesiones: {eur(r[2])} por sesión)" if laser else ""))
+    L += ["", "TECNOLOGÍA:"] + [f"- {n}: {t}" for n, t in T["tecnologias"]]
+    L += ["", "PREGUNTAS FRECUENTES:"]
+    for area, qa in T["faq_extra"].items():
+        L += [f"- {q} {a}" for q, a in qa]
+    (SALIDA / "chat-conocimiento.txt").write_text("\n".join(L) + "\n", encoding="utf-8")
+
+
 def tecnicos():
-    for f in ("style.css", "app.js", "og.png", "temporada.js"):
+    conocimiento()
+    for f in ("style.css", "app.js", "og.png", "temporada.js", "chat.js"):
         shutil.copy(AQUI / "assets" / f, SALIDA / f)
     shutil.copytree(AQUI / "assets" / "marca", SALIDA / "marca")
     rutas = ["/", "/tratamientos/", "/tecnologia/", "/nutricion/", "/tarifas/", "/tarjeta-regalo/", "/centro/", "/privacidad/", "/aviso-legal/", "/cookies/"] + [f"/tratamientos/{s}/" for s in SLUG.values()]

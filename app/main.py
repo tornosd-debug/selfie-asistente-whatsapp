@@ -66,6 +66,7 @@ from .nucleo.nucleo import nucleo_global
 from .nucleo.planificador import bucle as bucle_nucleo
 from .instagram import InstagramClient, clave as clave_ig, es_clave as es_ig, extraer_comentarios, extraer_directos, sin_prefijo
 from .store import Store
+from .web_chat import router as router_web_chat
 from .whatsapp import WhatsAppClient, extraer_mensajes, firma_valida
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -74,6 +75,7 @@ log = logging.getLogger("selfie")
 app = FastAPI(title="Selfie Beauty · asistente de WhatsApp y núcleo de gestión")
 app.include_router(router_nucleo)
 app.include_router(router_reservas)
+app.include_router(router_web_chat)
 app.include_router(router_mis_citas)
 app.include_router(router_cuenta_clienta)
 app.include_router(router_equipo)
