@@ -14,7 +14,7 @@ from tests.test_nucleo import cliente_api, entorno  # noqa: F401
 
 class FalsaGoogle:
     def __init__(self):
-        self.creados, self.borrados, self.parches, self.n = [], [], [], 0
+        self.creados, self.borrados, self.parches, self.n, self.contactos = [], [], [], 0, True
 
     def r(self, codigo, datos=None):
         return SimpleNamespace(status_code=codigo, text=json.dumps(datos or {}), json=lambda: datos or {})
@@ -22,7 +22,8 @@ class FalsaGoogle:
     def post(self, url, **kw):
         if url == gc.TOKEN_URL:
             if kw["data"]["grant_type"] == "authorization_code":
-                return self.r(200, {"access_token": "AT", "refresh_token": "RT-secreto", "expires_in": 3600})
+                return self.r(200, {"access_token": "AT", "refresh_token": "RT-secreto", "expires_in": 3600,
+                                    "scope": "openid email https://www.googleapis.com/auth/contacts" if self.contactos else "openid email"})
             return self.r(200, {"access_token": "AT2", "expires_in": 3600})
         assert kw["headers"]["Authorization"] == "Bearer AT2"
         if url.endswith("/contactGroups"):
@@ -113,4 +114,20 @@ def test_sin_conectar_no_hace_nada(cliente_api):
     _, n, c = cliente_api
     with n.sesiones() as s:
         assert gc.sincronizar(s, n) == {"activa": False}
+    assert c.get("/api/v1/google-contactos", headers=ADMIN).json()["conectada"] is False
+
+
+def test_sin_permiso_de_contactos_no_se_guarda(cliente_api, monkeypatch):
+    _, n, c = cliente_api
+    con_clave(n)
+    f = FalsaGoogle()
+    f.contactos = False
+    monkeypatch.setattr(gc, "_post", f.post)
+    monkeypatch.setattr(gc, "_request", f.request)
+    c.post("/api/v1/google-contactos/credenciales", headers=ADMIN,
+           files={"archivo": ("c.json", json.dumps({"web": {"client_id": "id", "client_secret": "sec"}}))})
+    url = c.post("/api/v1/google-contactos/conectar", headers=ADMIN).json()["url"]
+    estado = url.split("state=")[1].split("&")[0]
+    r = c.get("/api/v1/google-contactos/callback", params={"code": "c", "state": estado})
+    assert r.status_code == 400 and "contactos" in r.text
     assert c.get("/api/v1/google-contactos", headers=ADMIN).json()["conectada"] is False
