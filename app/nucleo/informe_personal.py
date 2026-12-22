@@ -58,6 +58,11 @@ def _es_producto(l) -> bool:
 def resumen_mes(s: Session, mes: str) -> dict[int, dict]:
     """Por profesional: familias de servicios, productos, bonos vendidos y sesiones de bono del mes (con IVA)."""
     desde, hasta = rango(mes)
+    return resumen_rango(s, desde, hasta)
+
+
+def resumen_rango(s: Session, desde: date, hasta: date) -> dict[int, dict]:
+    """Lo mismo que resumen_mes para cualquier tramo de fechas (por ejemplo, un día)."""
     por: dict[int, dict] = defaultdict(lambda: {"familias": defaultdict(lambda: [Decimal(0), CERO]),
                                                 "productos": defaultdict(lambda: [Decimal(0), CERO]),
                                                 "bonos": defaultdict(lambda: [Decimal(0), CERO]),
