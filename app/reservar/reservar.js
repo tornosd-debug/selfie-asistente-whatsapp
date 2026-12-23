@@ -60,7 +60,9 @@ function pasoServicios() {
     }));
     if (!lista.childNodes.length) lista.append(el("p", { class: "nota" }, "No encontramos ese servicio. Llámanos al 954 42 48 13."));
   };
-  const botonServicio = (s) => el("button", {
+  const botonServicio = (s) => el("div", { class: "servicio-fila" }, botonServicioBase(s),
+    s.descripcion ? el("details", { class: "que-es" }, el("summary", {}, "¿Qué es?"), el("p", {}, s.descripcion)) : null);
+  const botonServicioBase = (s) => el("button", {
     class: "servicio", type: "button", "aria-pressed": E.servicios.has(s.id),
     onclick: (ev) => {
       if (E.servicios.has(s.id)) E.servicios.delete(s.id);
