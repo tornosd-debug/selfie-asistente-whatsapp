@@ -53,6 +53,8 @@ body:has(#app[hidden]) .bus { display: none; }
 
 /* Guía de uso: botón sobre la mascota y ventana con la guía */
 .bus-acc { position: absolute; right: .6rem; bottom: 100%; margin-bottom: .3rem; display: flex; flex-direction: column; align-items: flex-end; gap: .35rem; }
+.bus-acc { display: none; }
+.bus.menu .bus-acc { display: flex; }
 .bus.abierto .bus-acc { display: none; }
 .bus-acc button { padding: .4rem .8rem; border-radius: 999px; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); font-size: .85rem; white-space: nowrap; }
 body:has(#app[hidden]) .guia-ventana { display: none; }
