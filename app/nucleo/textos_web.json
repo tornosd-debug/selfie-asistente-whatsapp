@@ -410,5 +410,36 @@
    "cera"
   ],
   "texto": "Cera caliente o tibia de un solo uso, para vello fino o grueso."
+ },
+ {
+  "claves": [
+   "bodysculpt"
+  ],
+  "texto": "Contracciones musculares intensas sin esfuerzo, en 30 minutos. Para tonificar y definir."
+ },
+ {
+  "claves": [
+   "firmes"
+  ],
+  "texto": "Contracciones musculares intensas sin esfuerzo, en 30 minutos. Para tonificar y definir."
+ },
+ {
+  "claves": [
+   "plataforma",
+   "vibradora"
+  ],
+  "texto": "Vibraciones que activan la musculatura y la circulación. Sesión corta para tonificar piernas, glúteos y abdomen."
+ },
+ {
+  "claves": [
+   "vendas"
+  ],
+  "texto": "Vendas frías con activos reductores y drenantes. Alivian la pesadez de piernas y ayudan a reducir volumen."
+ },
+ {
+  "claves": [
+   "masaje"
+  ],
+  "texto": "Masaje manual adaptado a lo que necesites: relajar, drenar o descargar la tensión. Elige la duración que más te encaje."
  }
 ]
