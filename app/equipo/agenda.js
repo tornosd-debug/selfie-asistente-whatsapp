@@ -196,14 +196,20 @@ function esDeOtra(c) {
 // --- Filtros del buscador (como el desplegable «Buscar» de Koibox): familias, empleadas, cabinas, estados ---
 // Una lista vacía = todas. Estados por defecto como Koibox: sin anuladas ni perdidas.
 
-const ESTADOS = ["Realizada", "Pendiente", "Anulada por centro", "Perdida", "Anulada por el usuario", "Sin confirmación", "Bonificada"];
-const ESTADOS_POR_DEFECTO = ["Realizada", "Pendiente", "Sin confirmación", "Bonificada"];
+const ESTADOS = ["Realizada", "Pendiente", "Anulada por centro", "Perdida", "Anulada por el usuario"];
+const ESTADOS_POR_DEFECTO = ["Realizada", "Pendiente"];
+// Estados retirados (david 2026-12-23): ya no se ofrecen; las citas antiguas que los tengan se siguen viendo.
+const ESTADOS_RETIRADOS = /sin confirm|bonificad|en proceso/i;
 
 function filtrosPorDefecto() {
   return { categorias: [], profesionales: [], recursos: [], estados: [...ESTADOS_POR_DEFECTO] };
 }
 function leerFiltros() {
-  try { return { ...filtrosPorDefecto(), ...JSON.parse(localStorage.getItem("olivia-ag-filtros") || "{}") }; } catch { return filtrosPorDefecto(); }
+  try {
+    const f = { ...filtrosPorDefecto(), ...JSON.parse(localStorage.getItem("olivia-ag-filtros") || "{}") };
+    f.estados = (f.estados || []).filter((e) => !ESTADOS_RETIRADOS.test(e));
+    return f;
+  } catch { return filtrosPorDefecto(); }
 }
 ag.filtros = leerFiltros();
 function guardarFiltros() { localStorage.setItem("olivia-ag-filtros", JSON.stringify(ag.filtros)); }
@@ -216,7 +222,7 @@ async function pintarFiltros() {
     categorias: { titulo: "Familias", lista: ag.categorias.filter((c) => c.servicios).map((c) => [String(c.id), c.nombre, c.color]) },
     profesionales: { titulo: "Empleadas", lista: estado.profesionales.filter((p) => p.activa).map((p) => [String(p.id), p.nombre]) },
     recursos: { titulo: "Cabinas y equipos", lista: estado.recursos.filter((r) => r.activo).map((r) => [String(r.id), r.nombre]) },
-    estados: { titulo: "Estados", lista: [...new Set([...ESTADOS, ...estadosVistos])].map((e) => [e, e]) },
+    estados: { titulo: "Estados", lista: [...new Set([...ESTADOS, ...estadosVistos.filter((e) => !ESTADOS_RETIRADOS.test(e))])].map((e) => [e, e]) },
   };
   for (const caja of $$("#ag-filtros .ag-filtro")) {
     const clave = caja.dataset.filtro;
@@ -252,7 +258,7 @@ function pasaFiltros(c) {
   if (f.categorias.length && !c.categoria_ids?.some((id) => f.categorias.includes(String(id)))) return false;
   if (f.profesionales.length && !f.profesionales.includes(String(c.profesional_id))) return false;
   if (f.recursos.length && !c.recurso_ids?.some((id) => f.recursos.includes(String(id)))) return false;
-  if (f.estados.length && !f.estados.includes(c.estado || "")) return false;
+  if (f.estados.length && !ESTADOS_RETIRADOS.test(c.estado || "") && !f.estados.includes(c.estado || "")) return false;
   return true;
 }
 
@@ -384,23 +390,14 @@ function enlazarHuecos(rejilla) {
   });
 }
 
-// Contadores de arriba: huecos libres (vista Día por empleadas) y citas sin confirmar
+// Contador de arriba: huecos libres (vista Día por empleadas)
 function pintarContadores() {
   const caja = $("#ag-contadores");
   if (!caja) return;
-  const sinConfirmar = citasVisibles().filter((c) => /sin confirm/i.test(c.estado || "")).length;
   const conHuecos = ag.modo === "dia" && estado.agrupar !== "recurso";
   const n = conHuecos ? $$("#agenda .hueco").length : 0;
-  const soloSin = ag.filtros.estados.length === 1 && ag.filtros.estados[0] === "Sin confirmación";
-  caja.innerHTML = (conHuecos ? `<button class="contador-ag huecos ${ag.soloHuecos ? "activa" : ""}" data-contador="huecos" title="Resaltar los huecos libres">Libres <b>${n}</b></button>` : "") +
-    `<button class="contador-ag sin-confirmar ${soloSin ? "activa" : ""}" data-contador="sin" title="Ver solo las citas sin confirmar">Sin confirmar <b>${sinConfirmar}</b></button>`;
+  caja.innerHTML = conHuecos ? `<button class="contador-ag huecos ${ag.soloHuecos ? "activa" : ""}" data-contador="huecos" title="Resaltar los huecos libres">Libres <b>${n}</b></button>` : "";
   $("[data-contador=huecos]", caja)?.addEventListener("click", () => { ag.soloHuecos = !ag.soloHuecos; pintarAgenda(); });
-  $("[data-contador=sin]", caja).addEventListener("click", () => {
-    ag.filtros.estados = soloSin ? [...ESTADOS_POR_DEFECTO] : ["Sin confirmación"];
-    guardarFiltros();
-    pintarFiltros();
-    pintarAgenda();
-  });
 }
 
 // Reparte las citas que se pisan en carriles, para que no se tapen unas a otras
