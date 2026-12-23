@@ -18,14 +18,14 @@ const ABRIR = /^\s*(abre|abrir|abreme|ábreme|ve a|vete a|ir a|ll[eé]vame|lleva
     <div id="bus-panel" class="bus-panel" hidden role="dialog" aria-label="Resultados del buscador"></div>
     <div id="bus-acc" class="bus-acc"><button type="button" id="bus-pregunta" class="bus-pregunta" title="Preguntar a OlivIA (Ctrl K)">✨ Preguntar</button></div>`;
   document.body.appendChild(caja);
-  $("#bus-pregunta", caja).addEventListener("click", () => $("#bus-lupa", caja).click());
+  $("#bus-pregunta", caja).addEventListener("click", (e) => { e.stopPropagation(); caja.classList.remove("menu"); abrirBuscador(); });
   if (window.OliviaMascota) {
     OliviaMascota.crear({ host: $("#bus-lupa", caja), modo: "app", ancla: caja, claseJuego: "jugando",
       ocupada: () => caja.classList.contains("abierto") });
   }
 })();
 
-// Guía de uso: botón junto a «Preguntar», justo encima de la mascota; abre guia.html en una ventana dentro de la app
+// Guía de uso: botón que sale junto a «Preguntar», encima de la mascota, al pulsarla; abre guia.html en una ventana dentro de la app
 (function montarGuia() {
   const b = document.createElement("button");
   b.type = "button"; b.id = "guia-boton"; b.className = "guia-boton"; b.textContent = "📖 Guía"; b.title = "Guía de uso de OlivIA";
@@ -36,7 +36,7 @@ const ABRIR = /^\s*(abre|abrir|abreme|ábreme|ve a|vete a|ir a|ll[eé]vame|lleva
     <button type="button" class="secundario" id="guia-cerrar">Cerrar</button></span></div><iframe title="Guía de OlivIA"></iframe>`;
   document.body.appendChild(v);
   const cerrar = () => { v.hidden = true; };
-  b.addEventListener("click", () => { const f = $("iframe", v); if (!f.src) f.src = "guia.html"; v.hidden = !v.hidden; });
+  b.addEventListener("click", (e) => { e.stopPropagation(); $("#bus").classList.remove("menu"); const f = $("iframe", v); if (!f.src) f.src = "guia.html"; v.hidden = !v.hidden; });
   $("#guia-cerrar", v).addEventListener("click", cerrar);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !v.hidden) cerrar(); });
 })();
@@ -45,7 +45,7 @@ const busTexto = $("#bus-texto");
 const busPanel = $("#bus-panel");
 
 function abrirPanel() { busPanel.hidden = false; }
-function cerrarPanel() { busPanel.hidden = true; $("#bus").classList.remove("abierto"); }
+function cerrarPanel() { busPanel.hidden = true; $("#bus").classList.remove("abierto", "menu"); }
 
 // La lupa abre el buscador con el cursor ya dentro; si había conversación, se ve otra vez
 function abrirBuscador() {
@@ -55,7 +55,8 @@ function abrirBuscador() {
 }
 $("#bus-lupa").addEventListener("click", (e) => {
   e.stopPropagation();
-  if ($("#bus").classList.contains("abierto")) cerrarPanel(); else abrirBuscador();
+  const c = $("#bus").classList; // al pulsarla salen «Preguntar» y «Guía»; el buscador se abre desde ahí (o con Ctrl K y «/»)
+  if (c.contains("abierto")) cerrarPanel(); else c.toggle("menu");
 });
 
 // Texto de la IA: escapado, con **negrita** y saltos de línea
@@ -166,6 +167,7 @@ busPanel.addEventListener("click", (e) => {
 
 document.addEventListener("click", (e) => {
   if ($("#bus").classList.contains("abierto") && !e.target.closest("#bus")) cerrarPanel();
+  if (!e.target.closest("#bus")) $("#bus").classList.remove("menu");
 });
 document.addEventListener("keydown", (e) => {
   if ($("#app").hidden) return;
