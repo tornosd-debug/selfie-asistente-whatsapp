@@ -14,7 +14,7 @@ from functools import lru_cache
 import anthropic
 import httpx
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -26,7 +26,7 @@ from .mis_citas import router as router_mis_citas
 from . import reservas
 from .reservas import router as router_reservas
 from .nucleo import baja_publicidad
-from .nucleo.api import router as router_nucleo
+from .nucleo.api import Quien, quien, router as router_nucleo
 from .nucleo.bonos import router as router_bonos
 from .nucleo.buscador import router as router_buscador
 from .nucleo.consultas import router as router_consultas
@@ -411,6 +411,21 @@ def ultimos_envios() -> dict:
     """Últimos estados de entrega que Meta ha avisado (enviado, entregado, leído, fallido y su código de error).
     Solo últimas 4 cifras del móvil; se pierde al reiniciar."""
     return {"estados": _ULTIMOS_ESTADOS}
+
+
+@app.post("/api/v1/prueba/codigo-whatsapp")
+def prueba_codigo_whatsapp(telefono: str, q: Quien = Depends(quien)) -> dict:
+    """Prueba para propietaria/administración: manda la plantilla del código SOLO por WhatsApp (sin SMS) y devuelve
+    lo que contesta Meta. El código enviado es de prueba y no se guarda. El estado de entrega sale en /diagnostico/envios."""
+    if q.rol not in ("admin", "propietaria"):
+        raise HTTPException(403, "Solo administración")
+    tel = reservas.normalizar_movil(telefono)
+    try:
+        r = componentes()[2].enviar_codigo(tel, reservas._plantilla_codigo(), "123456")
+    except Exception as e:  # noqa: BLE001
+        detalle = getattr(getattr(e, "response", None), "text", "") or str(e)
+        return {"ok": False, "error": detalle[:800]}
+    return {"ok": True, "respuesta_meta": r}
 
 
 @app.get("/diagnostico/plantillas")
