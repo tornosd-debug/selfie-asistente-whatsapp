@@ -169,3 +169,33 @@ def retirar_pestanas_de_10_min(s: Session) -> int:
             n += 1
     s.add(Sincronizacion(tipo="retirar_pestanas_10", ok=True, elementos=n))
     return n
+
+
+def unir_firmes(s: Session) -> int:
+    """Una sola vez (david 2026-12-23): «Abdomen/Brazos/Gluteos/Piernas Firme(s)» son tres partes sueltas en Koibox
+    (1/3 el tratamiento, 2/3 retirar BodySculpt, 3/3 retirar presoterapia). El servicio dura la suma de todas."""
+    from .modelos import Sincronizacion
+
+    if s.scalar(select(Sincronizacion.id).where(Sincronizacion.tipo == "unir_firmes").limit(1)):
+        return 0
+    todos = list(s.scalars(select(Servicio).options(selectinload(Servicio.fases)).where(Servicio.activo.is_(True))))
+    n = 0
+    for x in todos:
+        m = re.fullmatch(r"(\w+) firmes?", _clave(x.nombre))
+        if not m or x.fases or x.combinado_koibox_id:
+            continue
+        base = m.group(1)
+        def parte(n_parte: str):
+            return next((b for b in todos if b is not x and _clave(b.nombre).startswith(f"{base} firme")
+                         and f" {n_parte} " in f" {_clave(b.nombre)} "), None)
+        sculpt, preso = parte("2 3"), parte("3 3")
+        if not sculpt or not preso:
+            continue
+        x.fases = [FaseServicio(orden=0, tipo="trabajo", nombre=x.nombre, duracion_min=x.duracion_min),
+                   FaseServicio(orden=1, tipo="trabajo", nombre="Retirar BodySculpt", duracion_min=sculpt.duracion_min or 5),
+                   FaseServicio(orden=2, tipo="trabajo", nombre="Retirar presoterapia", duracion_min=preso.duracion_min or 5)]
+        x.duracion_min = sum(f.duracion_min for f in x.fases)
+        x.gestion_local = True
+        n += 1
+    s.add(Sincronizacion(tipo="unir_firmes", ok=True, elementos=n))
+    return n

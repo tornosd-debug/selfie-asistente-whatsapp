@@ -44,12 +44,13 @@ def _si(nombre: str, defecto: str = "no") -> bool:
 class Nucleo:
     def _unificar_servicios(self) -> None:
         """Al arrancar: los «servicios combinados» ya copiados pasan a servicios normales con fases."""
-        from .unificar import reparar_ocultados_de_mas, retirar_pestanas_de_10_min, unificar_combinados
+        from .unificar import reparar_ocultados_de_mas, retirar_pestanas_de_10_min, unificar_combinados, unir_firmes
         try:
             with self.sesiones() as s:
                 reparar_ocultados_de_mas(s)
                 unificar_combinados(s)
                 retirar_pestanas_de_10_min(s)
+                unir_firmes(s)
                 s.commit()
                 from .uva import reasignar_uva
                 reasignar_uva(s)
