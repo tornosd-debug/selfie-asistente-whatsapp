@@ -112,3 +112,21 @@ def test_se_retiran_una_vez_las_pestanas_de_10_minutos(cliente_api):
         s.commit()
         assert not diez.activo and not perm.activo and larga.activo and larga.online
         assert retirar_pestanas_de_10_min(s) == 0
+
+
+def test_firmes_duran_la_suma_de_sus_tres_partes(cliente_api):
+    from app.nucleo.modelos import Sincronizacion
+    from app.nucleo.unificar import unir_firmes
+    _, n, _ = cliente_api
+    with n.sesiones() as s:
+        cat = Categoria(nombre="Corporales")
+        brazos = Servicio(nombre="Brazos firmes", precio=Decimal(40), duracion_min=45, categoria=cat, activo=True, online=True)
+        sculpt = Servicio(nombre="Brazos Firmes 2/3  reti. BodySculpt (30 min)", precio=Decimal(0), duracion_min=5, categoria=cat, activo=True)
+        preso = Servicio(nombre="Brazos Firmes 3/3 reti. preso (30 min)", precio=Decimal(0), duracion_min=5, categoria=cat, activo=True)
+        s.add_all([brazos, sculpt, preso])
+        s.query(Sincronizacion).filter_by(tipo="unir_firmes").delete()
+        s.commit()
+        assert unir_firmes(s) == 1
+        s.commit()
+        assert brazos.duracion_min == 55 and len(brazos.fases) == 3 and brazos.gestion_local
+        assert unir_firmes(s) == 0
