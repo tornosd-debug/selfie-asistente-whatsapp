@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import logging
 import os
 import re
@@ -140,12 +141,28 @@ def _nombre_categoria(nombre: str | None) -> str:
     return limpio if re.search(r"\w", limpio) else CATEGORIA_OTROS
 
 
+def _descripcion(s) -> str:
+    """Qué trata el servicio: su texto web; si no lo tiene, el de la web nueva por palabras clave; si tampoco, uno genérico."""
+    if getattr(s, "descripcion", ""):
+        return s.descripcion
+    global _REGLAS_TEXTOS
+    from .nucleo.catalogo import TEXTOS_WEB, texto_web_para
+    if _REGLAS_TEXTOS is None:
+        _REGLAS_TEXTOS = json.loads(TEXTOS_WEB.read_text(encoding="utf-8"))
+    return (texto_web_para(s.nombre, _REGLAS_TEXTOS)
+            or f"Tratamiento de {(s.familia or s.categoria or 'belleza').lower()}. Si tienes dudas, te asesoramos en el centro.")
+
+
+_REGLAS_TEXTOS: list | None = None
+
+
 @router.get("/catalogo")
 def catalogo(a: Asistente = Depends(get_asistente)) -> dict:
     por_categoria: dict[str, list[dict]] = {}
     for s in a.agenda.servicios():
         por_categoria.setdefault(_nombre_categoria(s.familia or s.categoria), []).append(
-            {"id": s.id, "nombre": s.nombre, "precio": s.precio, "duracion_min": s.duracion_min})
+            {"id": s.id, "nombre": s.nombre, "precio": s.precio, "duracion_min": s.duracion_min,
+             "descripcion": _descripcion(s)})
     # «Otros servicios» (los sin categoría real) va al final
     categorias = [{"nombre": n, "servicios": sorted(v, key=lambda x: x["nombre"])}
                   for n, v in sorted(por_categoria.items(), key=lambda kv: (kv[0] == CATEGORIA_OTROS, kv[0]))]

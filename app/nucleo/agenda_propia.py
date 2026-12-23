@@ -138,9 +138,12 @@ class AgendaOlivia:
             for sv in s.scalars(q):
                 con_espera = any(f.tipo == "espera" for f in sv.fases)
                 categoria = CATEGORIA_COMBINADOS if con_espera else (sv.categoria.nombre if sv.categoria else "")
+                # Duración total = suma de todas las fases (trabajo + espera), no solo la primera
+                total = sum(f.duracion_min or 0 for f in sv.fases) or int(sv.duracion_min)
                 lista.append(ServicioAgenda(id=sv.id, nombre=(sv.nombre or "").strip(), precio=float(sv.precio),
-                                            duracion_min=int(sv.duracion_min), categoria=categoria,
-                                            familia=sv.categoria.nombre if sv.categoria else ""))
+                                            duracion_min=total, categoria=categoria,
+                                            familia=sv.categoria.nombre if sv.categoria else "",
+                                            descripcion=(sv.texto_web or "").strip()))
         self._servicios, self._servicios_hasta = lista, _time.monotonic() + 60
         return lista
 

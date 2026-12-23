@@ -47,7 +47,7 @@ def _servicio(s: Servicio) -> dict:
             "categoria": s.categoria.nombre if s.categoria else "Sin categoría",
             "categoria_id": s.categoria_id,
             "color": s.categoria.color if s.categoria else "",
-            "precio": precio, "duracion_min": s.duracion_min, "activo": s.activo,
+            "precio": precio, "duracion_min": sum(f.duracion_min or 0 for f in s.fases) or s.duracion_min, "activo": s.activo,
             "online": s.online, "descuento_online": s.descuento_online,
             "profesionales": sorted(p.nombre for p in s.profesionales if p.activa),
             "profesional_ids": sorted(p.id for p in s.profesionales if p.activa),

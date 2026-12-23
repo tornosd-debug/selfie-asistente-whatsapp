@@ -31,6 +31,8 @@ class Servicio:
     categoria: str
     # Familia real (en modo OlivIA, `categoria` dice «combinados» a los servicios con espera para el asistente)
     familia: str = ""
+    # Texto corto de qué trata el servicio (lo enseña /reservar/ en un desplegable)
+    descripcion: str = ""
 
 
 def _duracion_a_minutos(valor: str | None) -> int:
