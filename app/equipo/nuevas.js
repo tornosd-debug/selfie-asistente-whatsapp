@@ -214,7 +214,11 @@ async function abrirNuevaCita(o = {}) {
     }
   };
   f.addEventListener("submit", (e) => { e.preventDefault(); guardar(); });
-  $(".nv-bloquear", f)?.addEventListener("click", () => guardar({ bloqueo: true }));
+  $(".nv-bloquear", f)?.addEventListener("click", () => {
+    const v = leer();
+    cerrarNueva();
+    abrirBloqueo({ profesional_id: v.profesional_id, fecha: v.fecha, hora_inicio: v.hora_inicio, hora_fin: v.hora_fin, titulo: v.titulo });
+  });
   $(".nv-borrar", f)?.addEventListener("click", async () => {
     if (!confirm("¿Borrar esta cita de OlivIA?")) return;
     try {
@@ -226,6 +230,84 @@ async function abrirNuevaCita(o = {}) {
   $$(".nv-cerrar", f).forEach((b) => b.addEventListener("click", cerrarNueva));
   caja.onclick = (e) => { if (e.target === caja) cerrarNueva(); };
   (o.clienta || editar ? buscar : $(".nv-clienta", f)).focus();
+}
+
+// --- Bloquear franja (comida, médico…), como en Koibox: empleada, fecha, horas, repetir y título ----
+
+const REPETIR_BLOQUEO = [["nunca", "Nunca"], ["dia", "Cada día"], ["semana", "Cada semana"], ["2semanas", "Cada dos semanas"], ["mes", "Cada mes"]];
+
+async function abrirBloqueo(o = {}) {
+  await datosNuevas();
+  const editar = o.cita || null;  // un bloqueo ya creado en OlivIA
+  const caja = cajaNueva();
+  const v = editar || o;
+  const tituloInicial = (editar ? editar.titulo : o.titulo) || "";
+  caja.innerHTML = `
+    <form class="ag-cita-tarjeta tarjeta nv-cita nv-bloqueo" role="dialog" aria-label="Bloqueo" autocomplete="off">
+      <header><h3>${editar ? "Cambiar bloqueo" : "Bloqueo"} <span class="marca-olivia">OlivIA</span></h3><button type="button" class="enlace nv-cerrar" aria-label="Cerrar">✕</button></header>
+      <label class="nv-campo">Empleada <select name="profesional_id" required>${opcionesProfesionales(v.profesional_id)}</select></label>
+      <div class="nv-fila">
+        <label>Fecha <input type="date" name="fecha" required value="${v.fecha || estado.dia || hoyISO()}"></label>
+        <label>Hora inicio <input type="time" name="hora_inicio" step="300" required value="${(v.hora_inicio || "14:00").slice(0, 5)}"></label>
+        <label>Hora fin <input type="time" name="hora_fin" step="300" required value="${(v.hora_fin || "15:00").slice(0, 5)}"></label>
+      </div>
+      ${editar ? "" : `<div class="nv-fila">
+        <label>Repetir <select name="repetir">${REPETIR_BLOQUEO.map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select></label>
+        <label class="nv-hasta" hidden>Hasta <input type="date" name="hasta"></label>
+      </div>
+      <p class="nota nv-hasta-nota" hidden></p>`}
+      <label class="nv-campo">Título <input name="titulo" maxlength="300" placeholder="Comida" value="${esc(tituloInicial === "Bloqueo" ? "" : tituloInicial)}"></label>
+      <div class="nv-choques" hidden></div>
+      <p class="error nv-error" role="alert"></p>
+      <footer>
+        ${editar ? `<span><button type="button" class="enlace peligro nv-quitar">Quitar bloqueo</button>${editar.serie ? ` <button type="button" class="enlace peligro nv-quitar-serie">Quitar este y los siguientes</button>` : ""}</span>` : "<span></span>"}
+        <span class="nv-botones"><button type="button" class="secundario nv-cerrar">Cancelar</button><button type="submit">Guardar</button></span>
+      </footer>
+    </form>`;
+  const f = $(".nv-bloqueo", caja);
+  const refrescar = () => { cerrarNueva(); if (estado.vista === "agenda" || vistaDerecha() === "agenda") cargarAgenda(); };
+  if (!editar) {
+    const nota = $(".nv-hasta-nota", f);
+    f.repetir.addEventListener("change", () => {
+      const r = f.repetir.value;
+      $(".nv-hasta", f).hidden = r === "nunca";
+      nota.hidden = r === "nunca";
+      nota.textContent = r === "nunca" ? "" : `Sin «Hasta» se repite durante ${r === "dia" ? "3 meses" : "1 año"}. Se puede quitar entero desde cualquier día del bloqueo.`;
+    });
+  }
+  const guardar = async (forzar = false) => {
+    $(".nv-error", f).textContent = "";
+    const cuerpo = {
+      profesional_id: Number(f.profesional_id.value) || null,
+      fecha: f.fecha.value, hora_inicio: f.hora_inicio.value, hora_fin: f.hora_fin.value,
+      titulo: f.titulo.value.trim() || "Bloqueo", forzar,
+    };
+    if (!cuerpo.profesional_id) { $(".nv-error", f).textContent = "Elige la empleada"; return; }
+    try {
+      if (editar) await api(`/citas-olivia/${editar.id}`, { method: "PATCH", body: JSON.stringify(cuerpo) });
+      else await api("/citas-olivia", { method: "POST", body: JSON.stringify({ ...cuerpo, bloqueo: true, servicio_ids: [], recurso_ids: [],
+        repetir: f.repetir.value, hasta: f.hasta.value || null }) });
+      refrescar();
+    } catch (err) {
+      if (err.status === 409 && err.datos?.choques) {
+        const ch = $(".nv-choques", f);
+        ch.hidden = false;
+        ch.innerHTML = `<p><b>⚠ En ese rato ya hay citas:</b></p>${err.datos.choques.map((c) => `<div>${esc(c.hora_inicio)}–${esc(c.hora_fin || "")} · ${esc(c.clienta || c.titulo || "")} · ${esc(c.servicios.join(", "))}</div>`).join("")}
+          <button type="button" class="secundario nv-forzar">Bloquear igualmente</button>`;
+        $(".nv-forzar", ch).addEventListener("click", () => guardar(true));
+      } else $(".nv-error", f).textContent = err.message;
+    }
+  };
+  f.addEventListener("submit", (e) => { e.preventDefault(); guardar(); });
+  const quitar = (serie) => async () => {
+    if (!window.confirm(serie ? "¿Quitar este bloqueo y todos los siguientes de la serie?" : "¿Quitar este bloqueo?")) return;
+    try { await api(`/citas-olivia/${editar.id}${serie ? "?serie=true" : ""}`, { method: "DELETE" }); refrescar(); }
+    catch (err) { $(".nv-error", f).textContent = err.message; }
+  };
+  $(".nv-quitar", f)?.addEventListener("click", quitar(false));
+  $(".nv-quitar-serie", f)?.addEventListener("click", quitar(true));
+  $$(".nv-cerrar", f).forEach((b) => b.addEventListener("click", cerrarNueva));
+  caja.onclick = (e) => { if (e.target === caja) cerrarNueva(); };
 }
 
 // --- Nueva venta (registro interno) -------------------------------------------------------

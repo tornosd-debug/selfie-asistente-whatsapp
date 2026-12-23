@@ -460,6 +460,11 @@ function bloqueCita(x, otra) {
     const a = Math.max(minutos(e1), x.ini), b = Math.min(minutos(e2), x.fin);
     return b > a ? `<i class="espera" title="Espera: ${e1} – ${e2}" style="top:${((a - x.ini) / 60) * PX_HORA}px;height:${((b - a) / 60) * PX_HORA}px"></i>` : "";
   }).join("");
+  if (c.bloqueo) {
+    return `<div class="cita-bloque es-bloqueo ${c.origen === "olivia" ? "de-olivia" : ""}" data-cita="${c.id}"
+      style="top:${top}px;height:${h}px;left:calc(${x.carril * ancho}% + 3px);width:calc(${ancho}% - 6px);right:auto"
+      title="${esc(`${c.hora_inicio}–${c.hora_fin || ""} · ${c.titulo || "Bloqueo"} · ${c.profesional || ""}`)}"><b>⛔ ${c.hora_inicio} - ${c.hora_fin || ""}</b>${esc(c.titulo || "Bloqueo")}</div>`;
+  }
   return `<div class="cita-bloque ${anulada ? "anulada" : ""} ${clase} ${c.origen === "olivia" ? "de-olivia" : ""}" data-cita="${c.id}"
       style="top:${top}px;height:${h}px;left:calc(${x.carril * ancho}% + 3px);width:calc(${ancho}% - 6px);right:auto${color}"
       title="${esc(`${c.hora_inicio}–${c.hora_fin || ""} ${c.clienta || ""} · ${c.servicios.join(", ")}${c.recursos.length ? " · " + c.recursos.join(", ") : ""} · ${c.profesional || ""} · ${c.estado || ""}${avisoTexto ? " · " + avisoTexto : ""}`)}">
@@ -492,6 +497,17 @@ function sombraTurno(tramos) {
   }
   if (desde < HORA_FIN * 60) partes.push([desde, HORA_FIN * 60]);
   return partes.map(([a, b]) => `<div class="fuera-turno" style="top:${((a - HORA_INICIO * 60) / 60) * PX_HORA}px;height:${((b - a) / 60) * PX_HORA}px"></div>`).join("");
+}
+
+// Bloqueos de Koibox (comida, médico…) que no son citas de OlivIA: franja gris con su título, solo para ver
+function bloqueosKoibox(prof, iso) {
+  const sem = ag.horarios[lunesDe(iso)];
+  const dia = sem?.profesionales?.find((x) => x.profesional_id === prof.id)?.dias.find((d) => d.fecha === iso);
+  return (dia?.bloqueos || []).filter((b) => !b.cita_id && b.inicio && b.fin).map((b) => {
+    const ini = minutos(b.inicio), fin = minutos(b.fin);
+    return `<div class="bloqueo-koibox" style="top:${((ini - HORA_INICIO * 60) / 60) * PX_HORA}px;height:${((fin - ini) / 60) * PX_HORA}px"
+      title="${esc(`${b.inicio}–${b.fin} · ${b.titulo || "Bloqueo"} (Koibox)`)}"><b>⛔ ${esc(b.inicio)} - ${esc(b.fin)}</b>${esc(b.titulo || "Bloqueo")}</div>`;
+  }).join("");
 }
 
 function tramosDe(nombre, iso) {
@@ -544,6 +560,7 @@ function pintarDia() {
       <div class="columna-cuerpo" style="height:${alto}px">${reglaHoras(alto)}
         ${estado.agrupar === "recurso" ? "" : sombraTurno(tramosDe(nombre, estado.dia))}
         ${cajasHueco(huecos)}
+        ${prof ? bloqueosKoibox(prof, estado.dia) : ""}
         ${carriles(l).map((x) => bloqueCita(x, estado.agrupar === "recurso" ? (x.c.profesional || "") : x.c.recursos.join(", "))).join("")}
         ${lineaAhora(estado.dia)}
       </div></div>`;
@@ -855,6 +872,7 @@ function enlazarCitas() {
 function abrirCita(id) {
   const c = ag.citas.find((x) => x.id === id);
   if (!c) return;
+  if (c.bloqueo && c.origen === "olivia" && !c.koibox_id) { abrirBloqueo({ cita: c }); return; }
   ag.citaAbierta = c;
   const caja = $("#ag-cita");
   const fila = (t, v) => v ? `<div><span class="nota">${t}</span><div>${v}</div></div>` : "";

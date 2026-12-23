@@ -186,3 +186,10 @@ body.arrastrando-cita { user-select: none; cursor: grabbing; }
 .obj-fila small { color: var(--suave, #888); }
 .obj-barra { display: inline-block; width: 4.5rem; height: .4rem; border-radius: 99px; background: #eee; align-self: center; overflow: hidden; }
 .obj-barra i { display: block; height: 100%; background: var(--acento); }
+
+/* Bloqueos (comida, médico…): franja gris rayada con su título */
+.cita-bloque.es-bloqueo, .bloqueo-koibox { background: repeating-linear-gradient(135deg, #d9d6dc 0 6px, #e9e7ea 6px 12px);
+  border: 1px solid #b9b5be; color: #4a4650; border-radius: 6px; padding: 2px 5px; font-size: .78rem; overflow: hidden; }
+.cita-bloque.es-bloqueo b { display: block; }
+.bloqueo-koibox { position: absolute; left: 3px; right: 3px; z-index: 0; pointer-events: none; opacity: .9; }
+.bloqueo-koibox b { display: block; font-weight: 600; }
