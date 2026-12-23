@@ -280,8 +280,20 @@ def test_baja_y_achica_la_de_debajo_si_dura_mas_de_40(ag):
                          cliente_id=cli["id"], titulo="Cejas")
     with n.sesiones() as s:
         m = s.get(Cita, sig["id"])
-        assert m.hora_inicio == time(9, 35) and m.hora_fin == time(10, 30)  # achicada, acaba a su hora
+        assert m.hora_inicio == time(9, 35) and m.hora_fin == time(10, 30)  # 60 min: se acorta 5, acaba a su hora
         assert s.get(Cita, nueva["id"]).hora_fin == time(9, 35)
+
+
+def test_cita_de_40_a_60_solo_se_acorta_5_min(ag):
+    a, n, ids = ag
+    largo, masaje = _servicio(n, "Largo", 40), _servicio(n, "Masaje", 50)
+    sig = _siguiente(a, ids, "09:30", masaje)  # 09:30-10:20
+    cli = a.crear_cliente(telefono="600111000", nombre="Eva")
+    a.crear_cita(fecha=F, hora_inicio="09:00", servicio_ids=[_servicio(n, "Tramo", 40)], empleada_id=ids["p"],
+                 cliente_id=cli["id"], titulo="x")  # acaba 09:40: exceso 10, se acorta 5 y el resto se desplaza
+    with n.sesiones() as s:
+        m = s.get(Cita, sig["id"])
+        assert m.hora_inicio == time(9, 40) and m.hora_fin == time(10, 25)
 
 
 def test_baja_entera_la_de_debajo_si_dura_40_o_menos(ag):
