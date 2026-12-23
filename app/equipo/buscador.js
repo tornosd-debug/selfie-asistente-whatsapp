@@ -15,19 +15,21 @@ const ABRIR = /^\s*(abre|abrir|abreme|ábreme|ve a|vete a|ir a|ll[eé]vame|lleva
     <button type="button" id="bus-lupa" class="bus-lupa" title="Preguntar a OlivIA (Ctrl K)" aria-label="Preguntar a OlivIA"></button>
     <input type="search" id="bus-texto" placeholder="✨ Pregunta o busca… (Ctrl K)" autocomplete="off"
       aria-label="Buscador con IA" enterkeyhint="search">
-    <div id="bus-panel" class="bus-panel" hidden role="dialog" aria-label="Resultados del buscador"></div>`;
+    <div id="bus-panel" class="bus-panel" hidden role="dialog" aria-label="Resultados del buscador"></div>
+    <div id="bus-acc" class="bus-acc"><button type="button" id="bus-pregunta" class="bus-pregunta" title="Preguntar a OlivIA (Ctrl K)">✨ Preguntar</button></div>`;
   document.body.appendChild(caja);
+  $("#bus-pregunta", caja).addEventListener("click", () => $("#bus-lupa", caja).click());
   if (window.OliviaMascota) {
     OliviaMascota.crear({ host: $("#bus-lupa", caja), modo: "app", ancla: caja, claseJuego: "jugando",
       ocupada: () => caja.classList.contains("abierto") });
   }
 })();
 
-// Guía de uso: botón justo encima de la mascota; abre guia.html en una ventana dentro de la app
+// Guía de uso: botón junto a «Preguntar», justo encima de la mascota; abre guia.html en una ventana dentro de la app
 (function montarGuia() {
   const b = document.createElement("button");
   b.type = "button"; b.id = "guia-boton"; b.className = "guia-boton"; b.textContent = "📖 Guía"; b.title = "Guía de uso de OlivIA";
-  document.body.appendChild(b);
+  ($("#bus-acc") || document.body).appendChild(b);
   const v = document.createElement("div");
   v.id = "guia-ventana"; v.className = "guia-ventana"; v.hidden = true;
   v.innerHTML = `<div class="guia-cabecera"><strong>Guía de OlivIA</strong><span><a href="guia.html" target="_blank" rel="noopener">Abrir aparte</a>
