@@ -429,6 +429,10 @@ class Cita(Base):
     actualizada_koibox: Mapped[str] = mapped_column(String(40), default="")
     # True si dejó de aparecer en Koibox (borrada allí)
     borrada_en_koibox: Mapped[bool] = mapped_column(Boolean, default=False)
+    # «Bloquear franja» (comida, médico…): ocupa a la empleada sin ser una cita de clienta. `serie` une las
+    # repeticiones de un mismo bloqueo (cada día, semana…) para poder quitarlas todas a la vez.
+    bloqueo: Mapped[bool] = mapped_column(Boolean, default=False)
+    serie: Mapped[str | None] = mapped_column(String(40))
 
     profesional: Mapped[Profesional | None] = relationship()
     clienta: Mapped[Clienta | None] = relationship()

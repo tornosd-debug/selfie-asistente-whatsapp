@@ -129,11 +129,15 @@ def semana(fecha: date | None = None, s: Session = Depends(sesion)) -> dict:
         for d in dias:
             if a.desde <= d <= a.hasta:
                 ausencias[(a.profesional_id, d)] = a
+    bloqueos_cita: dict[tuple[int, date], list[Cita]] = {}
     ocupado: dict[tuple[int, date], int] = {}
     citas: dict[tuple[int, date], int] = {}
     for c in s.scalars(select(Cita).options(selectinload(Cita.estado), selectinload(Cita.servicios))
                        .where(Cita.fecha >= dias[0], Cita.fecha <= dias[-1], Cita.borrada_en_koibox.is_(False))):
         if c.profesional_id is None or c.hora_inicio is None or (c.estado and NO_OCUPA.search(c.estado.nombre or "")):
+            continue
+        if c.bloqueo:  # un bloqueo resta turno (como los de Koibox), no cuenta como cita
+            bloqueos_cita.setdefault((c.profesional_id, c.fecha), []).append(c)
             continue
         ini = _min_t(c.hora_inicio)
         fin = _min_t(c.hora_fin) if c.hora_fin else ini + (sum(x.duracion_min or 0 for x in c.servicios) or 30)
@@ -156,8 +160,9 @@ def semana(fecha: date | None = None, s: Session = Depends(sesion)) -> dict:
                     [(_min(x[0]), _min(x[1])) for x in tramos if _min(x[0]) is not None and _min(x[1]) is not None])]
             minutos = sum(max((_min(b) or 0) - (_min(a) or 0), 0) for a, b in tramos)
             bl = bloqueos.get((p.id, d), [])
+            bc = bloqueos_cita.get((p.id, d), [])
             min_bloqueo = sum(max(_min_t(b.hora_fin) - _min_t(b.hora_inicio), 0)
-                              for b in bl if b.hora_inicio and b.hora_fin)
+                              for b in [*bl, *bc] if b.hora_inicio and b.hora_fin)
             disponible = max(minutos - min_bloqueo, 0)
             oc = ocupado.get((p.id, d), 0)
             total_turno += disponible
@@ -168,7 +173,9 @@ def semana(fecha: date | None = None, s: Session = Depends(sesion)) -> dict:
                 "centro": centro[d].texto() or None, "centro_cerrado": centro[d].cerrado,
                 "bloqueos": [{"inicio": b.hora_inicio.strftime("%H:%M") if b.hora_inicio else None,
                               "fin": b.hora_fin.strftime("%H:%M") if b.hora_fin else None, "titulo": b.titulo}
-                             for b in bl],
+                             for b in bl] + [{"inicio": b.hora_inicio.strftime("%H:%M"),
+                                              "fin": b.hora_fin.strftime("%H:%M") if b.hora_fin else None,
+                                              "titulo": b.titulo, "cita_id": b.id} for b in bc],
                 "minutos_turno": disponible, "minutos_citas": oc, "citas": citas.get((p.id, d), 0),
                 "ocupacion_pct": round(oc / disponible * 100) if disponible else None,
             })

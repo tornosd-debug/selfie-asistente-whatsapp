@@ -9,6 +9,7 @@ Decisión de david (18-dic-2026): montarlo todo en OlivIA y que Koibox no cambie
 """
 from __future__ import annotations
 
+import uuid
 from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
@@ -49,6 +50,9 @@ class CitaNueva(BaseModel):
     estado_id: int | None = None
     bloqueo: bool = False  # «Bloquear franja»: sin clienta ni servicios
     forzar: bool = False   # guardar aunque choque con otra cita
+    # Solo bloqueos: repetirlo cada día / semana / dos semanas / mes hasta `hasta` (por defecto 3 meses o 1 año)
+    repetir: str = Field("nunca", pattern="^(nunca|dia|semana|2semanas|mes)$")
+    hasta: date | None = None
 
 
 class CitaCambio(BaseModel):
@@ -63,6 +67,41 @@ class CitaCambio(BaseModel):
     observaciones: str | None = Field(None, max_length=4000)
     estado_id: int | None = None
     forzar: bool = False
+
+
+MAX_REPETICIONES = 400
+
+
+def fechas_de_serie(inicio: date, repetir: str, hasta: date | None) -> list[date]:
+    """Las fechas de un bloqueo repetido, la primera incluida. Sin `hasta`: 3 meses si es diario, 1 año si no."""
+    if repetir == "nunca":
+        return [inicio]
+    limite = hasta or (inicio + timedelta(days=92 if repetir == "dia" else 366))
+    if limite < inicio:
+        raise HTTPException(400, "«Hasta» tiene que ser después de la fecha")
+    if limite > inicio + timedelta(days=366 * 2):
+        raise HTTPException(400, "Como mucho se repite dos años")
+    fechas, i = [], 0
+    while True:
+        if repetir == "mes":
+            mes0 = inicio.month - 1 + i
+            anio, mes = inicio.year + mes0 // 12, mes0 % 12 + 1
+            try:
+                f = date(anio, mes, inicio.day)
+            except ValueError:  # 31 en un mes de 30: ese mes se salta
+                i += 1
+                if i > 30:
+                    break
+                continue
+        else:
+            f = inicio + timedelta(days=i * {"dia": 1, "semana": 7, "2semanas": 14}[repetir])
+        if f > limite:
+            break
+        fechas.append(f)
+        i += 1
+        if len(fechas) > MAX_REPETICIONES:
+            raise HTTPException(400, f"Demasiadas repeticiones (máximo {MAX_REPETICIONES}): pon un «Hasta» más cercano")
+    return fechas
 
 
 def _sumar(h: time, minutos: int) -> time:
@@ -239,11 +278,24 @@ def nueva_cita(datos: CitaNueva, q: Quien = Depends(quien), s: Session = Depends
     if not datos.estado_id:
         pendiente = s.scalar(select(EstadoCita).where(func.lower(EstadoCita.nombre) == "pendiente"))
         d["estado_id"] = pendiente.id if pendiente else None
-    cita = Cita(origen=ORIGEN, notas=f"Creada en OlivIA por {q.nombre}")
+    cita = Cita(origen=ORIGEN, notas=f"Creada en OlivIA por {q.nombre}", bloqueo=datos.bloqueo)
+    fechas = fechas_de_serie(datos.fecha, datos.repetir, datos.hasta) if datos.bloqueo else [datos.fecha]
+    if len(fechas) > 1:
+        cita.serie = uuid.uuid4().hex
     with s.no_autoflush:
         _rellenar(s, cita, d)
     s.add(cita)
-    return _guardar_si_no_choca(s, cita, datos.forzar)
+    r = _guardar_si_no_choca(s, cita, datos.forzar)
+    # Repeticiones: se crean sin mirar choques (un bloqueo de comida se pone encima de lo que haya)
+    for f in fechas[1:]:
+        s.add(Cita(origen=ORIGEN, notas=cita.notas, bloqueo=True, serie=cita.serie, fecha=f,
+                   hora_inicio=cita.hora_inicio, hora_fin=cita.hora_fin, profesional_id=cita.profesional_id,
+                   titulo=cita.titulo, observaciones=cita.observaciones, estado_id=cita.estado_id,
+                   recursos=list(cita.recursos)))
+    if len(fechas) > 1:
+        s.commit()
+    r["repeticiones"] = len(fechas)
+    return r
 
 
 def _de_olivia(s: Session, cita_id: int) -> Cita:
@@ -264,8 +316,14 @@ def cambiar_cita(cita_id: int, datos: CitaCambio, s: Session = Depends(sesion)) 
 
 
 @router.delete("/citas-olivia/{cita_id}", status_code=204)
-def borrar_cita(cita_id: int, s: Session = Depends(sesion)) -> Response:
-    s.delete(_de_olivia(s, cita_id))
+def borrar_cita(cita_id: int, serie: bool = False, s: Session = Depends(sesion)) -> Response:
+    """Con `serie`, también las repeticiones de ese bloqueo desde esta fecha en adelante."""
+    c = _de_olivia(s, cita_id)
+    if serie and c.serie:
+        for x in s.scalars(select(Cita).where(Cita.serie == c.serie, Cita.fecha >= c.fecha, Cita.id != c.id,
+                                              Cita.koibox_id.is_(None))):
+            s.delete(x)
+    s.delete(c)
     s.commit()
     return Response(status_code=204)
 

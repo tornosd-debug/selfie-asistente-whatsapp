@@ -124,3 +124,32 @@ def test_nueva_cita_rechaza_empleada_sin_la_habilidad(entorno):
         assert e.value.status_code == 400 and "Bea" in e.value.detail
         sv.profesionales = []
         comprobar_habilidad(s, b.id, [sv])  # sin lista = cualquiera
+
+
+def test_bloqueo_de_comida_repetido_en_serie(cliente_api):
+    _, n, c = cliente_api
+    maite, *_ = _base(n)
+    base = {"profesional_id": maite, "fecha": DIA, "hora_inicio": "14:00", "hora_fin": "15:00", "bloqueo": True,
+            "titulo": "Comida"}
+    r = c.post("/api/v1/citas-olivia", json={**base, "repetir": "semana", "hasta": "2027-01-11"}, headers=ADMIN)
+    assert r.status_code == 201, r.text
+    assert r.json()["repeticiones"] == 4  # 21 dic, 28 dic, 4 ene, 11 ene
+    primera = r.json()["cita"]
+    assert primera["bloqueo"] is True and primera["titulo"] == "Comida" and primera["serie"]
+    with n.sesiones() as s:
+        fechas = sorted(x.fecha.isoformat() for x in s.query(Cita).filter_by(bloqueo=True))
+    assert fechas == ["2026-12-21", "2026-12-28", "2027-01-04", "2027-01-11"]
+    # No cuenta como cita ni como hora ocupada; resta del turno
+    sem = c.get(f"/api/v1/horarios/semana?fecha={DIA}", headers=ADMIN).json()
+    dia = next(f for f in sem["profesionales"] if f["profesional_id"] == maite)["dias"][0]
+    assert dia["citas"] == 1 and dia["bloqueos"][0]["cita_id"] == primera["id"]
+    # «Cada mes» salta los meses sin ese día; un «Hasta» anterior se rechaza
+    assert c.post("/api/v1/citas-olivia", json={**base, "fecha": "2027-01-31", "repetir": "mes", "hasta": "2027-04-30"},
+                  headers=ADMIN).json()["repeticiones"] == 2  # 31 ene y 31 mar
+    assert c.post("/api/v1/citas-olivia", json={**base, "repetir": "dia", "hasta": "2026-12-01"}, headers=ADMIN).status_code == 400
+    # Borrar la serie desde la segunda: la primera se queda
+    with n.sesiones() as s:
+        segunda = s.query(Cita).filter_by(bloqueo=True, fecha=date(2026, 12, 28)).one().id
+    assert c.delete(f"/api/v1/citas-olivia/{segunda}?serie=true", headers=ADMIN).status_code == 204
+    with n.sesiones() as s:
+        assert [x.fecha.isoformat() for x in s.query(Cita).filter_by(bloqueo=True, serie=primera["serie"])] == ["2026-12-21"]
