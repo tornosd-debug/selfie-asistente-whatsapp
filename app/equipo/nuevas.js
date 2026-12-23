@@ -117,7 +117,7 @@ async function abrirNuevaCita(o = {}) {
       </div>
       <label class="nv-campo">Título <input name="titulo" maxlength="300" value="${esc(editar?.titulo || "")}"></label>
       <label class="nv-campo">Observaciones <textarea name="observaciones" rows="2" maxlength="4000">${esc(editar?.observaciones || "")}</textarea></label>
-      <label class="nv-campo">Estado <select name="estado_id">${nv.estados.map((e) => `<option value="${e.id}" ${(editar ? e.nombre === editar.estado : /^pendiente$/i.test(e.nombre)) ? "selected" : ""}>${esc(e.nombre)}</option>`).join("")}</select></label>
+      <label class="nv-campo">Estado <select name="estado_id">${nv.estados.filter((e) => !/sin confirm|bonificad|en proceso/i.test(e.nombre) || (editar && e.nombre === editar.estado)).map((e) => `<option value="${e.id}" ${(editar ? e.nombre === editar.estado : /^pendiente$/i.test(e.nombre)) ? "selected" : ""}>${esc(e.nombre)}</option>`).join("")}</select></label>
       <p class="nv-total nota"></p>
       <div class="nv-choques" hidden></div>
       <p class="error nv-error" role="alert"></p>
