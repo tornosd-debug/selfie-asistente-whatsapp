@@ -23,6 +23,22 @@ const ABRIR = /^\s*(abre|abrir|abreme|ábreme|ve a|vete a|ir a|ll[eé]vame|lleva
   }
 })();
 
+// Guía de uso: botón justo encima de la mascota; abre guia.html en una ventana dentro de la app
+(function montarGuia() {
+  const b = document.createElement("button");
+  b.type = "button"; b.id = "guia-boton"; b.className = "guia-boton"; b.textContent = "📖 Guía"; b.title = "Guía de uso de OlivIA";
+  document.body.appendChild(b);
+  const v = document.createElement("div");
+  v.id = "guia-ventana"; v.className = "guia-ventana"; v.hidden = true;
+  v.innerHTML = `<div class="guia-cabecera"><strong>Guía de OlivIA</strong><span><a href="guia.html" target="_blank" rel="noopener">Abrir aparte</a>
+    <button type="button" class="secundario" id="guia-cerrar">Cerrar</button></span></div><iframe title="Guía de OlivIA"></iframe>`;
+  document.body.appendChild(v);
+  const cerrar = () => { v.hidden = true; };
+  b.addEventListener("click", () => { const f = $("iframe", v); if (!f.src) f.src = "guia.html"; v.hidden = !v.hidden; });
+  $("#guia-cerrar", v).addEventListener("click", cerrar);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !v.hidden) cerrar(); });
+})();
+
 const busTexto = $("#bus-texto");
 const busPanel = $("#bus-panel");
 

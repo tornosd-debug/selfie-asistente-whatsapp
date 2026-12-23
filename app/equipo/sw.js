@@ -1,6 +1,6 @@
 // Guarda la "carcasa" de la app para que abra rápido; los datos siempre se piden a la red.
-const CACHE = "olivia-v151";
-const CARCASA = ["./", "index.html", "estilo.css", "app.js", "modulos.js", "horarios.js", "horarios.css", "personal.js", "personal.css", "servicios.js", "facturas.js", "banco.js", "facturas.css", "buzon.js", "buzon.css", "modulos.css", "agenda.js", "agenda.css", "clientas.js", "clientas.css", "duplicados.js", "duplicados.css", "nuevas.js", "nuevas.css", "caja.js", "caja.css", "beneficio.js", "caja-panel.js", "caja-panel.css", "beneficio.css", "mascota.js", "buscador.js", "buscador.css", "consultas.js", "consultas.css", "marketing.js", "marketing.css", "tickets.js", "control.js", "control.css", "asistencia.js", "temporada.js", "manifest.webmanifest", "icono.svg"];
+const CACHE = "olivia-v152";
+const CARCASA = ["./", "index.html", "estilo.css", "app.js", "modulos.js", "horarios.js", "horarios.css", "personal.js", "personal.css", "servicios.js", "facturas.js", "banco.js", "facturas.css", "buzon.js", "buzon.css", "modulos.css", "agenda.js", "agenda.css", "clientas.js", "clientas.css", "duplicados.js", "duplicados.css", "nuevas.js", "nuevas.css", "caja.js", "caja.css", "beneficio.js", "caja-panel.js", "caja-panel.css", "beneficio.css", "mascota.js", "buscador.js", "buscador.css", "guia.html", "consultas.js", "consultas.css", "marketing.js", "marketing.css", "tickets.js", "control.js", "control.css", "asistencia.js", "temporada.js", "manifest.webmanifest", "icono.svg"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CARCASA)).then(() => self.skipWaiting()));
