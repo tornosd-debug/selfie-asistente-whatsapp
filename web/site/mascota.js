@@ -86,7 +86,7 @@
       ir.x = dx; ir.y = dy;
     }
     ir.x = 0; ir.y = 0;
-    var BASE = o.modo === "app" ? "scaleX(-1)" : ""; giro.style.transform = BASE;
+    var BASE = o.modo === "app" ? "scaleX(-1)" : "", REPOSO = o.modo === "app" ? "asomando" : "reposo"; giro.style.transform = BASE; // en la app espera asomada y saludando por el borde derecho
     function caja() { var r = host.getBoundingClientRect(); return home || { left: r.left, top: r.top, w: r.width, h: r.height }; }
     function suelo() { var b = caja(); return innerHeight - b.h - 2 - b.top; } // dy para que pise el borde inferior de la pantalla
     function asomo() { var b = caja(); return innerHeight - b.top - b.h * 0.3; } // dy para que solo se vea un poco de la cabeza sobre el borde
@@ -223,7 +223,7 @@
       jugando = false; clearTimeout(tJuego); quitaDicho(); sinClip(); quitaColumpio(); quitaAsoma();
       mov.classList.remove("ms-anda", "ms-salto", "ms-gira");
       if (ancla) ancla.classList.remove(o.claseJuego || "ms-jugando");
-      home = null; giro.style.transform = BASE; pose("reposo"); if (o.modo === "web") descansa(500); else ir(0, 0, 500, false);
+      home = null; giro.style.transform = BASE; pose(REPOSO); if (o.modo === "web") descansa(500); else ir(0, 0, 500, false);
     }
     function actividad() {
       ultima = Date.now();
@@ -246,7 +246,7 @@
       })();
     }
 
-    pose("reposo"); adorno();
+    pose(REPOSO); adorno();
     if (!reducir && o.modo === "web") { setTimeout(function () { ir(0, asomo(), 0, false); }, 0); addEventListener("resize", function () { if (!jugando && !(o.ocupada && o.ocupada())) ir(ir.x, ir.y > suelo() + 5 ? asomo() : suelo(), 0, false); }); patrulla(rnd(6000, 10000)); }
     var api = { anclar: function () { var d = [ir.x, ir.y]; ir(0, 0, 0, false); sinClip(); return d; }, asoma: asoma, quitaAsoma: quitaAsoma, pose: pose, adorno: adorno, habla: habla, parar: parar, clip: clip, columpio: columpio, quitaColumpio: quitaColumpio, jugar: jugar, jugando: function () { return jugando; } };
     window.OliviaMascota.actual = api;
