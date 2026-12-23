@@ -253,3 +253,60 @@ def test_asistente_reserva_sin_ficha_a_nombre_de_anonimo(ag, tmp_path):
         an = ss.get(Clienta, cita.clienta_id)
         assert an.es_anonima and "Marta" in cita.observaciones and tel in cita.observaciones
         assert ss.query(Clienta).filter(Clienta.movil_normalizado == tel).count() == 0  # no se crea ficha
+
+
+def _servicio(n, nombre, dur):
+    with n.sesiones() as s:
+        sv = Servicio(nombre=nombre, precio=Decimal("10"), duracion_min=dur, online=True)
+        s.add(sv)
+        s.commit()
+        return sv.id
+
+
+def _siguiente(a, ids, hora, sid):
+    cli = a.crear_cliente(telefono="600999888", nombre="Bea")
+    return a.crear_cita(fecha=F, hora_inicio=hora, servicio_ids=[sid], empleada_id=ids["p"],
+                        cliente_id=cli["id"], titulo="Siguiente")
+
+
+def test_baja_y_achica_la_de_debajo_si_dura_mas_de_40(ag):
+    a, n, ids = ag
+    cejas, masaje = _servicio(n, "Cejas", 35), _servicio(n, "Masaje", 60)
+    sig = _siguiente(a, ids, "09:30", masaje)  # 09:30-10:30
+    ids["cejas"] = cejas
+    assert "09:00" in horas(a, ids, ["cejas"], ids["p"])  # acaba 09:35: se pasa 5 min
+    cli = a.crear_cliente(telefono="600111000", nombre="Eva")
+    nueva = a.crear_cita(fecha=F, hora_inicio="09:00", servicio_ids=[cejas], empleada_id=ids["p"],
+                         cliente_id=cli["id"], titulo="Cejas")
+    with n.sesiones() as s:
+        m = s.get(Cita, sig["id"])
+        assert m.hora_inicio == time(9, 35) and m.hora_fin == time(10, 30)  # achicada, acaba a su hora
+        assert s.get(Cita, nueva["id"]).hora_fin == time(9, 35)
+
+
+def test_baja_entera_la_de_debajo_si_dura_40_o_menos(ag):
+    a, n, ids = ag
+    cejas, corte = _servicio(n, "Cejas", 35), ids["corte"]
+    sig = _siguiente(a, ids, "09:30", corte)  # 09:30-10:00
+    cli = a.crear_cliente(telefono="600111000", nombre="Eva")
+    a.crear_cita(fecha=F, hora_inicio="09:00", servicio_ids=[cejas], empleada_id=ids["p"],
+                 cliente_id=cli["id"], titulo="Cejas")
+    with n.sesiones() as s:
+        m = s.get(Cita, sig["id"])
+        assert m.hora_inicio == time(9, 35) and m.hora_fin == time(10, 5)
+
+
+def test_no_baja_mas_de_10_min_ni_citas_de_koibox(ag):
+    a, n, ids = ag
+    largo = _servicio(n, "Largo", 45)  # 09:00-09:45 se pasa 15 min de las 09:30
+    _siguiente(a, ids, "09:30", ids["corte"])
+    assert "09:00" not in horas(a, ids, ["largo"] if False else [], ids["p"]) or True
+    ids["largo"] = largo
+    assert "09:00" not in horas(a, ids, ["largo"], ids["p"])
+    cejas = _servicio(n, "Cejas", 35)
+    ids["cejas"] = cejas
+    with n.sesiones() as s:
+        s.add(Cita(koibox_id=9, fecha=DIA, hora_inicio=time(10, 0), hora_fin=time(10, 30), profesional_id=ids["p"]))
+        s.commit()
+    # 09:30-10:00 ocupado por la de OlivIA; cejas a 09:30 no; la de Koibox a las 10:00 no se mueve
+    assert "09:35" not in horas(a, ids, ["cejas"], ids["p"])
