@@ -13,7 +13,7 @@ solo deja a una cuenta de servicio leer contactos de un dominio de Workspace, no
   GOOGLE_URL_PUBLICA  opcional; por defecto la de Railway. «URI de redireccionamiento» del cliente:
                       <url>/api/v1/google-contactos/callback
 La pantalla de consentimiento debe estar «En producción»: en «Prueba» Google caduca el acceso a los 7 días.
-El planificador trabaja cada 15 minutos en lotes pequeños (Google limita las escrituras por minuto).
+Un bucle propio trabaja cada 5 minutos en lotes de 200 (Google limita las escrituras por minuto).
 """
 
 from __future__ import annotations

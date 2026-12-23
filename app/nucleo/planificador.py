@@ -84,10 +84,22 @@ async def bucle(nucleo: Nucleo, zona: str = "Europe/Madrid") -> None:
             await asyncio.to_thread(ciclo_en_segundo_plano, nucleo)
             from .hoja_facturas import ciclo_en_segundo_plano as hoja_facturas  # hoja de la gestoría: facturas confirmadas
             await asyncio.to_thread(hoja_facturas, nucleo)
-            from .google_contactos import ciclo_en_segundo_plano as google_contactos  # clientas → contactos de Google
-            await asyncio.to_thread(google_contactos, nucleo)
             if getattr(nucleo, "ciclo_fichas_por_llamada", None):  # fichas abiertas en una llamada → WhatsApp
                 await asyncio.to_thread(nucleo.ciclo_fichas_por_llamada)
         except Exception:  # noqa: BLE001 - se registra y se reintenta en la siguiente vuelta
             log.exception("Falló una tarea periódica del núcleo")
         await asyncio.sleep(MINUTOS_REPASO_CORTO * 60)
+
+
+MINUTOS_GOOGLE_CONTACTOS = 5
+
+
+async def bucle_google_contactos(nucleo: Nucleo) -> None:
+    """Clientas → Google Contactos en su propio bucle: el repaso de Koibox puede tardar casi una hora y retrasaba las pasadas."""
+    from .google_contactos import ciclo_en_segundo_plano
+    while True:
+        try:
+            await asyncio.to_thread(ciclo_en_segundo_plano, nucleo)
+        except Exception:  # noqa: BLE001
+            log.exception("Falló la pasada de Google Contactos")
+        await asyncio.sleep(MINUTOS_GOOGLE_CONTACTOS * 60)
