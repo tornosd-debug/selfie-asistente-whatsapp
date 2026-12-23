@@ -268,7 +268,9 @@ class AgendaOlivia:
             if any(_se_pisan(t0 + x, t0 + y, a, b) for x, y in trabajo for a, b in otros):
                 continue
             nini = mi + exceso
-            nfin = mf if mf - mi > 40 else mf + exceso
+            dur = mf - mi
+            achica = min(exceso, 0 if dur <= 40 else 5 if dur <= 60 else 10)  # regla de david: cuánto puede acortarse
+            nfin = mf + exceso - achica
             if nfin <= nini or not any(a <= nini and nfin <= b for a, b in tramos):
                 continue
             if any(_se_pisan(nini, nfin, a, b) for a, b in otros):
