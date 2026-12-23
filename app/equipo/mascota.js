@@ -64,7 +64,7 @@
     var vid = el(SAFARI ? "img" : "video", "ms-vid"); vid.setAttribute("aria-hidden", "true");
     if (!SAFARI) { vid.muted = true; vid.setAttribute("playsinline", ""); vid.preload = "none"; }
     fig.appendChild(img); fig.appendChild(vid); fig.appendChild(ad); giro.appendChild(fig); mov.appendChild(giro); host.appendChild(mov);
-    var fx = null, col = null, tAsoma = null, tClip = null, tCol = null, jugando = false, tJuego = null, tPaseo = null, ultima = Date.now(), home = null, tHabla = null, dicho = null;
+    var fx = null, col = null, tAsoma = null, tClip = null, tCol = null, jugando = false, tJuego = null, tPaseo = null, tVer = null, ultima = Date.now(), home = null, tHabla = null, dicho = null;
 
     function pose(n) {
       var antes = img.getAttribute("data-pose");
@@ -117,7 +117,7 @@
     function quitaDicho() { clearTimeout(tHabla); if (dicho && dicho.parentNode) dicho.parentNode.removeChild(dicho); dicho = null; }
     function una(clase, ms) { mov.classList.remove(clase); void mov.offsetWidth; mov.classList.add(clase); setTimeout(function () { mov.classList.remove(clase); }, ms); }
 
-    function sinClip() { clearTimeout(tClip); ad.style.left = ""; ad.style.top = ""; mov.classList.remove("ms-hablando"); if (!SAFARI) { try { vid.pause(); } catch (e) {} } else vid.removeAttribute("src"); }
+    function sinClip() { clearTimeout(tClip); clearTimeout(tVer); vid.onplaying = vid.onload = null; ad.style.left = ""; ad.style.top = ""; mov.classList.remove("ms-hablando"); if (!SAFARI) { try { vid.pause(); } catch (e) {} } else vid.removeAttribute("src"); }
     // Vídeo corto de ella encima de la imagen fija; al acabar vuelve a la imagen
     function clip(n, dur, bucle) {
       if (reducir || AHORRO) return 0;
@@ -127,7 +127,8 @@
       if (hc) { ad.style.left = (50 + (hc[0] - 0.5) * (tm[0] / 366) * 100 / 0.5719 * 0.5719).toFixed(1) + "%"; ad.style.top = (((640 - tm[1]) / 640 + hc[1] * tm[1] / 640 - 0.089) * 100).toFixed(1) + "%"; } else { ad.style.left = ""; ad.style.top = ""; }
       if (SAFARI) vid.src = RUTA + n + ".anim.webp?" + Date.now();
       else { vid.src = RUTA + n + ".webm"; vid.loop = !!bucle; vid.currentTime = 0; var pr = vid.play(); if (pr && pr.catch) pr.catch(function () { sinClip(); }); }
-      mov.classList.add("ms-hablando");
+      var ver = function () { clearTimeout(tVer); vid.onplaying = vid.onload = null; mov.classList.add("ms-hablando"); };
+      clearTimeout(tVer); if (SAFARI) vid.onload = ver; else vid.onplaying = ver; tVer = setTimeout(ver, 900); // la imagen fija se oculta cuando el vídeo ya tiene imagen, no antes
       var d = dur || DUR[n] || 5000;
       tClip = setTimeout(sinClip, d);
       return d;
@@ -202,6 +203,7 @@
     function jugar() {
       if (jugando || reducir) return;
       jugando = true;
+      if (o.modo === "app") pose("reposo"); // mientras juega, que no se vea suelta la pose de asomada (parpadeo antes/después de cada movimiento)
       if (ancla) { var m = new DOMMatrix(getComputedStyle(ancla).transform), r = host.getBoundingClientRect();
         home = { left: r.left - m.m41, top: r.top - m.m42, w: r.width, h: r.height }; ancla.classList.add(o.claseJuego || "ms-jugando");
       } else home = null;
@@ -246,6 +248,7 @@
       })();
     }
 
+    if (o.modo === "app" && !reducir) { var pre = new Image(); pre.src = RUTA + "reposo.webp"; }
     pose(REPOSO); adorno();
     if (!reducir && o.modo === "web") { setTimeout(function () { ir(0, asomo(), 0, false); }, 0); addEventListener("resize", function () { if (!jugando && !(o.ocupada && o.ocupada())) ir(ir.x, ir.y > suelo() + 5 ? asomo() : suelo(), 0, false); }); patrulla(rnd(6000, 10000)); }
     var api = { anclar: function () { var d = [ir.x, ir.y]; ir(0, 0, 0, false); sinClip(); return d; }, asoma: asoma, quitaAsoma: quitaAsoma, pose: pose, adorno: adorno, habla: habla, parar: parar, clip: clip, columpio: columpio, quitaColumpio: quitaColumpio, jugar: jugar, jugando: function () { return jugando; } };
