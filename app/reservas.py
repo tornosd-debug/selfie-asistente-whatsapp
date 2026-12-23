@@ -141,16 +141,58 @@ def _nombre_categoria(nombre: str | None) -> str:
     return limpio if re.search(r"\w", limpio) else CATEGORIA_OTROS
 
 
+# Textos por familia y palabras del nombre (el primero que encaja gana); «» = cualquier nombre de la familia.
+_TEXTOS_FAMILIA: list[tuple[str, tuple[str, ...], str]] = [
+    ("cera", ("cuerpo completo",), "Depilación con cera de todo el cuerpo en una sesión, con cera de un solo uso. Piel suave durante semanas."),
+    ("cera", ("cejas",), "Diseño de cejas con cera: limpiamos el contorno y damos forma a tu mirada en pocos minutos."),
+    ("cera", ("ingles", "pubis", "slip", "perianal", "gl"), "Depilación con cera de una zona íntima, con cera tibia de un solo uso y trato discreto. Elige el nivel que prefieras."),
+    ("cera", ("",), "Depilación con cera de la zona indicada, con cera de un solo uso. Piel suave y resultado duradero."),
+    ("laser", ("cuerpo entero",), "Depilación láser de todo el cuerpo. Reduce el vello de forma duradera, con sesiones refrigeradas y cómodas."),
+    ("laser", ("",), "Depilación láser de la zona indicada (el tamaño S, M, L o XL marca el tiempo). Reduce el vello de forma duradera con sesiones cortas y refrigeradas."),
+    ("color", ("lavado",), "Lavado con masaje capilar y producto a elegir. Deja el pelo limpio y listo para el servicio."),
+    ("color", ("matiz",), "Matizante que neutraliza reflejos no deseados y devuelve brillo al color."),
+    ("color", ("raiz",), "Color solo en la raíz para cubrir canas o crecimiento, sin tocar el resto del pelo."),
+    ("color", ("barro",), "Color vegetal con barros que ilumina y cuida la fibra. Opción natural y suave."),
+    ("color", ("",), "Color de todo el cabello, con tono a tu medida. Incluye diagnóstico previo y asesoramiento."),
+    ("tratamientos pelu", ("lavado",), "Lavado terapéutico con producto específico y masaje capilar. Cuida el cuero cabelludo."),
+    ("tratamientos pelu", ("anticaida",), "Tratamiento para frenar la caída y fortalecer el cabello desde la raíz."),
+    ("tratamientos pelu", ("",), "Tratamiento de nutrición e hidratación para cabello castigado: repara, suaviza y devuelve brillo."),
+    ("s tecnicos", ("secado",), "Secado natural sin calor, para respetar la fibra del cabello."),
+    ("manos", ("acril",), "Uñas acrílicas esculpidas a medida, resistentes y con acabado natural. Según el servicio: primera puesta, relleno, reparación o retirada."),
+    ("manos", ("retirar",), "Retirada segura del esmalte semipermanente o gel, cuidando la uña natural."),
+    ("manos", ("refuerzo",), "Capa de gel que refuerza la uña natural y ayuda a que crezca sin romperse."),
+    ("manos", ("guante",), "Guante hidratante con calor suave: manos más suaves y cuidadas."),
+    ("manos", ("",), "Esmaltado tradicional con acabado cuidado, para manos listas en poco tiempo."),
+    ("pies", ("calcetin",), "Calcetín hidratante con calor suave: pies más suaves y cuidados."),
+    ("pies", ("retirar",), "Retirada segura del esmalte semipermanente o gel en los pies."),
+    ("pies", ("limar",), "Suplemento para limar durezas y dar forma a la uña."),
+    ("pies", ("",), "Esmaltado tradicional de pies con acabado cuidado."),
+    ("facial", ("labios",), "Tratamiento hidratante y suavizante para unos labios cuidados."),
+    ("facial", ("",), "Tratamiento facial personalizado según tu tipo de piel: limpia, trata y deja la piel cuidada. Te asesoramos en cabina."),
+    ("corporal", ("nupcial", "mamá", "mama"), "Ritual de belleza completo para un día especial: cuidado de cuerpo y piel en una sesión de relax."),
+    ("corporal", ("peeling", "renovaci"), "Exfoliación corporal con hidratación posterior. Elimina células muertas y deja la piel suave y luminosa."),
+    ("corporal", ("",), "Tratamiento corporal para cuidar y renovar la piel. Te asesoramos en cabina."),
+    ("mirada", ("curso",), "Curso de automaquillaje: aprende a maquillarte según tu rostro, con productos y técnicas para el día a día."),
+]
+
+
 def _descripcion(s) -> str:
-    """Qué trata el servicio: su texto web; si no lo tiene, el de la web nueva por palabras clave; si tampoco, uno genérico."""
+    """Qué trata el servicio: su texto web; si no lo tiene, el de la web nueva por palabras clave; si tampoco, el de su familia."""
     if getattr(s, "descripcion", ""):
         return s.descripcion
     global _REGLAS_TEXTOS
-    from .nucleo.catalogo import TEXTOS_WEB, texto_web_para
+    from .nucleo.catalogo import TEXTOS_WEB, _palabras, texto_web_para
     if _REGLAS_TEXTOS is None:
         _REGLAS_TEXTOS = json.loads(TEXTOS_WEB.read_text(encoding="utf-8"))
-    return (texto_web_para(s.nombre, _REGLAS_TEXTOS)
-            or f"Tratamiento de {(s.familia or s.categoria or 'belleza').lower()}. Si tienes dudas, te asesoramos en el centro.")
+    t = texto_web_para(s.nombre, _REGLAS_TEXTOS)
+    if t:
+        return t
+    fam = " ".join(_palabras(s.familia or s.categoria or ""))
+    nombre = " ".join(_palabras(s.nombre))
+    for f, claves, texto in _TEXTOS_FAMILIA:
+        if fam.startswith(f) and any(c in nombre for c in claves):
+            return texto
+    return "Tratamiento de belleza personalizado. Te asesoramos en el centro."
 
 
 _REGLAS_TEXTOS: list | None = None
