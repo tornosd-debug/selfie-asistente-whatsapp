@@ -63,7 +63,7 @@ from .nucleo.caja_panel import router as router_caja_panel
 from .nucleo.recursos import router as router_recursos
 from .nucleo.salud import router as router_salud
 from .nucleo.nucleo import nucleo_global
-from .nucleo.planificador import bucle as bucle_nucleo
+from .nucleo.planificador import bucle as bucle_nucleo, bucle_google_contactos
 from .instagram import InstagramClient, clave as clave_ig, es_clave as es_ig, extraer_comentarios, extraer_directos, sin_prefijo
 from .store import Store
 from .web_chat import router as router_web_chat
@@ -206,6 +206,7 @@ async def arrancar_nucleo() -> None:
     log.info("Núcleo listo (%s); copia de Koibox %s", n.engine.dialect.name,
              "activa" if n.sync_activo else "apagada (SYNC_KOIBOX=no)")
     app.state.tarea_nucleo = asyncio.create_task(bucle_nucleo(n, os.environ.get("TZ_NEGOCIO", "Europe/Madrid")))
+    app.state.tarea_google_contactos = asyncio.create_task(bucle_google_contactos(n))
 
 
 @lru_cache
