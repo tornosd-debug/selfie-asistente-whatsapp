@@ -172,6 +172,13 @@ class AgendaOlivia:
             return dia_del_centro(s, date.fromisoformat(fecha)).texto()
 
     def _huecos(self, s: Session, dia: date, servicio_ids: list[int], empleada_id: int | None) -> list[dict]:
+        return [h for h, _ in self._huecos_plan(s, dia, servicio_ids, empleada_id)]
+
+    def _huecos_plan(self, s: Session, dia: date, servicio_ids: list[int],
+                     empleada_id: int | None) -> list[tuple[dict, dict | None]]:
+        """Huecos con, si hace falta, el ajuste de la cita de debajo (regla de david, 2026-12-23): si el servicio
+        nuevo se pasa 5-10 min del hueco, la cita siguiente de la misma profesional (de OlivIA, sin esperas) se
+        baja esos minutos; si dura más de 40 min se achica (acaba a su hora) y si no, se desplaza entera."""
         servicios = self._servicios_orm(s, servicio_ids)
         centro = dia_del_centro(s, dia)
         if not servicios or centro.cerrado:
@@ -202,7 +209,11 @@ class AgendaOlivia:
         vivas = [c for c in citas if c.hora_inicio and not (c.estado and NO_OCUPA.search(c.estado.nombre or ""))]
         ocupada: dict[int, list[tuple[int, int]]] = {}
         por_recurso: dict[int, list[tuple[int, int]]] = {}
+        movibles: dict[int, list[Cita]] = {}
         for c in vivas:
+            if (c.profesional_id and c.origen == ORIGEN and c.koibox_id is None and not c.esperas
+                    and c.hora_fin and c.hora_inicio):
+                movibles.setdefault(c.profesional_id, []).append(c)
             if c.profesional_id:
                 ocupada.setdefault(c.profesional_id, []).extend(intervalos_ocupada(c))
             fin = _min_t(c.hora_fin) if c.hora_fin else _min_t(c.hora_inicio) + (
@@ -232,12 +243,47 @@ class AgendaOlivia:
             for t0 in range(inicio, ultimo, PASO_MIN):
                 if not all(any(a <= t0 + x and t0 + y <= b for a, b in tramos) for x, y in trabajo):
                     continue
+                plan = None
                 if any(_se_pisan(t0 + x, t0 + y, a, b) for x, y in trabajo for a, b in libres_no):
+                    plan = self._ajuste_siguiente(t0, trabajo, total, p.id, movibles.get(p.id, []), ocupada.get(p.id, []),
+                                                  bloqueos.get(p.id, []) + bloqueos.get(None, []), tramos,
+                                                  grupos, por_recurso)
+                    if plan is None:
+                        continue
+                elif not self._recursos_libres(grupos, por_recurso, t0, t0 + total):
                     continue
-                if not self._recursos_libres(grupos, por_recurso, t0, t0 + total):
-                    continue
-                salida.append({"user": p.id, "hora": _hhmm(t0)})
-        return sorted(salida, key=lambda h: (h["hora"], h["user"]))
+                salida.append(({"user": p.id, "hora": _hhmm(t0)}, plan))
+        return sorted(salida, key=lambda h: (h[0]["hora"], h[0]["user"]))
+
+    def _ajuste_siguiente(self, t0, trabajo, total, pid, movibles, ocupada, bloqueos, tramos, grupos, por_recurso):
+        """Plan {cita, ini, fin} para bajar la cita siguiente 5-10 min, o None si el hueco no sirve."""
+        for m in movibles:
+            mi, mf = _min_t(m.hora_inicio), _min_t(m.hora_fin)
+            propios = intervalos_ocupada(m)
+            otros = [iv for iv in ocupada if iv not in propios] + bloqueos
+            # solo vale si lo único que estorba es el comienzo de esa cita, por 5-10 min
+            exceso = max((t0 + y - mi for x, y in trabajo if _se_pisan(t0 + x, t0 + y, mi, mf)), default=0)
+            if not 0 < exceso <= 10 or any(t0 + x >= mi for x, y in trabajo if _se_pisan(t0 + x, t0 + y, mi, mf)):
+                continue
+            if any(_se_pisan(t0 + x, t0 + y, a, b) for x, y in trabajo for a, b in otros):
+                continue
+            nini = mi + exceso
+            nfin = mf if mf - mi > 40 else mf + exceso
+            if nfin <= nini or not any(a <= nini and nfin <= b for a, b in tramos):
+                continue
+            if any(_se_pisan(nini, nfin, a, b) for a, b in otros):
+                continue
+            # recursos: la cita movida con su nuevo tramo y la nueva sin pisarse
+            pr = {k: [iv for iv in v if iv != (mi, max(mf, mi + 1))] for k, v in por_recurso.items()}
+            for r in m.recursos:
+                pr.setdefault(r.id, []).append((nini, nfin))
+            if not self._recursos_libres(grupos, pr, t0, t0 + total):
+                continue
+            if any(sum(1 for a, b in pr.get(r.id, []) if _se_pisan(nini, nfin, a, b) and (a, b) != (nini, nfin)) >= r.capacidad
+                   for r in m.recursos):
+                continue
+            return {"cita": m.id, "ini": nini, "fin": nfin}
+        return None
 
     @staticmethod
     def _grupos_de_recursos(servicios: list[Servicio]) -> list[list[Recurso]]:
@@ -275,9 +321,14 @@ class AgendaOlivia:
             if s.get(Clienta, cliente_id) is None:
                 raise KoiboxError("Cliente desconocido")
             # Última comprobación dentro de la misma transacción: el hueco puede haberse ocupado
-            if not any(h["hora"] == hora_inicio[:5] and h["user"] == empleada_id
-                       for h in self._huecos(s, dia, servicio_ids, empleada_id)):
+            plan = next((pl for h, pl in self._huecos_plan(s, dia, servicio_ids, empleada_id)
+                         if h["hora"] == hora_inicio[:5] and h["user"] == empleada_id), False)
+            if plan is False:
                 raise KoiboxError("Ese hueco ya está ocupado")
+            if plan:  # bajar la cita de debajo (o achicarla) para que entre la nueva
+                m = s.get(Cita, plan["cita"])
+                m.hora_inicio, m.hora_fin = _hora(plan["ini"]), _hora(min(plan["fin"], 24 * 60 - 1))
+                s.flush()
             _, total = fases_de(servicios)
             ini = _min(hora_inicio)
             ocupacion: dict[int, list[tuple[int, int]]] = {}
