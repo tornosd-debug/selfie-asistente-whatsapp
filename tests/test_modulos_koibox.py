@@ -165,7 +165,7 @@ def test_bonos_de_una_clienta_desde_koibox(cliente_api):
     assert c.get(f"/api/v1/clientas/{lucia}/bonos", headers=marga).json() == []
     bonos = c.post(f"/api/v1/clientas/{lucia}/bonos/koibox", headers=marga).json()
     assert len(bonos) == 1 and bonos[0]["vigente"] and bonos[0]["sesiones_restantes"] == 4
-    assert bonos[0]["servicios"] == [{"servicio": "Láser piernas", "consumidas": 2, "restantes": 4}]
+    assert [{k: x[k] for k in ("servicio", "consumidas", "restantes")} for x in bonos[0]["servicios"]] == [{"servicio": "Láser piernas", "consumidas": 2, "restantes": 4}]
     assert bonos[0]["nombre"] == "Bono Láser piernas"
     assert c.get("/api/v1/bonos", headers=marga).json()["sesiones_pendientes"] == 4
     assert c.get("/api/v1/bonos?buscar=lucía", headers=marga).json()["total"] in (0, 1)  # ilike sin tildes en SQLite

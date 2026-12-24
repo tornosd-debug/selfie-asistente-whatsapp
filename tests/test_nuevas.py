@@ -153,3 +153,36 @@ def test_bloqueo_de_comida_repetido_en_serie(cliente_api):
     assert c.delete(f"/api/v1/citas-olivia/{segunda}?serie=true", headers=ADMIN).status_code == 204
     with n.sesiones() as s:
         assert [x.fecha.isoformat() for x in s.query(Cita).filter_by(bloqueo=True, serie=primera["serie"])] == ["2026-12-21"]
+
+
+def test_gastar_sesion_de_bono_en_la_venta_y_deshacer(cliente_api):
+    from app.nucleo.modelos import BonoVendido, BonoVendidoServicio
+    k, n, c = cliente_api
+    maite, eva, laser, champu = _base(n)
+    with n.sesiones() as s:
+        b = BonoVendido(clienta_id=eva, nombre="Bono 2 láser")
+        b.servicios.append(BonoVendidoServicio(servicio_id=laser, nombre="Láser axilas", consumidas=0, restantes=2))
+        s.add(b)
+        s.commit()
+        bid, xid = b.id, b.servicios[0].id
+    linea = {"servicio_id": laser, "concepto": "Láser axilas", "precio": 30, "cantidad": 1, "profesional_id": maite, "bono_servicio_id": xid}
+    # Sin cliente no vale
+    assert c.post("/api/v1/ventas-olivia", headers=ADMIN, json={"lineas": [linea]}).status_code == 409
+    r = c.post("/api/v1/ventas-olivia", headers=ADMIN, json={"clienta_id": eva, "lineas": [linea]})
+    assert r.status_code == 201, r.text
+    assert r.json()["total"] == 0 and r.json()["ticket"].startswith("BONO-")
+    # Pedir 3 sesiones cuando solo queda 1 falla
+    assert c.post("/api/v1/ventas-olivia", headers=ADMIN, json={"clienta_id": eva, "lineas": [{**linea, "cantidad": 2}]}).status_code == 409
+    ses = c.get(f"/api/v1/bonos/{bid}/sesiones", headers=ADMIN).json()
+    assert ses["servicios"][0]["iniciales"] == 2 and ses["servicios"][0]["restantes"] == 1
+    assert len(ses["sesiones"]) == 1 and ses["sesiones"][0]["profesional"] == "Maite"
+    sid = ses["sesiones"][0]["id"]
+    out = c.post(f"/api/v1/bonos-olivia/sesiones/{sid}/deshacer", headers=ADMIN).json()
+    assert out["servicios"][0]["restantes"] == 2 and out["sesiones"][0]["deshecha"] is True
+    assert c.post(f"/api/v1/bonos-olivia/sesiones/{sid}/deshacer", headers=ADMIN).status_code == 409
+    with n.sesiones() as s:
+        assert s.query(Venta).filter(Venta.origen == "olivia-bono").count() == 0  # la venta de 0 € se borró con la sesión
+    # Mezclada con un producto de pago: la línea del bono sale a 0 y el resto cobra
+    r = c.post("/api/v1/ventas-olivia", headers=ADMIN, json={"clienta_id": eva, "lineas": [
+        linea, {"producto_id": champu, "concepto": "Champú", "precio": 12.10, "cantidad": 1}]})
+    assert r.status_code == 201 and r.json()["total"] == 12.1 and r.json()["ticket"].startswith("OLIVIA-")
