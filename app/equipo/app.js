@@ -1096,3 +1096,14 @@ $("#form-usuaria").addEventListener("submit", async (e) => {
 });
 
 arrancar();
+
+// Pantalla completa (sin barra de ventana de Windows). Instalada como app ya arranca así.
+(() => {
+  const b = document.getElementById("pantalla-completa");
+  if (!b) return;
+  if (!document.documentElement.requestFullscreen) { b.hidden = true; return; }
+  b.addEventListener("click", () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen().catch(() => {});
+  });
+})();
