@@ -128,6 +128,9 @@ function bloquear() {
   if (!estado.yo || !$("#pantalla-bloqueo").hidden) return;
   $("#bloqueo-nombre").textContent = estado.yo.nombre;
   $("#error-bloqueo").textContent = "";
+  const t = window.OliviaTemporadas && OliviaTemporadas.tema();
+  $("#bloqueo-adorno").textContent = t ? t.icono || "" : "";
+  document.body.classList.add("bloqueada");
   $("#pantalla-bloqueo").hidden = false;
   $("#clave-bloqueo").focus();
 }
@@ -135,6 +138,7 @@ function bloquear() {
 function desbloquear() {
   ultimaActividad = Date.now();
   $("#pantalla-bloqueo").hidden = true;
+  document.body.classList.remove("bloqueada");
   $("#clave-bloqueo").value = "";
 }
 
