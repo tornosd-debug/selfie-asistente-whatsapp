@@ -278,3 +278,11 @@ input, select, textarea { border-radius: 12px; }
 .logo-pie { position: fixed; left: max(10px, env(safe-area-inset-left)); bottom: 6px; z-index: 9; height: 51px; width: auto;
   pointer-events: none; filter: drop-shadow(0 0 5px rgba(255, 255, 255, .95)) drop-shadow(0 1px 2px rgba(255, 255, 255, .9)); }
 @media (max-width: 700px) { .logo-pie { height: 42px; } }
+
+/* Bloqueo por inactividad: tapa toda la app */
+.bloqueo { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; padding: 1rem; background: rgba(255,255,255,.96); backdrop-filter: blur(14px); }
+.bloqueo[hidden] { display: none; }
+.bloqueo form { width: min(360px, 100%); display: grid; gap: .8rem; }
+.bloqueo h1 { margin: 0; font-size: 1.4rem; }
+.bloqueo label { display: grid; gap: .25rem; font-size: .9rem; }
+.bloqueo .logo-acceso { display: block; height: 56px; width: auto; margin: 0 auto; }
