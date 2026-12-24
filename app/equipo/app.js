@@ -1106,4 +1106,17 @@ arrancar();
     if (document.fullscreenElement) document.exitFullscreen();
     else document.documentElement.requestFullscreen().catch(() => {});
   });
+  // Solo en ordenador (puntero fino): con el primer clic o tecla tras abrir, pasa a pantalla completa.
+  // Una sola vez por apertura: si la persona sale con Esc, no se vuelve a forzar.
+  if (!window.matchMedia("(pointer: fine)").matches) return;
+  let hecho = false;
+  const intentar = (ev) => {
+    if (ev.type === "keydown" && ev.key === "Escape") return;
+    if (hecho) return;
+    hecho = true;
+    ["pointerdown", "keydown"].forEach((t) => document.removeEventListener(t, intentar, true));
+    if (ev.target && ev.target.closest && ev.target.closest("#pantalla-completa")) return; // el botón ya gestiona su clic
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+  };
+  ["pointerdown", "keydown"].forEach((t) => document.addEventListener(t, intentar, true));
 })();
