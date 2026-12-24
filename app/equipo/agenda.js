@@ -160,29 +160,29 @@ async function pintarIngresos(desde, hasta) {
   } catch { caja.hidden = true; }
 }
 
-// Objetivo del día y del mes: el del centro (con permiso de cifras) y, destacado, el de quien está en la app
-function barraObjetivo(vendido, objetivo) {
-  const pct = objetivo ? Math.min(100, Math.round((vendido / objetivo) * 100)) : 0;
-  return `<span class="obj-barra"><i style="width:${pct}%"></i></span>`;
-}
+// Objetivo del día y del mes junto a «Configuración»: el de quien está en la app (destacado) y el del centro
 function bloqueObjetivo(titulo, o, claseExtra = "") {
-  const fila = (etq, vendido, objetivo) => `<div class="obj-fila"><span>${etq}</span>
-    <b>${euros(vendido)}</b>${objetivo ? `<small>de ${euros(objetivo)} · ${Math.round((vendido / objetivo) * 100)} %</small>${barraObjetivo(vendido, objetivo)}` : `<small>sin objetivo</small>`}</div>`;
-  return `<div class="obj-bloque ${claseExtra}"><strong>${esc(titulo)}</strong>
-    ${fila("Día", o.vendido_dia, o.objetivo_dia)}${fila("Mes", o.vendido_mes, o.objetivo_mes)}</div>`;
+  const parte = (etq, vendido, objetivo) => {
+    const pct = objetivo ? Math.round((vendido / objetivo) * 100) : null;
+    return `<span class="obj-parte">${etq} <b>${euros(vendido)}</b>${objetivo ? ` / ${euros(objetivo)}` : ""}
+      ${objetivo ? `<span class="obj-barra" title="${pct} %"><i style="width:${Math.min(100, pct)}%"></i></span>` : ""}</span>`;
+  };
+  return `<span class="obj-bloque ${claseExtra}"><strong>${esc(titulo)}</strong>
+    ${parte("Día", o.vendido_dia, o.objetivo_dia)}${parte("Mes", o.vendido_mes, o.objetivo_mes)}</span>`;
 }
 async function pintarObjetivos() {
   const caja = $("#ag-objetivos");
   if (!caja) return;
   try {
-    const r = await api(`/agenda/objetivos?fecha=${estado.dia}`);
+    const r = await api(`/agenda/objetivos?fecha=${estado.dia || hoyISO()}`);
     const partes = [];
-    if (r.personal) partes.push(bloqueObjetivo(`${r.personal.nombre} · mi objetivo`, r.personal, "yo"));
+    if (r.personal) partes.push(bloqueObjetivo(r.personal.nombre, r.personal, "yo"));
     if (r.centro) partes.push(bloqueObjetivo("Centro", r.centro));
     caja.innerHTML = partes.join("");
     caja.hidden = !partes.length;
   } catch { caja.hidden = true; }
 }
+setInterval(() => { if (!$("#app").hidden) pintarObjetivos(); }, 300000);
 
 // --- Pintar -----------------------------------------------------------------------------
 
