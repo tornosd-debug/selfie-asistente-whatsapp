@@ -187,3 +187,5 @@ body.arrastrando-cita { user-select: none; cursor: grabbing; }
 .obj-parte { display: inline-flex; gap: .25rem; align-items: center; }
 .obj-barra { display: inline-block; width: 3.2rem; height: .4rem; border-radius: 99px; background: #eee; overflow: hidden; }
 .obj-barra i { display: block; height: 100%; background: var(--acento); }
+.ag-zoom { display: inline-flex; align-items: center; gap: .3rem; font-size: .85rem; }
+.ag-zoom input { width: 90px; padding: 0; }

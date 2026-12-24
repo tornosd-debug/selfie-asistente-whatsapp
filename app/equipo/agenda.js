@@ -5,7 +5,10 @@
 // Usa las utilidades de app.js (api, esc, euros, $, $$, estado, cambiarVista, hoyISO, cargarFicha).
 "use strict";
 
-const PX_HORA = 80;
+const PX_HORA_BASE = 80;
+// Zoom de altura (1 = tamaño de siempre, hasta 3 veces más alto); se recuerda en este aparato
+let ZOOM = Math.min(3, Math.max(1, parseFloat(localStorage.getItem("olivia-ag-zoom")) || 1));
+let PX_HORA = PX_HORA_BASE * ZOOM;
 // Horas que se ven: se recortan a los turnos del día (de la primera que entra a la última que sale),
 // y se amplían si alguna cita cae fuera, para que ninguna se quede sin ver. Sin turnos: 9 a 21.
 let HORA_INICIO = 9, HORA_FIN = 21;
@@ -98,6 +101,18 @@ $("#ag-ancho").addEventListener("click", () => {
   localStorage.setItem("olivia-ag-ancho", ag.ancho ? "si" : "no");
   pintarAgenda();
 });
+{
+  const reg = $("#ag-zoom"), eti = $("#ag-zoom-valor");
+  reg.value = String(ZOOM);
+  eti.textContent = `×${ZOOM}`;
+  reg.addEventListener("input", () => {
+    ZOOM = Math.min(3, Math.max(1, parseFloat(reg.value) || 1));
+    PX_HORA = PX_HORA_BASE * ZOOM;
+    eti.textContent = `×${ZOOM}`;
+    localStorage.setItem("olivia-ag-zoom", String(ZOOM));
+    pintarAgenda();
+  });
+}
 let esperaBuscarAg;
 $("#ag-buscar").addEventListener("input", (e) => {
   clearTimeout(esperaBuscarAg);
