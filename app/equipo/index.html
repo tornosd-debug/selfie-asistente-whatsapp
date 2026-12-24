@@ -321,7 +321,11 @@
 
   <div id="pantalla-bloqueo" class="bloqueo" role="dialog" aria-modal="true" aria-label="Sesión bloqueada" hidden>
     <form id="form-bloqueo" class="tarjeta" autocomplete="off">
-      <img class="logo-acceso" src="logo-negro.png" width="104" height="57" alt="Selfie Beauty">
+      <div class="bloqueo-marcas">
+        <img class="logo-acceso" src="logo-negro.png" width="104" height="57" alt="Selfie Beauty">
+        <strong class="marca">Oliv<span>IA</span></strong>
+      </div>
+      <div class="bloqueo-mascota"><span id="bloqueo-adorno" aria-hidden="true"></span><img src="/mascota/saludo.webp" alt="OlivIA" height="190" onerror="this.hidden=true"></div>
       <h1>🔒 Sesión bloqueada</h1>
       <p class="nota">Hola, <strong id="bloqueo-nombre"></strong>. Por seguridad se bloqueó tras 2 minutos sin uso.</p>
       <label>Clave <input id="clave-bloqueo" type="password" autocomplete="current-password" required></label>

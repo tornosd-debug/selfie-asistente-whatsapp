@@ -286,3 +286,12 @@ input, select, textarea { border-radius: 12px; }
 .bloqueo h1 { margin: 0; font-size: 1.4rem; }
 .bloqueo label { display: grid; gap: .25rem; font-size: .9rem; }
 .bloqueo .logo-acceso { display: block; height: 56px; width: auto; margin: 0 auto; }
+.bloqueo-marcas { display: flex; align-items: center; justify-content: center; gap: .8rem; }
+.bloqueo-marcas .logo-acceso { margin: 0; }
+.bloqueo-marcas .marca { font-size: 1.6rem; }
+.bloqueo-marcas .marca span { color: var(--acento); font-weight: 400; }
+.bloqueo-mascota { position: relative; display: grid; place-items: center; }
+.bloqueo-mascota img { height: 190px; width: auto; filter: drop-shadow(0 8px 10px rgba(80,40,140,.35)); }
+.bloqueo-mascota #bloqueo-adorno { position: absolute; top: -4px; right: 22%; font-size: 2rem; }
+/* La escena de temporada (suelo con adornos) se ve también sobre la pantalla de bloqueo */
+body.bloqueada .tp-escena { z-index: 10000; }
