@@ -80,6 +80,8 @@ function mostrarAcceso(mensaje = "") {
 
 function salir() {
   localStorage.removeItem("pase");
+  localStorage.removeItem("pase_usuario");
+  desbloquear();
   clearInterval(estado.temporizador);
   Object.assign(estado, { yo: null, vista: "bandeja", conversacion: null, conversaciones: [] });
   mostrarAcceso();
@@ -91,6 +93,7 @@ $("#form-acceso").addEventListener("submit", async (e) => {
   try {
     const r = await api("/acceso", { method: "POST", body: JSON.stringify({ usuario: f.get("usuario"), clave: f.get("clave") }) });
     localStorage.setItem("pase", r.pase);
+    localStorage.setItem("pase_usuario", f.get("usuario"));
     e.target.reset();
     arrancar();
   } catch (err) {
@@ -102,6 +105,7 @@ $("#entrar-admin").addEventListener("click", async () => {
   const token = $("#token-admin").value.trim();
   if (!token) return;
   localStorage.setItem("pase", token);
+  localStorage.removeItem("pase_usuario");
   $("#token-admin").value = "";
   try {
     estado.yo = await api("/yo");
@@ -114,6 +118,56 @@ $("#entrar-admin").addEventListener("click", async () => {
 });
 
 $("#salir").addEventListener("click", salir);
+
+// --- Bloqueo por inactividad (2 min) ---------------------------------------
+// Tapa la app con una pantalla de bloqueo; se desbloquea volviendo a escribir la clave.
+const MINUTOS_BLOQUEO = 2;
+let ultimaActividad = Date.now();
+
+function bloquear() {
+  if (!estado.yo || !$("#pantalla-bloqueo").hidden) return;
+  $("#bloqueo-nombre").textContent = estado.yo.nombre;
+  $("#error-bloqueo").textContent = "";
+  $("#pantalla-bloqueo").hidden = false;
+  $("#clave-bloqueo").focus();
+}
+
+function desbloquear() {
+  ultimaActividad = Date.now();
+  $("#pantalla-bloqueo").hidden = true;
+  $("#clave-bloqueo").value = "";
+}
+
+for (const ev of ["pointerdown", "keydown", "scroll", "touchstart", "wheel"]) {
+  document.addEventListener(ev, () => { if ($("#pantalla-bloqueo").hidden) ultimaActividad = Date.now(); }, { passive: true, capture: true });
+}
+setInterval(() => {
+  if (estado.yo && $("#pantalla-bloqueo").hidden && Date.now() - ultimaActividad >= MINUTOS_BLOQUEO * 60000) bloquear();
+}, 5000);
+// Al volver a la pestaña tras estar en segundo plano (móvil), se comprueba enseguida
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && estado.yo && Date.now() - ultimaActividad >= MINUTOS_BLOQUEO * 60000) bloquear();
+});
+
+$("#form-bloqueo").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const clave = $("#clave-bloqueo").value;
+  if (!clave) return;
+  const usuario = localStorage.getItem("pase_usuario");
+  try {
+    if (usuario) {
+      const r = await api("/acceso", { method: "POST", body: JSON.stringify({ usuario, clave }) });
+      localStorage.setItem("pase", r.pase);
+    } else if (clave !== localStorage.getItem("pase")) {
+      throw new Error("Clave incorrecta");
+    }
+    desbloquear();
+  } catch {
+    $("#error-bloqueo").textContent = "Clave incorrecta.";
+    $("#clave-bloqueo").select();
+  }
+});
+$("#salir-bloqueo").addEventListener("click", salir);
 
 async function mostrarApp() {
   $("#pantalla-acceso").hidden = true;
