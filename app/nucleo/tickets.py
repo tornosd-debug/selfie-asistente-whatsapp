@@ -41,7 +41,7 @@ from .nuevas import LineaNueva, TarjetaRegaloNueva, VentaNueva, crear_venta
 
 router = APIRouter(prefix="/api/v1", tags=["tickets"])
 ZONA = ZoneInfo("Europe/Madrid")
-ORIGEN_BONO = "olivia-bono"      # sesión de un bono ya vendido: sin ticket ni cobro
+from .bonos_sesiones import ORIGEN_BONO, consumir, validar_uso  # noqa: E402  (sesión de bono: sin ticket ni cobro)
 CHAIN = "_cadena"
 CHAIN_EVENTOS = "_eventos"
 CERO = Decimal("0")
@@ -288,6 +288,11 @@ def cobrar(datos: CobroNuevo, q: Quien = Depends(quien), s: Session = Depends(se
     datos = datos.model_copy(update={"fecha": None})  # un ticket lleva siempre la fecha de hoy
     if any(l.tipo in ("bono", "pack") for l in datos.lineas) and not datos.clienta_id:
         raise HTTPException(400, "Para vender un bono hay que elegir el cliente")
+    if all(l.bono_servicio_id for l in datos.lineas):
+        # Solo sesiones de bono: no hay nada que cobrar ni ticket que emitir
+        venta = crear_venta(s, datos)
+        s.commit()
+        return {"ticket": None, "sin_ticket": True, "deuda": 0, "venta_id": venta.id, "tarjetas": []}
     venta = crear_venta(s, datos, origen=ORIGEN_TICKET)
     if venta.total <= 0:
         raise HTTPException(400, "El ticket no puede ser de 0 €")
@@ -514,18 +519,10 @@ def usar_sesion(bono_id: int, datos: SesionBono, q: Quien = Depends(quien), s: S
     b = s.get(BonoVendido, bono_id)
     if b is None:
         raise HTTPException(404, "No existe ese bono")
-    if b.caducidad and b.caducidad < datetime.now(ZONA).date():
-        raise HTTPException(409, "El bono está caducado")
     x = next((x for x in b.servicios if x.id == datos.bono_servicio_id), None)
     if x is None:
         raise HTTPException(404, "Ese servicio no está en el bono")
-    if x.restantes is not None and x.restantes <= 0:
-        raise HTTPException(409, "No quedan sesiones de ese servicio")
-    x.consumidas = (x.consumidas or 0) + 1
-    if x.restantes is not None:
-        x.restantes -= 1
-    if all((y.restantes or 0) <= 0 for y in b.servicios):
-        b.consumido = True
+    validar_uso(s, x.id, b.clienta_id, 1)
     cuando = datetime.now(ZONA)
     v = Venta(ticket=f"BONO-tmp-{cuando.timestamp()}", fecha=cuando, clienta_id=b.clienta_id, forma_pago="Bono", origen=ORIGEN_BONO,
               cobrada_por_id=datos.profesional_id, observaciones=f"Sesión del bono «{b.nombre}»")
@@ -535,6 +532,7 @@ def usar_sesion(bono_id: int, datos: SesionBono, q: Quien = Depends(quien), s: S
     s.add(v)
     s.flush()
     v.ticket = f"BONO-{v.id:06d}"
+    consumir(s, x, 1, datos.profesional_id, v.id, q.nombre)
     s.commit()
     return {"venta_id": v.id, "restantes": x.restantes, "bono_consumido": b.consumido}
 

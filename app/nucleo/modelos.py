@@ -1029,6 +1029,22 @@ class BonoVendidoServicio(Base):
     servicio: Mapped[Servicio | None] = relationship()
 
 
+class BonoSesion(Base):
+    """Una sesión de bono gastada desde OlivIA (historial de «Ver sesiones»). Lo anterior a OlivIA solo existe como
+    total (consumidas) porque Koibox no da el detalle."""
+    __tablename__ = "bonos_sesiones"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    bono_id: Mapped[int] = mapped_column(ForeignKey("bonos_vendidos.id", ondelete="CASCADE"), index=True)
+    servicio_id: Mapped[int | None] = mapped_column(ForeignKey("servicios.id"))
+    servicio_nombre: Mapped[str] = mapped_column(String(200), default="")
+    cantidad: Mapped[int] = mapped_column(Integer, default=1)
+    fecha: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+    profesional_id: Mapped[int | None] = mapped_column(ForeignKey("profesionales.id"))
+    venta_id: Mapped[int | None] = mapped_column(ForeignKey("ventas.id", ondelete="SET NULL"))
+    por: Mapped[str] = mapped_column(String(120), default="")
+    deshecha: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 # --- Agenda: lista de espera, alarmas y notas (como las pestañas de la agenda de Koibox) -------------
 
 class EsperaAgenda(Base):

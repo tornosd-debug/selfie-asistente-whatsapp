@@ -344,6 +344,7 @@ async function abrirNuevaVenta(o = {}) {
           </div>
           <div class="nv-cobro">
             <div><span class="nota">Total</span><b class="nv-suma">0,00 €</b></div>
+            <button type="button" class="nv-usar-bono" hidden>Usar sesión del bono</button>
             <button type="button" class="secundario" data-pago="Efectivo">Efectivo</button>
             <button type="button" class="secundario" data-pago="Tarjeta">Tarjeta</button>
             <select class="nv-otros" aria-label="Otras formas de pago"><option value="">Otros ▾</option><option>Bizum</option><option>Transferencia</option><option>Bono</option><option>Tarjeta regalo</option><option>Mixto</option>${tk.activo ? "<option>A deber</option>" : ""}</select>
@@ -361,16 +362,35 @@ async function abrirNuevaVenta(o = {}) {
   buscadorClienta(f, cita?.clienta_id ? { id: cita.clienta_id, nombre: cita.clienta } : o.clienta);
   let pestana = "servicios";
 
-  const totalLinea = (l) => Math.round(l.precio * l.cantidad * (1 - l.descuento_pct / 100) * 100) / 100;
+  const totalLinea = (l) => l.bono_servicio_id ? 0 : Math.round(l.precio * l.cantidad * (1 - l.descuento_pct / 100) * 100) / 100;
+  // Bonos vigentes del cliente elegido: la estrella de cada línea gasta una sesión (como Koibox)
+  let bonosCli = [];
+  const bonoDeLinea = (l) => {
+    if (!l.servicio_id) return null;
+    for (const b of bonosCli) {
+      const x = b.servicios.find((y) => y.servicio_id === l.servicio_id && (y.restantes == null || y.restantes > 0));
+      if (x) return { b, x };
+    }
+    return null;
+  };
+  const cargarBonos = async () => {
+    const id = Number(f.clienta_id.value);
+    bonosCli = [];
+    if (id) { try { bonosCli = (await api(`/clientas/${id}/bonos`)).filter((b) => b.vigente); } catch { /* sin bonos */ } }
+    lineas.forEach((l) => { if (l.bono_servicio_id && !bonosCli.some((b) => b.servicios.some((x) => x.id === l.bono_servicio_id))) delete l.bono_servicio_id; });
+    pintarLineas();
+  };
   const pintarLineas = () => {
-    $(".nv-lineas tbody", f).innerHTML = lineas.map((l, i) => `<tr>
-      <td>${esc(l.concepto)}</td>
+    $(".nv-lineas tbody", f).innerHTML = lineas.map((l, i) => { const bn = bonoDeLinea(l); const usado = l.bono_servicio_id ? bonosCli.flatMap((b) => b.servicios.map((x) => ({ b, x }))).find((y) => y.x.id === l.bono_servicio_id) : null;
+      return `<tr>
+      <td>${esc(l.concepto)} ${usado ? `<span class="etiqueta nv-sello-bono" title="${esc(usado.b.nombre)}">BONO · quedan ${usado.x.restantes ?? "?"}</span>` : ""}
+        ${bn || usado ? `<button type="button" class="enlace nv-bono${usado ? " activa" : ""}" data-bono="${i}" title="${usado ? "Quitar el bono" : `Pagar con el bono «${esc(bn.b.nombre)}» (quedan ${bn.x.restantes ?? "?"})`}" aria-label="Bono">★</button>` : ""}</td>
       <td><select data-i="${i}" data-campo="profesional_id">${opcionesProfesionales(l.profesional_id)}</select></td>
       <td class="num"><input type="number" min="1" step="1" value="${l.cantidad}" data-i="${i}" data-campo="cantidad"></td>
       <td class="num"><input type="number" min="0" step="0.01" value="${l.precio}" data-i="${i}" data-campo="precio"></td>
       <td class="num"><input type="number" min="0" max="100" step="1" value="${l.descuento_pct}" data-i="${i}" data-campo="descuento_pct"></td>
       <td class="num">${euros(totalLinea(l))}</td>
-      <td><button type="button" class="enlace" data-quitar="${i}" aria-label="Quitar">✕</button></td></tr>`).join("")
+      <td><button type="button" class="enlace" data-quitar="${i}" aria-label="Quitar">✕</button></td></tr>`; }).join("")
       || `<tr><td colspan="7" class="vacio">Añade servicios o productos desde la derecha.</td></tr>`;
     $$("[data-campo]", f).forEach((x) => x.addEventListener("change", () => {
       const l = lineas[Number(x.dataset.i)];
@@ -378,6 +398,16 @@ async function abrirNuevaVenta(o = {}) {
       pintarLineas();
     }));
     $$("[data-quitar]", f).forEach((b) => b.addEventListener("click", () => { lineas.splice(Number(b.dataset.quitar), 1); pintarLineas(); }));
+    $$("[data-bono]", f).forEach((b) => b.addEventListener("click", () => {
+      const l = lineas[Number(b.dataset.bono)];
+      if (l.bono_servicio_id) { delete l.bono_servicio_id; pintarLineas(); return; }
+      const bn = bonoDeLinea(l);
+      if (!bn) return;
+      if (bn.x.restantes != null && l.cantidad > bn.x.restantes) { $(".nv-error", f).textContent = `Al bono solo le quedan ${bn.x.restantes} sesiones de ese servicio.`; return; }
+      $(".nv-error", f).textContent = "";
+      l.bono_servicio_id = bn.x.id;
+      pintarLineas();
+    }));
     sumar();
   };
   const sumar = () => {
@@ -385,6 +415,9 @@ async function abrirNuevaVenta(o = {}) {
     const d = Number(f.descuento.value) || 0;
     const total = f.tipo_descuento.value === "porcentaje" ? bruto * (1 - Math.min(d, 100) / 100) : Math.max(0, bruto - d);
     $(".nv-suma", f).textContent = euros(total);
+    const todoBono = lineas.length > 0 && lineas.every((l) => l.bono_servicio_id);
+    $(".nv-usar-bono", f).hidden = !todoBono;
+    $$("[data-pago], .nv-otros", f).forEach((x) => { x.hidden = todoBono; });
   };
   f.descuento.addEventListener("input", sumar);
   f.tipo_descuento.addEventListener("change", sumar);
@@ -471,7 +504,8 @@ async function abrirNuevaVenta(o = {}) {
   const registrar = async (forma) => {
     $(".nv-error", f).textContent = "";
     if (!lineas.length) { $(".nv-error", f).textContent = "Añade al menos un servicio o producto."; return; }
-    if (tk.activo) {
+    const soloBono = lineas.every((l) => l.bono_servicio_id);
+    if (tk.activo && !soloBono) {
       const bruto = lineas.reduce((t, l) => t + totalLinea(l), 0);
       const d = Number(f.descuento.value) || 0;
       const total = Math.round((f.tipo_descuento.value === "porcentaje" ? bruto * (1 - Math.min(d, 100) / 100) : Math.max(0, bruto - d)) * 100) / 100;
@@ -481,7 +515,8 @@ async function abrirNuevaVenta(o = {}) {
         cita_id: cita?.origen === "olivia" ? cita.id : null,
         lineas: lineas.map((l) => ({ servicio_id: l.servicio_id || null, producto_id: l.producto_id || null, concepto: l.concepto,
           cantidad: l.cantidad || 1, precio: l.precio, descuento_pct: l.descuento_pct || 0, profesional_id: l.profesional_id,
-          tipo: l.tipo || "", bono_servicios: l.bono_servicios || [], bono_caducidad: l.bono_caducidad || null, tarjeta: l.tarjeta || null })),
+          tipo: l.tipo || "", bono_servicios: l.bono_servicios || [], bono_caducidad: l.bono_caducidad || null, tarjeta: l.tarjeta || null,
+          bono_servicio_id: l.bono_servicio_id || null })),
       };
       const volver = () => { cerrarNueva(); abrirNuevaVenta({ ...o, cita }); };
       await tkCobrar(payload, forma, total, caja, volver, () => { if (cita && (estado.vista === "agenda" || vistaDerecha() === "agenda")) cargarAgenda(); });
@@ -493,11 +528,13 @@ async function abrirNuevaVenta(o = {}) {
         forma_pago: forma, descuento: Number(f.descuento.value) || 0, tipo_descuento: f.tipo_descuento.value,
         observaciones: f.observaciones.value.trim(), cita_id: cita?.origen === "olivia" ? cita.id : null,
         lineas: lineas.map((l) => ({ servicio_id: l.servicio_id || null, producto_id: l.producto_id || null, concepto: l.concepto,
-          cantidad: l.cantidad || 1, precio: l.precio, descuento_pct: l.descuento_pct || 0, profesional_id: l.profesional_id })),
+          cantidad: l.cantidad || 1, precio: l.precio, descuento_pct: l.descuento_pct || 0, profesional_id: l.profesional_id,
+          bono_servicio_id: l.bono_servicio_id || null })),
       }) });
-      caja.innerHTML = `<div class="ag-cita-tarjeta tarjeta"><header><h3>Venta registrada en OlivIA</h3></header>
+      caja.innerHTML = `<div class="ag-cita-tarjeta tarjeta"><header><h3>${soloBono ? "Sesión de bono descontada" : "Venta registrada en OlivIA"}</h3></header>
         <p><b>${esc(r.ticket)}</b> · ${euros(r.total)} · ${esc(r.forma_pago)}</p>
-        <p class="nota">No es un ticket: cóbrala y emite el ticket en Koibox.</p>
+        <p class="nota">${soloBono ? "Se ha restado del bono y queda apuntada en «Ver sesiones» de la ficha. Si en Koibox también se gasta, no la descuentes dos veces."
+          : "No es un ticket: cóbrala y emite el ticket en Koibox."}</p>
         <footer><span></span><button type="button" class="nv-cerrar">Cerrar</button></footer></div>`;
       $(".nv-cerrar", caja).addEventListener("click", () => {
         cerrarNueva();
@@ -507,8 +544,11 @@ async function abrirNuevaVenta(o = {}) {
   };
   $$("[data-pago]", f).forEach((b) => b.addEventListener("click", () => registrar(b.dataset.pago)));
   $(".nv-otros", f).addEventListener("change", (e) => { if (e.target.value) registrar(e.target.value); e.target.value = ""; });
+  $(".nv-usar-bono", f).addEventListener("click", () => registrar("Bono"));
+  f.clienta_id.addEventListener("change", cargarBonos);
   f.addEventListener("submit", (e) => e.preventDefault());
   $$(".nv-cerrar", f).forEach((b) => b.addEventListener("click", cerrarNueva));
   pintarLineas();
   pintarCatalogo();
+  if (f.clienta_id.value) cargarBonos();
 }

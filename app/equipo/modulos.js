@@ -630,9 +630,11 @@ async function pintarBonosFicha(clientaId, destino) {
     caja.innerHTML = `<h4>Bonos</h4>
       ${vigentes.map((b) => `<div class="cita-linea"><b>${esc(b.nombre)}</b>
         <div class="estado">${b.servicios.map((x) => `${esc(x.servicio)}: le quedan <b>${x.restantes ?? "?"}</b>`).join(" · ")}
-        ${b.caducidad ? ` · caduca ${fechaCorta(b.caducidad)}` : ""}${b.dias_para_caducar != null && b.dias_para_caducar <= 30 ? ` <span class="etiqueta aviso">${b.dias_para_caducar} d</span>` : ""}</div></div>`).join("")
+        ${b.caducidad ? ` · caduca ${fechaCorta(b.caducidad)}` : ""}${b.dias_para_caducar != null && b.dias_para_caducar <= 30 ? ` <span class="etiqueta aviso">${b.dias_para_caducar} d</span>` : ""}
+        · <button class="enlace ver-sesiones" data-bono="${b.id}">Ver sesiones</button></div></div>`).join("")
         || `<p class="nota">${bonos.length ? "Ningún bono vigente." : "Sin bonos guardados."}${leidoAhora ? " (leído de Koibox ahora)" : ""}</p>`}
       <button class="enlace leer-bonos">Leer de Koibox</button>`;
+    $$(".ver-sesiones", caja).forEach((x) => x.addEventListener("click", () => verSesionesBono(Number(x.dataset.bono), recargar)));
     $(".leer-bonos", caja).addEventListener("click", async (e) => {
       e.target.disabled = true;
       e.target.textContent = "Leyendo…";
@@ -642,5 +644,27 @@ async function pintarBonosFicha(clientaId, destino) {
       }
     });
   };
+  const recargar = async () => { try { pintar(await api(`/clientas/${clientaId}/bonos`)); } catch { /* se queda como está */ } };
   try { pintar(await api(`/clientas/${clientaId}/bonos`)); } catch (err) { caja.innerHTML = `<h4>Bonos</h4><p class="error">${esc(err.message)}</p>`; }
+}
+
+// «Ver sesiones» de un bono (como Koibox): cada sesión gastada, iniciales y restantes por servicio, y deshacer
+async function verSesionesBono(bonoId, alCambiar) {
+  let d;
+  try { d = await api(`/bonos/${bonoId}/sesiones`); } catch (err) { alert(err.message); return; }
+  const caja = ventanaCaja(`Sesiones del bono · ${esc(d.nombre)}`, `
+    <table class="tabla"><thead><tr><th>Fecha</th><th class="num">Cantidad</th><th>Servicio</th><th>Hecha por</th><th></th></tr></thead><tbody>
+    ${d.sesiones.map((x) => `<tr${x.deshecha ? ' style="opacity:.5;text-decoration:line-through"' : ""}><td>${esc(new Date(x.fecha).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" }))}</td>
+      <td class="num">${x.cantidad}</td><td>${esc(x.servicio)}</td><td>${esc(x.profesional || x.por || "")}</td>
+      <td>${x.deshecha ? "deshecha" : `<button class="enlace deshacer-ses" data-id="${x.id}" title="Devolver la sesión al bono">↩ Deshacer</button>`}</td></tr>`).join("")
+      || `<tr><td colspan="5" class="vacio">Aún no se ha gastado ninguna desde OlivIA.</td></tr>`}
+    </tbody></table>
+    <table class="tabla"><thead><tr><th>Servicio</th><th class="num">Sesiones iniciales</th><th class="num">Restantes</th><th class="num">Gastadas antes de OlivIA</th></tr></thead><tbody>
+    ${d.servicios.map((x) => `<tr><td>${esc(x.servicio)}</td><td class="num">${x.iniciales ?? "?"}</td><td class="num"><b>${x.restantes ?? "?"}</b></td><td class="num">${x.anteriores}</td></tr>`).join("")}
+    </tbody></table><p class="error" id="ses-err" role="alert"></p>`, "", "cj-media");
+  $$(".deshacer-ses", caja).forEach((b) => b.addEventListener("click", async () => {
+    if (!window.confirm("¿Devolver esta sesión al bono?")) return;
+    try { await api(`/bonos-olivia/sesiones/${b.dataset.id}/deshacer`, { method: "POST" }); cerrarNueva(); alCambiar?.(); verSesionesBono(bonoId, alCambiar); }
+    catch (err) { $("#ses-err", caja).textContent = err.message; }
+  }));
 }

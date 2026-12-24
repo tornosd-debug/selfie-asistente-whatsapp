@@ -23,7 +23,8 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .api import Quien, autorizado, quien, sesion, solo_admin
-from .modelos import BonoVendido, BonoVendidoServicio, Clienta, Servicio, Sincronizacion, ahora
+from .bonos_sesiones import deshacer
+from .modelos import BonoSesion, BonoVendido, BonoVendidoServicio, Clienta, Profesional, Servicio, Sincronizacion, ahora
 from .nucleo import Nucleo
 from .sync import _fecha, _id, _txt
 
@@ -115,7 +116,8 @@ def _bono(b: BonoVendido, nombres: dict[int, str], hoy: date) -> dict:
             "dias_para_caducar": (b.caducidad - hoy).days if b.caducidad else None,
             "consumido": b.consumido, "vigente": _vigente(b, hoy),
             "sesiones_restantes": sum(x.restantes or 0 for x in b.servicios),
-            "servicios": [{"servicio": nombres.get(x.servicio_id) or x.nombre or "Servicio",
+            "servicios": [{"id": x.id, "servicio_id": x.servicio_id,
+                           "servicio": nombres.get(x.servicio_id) or x.nombre or "Servicio",
                            "consumidas": x.consumidas, "restantes": x.restantes} for x in b.servicios],
             "datos_de": b.datos_de.isoformat() if b.datos_de else None}
 
@@ -136,6 +138,39 @@ def bonos_de_clienta(clienta_id: int, s: Session = Depends(sesion)) -> list[dict
     hoy = date.today()
     nombres = _nombres(s, bonos)
     return sorted((_bono(b, nombres, hoy) for b in bonos), key=lambda x: not x["vigente"])
+
+
+@router.get("/bonos/{bono_id}/sesiones")
+def sesiones_del_bono(bono_id: int, s: Session = Depends(sesion)) -> dict:
+    """«Ver sesiones» de Koibox: cada sesión gastada y, por servicio, sesiones iniciales y restantes. Koibox no da
+    el detalle de lo gastado antes de OlivIA: ese resto sale como «anteriores»."""
+    b = s.scalar(_consulta().where(BonoVendido.id == bono_id))
+    if b is None:
+        raise HTTPException(404, "No existe ese bono")
+    hechas = list(s.scalars(select(BonoSesion).where(BonoSesion.bono_id == b.id).order_by(BonoSesion.fecha.desc(), BonoSesion.id.desc())))
+    de_olivia: dict[str, int] = {}
+    for h in hechas:
+        if not h.deshecha:
+            de_olivia[h.servicio_nombre] = de_olivia.get(h.servicio_nombre, 0) + h.cantidad
+    nombres = _nombres(s, [b])
+    prof = dict(s.execute(select(Profesional.id, Profesional.nombre)).all()) if hechas else {}
+    return {"id": b.id, "nombre": b.nombre, "clienta": b.clienta.etiqueta if b.clienta else None,
+            "sesiones": [{"id": h.id, "fecha": h.fecha.isoformat(), "cantidad": h.cantidad, "servicio": h.servicio_nombre,
+                          "profesional": prof.get(h.profesional_id), "por": h.por, "deshecha": h.deshecha} for h in hechas],
+            "servicios": [{"servicio": nombres.get(x.servicio_id) or x.nombre or "Servicio",
+                           "iniciales": (x.consumidas or 0) + x.restantes if x.restantes is not None else None,
+                           "restantes": x.restantes, "consumidas": x.consumidas,
+                           "anteriores": max((x.consumidas or 0) - de_olivia.get(x.nombre, 0), 0)} for x in b.servicios]}
+
+
+@router.post("/bonos-olivia/sesiones/{sesion_id}/deshacer")
+def deshacer_sesion(sesion_id: int, _: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
+    ses = s.get(BonoSesion, sesion_id)
+    if ses is None:
+        raise HTTPException(404, "No existe esa sesión")
+    deshacer(s, ses)
+    s.commit()
+    return sesiones_del_bono(ses.bono_id, s)
 
 
 @router.post("/clientas/{clienta_id}/bonos/koibox")

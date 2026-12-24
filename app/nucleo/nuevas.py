@@ -357,6 +357,8 @@ class LineaNueva(BaseModel):
     bono_servicios: list["BonoServicioNuevo"] = Field(default_factory=list, max_length=30)
     bono_caducidad: date | None = None
     tarjeta: TarjetaRegaloNueva | None = None  # solo para tipo «tarjeta_regalo»
+    # Gasta sesiones de este servicio de un bono vigente de la clienta (la línea sale a 0 €, como la estrella de Koibox)
+    bono_servicio_id: int | None = None
 
 
 class VentaNueva(BaseModel):
@@ -381,8 +383,10 @@ def crear_venta(s: Session, datos: VentaNueva, origen: str = ORIGEN) -> Venta:
     if datos.clienta_id and s.get(Clienta, datos.clienta_id) is None:
         raise HTTPException(400, "Ese cliente no existe")
     lineas, bruto = [], Decimal(0)
+    usadas_bono: dict[int, int] = {}
     for l in datos.lineas:
         iva, categoria, concepto = IVA_GENERAL, "", l.concepto.strip()
+        x_bono = None
         if l.servicio_id:
             sv = s.get(Servicio, l.servicio_id)
             if sv is None:
@@ -396,8 +400,14 @@ def crear_venta(s: Session, datos: VentaNueva, origen: str = ORIGEN) -> Venta:
         if not concepto:
             raise HTTPException(400, "Cada línea necesita un concepto")
         total = _centimos(l.precio * l.cantidad * (1 - l.descuento_pct / 100))
+        if l.bono_servicio_id:
+            from .bonos_sesiones import validar_uso
+            if l.cantidad != l.cantidad.to_integral_value():
+                raise HTTPException(400, "Las sesiones de un bono se gastan de una en una (cantidad entera)")
+            x_bono = validar_uso(s, l.bono_servicio_id, datos.clienta_id, int(l.cantidad), usadas_bono)
+            total = Decimal(0)
         bruto += total
-        lineas.append((l, concepto, categoria, iva, total))
+        lineas.append((l, concepto, categoria, iva, total, x_bono))
     if datos.tipo_descuento == "porcentaje":
         if datos.descuento > 100:
             raise HTTPException(400, "El descuento no puede pasar del 100 %")
@@ -411,23 +421,35 @@ def crear_venta(s: Session, datos: VentaNueva, origen: str = ORIGEN) -> Venta:
                   nombre_clienta=s.get(Clienta, datos.clienta_id).nombre_completo if datos.clienta_id else "",
                   cobrada_por_id=datos.vendedora_id, forma_pago=datos.forma_pago, origen=origen)
     subtotal_venta = impuestos_venta = total_venta = Decimal(0)
-    for l, concepto, categoria, iva, total in lineas:
+    usos = []
+    for l, concepto, categoria, iva, total, x_bono in lineas:
         total = _centimos(total * factor)
         base = _centimos(total / (1 + iva / 100))
-        venta.lineas.append(LineaVenta(concepto=concepto, categoria=categoria, servicio_id=l.servicio_id,
+        linea = LineaVenta(concepto=concepto, categoria=categoria, servicio_id=l.servicio_id,
                                        realizada_por_id=l.profesional_id or datos.vendedora_id, cantidad=l.cantidad,
-                                       tipo=l.tipo or ("servicio" if l.servicio_id else "producto" if l.producto_id else ""),
+                                       tipo="sesion_bono" if x_bono else (l.tipo or ("servicio" if l.servicio_id else "producto" if l.producto_id else "")),
                                        subtotal=base, impuesto_pct=iva, cuota=total - base,
-                                       descuento=_centimos(l.precio * l.cantidad) - total, total=total))
+                                       descuento=Decimal(0) if x_bono else _centimos(l.precio * l.cantidad) - total, total=total)
+        venta.lineas.append(linea)
+        if x_bono:
+            usos.append((x_bono, int(l.cantidad), l.profesional_id or datos.vendedora_id))
         subtotal_venta += base
         impuestos_venta += total - base
         total_venta += total
     venta.subtotal, venta.impuestos, venta.total = subtotal_venta, impuestos_venta, total_venta
     aplicar_uva(s, venta)  # UVA no se apunta a ninguna empleada, ni a quien la cobra
     venta.descuento = _centimos(bruto - total_venta)
+    solo_bono = bool(usos) and len(usos) == len(lineas)
+    if solo_bono and origen == ORIGEN:
+        from .bonos_sesiones import ORIGEN_BONO
+        venta.origen, venta.forma_pago = ORIGEN_BONO, "Bono"  # solo sesiones de bono: como una sesión suelta
     s.add(venta)
     s.flush()
-    venta.ticket = f"OLIVIA-{venta.id:06d}"
+    venta.ticket = f"{'BONO' if solo_bono and origen == ORIGEN else 'OLIVIA'}-{venta.id:06d}"
+    if usos:
+        from .bonos_sesiones import consumir
+        for x_bono, cantidad, prof in usos:
+            consumir(s, x_bono, cantidad, prof, venta.id)
     if datos.cita_id:
         cita = s.get(Cita, datos.cita_id)
         if cita and cita.origen == ORIGEN:

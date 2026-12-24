@@ -50,3 +50,8 @@
 .boton-whatsapp { display: inline-grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: #e3f7e8;
   color: #1f9d48; text-decoration: none; vertical-align: middle; }
 .boton-whatsapp:hover { background: #c9f0d4; }
+
+.nv-bono { color: var(--suave, #999); font-size: 1.1em; padding: 0 4px; }
+.nv-bono.activa { color: #d4a017; }
+.nv-sello-bono { border: 1px solid #c0392b; color: #c0392b; transform: rotate(-3deg); font-weight: 700; letter-spacing: .04em; }
+.nv-usar-bono { background: #1e7e34; color: #fff; }
