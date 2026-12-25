@@ -73,3 +73,9 @@
 .form-servicio .fase-espera { background: var(--acento-claro); border-radius: 6px; padding: .2rem .4rem; }
 .form-servicio .casillas { display: flex; flex-wrap: wrap; gap: .2rem .9rem; }
 .form-servicio textarea { width: 100%; }
+
+.cifras-pestanas { margin-bottom: .6rem; flex-wrap: wrap; }
+.tabla-ancha { overflow-x: auto; margin-bottom: .8rem; }
+.tabla-mensual th, .tabla-mensual td { white-space: nowrap; text-align: right; padding: .25rem .5rem; }
+.tabla-mensual th:first-child { text-align: left; }
+.tabla-mensual td.ajustado { outline: 1px dashed var(--acento); }

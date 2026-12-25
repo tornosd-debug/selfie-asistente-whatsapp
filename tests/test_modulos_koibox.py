@@ -377,3 +377,21 @@ def test_producto_dividido_en_unidades(cliente_api):
     movs = c.get(f"{url}/movimientos", headers=marga).json()
     assert movs[0]["tipo"] == "unidades" and movs[0]["sueltas_despues"] == 5
     assert c.patch(url, headers=ADMIN, json={"unidades_por_envase": None}).json()["unidades_totales"] is None
+
+
+def test_facturacion_mensual_historica(cliente_api):
+    _, n, c = cliente_api
+    from app.nucleo.modelos import FacturacionMensual
+    with n.sesiones() as s:
+        s.add_all([FacturacionMensual(anio=2023, mes=6, importe=Decimal("41479.13")),
+                   FacturacionMensual(anio=2023, mes=7, importe=Decimal("1000")),
+                   Venta(ticket="T-H1", fecha=datetime(2024, 1, 20, 12, tzinfo=timezone.utc), total=Decimal("100"))])
+        s.commit()
+    crear(c)
+    assert c.get("/api/v1/estadisticas/mensual", headers=entrar(c)).status_code == 403
+    d = c.get("/api/v1/estadisticas/mensual", headers=ADMIN).json()
+    por = {a["anio"]: a for a in d["anios"]}
+    assert por[2023]["meses"][5] == 41479.13 - 8634.5  # jun-2023 sin bonos a mano
+    assert por[2023]["meses"][6] == 1000
+    assert por[2024]["meses"][0] == 100 - 25460.25  # ene-2024: ajuste de david (aquí sin datos reales)
+    assert {x["mes"] for x in d["ajustados"]} == {"2023-06", "2024-01"}

@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .activas import ids_no_activas, solo_activas
 from .api import Quien, sesion, solo_admin, permiso
-from .modelos import Cita, Clienta, Profesional, Venta
+from .modelos import Cita, Clienta, FacturacionMensual, Profesional, Venta
 from .nuevas import es_de_olivia
 from .uva import UVA, es_uva  # noqa: F401  (se reexportan)
 
@@ -144,6 +144,39 @@ def estadisticas(desde: date | None = None, hasta: date | None = None, comparar:
         datos["anio_anterior"] = {k: a[k] for k in ("desde", "hasta", "facturacion", "tickets", "ticket_medio",
                                                     "clientas_atendidas", "clientas_nuevas")}
     return datos
+
+
+# Facturación mensual de todo el histórico: serie de Flowww/«Facturaciones anuales» hasta dic-2023 y, desde ene-2024,
+# las ventas de OlivIA/Koibox. IVA incluido. Ajustes pedidos por david (2026-12-25), por bonos metidos a mano que
+# duplicaban ventas: jun-2023 sin los bonos vendidos (8.634,50 €) y ene-2024 sin 215 tickets de bonos creados entre el
+# 30-dic-2023 y el 2-ene-2024 (25.460,25 €).
+AJUSTES_HISTORICO = {"2023-06": -8634.50, "2024-01": -25460.25}
+PRIMER_MES_VENTAS = "2024-01"
+
+
+@router.get("/estadisticas/mensual")
+def facturacion_mensual(_: Quien = Depends(permiso("cifras")), s: Session = Depends(sesion)) -> dict:
+    serie: dict[str, float] = {}
+    for f in s.scalars(select(FacturacionMensual).order_by(FacturacionMensual.fiscal)):  # la fiscal solo rellena huecos
+        if f.importe is not None and f.importe != 0:
+            serie.setdefault(f"{f.anio}-{f.mes:02d}", float(f.importe))
+    ventas: dict[str, float] = defaultdict(float)
+    for fecha, total in s.execute(select(Venta.fecha, Venta.total).where(es_de_olivia(Venta.origen))):
+        ventas[_local(fecha).strftime("%Y-%m")] += float(total or 0)
+    meses = {m: v for m, v in serie.items() if m < PRIMER_MES_VENTAS}
+    meses.update({m: v for m, v in ventas.items() if m >= PRIMER_MES_VENTAS})
+    ajustados = []
+    for m, ajuste in AJUSTES_HISTORICO.items():
+        if m in meses:
+            meses[m] += ajuste
+            ajustados.append({"mes": m, "ajuste": ajuste})
+    anios: dict[str, list] = {}
+    for m, v in sorted(meses.items()):
+        a, n = m.split("-")
+        anios.setdefault(a, [None] * 12)[int(n) - 1] = _r(v)
+    hoy = date.today().strftime("%Y-%m")
+    return {"anios": [{"anio": int(a), "meses": v, "total": _r(sum(x or 0 for x in v))} for a, v in anios.items()],
+            "mes_en_curso": hoy, "ajustados": ajustados}
 
 
 @router.get("/marketing/clientas-perdidas")
