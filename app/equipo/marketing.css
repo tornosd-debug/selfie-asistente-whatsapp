@@ -109,3 +109,19 @@
 .fd-tabla { width: 100%; border-collapse: collapse; margin: .6rem 0; }
 .fd-tabla th, .fd-tabla td { text-align: left; padding: .3rem .4rem; border-bottom: 1px solid var(--borde, #e5e0e6); }
 .fd-tabla input[type=date] { width: auto; }
+
+/* Campañas: creación, ejecución y puesta en marcha */
+.mkc-fase { background: #e8eef9; color: #234; }
+.mkc-f-creacion { background: #e6ecfa; color: #1f3a74; }
+.mkc-f-ejecucion { background: #e9f3e4; color: #2b5a1e; }
+.mkc-f-puesta { background: #fdebd9; color: #7a3d00; }
+.mkc-f-marcha { background: #e3f3ea; color: var(--ok); }
+.mka-dias b.mka-fase, .mka-leyenda.mka-fase { background: #e6ecfa; color: #1f3a74; }
+.mkc-ahora { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .8rem; }
+.mkc-ahora .mkc-chip { white-space: normal; padding: .35rem .6rem; font-size: .85rem; }
+.mkc-fases ol { list-style: none; margin: .3rem 0 .5rem; padding: 0; display: grid; gap: 3px; }
+.mkc-fases li { padding: 2px 8px; border-radius: 5px; font-size: .85rem; }
+.mkc-fases li:last-child { background: var(--acento-claro); }
+.mkc-fases li.mkc-fase-ahora { outline: 2px solid var(--acento); }
+.mkc-fases label { width: 9.5rem; }
+.mkc-fases input[type=number] { width: 100%; }

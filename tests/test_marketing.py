@@ -226,3 +226,31 @@ def test_calendario_fondos_guardar_y_publico(cliente_api):
     assert c.put("/api/v1/marketing/temporadas", headers=ADMIN, json={"navidad": {"2026": ["no", "fecha"]}}).status_code == 400
     assert c.put("/api/v1/marketing/temporadas", headers=ADMIN, json={}).json() == {}
     assert c.get("/api/v1/publico/temporadas").json() == {}
+
+
+def test_campana_fases_previas(cliente_api):
+    _, n, c = cliente_api
+    crear(c)
+    inicio = HOY + timedelta(days=30)
+    r = c.post("/api/v1/marketing/campanas", headers=ADMIN, json={
+        "titulo": "Verano", "inicio": inicio.isoformat(), "fin": (inicio + timedelta(days=10)).isoformat()})
+    d = r.json()
+    f = {x["id"]: x for x in d["fases"]}
+    # manual: 7 + 3 + 1 días, seguidas y acabando el día antes de empezar
+    assert [x["id"] for x in d["fases"]] == ["creacion", "ejecucion", "puesta"]
+    assert f["puesta"]["hasta"] == (inicio - timedelta(days=1)).isoformat() == f["puesta"]["desde"]
+    assert f["ejecucion"]["hasta"] == (inicio - timedelta(days=2)).isoformat()
+    assert f["creacion"]["desde"] == (inicio - timedelta(days=11)).isoformat()
+    # cambiar duraciones; con 0 días la fase desaparece
+    d = c.put(f"/api/v1/marketing/campanas/{d['id']}", headers=ADMIN,
+              json={"dias_creacion": 40, "dias_puesta": 0}).json()
+    assert d["dias_fases"] == {"creacion": 40, "ejecucion": 3, "puesta": 0}
+    assert [x["id"] for x in d["fases"]] == ["creacion", "ejecucion"]
+    assert c.put(f"/api/v1/marketing/campanas/{d['id']}", headers=ADMIN, json={"dias_creacion": 99}).status_code == 422
+    # «ahora toca»: la campaña ya está en su fase de creación (arranca 43 días antes de empezar)
+    mes = c.get("/api/v1/marketing/campanas", headers=ADMIN).json()
+    assert any(x["titulo"] == "Verano" and x["fase_actual"] == "Creación" for x in mes["ahora"])
+    # aparece en el calendario del mes en que cae su primera fase, aunque la campaña empiece más tarde
+    arranque = inicio - timedelta(days=43)
+    cal = c.get(f"/api/v1/marketing/campanas?mes={arranque:%Y-%m}", headers=ADMIN).json()
+    assert any(x["titulo"] == "Verano" for x in cal["campanas"])
