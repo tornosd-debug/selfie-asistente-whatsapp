@@ -310,11 +310,43 @@ def asegurar_propuestas(s: Session, hoy: date | None = None) -> int:
 
 # --- API -----------------------------------------------------------------------------------
 
+# Periodos antes de que arranque la campaña, en días: se crea el anuncio, se prepara y produce (imprimir, grabar,
+# programar) y se pone en marcha (publicar, colocar el cartel, avisar al equipo). Se pueden cambiar en cada campaña.
+FASES = (("creacion", "Creación"), ("ejecucion", "Ejecución"), ("puesta", "Puesta en marcha"))
+DIAS_FASES = {"fecha": (14, 7, 3), "empuje": (10, 5, 2), "manual": (7, 3, 1)}
+
+
+def _dias_fases(c: Campana) -> tuple[int, int, int]:
+    por_defecto = DIAS_FASES.get(c.tipo, DIAS_FASES["fecha"])
+    guardados = (c.datos or {}).get("fases") or {}
+    return tuple(max(0, min(60, int(guardados.get(k, por_defecto[i])))) for i, (k, _) in enumerate(FASES))
+
+
+def fases(c: Campana) -> list[dict]:
+    """Creación → ejecución → puesta en marcha, seguidas y acabando el día antes de empezar la campaña."""
+    dias = _dias_fases(c)
+    fin = c.inicio - timedelta(days=1)
+    salida = []
+    for (clave, nombre), n in reversed(list(zip(FASES, dias))):
+        if n == 0:
+            continue
+        desde = fin - timedelta(days=n - 1)
+        salida.append({"id": clave, "nombre": nombre, "dias": n, "desde": desde.isoformat(), "hasta": fin.isoformat()})
+        fin = desde - timedelta(days=1)
+    return list(reversed(salida))
+
+
+def _arranque(c: Campana) -> date:
+    """Primer día de trabajo de la campaña (el inicio de su primera fase)."""
+    return c.inicio - timedelta(days=sum(_dias_fases(c)))
+
+
 def _dic(c: Campana) -> dict:
     return {"id": c.id, "clave": c.clave, "tipo": c.tipo, "titulo": c.titulo, "evento": c.evento.isoformat() if c.evento else None,
             "inicio": c.inicio.isoformat(), "fin": c.fin.isoformat(), "foco": c.foco, "foto": c.foto, "gancho": c.gancho,
             "subtitulo": (c.datos or {}).get("subtitulo", ""), "texto": c.texto, "oferta": c.oferta, "motivo": c.motivo,
-            "estado": c.estado, "web": c.web, "foto_propia": c.foto_propia is not None, "canva": (c.datos or {}).get("canva", "")}
+            "estado": c.estado, "web": c.web, "foto_propia": c.foto_propia is not None, "canva": (c.datos or {}).get("canva", ""),
+            "fases": fases(c), "dias_fases": dict(zip((k for k, _ in FASES), _dias_fases(c)))}
 
 
 @router.get("", dependencies=[Depends(permiso("marketing"))])
@@ -328,8 +360,12 @@ def calendario(mes: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
     else:
         primero = date.fromisoformat(f"{mes}-01") if mes else hoy.replace(day=1)
         siguiente = (primero.replace(day=28) + timedelta(days=4)).replace(day=1)
-    camp = s.scalars(select(Campana).where(Campana.inicio < siguiente, Campana.fin >= primero, Campana.estado != "descartada")
-                     .order_by(Campana.inicio)).all()
+    camp = [c for c in s.scalars(select(Campana).where(Campana.inicio < siguiente + timedelta(days=130), Campana.fin >= primero,
+                                                       Campana.estado != "descartada").order_by(Campana.inicio))
+            if _arranque(c) < siguiente]
+    ahora = [c for c in s.scalars(select(Campana).where(Campana.estado != "descartada", Campana.fin >= hoy,
+                                                        Campana.inicio < hoy + timedelta(days=130)).order_by(Campana.inicio))
+             if _arranque(c) <= hoy <= c.fin]
     dias = []
     for d in s.scalars(select(DiaEspecial)):
         fechas = [d.fecha] if d.fecha else []
@@ -345,6 +381,8 @@ def calendario(mes: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
     h = historico(s, hoy)
     return {
         "mes": primero.isoformat()[:7], "anio": anio, "hoy": hoy.isoformat(), "campanas": [_dic(c) for c in camp], "dias": dias,
+        "ahora": [{**_dic(c), "fase_actual": next((f["nombre"] for f in fases(c) if f["desde"] <= hoy.isoformat() <= f["hasta"]),
+                                                  "En marcha")} for c in ahora],
         "por_decidir": [_dic(c) for c in por_decidir],
         "estacionalidad": [{"mes": m, "indice": round(h["indice"][m], 2), "media": round(h["medias"][m])} for m in sorted(h["indice"])],
         "fotos": [{"clave": k, "nombre": v} for k, v in anuncios.NOMBRES_FOTO.items()],
@@ -364,6 +402,9 @@ class CampanaDatos(BaseModel):
     estado: str | None = Field(default=None, pattern="^(propuesta|aprobada|descartada)$")
     web: bool | None = None
     canva: str | None = Field(default=None, max_length=300)  # enlace al diseño de esta campaña en Canva
+    dias_creacion: int | None = Field(default=None, ge=0, le=60)
+    dias_ejecucion: int | None = Field(default=None, ge=0, le=60)
+    dias_puesta: int | None = Field(default=None, ge=0, le=60)
 
 
 def _aplicar(c: Campana, d: CampanaDatos) -> None:
@@ -373,6 +414,10 @@ def _aplicar(c: Campana, d: CampanaDatos) -> None:
             setattr(c, k, v.strip() if isinstance(v, str) else v)
     if d.subtitulo is not None:
         c.datos = {**(c.datos or {}), "subtitulo": d.subtitulo.strip()}
+    if any(x is not None for x in (d.dias_creacion, d.dias_ejecucion, d.dias_puesta)):
+        actuales = dict(zip((k for k, _ in FASES), _dias_fases(c)))
+        nuevos = {"creacion": d.dias_creacion, "ejecucion": d.dias_ejecucion, "puesta": d.dias_puesta}
+        c.datos = {**(c.datos or {}), "fases": {k: (nuevos[k] if nuevos[k] is not None else actuales[k]) for k in actuales}}
     if d.canva is not None:
         enlace = d.canva.strip()
         if enlace and not re.match(r"^https://([a-z0-9-]+\.)?canva\.(com|link)/", enlace):

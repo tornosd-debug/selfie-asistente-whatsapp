@@ -404,6 +404,18 @@ const mkc = { vista: "anio", anio: null, mes: null, datos: null, abierta: null, 
 
 function mkIso(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
 
+// Fases previas a cada campaña (creación → ejecución → puesta en marcha) que caen en un día
+function mkFasesDelDia(d, f) {
+  return d.campanas.flatMap((c) => (c.fases || []).filter((x) => x.desde <= f && f <= x.hasta).map((x) => ({ c, x })));
+}
+
+function mkAhoraToca(d) {
+  if (!d.ahora?.length) return "";
+  return `<h3>Ahora toca</h3><div class="mkc-ahora">${d.ahora.map((c) => `<button class="mkc-chip mkc-fase mkc-f-${esc(
+    (c.fases.find((x) => x.nombre === c.fase_actual) || {}).id || "marcha")}" data-camp="${c.id}"><b>${esc(c.fase_actual)}</b> · ${esc(c.titulo)}
+    <small>empieza el ${fechaCorta(c.inicio)}</small></button>`).join("")}</div>`;
+}
+
 function mkRefrescar(caja) { return mkc.vista === "anio" ? mkCampanasAnio(caja) : mkRefrescar(caja); }
 
 async function mkCampanasAnio(caja, anio) {
@@ -424,8 +436,9 @@ async function mkCampanasAnio(caja, anio) {
       const fest = d.dias.find((x) => x.fecha === f);
       const camp = d.campanas.filter((c) => c.inicio <= f && c.fin >= f);
       const ev = d.campanas.some((c) => c.evento === f);
-      const cls = [fest ? (fest.tipo === "media" ? "mka-media" : "mka-fest") : "", camp.length ? (camp.some((c) => c.estado === "aprobada") ? "mka-aprob" : "mka-prop") : "", ev ? "mka-ev" : "", f === d.hoy ? "mka-hoy" : ""].join(" ");
-      celdas.push(`<b class="${cls}" title="${esc([fest?.nombre, ...camp.map((c) => c.titulo)].filter(Boolean).join(" · "))}">${n}</b>`);
+      const fases = mkFasesDelDia(d, f);
+      const cls = [fest ? (fest.tipo === "media" ? "mka-media" : "mka-fest") : "", !camp.length && fases.length ? "mka-fase" : "", camp.length ? (camp.some((c) => c.estado === "aprobada") ? "mka-aprob" : "mka-prop") : "", ev ? "mka-ev" : "", f === d.hoy ? "mka-hoy" : ""].join(" ");
+      celdas.push(`<b class="${cls}" title="${esc([fest?.nombre, ...camp.map((c) => c.titulo), ...fases.map(({ c, x }) => `${x.nombre}: ${c.titulo}`)].filter(Boolean).join(" · "))}">${n}</b>`);
     }
     const delMes = d.campanas.filter((c) => c.inicio.slice(0, 7) === clave || (m === 1 && c.inicio < clave + "-01"));
     const est = d.estacionalidad.find((e) => e.mes === m);
@@ -436,11 +449,12 @@ async function mkCampanasAnio(caja, anio) {
     </section>`);
   }
   caja.innerHTML = `
-    <p class="nota">Vista por meses, con cada día señalado a la vista: <span class="mka-leyenda mka-fest">festivo</span> <span class="mka-leyenda mka-media">media jornada</span> <span class="mka-leyenda mka-prop">campaña propuesta</span> <span class="mka-leyenda mka-aprob">aprobada</span> <span class="mka-leyenda mka-ev">día señalado</span>. El % es lo que se vende ese mes respecto a un mes normal. Pulsa el nombre de un mes para verlo día a día.</p>
+    <p class="nota">Vista por meses, con cada día señalado a la vista: <span class="mka-leyenda mka-fest">festivo</span> <span class="mka-leyenda mka-media">media jornada</span> <span class="mka-leyenda mka-fase">preparación (creación, ejecución, puesta en marcha)</span> <span class="mka-leyenda mka-prop">campaña propuesta</span> <span class="mka-leyenda mka-aprob">aprobada</span> <span class="mka-leyenda mka-ev">día señalado</span>. El % es lo que se vende ese mes respecto a un mes normal. Pulsa el nombre de un mes para verlo día a día.</p>
     <div class="modulo-cabecera mkc-nav"><button class="secundario" id="mka-ant">‹</button><h3>${mkc.anio}</h3><button class="secundario" id="mka-sig">›</button>
       <button class="secundario" id="mka-hoy">Este año</button><button id="mkc-nueva">➕ Campaña propia</button></div>
     <div class="mka-grid">${meses.join("")}</div>
     <div id="mkc-detalle"></div>
+    ${mkAhoraToca(d)}
     <h3>Por decidir</h3>
     ${d.por_decidir.length ? `<div class="mk-tarjetas">${d.por_decidir.map((c) => `<button class="mk-tarjeta" data-camp="${c.id}">
       <b>${esc(c.titulo)}</b><span class="mk-estado mk-falta">${fechaCorta(c.inicio)} → ${fechaCorta(c.fin)}</span><span>${esc(c.foco)}</span></button>`).join("")}</div>` : `<p class="nota">No hay propuestas pendientes.</p>`}`;
@@ -450,11 +464,11 @@ async function mkCampanasAnio(caja, anio) {
   $("#mkc-nueva").addEventListener("click", () => mkNuevaCampana(caja));
   $$("[data-mes]", caja).forEach((b) => b.addEventListener("click", () => mkCampanas(caja, b.dataset.mes)));
   $$("[data-camp]", caja).forEach((x) => x.addEventListener("click", () => {
-    const c = [...d.campanas, ...d.por_decidir].find((y) => String(y.id) === x.dataset.camp);
+    const c = [...d.campanas, ...d.por_decidir, ...(d.ahora || [])].find((y) => String(y.id) === x.dataset.camp);
     if (c) mkAbrirCampana(caja, c);
   }));
   if (mkc.abierta) {
-    const c = [...d.campanas, ...d.por_decidir].find((y) => y.id === mkc.abierta);
+    const c = [...d.campanas, ...d.por_decidir, ...(d.ahora || [])].find((y) => y.id === mkc.abierta);
     if (c) mkAbrirCampana(caja, c, false);
   }
 }
@@ -478,9 +492,11 @@ async function mkCampanas(caja, mes) {
     const f = `${d.mes}-${String(n).padStart(2, "0")}`;
     const fest = d.dias.filter((x) => x.fecha === f);
     const camp = d.campanas.filter((c) => c.inicio <= f && c.fin >= f);
+    const fases = mkFasesDelDia(d, f);
     celdas.push(`<div class="mkc-dia ${f === d.hoy ? "mkc-hoy" : ""}"><b>${n}</b>
       ${fest.map((x) => `<span class="mkc-fest ${x.tipo === "media" ? "mkc-media" : ""}" title="${esc(x.nombre)}">${esc(x.nombre)}</span>`).join("")}
-      ${camp.slice(0, 3).map((c) => `<button class="mkc-chip mkc-${c.estado} ${c.evento === f ? "mkc-evento" : ""}" data-camp="${c.id}" title="${esc(c.titulo)}">${c.inicio === f || n === 1 ? esc(c.titulo) : "&nbsp;"}</button>`).join("")}</div>`);
+      ${camp.slice(0, 3).map((c) => `<button class="mkc-chip mkc-${c.estado} ${c.evento === f ? "mkc-evento" : ""}" data-camp="${c.id}" title="${esc(c.titulo)}">${c.inicio === f || n === 1 ? esc(c.titulo) : "&nbsp;"}</button>`).join("")}
+      ${fases.slice(0, 2).map(({ c, x }) => `<button class="mkc-chip mkc-fase mkc-f-${x.id}" data-camp="${c.id}" title="${esc(x.nombre + ": " + c.titulo)}">${x.desde === f || n === 1 ? esc(x.nombre + " · " + c.titulo) : "&nbsp;"}</button>`).join("")}</div>`);
   }
   const maxIdx = Math.max(1.4, ...d.estacionalidad.map((e) => e.indice));
   const MES_CORTO = ["", "E", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
@@ -495,6 +511,7 @@ async function mkCampanas(caja, mes) {
     <div class="mkc-cab"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
     <div class="mkc-grid">${celdas.join("")}</div>
     <div id="mkc-detalle"></div>
+    ${mkAhoraToca(d)}
     <h3>Por decidir</h3>
     ${d.por_decidir.length ? `<div class="mk-tarjetas">${d.por_decidir.map((c) => `<button class="mk-tarjeta" data-camp="${c.id}">
       <b>${esc(c.titulo)}</b><span class="mk-estado mk-falta">${fechaCorta(c.inicio)} → ${fechaCorta(c.fin)}</span>
@@ -506,11 +523,11 @@ async function mkCampanas(caja, mes) {
   $("#mkc-hoy").addEventListener("click", () => mkCampanas(caja, d.hoy.slice(0, 7)));
   $("#mkc-nueva").addEventListener("click", () => mkNuevaCampana(caja));
   $$("[data-camp]", caja).forEach((x) => x.addEventListener("click", () => {
-    const c = [...d.campanas, ...d.por_decidir].find((y) => String(y.id) === x.dataset.camp);
+    const c = [...d.campanas, ...d.por_decidir, ...(d.ahora || [])].find((y) => String(y.id) === x.dataset.camp);
     if (c) mkAbrirCampana(caja, c);
   }));
   if (mkc.abierta) {
-    const c = [...d.campanas, ...d.por_decidir].find((y) => y.id === mkc.abierta);
+    const c = [...d.campanas, ...d.por_decidir, ...(d.ahora || [])].find((y) => y.id === mkc.abierta);
     if (c) mkAbrirCampana(caja, c, false);
   }
 }
@@ -551,6 +568,12 @@ function mkAbrirCampana(caja, c, desplazar = true) {
       <form id="mkc-form" class="mk-form mkc-form">
         <label>Desde <input name="inicio" type="date" value="${c.inicio}"></label>
         <label>Hasta <input name="fin" type="date" value="${c.fin}"></label>
+        <div class="mk-ancho mkc-fases"><b>Antes de empezar</b>
+          <ol>${(c.fases || []).map((x) => `<li class="mkc-f-${x.id} ${x.desde <= mkc.datos.hoy && mkc.datos.hoy <= x.hasta ? "mkc-fase-ahora" : ""}"><b>${esc(x.nombre)}</b> ${fechaCorta(x.desde)} → ${fechaCorta(x.hasta)} (${x.dias} d)</li>`).join("")}
+            <li><b>Campaña</b> ${fechaCorta(c.inicio)} → ${fechaCorta(c.fin)}</li></ol>
+          <span class="mkc-botones"><label>Creación (días) <input name="dias_creacion" type="number" min="0" max="60" value="${c.dias_fases?.creacion ?? 0}"></label>
+          <label>Ejecución (días) <input name="dias_ejecucion" type="number" min="0" max="60" value="${c.dias_fases?.ejecucion ?? 0}"></label>
+          <label>Puesta en marcha (días) <input name="dias_puesta" type="number" min="0" max="60" value="${c.dias_fases?.puesta ?? 0}"></label></span></div>
         <label class="mk-ancho">Titular del anuncio <input name="gancho" maxlength="160" value="${esc(c.gancho)}"></label>
         <label class="mk-ancho">Subtítulo <input name="subtitulo" maxlength="200" value="${esc(c.subtitulo)}"></label>
         <label>Qué se anuncia <input name="foco" maxlength="160" value="${esc(c.foco)}"></label>
