@@ -126,27 +126,37 @@ function error(caja, err) {
     </section>
 
     <section id="vista-cifras" class="vista modulo" hidden>
-      <div class="modulo-cabecera">
-        <label>Desde <input type="date" id="cifras-desde"></label>
-        <label>Hasta <input type="date" id="cifras-hasta"></label>
-        <button class="secundario" data-periodo="mes">Este mes</button>
-        <button class="secundario" data-periodo="mes-pasado">Mes pasado</button>
-        <button class="secundario" data-periodo="anio">Este año</button>
-        <div class="pestanas" role="group" aria-label="Importes">
-          <button class="secundario activa" data-iva="si">Con IVA</button>
-          <button class="secundario" data-iva="no">Sin IVA</button>
+      <div class="pestanas cifras-pestanas">
+        <button class="secundario activa" data-cifras-panel="cifras">Cifras</button>
+        <button class="secundario" data-cifras-panel="mensual">Facturación mensual</button>
+        <button class="secundario" data-cifras-panel="perdidas">Clientes perdidos</button>
+      </div>
+      <div id="cifras-panel-cifras">
+        <div class="modulo-cabecera">
+          <label>Desde <input type="date" id="cifras-desde"></label>
+          <label>Hasta <input type="date" id="cifras-hasta"></label>
+          <button class="secundario" data-periodo="mes">Este mes</button>
+          <button class="secundario" data-periodo="mes-pasado">Mes pasado</button>
+          <button class="secundario" data-periodo="anio">Este año</button>
+          <div class="pestanas" role="group" aria-label="Importes">
+            <button class="secundario activa" data-iva="si">Con IVA</button>
+            <button class="secundario" data-iva="no">Sin IVA</button>
+          </div>
         </div>
+        <p class="nota">Con las ventas importadas de Koibox y las citas copiadas. Solo administración.</p>
+        <div id="cifras" class="modulo-cuerpo"></div>
       </div>
-      <p class="nota">Con las ventas importadas de Koibox y las citas copiadas. Solo administración.</p>
-      <div id="cifras" class="modulo-cuerpo"></div>
-      <h3>Clientes perdidos</h3>
-      <div class="modulo-cabecera">
-        <label>Sin venir desde hace <select id="perdidas-meses"><option>3</option><option selected>6</option><option>12</option><option>24</option></select> meses</label>
-        <label>y al menos <select id="perdidas-visitas"><option>1</option><option selected>2</option><option>4</option></select> visitas</label>
+      <div id="cifras-panel-mensual" hidden>
+        <p class="nota">Facturación de cada mes desde que hay datos, con IVA incluido.</p>
+        <div id="mensual"></div>
       </div>
-      <div id="perdidas"></div>
-      <h3>Cumpleaños del mes</h3>
-      <div id="cumpleanos"></div>
+      <div id="cifras-panel-perdidas" hidden>
+        <div class="modulo-cabecera">
+          <label>Sin venir desde hace <select id="perdidas-meses"><option>3</option><option selected>6</option><option>12</option><option>24</option></select> meses</label>
+          <label>y al menos <select id="perdidas-visitas"><option>1</option><option selected>2</option><option>4</option></select> visitas</label>
+        </div>
+        <div id="perdidas"></div>
+      </div>
     </section>`);
   enlazar();
   // Configuración (antes «Equipo»): pestañas «Equipo e importación», «Catálogo» y «Horarios». El catálogo tiene
@@ -201,6 +211,7 @@ function enlazar() {
   $("#cifras-hasta").addEventListener("change", cargarCifras);
   $("#perdidas-meses").addEventListener("change", cargarPerdidas);
   $("#perdidas-visitas").addEventListener("change", cargarPerdidas);
+  $$("[data-cifras-panel]").forEach((b) => b.addEventListener("click", () => cifrasPanel(b.dataset.cifrasPanel)));
 }
 
 const esAdmin = () => estado.yo && estado.yo.rol === "admin";
@@ -595,8 +606,34 @@ async function cargarCifras() {
     </div>
     ${d.importes_por_linea_estimados ? `<p class="nota">«Hecho por», «Por familia» y «Servicios más hechos» son aproximados: en las ventas que vienen de la copia JSON de Koibox solo el total del ticket es exacto, y el importe de cada línea se reparte por precio de catálogo.</p>` : ""}
     ${d.tickets ? "" : `<p class="vacio">No hay ventas importadas en estas fechas. Se importan en Configuración → Importar.</p>`}`;
-  cargarPerdidas();
-  cargarCumpleanos();
+}
+
+function cifrasPanel(cual) {
+  $$("[data-cifras-panel]").forEach((b) => b.classList.toggle("activa", b.dataset.cifrasPanel === cual));
+  for (const p of ["cifras", "mensual", "perdidas"]) $(`#cifras-panel-${p}`).hidden = p !== cual;
+  if (cual === "cifras") cargarCifras();
+  if (cual === "mensual") cargarMensual();
+  if (cual === "perdidas") cargarPerdidas();
+}
+
+const MESES_CORTOS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+
+async function cargarMensual() {
+  const caja = $("#mensual");
+  caja.innerHTML = `<p class="nota">Calculando…</p>`;
+  let d;
+  try { d = await api("/estadisticas/mensual"); } catch (err) { return error(caja, err); }
+  const max = Math.max(1, ...d.anios.flatMap((a) => a.meses.map((m) => m || 0)));
+  const maxAnio = Math.max(1, ...d.anios.map((a) => a.total));
+  const ajustes = new Set(d.ajustados.map((x) => x.mes));
+  const filas = [...d.anios].reverse().map((a) => `<tr><th>${a.anio}</th>${a.meses.map((m, i) => {
+    const clave = `${a.anio}-${String(i + 1).padStart(2, "0")}`;
+    const aj = ajustes.has(clave);
+    return `<td class="num${aj ? " ajustado" : ""}" style="background:rgba(230,80,140,${m ? (m / max * 0.55).toFixed(2) : 0})"${aj ? ' title="Ajustado: se han quitado bonos metidos a mano"' : ""}>${m == null ? "—" : numero(Math.round(m))}${aj ? "*" : ""}</td>`;
+  }).join("")}<td class="num"><b>${numero(Math.round(a.total))}</b></td></tr>`).join("");
+  caja.innerHTML = `<div class="tabla-ancha"><table class="tabla tabla-mensual"><thead><tr><th>Año</th>${MESES_CORTOS.map((m) => `<th>${m}</th>`).join("")}<th>Total</th></tr></thead><tbody>${filas}</tbody></table></div>
+    <div class="tarjeta bloque-cifras"><h4>Total por año</h4><table class="tabla"><tbody>${d.anios.map((a) => `<tr><td>${a.anio}${String(a.anio) === d.mes_en_curso.slice(0, 4) ? " (en curso)" : ""}</td><td class="num">${euros(a.total)}</td><td class="barra-celda"><span style="width:${a.total / maxAnio * 100}%"></span></td></tr>`).join("")}</tbody></table></div>
+    ${d.ajustados.length ? `<p class="nota">* Mes ajustado: se han quitado los bonos metidos a mano que duplicaban ventas (${d.ajustados.map((x) => `${x.mes}: ${euros(x.ajuste)}`).join("; ")}). Hasta 2023 viene de Flowww y «Facturaciones anuales»; desde 2024, de las ventas de Koibox.</p>` : ""}`;
 }
 
 async function cargarPerdidas() {
@@ -607,15 +644,6 @@ async function cargarPerdidas() {
     <table class="tabla"><thead><tr><th>Cliente</th><th>Móvil</th><th>Última visita</th><th>Visitas</th><th>Gastado</th><th>Publicidad</th></tr></thead><tbody>
     ${d.clientas.map((c) => `<tr><td>${esc(c.nombre)}</td><td>${esc(c.movil)}</td><td>${fechaCorta(c.ultima_visita)}</td><td>${c.visitas}</td><td>${euros(c.gastado)}</td><td>${c.acepta_publicidad ? "Acepta" : "No"}</td></tr>`).join("")}
     </tbody></table>` : `<p class="nota">Ninguna con estos criterios (o aún no hay ventas importadas).</p>`;
-}
-
-async function cargarCumpleanos() {
-  const caja = $("#cumpleanos");
-  let lista;
-  try { lista = await api("/marketing/cumpleanos"); } catch (err) { return error(caja, err); }
-  caja.innerHTML = lista.length ? `<table class="tabla"><thead><tr><th>Día</th><th>Cliente</th><th>Móvil</th><th>Última visita</th><th>Publicidad</th></tr></thead><tbody>
-    ${lista.map((c) => `<tr><td>${c.dia}</td><td>${esc(c.nombre)}</td><td>${esc(c.movil)}</td><td>${esc(c.ultima_visita || "")}</td><td>${c.acepta_publicidad ? "Acepta" : "No"}</td></tr>`).join("")}
-    </tbody></table>` : `<p class="nota">Nadie con fecha de nacimiento en este mes.</p>`;
 }
 
 // --- Bonos dentro de la ficha (la llama cargarFicha de app.js) ------------------------
