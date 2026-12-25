@@ -108,8 +108,6 @@ async function abrirNuevaCita(o = {}) {
         <div class="nv-chips"></div>
         <input class="nv-buscar-servicio" placeholder="Escribe para añadir un servicio">
         <ul class="nv-servicios-lista resultados"></ul></div>
-      <label class="nv-campo">Cabina o equipo <select name="recurso" multiple size="3">${(estado.recursos || []).filter((r) => r.activo)
-        .map((r) => `<option value="${r.id}" ${recursosElegidos.has(r.id) ? "selected" : ""}>${esc(r.nombre)}</option>`).join("")}</select></label>
       <div class="nv-fila">
         <label>Fecha <input type="date" name="fecha" required value="${editar?.fecha || o.fecha || estado.dia || hoyISO()}"></label>
         <label>Hora inicio <input type="time" name="hora_inicio" step="300" required value="${hora}"></label>
@@ -183,7 +181,7 @@ async function abrirNuevaCita(o = {}) {
     clienta_id: Number(f.clienta_id.value) || null,
     profesional_id: Number(f.profesional_id.value) || null,
     servicio_ids: [...elegidos],
-    recurso_ids: [...f.recurso.selectedOptions].map((x) => Number(x.value)),
+    recurso_ids: [...recursosElegidos],
     fecha: f.fecha.value,
     hora_inicio: f.hora_inicio.value,
     hora_fin: f.hora_fin.value || null,
