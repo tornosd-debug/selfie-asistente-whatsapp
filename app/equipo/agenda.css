@@ -189,3 +189,12 @@ body.arrastrando-cita { user-select: none; cursor: grabbing; }
 .obj-barra i { display: block; height: 100%; background: var(--acento); }
 .ag-zoom { display: inline-flex; align-items: center; gap: .3rem; font-size: .85rem; }
 .ag-zoom input { width: 90px; padding: 0; }
+
+/* Tramos bloqueados (bloqueos de OlivIA y de Koibox): oscurecidos para que se vean de un vistazo */
+.cita-bloque.es-bloqueo, .bloqueo-koibox {
+  background: repeating-linear-gradient(135deg, #5b5659 0 8px, #6b6669 8px 16px);
+  border-left: 3px solid #2b2729; color: #fff;
+}
+.bloqueo-koibox { position: absolute; left: 4px; right: 4px; overflow: hidden; border-radius: 6px; padding: .2rem .4rem;
+  font-size: .78rem; line-height: 1.25; z-index: 1; pointer-events: none; }
+.bloqueo-koibox b, .cita-bloque.es-bloqueo b { display: block; font-weight: 600; }
