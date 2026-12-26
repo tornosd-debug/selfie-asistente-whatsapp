@@ -30,10 +30,14 @@
 <body>
   <!-- Entrar -->
   <main id="pantalla-acceso" class="acceso" hidden>
+    <!-- El logo de Selfie Beauty flota por el fondo, detrás del recuadro -->
+    <div class="acceso-fondo" aria-hidden="true">
+      <img class="af af-1" src="logo-negro.png" alt="">
+      <img class="af af-2" src="logo-negro.png" alt="">
+      <img class="af af-3" src="logo-negro.png" alt="">
+    </div>
     <form id="form-acceso" class="tarjeta" autocomplete="on">
-      <img class="logo-acceso" src="logo-negro.png" width="104" height="57" alt="Selfie Beauty">
       <h1>Oliv<span>IA</span></h1>
-      <p class="nota">Selfie Beauty · equipo</p>
       <label>Usuario <input name="usuario" autocomplete="username" autocapitalize="none" required></label>
       <label>Clave <input name="clave" type="password" autocomplete="current-password" required></label>
       <button type="submit">Entrar</button>
@@ -320,14 +324,6 @@
     </section>
   </div>
 
-  <!-- Salvapantallas por inactividad: la sesión ya está cerrada; al tocar se pasa a la pantalla de acceso -->
-  <div id="pantalla-bloqueo" class="salvapantallas" role="button" tabindex="0" aria-label="Pulsa para entrar" hidden>
-    <div class="salva" id="salva-rebote">
-      <img class="salva-logo" src="logo-blanco.png" width="180" height="98" alt="Selfie Beauty">
-      <strong class="salva-marca">Oliv<span>IA</span></strong>
-    </div>
-    <p class="salva-toca">Toca para entrar</p>
-  </div>
   <script src="app.js"></script>
   <script src="agenda.js"></script>
   <script src="clientas.js"></script>

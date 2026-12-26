@@ -125,48 +125,18 @@ const MINUTOS_BLOQUEO = 2;
 let ultimaActividad = Date.now();
 
 function bloquear() {
-  // La sesión se cierra al momento (salir) y encima queda el salvapantallas; al tocar sale la pantalla de acceso.
+  // Por inactividad se cierra la sesión y se vuelve a la pantalla de acceso, donde cada persona mete su usuario y su clave.
   if (!estado.yo) return;
   salir();
-  $("#pantalla-bloqueo").hidden = false;
-  $("#pantalla-bloqueo").focus();
-  rebote.x = Math.random() * 200; rebote.y = Math.random() * 200;
-  cancelAnimationFrame(rebote.raf);
-  if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) rebote.raf = requestAnimationFrame(animarRebote);
-  else { $("#salva-rebote").style.transform = "translate(calc(50vw - 50%), 40vh)"; }
 }
 
-function desbloquear() {
-  ultimaActividad = Date.now();
-  $("#pantalla-bloqueo").hidden = true;
-  cancelAnimationFrame(rebote.raf);
-}
-
-// El logo rebota por la pantalla como un protector de pantalla clásico
-const rebote = { x: 40, y: 40, vx: 1.1, vy: 0.8, raf: 0 };
-function animarRebote() {
-  const caja = $("#salva-rebote"), pant = $("#pantalla-bloqueo");
-  if (pant.hidden) return;
-  const maxX = Math.max(0, pant.clientWidth - caja.offsetWidth), maxY = Math.max(0, pant.clientHeight - caja.offsetHeight);
-  rebote.x += rebote.vx; rebote.y += rebote.vy;
-  if (rebote.x <= 0 || rebote.x >= maxX) { rebote.vx *= -1; rebote.x = Math.min(Math.max(rebote.x, 0), maxX); }
-  if (rebote.y <= 0 || rebote.y >= maxY) { rebote.vy *= -1; rebote.y = Math.min(Math.max(rebote.y, 0), maxY); }
-  caja.style.transform = `translate(${rebote.x}px, ${rebote.y}px)`;
-  rebote.raf = requestAnimationFrame(animarRebote);
-}
-
-function cerrarSalvapantallas() {
-  desbloquear();
-  $("#form-acceso input[name=usuario]")?.focus();
-}
-$("#pantalla-bloqueo").addEventListener("pointerdown", cerrarSalvapantallas);
-$("#pantalla-bloqueo").addEventListener("keydown", cerrarSalvapantallas);
+function desbloquear() { ultimaActividad = Date.now(); }
 
 for (const ev of ["pointerdown", "keydown", "scroll", "touchstart", "wheel"]) {
-  document.addEventListener(ev, () => { if ($("#pantalla-bloqueo").hidden) ultimaActividad = Date.now(); }, { passive: true, capture: true });
+  document.addEventListener(ev, () => { ultimaActividad = Date.now(); }, { passive: true, capture: true });
 }
 setInterval(() => {
-  if (estado.yo && $("#pantalla-bloqueo").hidden && Date.now() - ultimaActividad >= MINUTOS_BLOQUEO * 60000) bloquear();
+  if (estado.yo && Date.now() - ultimaActividad >= MINUTOS_BLOQUEO * 60000) bloquear();
 }, 5000);
 // Al volver a la pestaña tras estar en segundo plano (móvil), se comprueba enseguida
 document.addEventListener("visibilitychange", () => {
