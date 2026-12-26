@@ -279,19 +279,16 @@ input, select, textarea { border-radius: 12px; }
   pointer-events: none; filter: drop-shadow(0 0 5px rgba(255, 255, 255, .95)) drop-shadow(0 1px 2px rgba(255, 255, 255, .9)); }
 @media (max-width: 700px) { .logo-pie { height: 42px; } }
 
-/* Bloqueo por inactividad: tapa toda la app */
-.bloqueo { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; padding: 1rem; background: rgba(255,255,255,.96); backdrop-filter: blur(14px); }
-.bloqueo[hidden] { display: none; }
-.bloqueo form { width: min(360px, 100%); display: grid; gap: .8rem; }
-.bloqueo h1 { margin: 0; font-size: 1.4rem; }
-.bloqueo label { display: grid; gap: .25rem; font-size: .9rem; }
-.bloqueo .logo-acceso { display: block; height: 56px; width: auto; margin: 0 auto; }
-.bloqueo-marcas { display: flex; align-items: center; justify-content: center; gap: .8rem; }
-.bloqueo-marcas .logo-acceso { margin: 0; }
-.bloqueo-marcas .marca { font-size: 1.6rem; }
-.bloqueo-marcas .marca span { color: var(--acento); font-weight: 400; }
-.bloqueo-mascota { position: relative; display: grid; place-items: center; }
-.bloqueo-mascota img { height: 190px; width: auto; filter: drop-shadow(0 8px 10px rgba(80,40,140,.35)); }
-.bloqueo-mascota #bloqueo-adorno { position: absolute; top: -4px; right: 22%; font-size: 2rem; }
-/* La escena de temporada (suelo con adornos) se ve también sobre la pantalla de bloqueo */
-body.bloqueada .tp-escena { z-index: 10000; }
+/* Salvapantallas por inactividad: fondo oscuro con luz suave en movimiento, logo y OlivIA flotando despacio */
+.salvapantallas { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; cursor: pointer; overflow: hidden; color: #fff;
+  background: radial-gradient(60% 60% at 30% 30%, #5b1d4a 0%, transparent 70%), radial-gradient(55% 55% at 75% 70%, #2d1b5e 0%, transparent 70%), #12091a;
+  background-size: 140% 140%; animation: salva-fondo 18s ease-in-out infinite alternate; }
+.salvapantallas[hidden] { display: none; }
+.salva { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: .5rem; will-change: transform; pointer-events: none; }
+.salva-logo { height: 70px; width: auto; opacity: .95; }
+.salva-marca { font-size: clamp(1.6rem, 5vw, 2.4rem); font-weight: 300; letter-spacing: .12em; }
+.salva-marca span { color: #ff9db0; font-weight: 700; }
+.salva-toca { position: absolute; bottom: 2rem; left: 0; right: 0; text-align: center; margin: 0; font-size: .85rem; letter-spacing: .25em; text-transform: uppercase; opacity: .55; animation: salva-pulso 3.5s ease-in-out infinite; }
+@keyframes salva-fondo { from { background-position: 0% 0%; } to { background-position: 100% 100%; } }
+@keyframes salva-pulso { 50% { opacity: .15; } }
+@media (prefers-reduced-motion: reduce) { .salvapantallas, .salva, .salva-toca { animation: none; } }

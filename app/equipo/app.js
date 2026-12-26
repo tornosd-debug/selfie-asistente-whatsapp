@@ -125,17 +125,42 @@ const MINUTOS_BLOQUEO = 2;
 let ultimaActividad = Date.now();
 
 function bloquear() {
-  // Por inactividad se vuelve a la pantalla de acceso, donde cada una mete su usuario y su clave.
+  // La sesión se cierra al momento (salir) y encima queda el salvapantallas; al tocar sale la pantalla de acceso.
   if (!estado.yo) return;
   salir();
+  $("#pantalla-bloqueo").hidden = false;
+  $("#pantalla-bloqueo").focus();
+  rebote.x = Math.random() * 200; rebote.y = Math.random() * 200;
+  cancelAnimationFrame(rebote.raf);
+  if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) rebote.raf = requestAnimationFrame(animarRebote);
+  else { $("#salva-rebote").style.transform = "translate(calc(50vw - 50%), 40vh)"; }
 }
 
 function desbloquear() {
   ultimaActividad = Date.now();
   $("#pantalla-bloqueo").hidden = true;
-  document.body.classList.remove("bloqueada");
-  $("#clave-bloqueo").value = "";
+  cancelAnimationFrame(rebote.raf);
 }
+
+// El logo rebota por la pantalla como un protector de pantalla clásico
+const rebote = { x: 40, y: 40, vx: 1.1, vy: 0.8, raf: 0 };
+function animarRebote() {
+  const caja = $("#salva-rebote"), pant = $("#pantalla-bloqueo");
+  if (pant.hidden) return;
+  const maxX = Math.max(0, pant.clientWidth - caja.offsetWidth), maxY = Math.max(0, pant.clientHeight - caja.offsetHeight);
+  rebote.x += rebote.vx; rebote.y += rebote.vy;
+  if (rebote.x <= 0 || rebote.x >= maxX) { rebote.vx *= -1; rebote.x = Math.min(Math.max(rebote.x, 0), maxX); }
+  if (rebote.y <= 0 || rebote.y >= maxY) { rebote.vy *= -1; rebote.y = Math.min(Math.max(rebote.y, 0), maxY); }
+  caja.style.transform = `translate(${rebote.x}px, ${rebote.y}px)`;
+  rebote.raf = requestAnimationFrame(animarRebote);
+}
+
+function cerrarSalvapantallas() {
+  desbloquear();
+  $("#form-acceso input[name=usuario]")?.focus();
+}
+$("#pantalla-bloqueo").addEventListener("pointerdown", cerrarSalvapantallas);
+$("#pantalla-bloqueo").addEventListener("keydown", cerrarSalvapantallas);
 
 for (const ev of ["pointerdown", "keydown", "scroll", "touchstart", "wheel"]) {
   document.addEventListener(ev, () => { if ($("#pantalla-bloqueo").hidden) ultimaActividad = Date.now(); }, { passive: true, capture: true });
@@ -147,29 +172,6 @@ setInterval(() => {
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && estado.yo && Date.now() - ultimaActividad >= MINUTOS_BLOQUEO * 60000) bloquear();
 });
-
-$("#form-bloqueo").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const clave = $("#clave-bloqueo").value;
-  if (!clave) return;
-  const usuario = localStorage.getItem("pase_usuario");
-  try {
-    if (usuario) {
-      const r = await api("/acceso", { method: "POST", body: JSON.stringify({ usuario, clave }) });
-      localStorage.setItem("pase", r.pase);
-    } else if (clave !== localStorage.getItem("pase")) {
-      throw new Error("Clave incorrecta");
-    }
-    desbloquear();
-  } catch (err) {
-    // 429 = usuario frenado por 5 fallos seguidos; otros fallos (red, servidor) no son «clave incorrecta»
-    $("#error-bloqueo").textContent = err.status === 429 ? "Demasiados intentos. Espera 15 minutos."
-      : err.status === 401 || err.message === "Clave incorrecta" ? "Clave incorrecta: es la misma con la que entras en OlivIA."
-      : "No se pudo comprobar la clave (" + (err.message || "sin conexión") + "). Inténtalo otra vez.";
-    $("#clave-bloqueo").select();
-  }
-});
-$("#salir-bloqueo").addEventListener("click", salir);
 
 async function mostrarApp() {
   $("#pantalla-acceso").hidden = true;
