@@ -26,7 +26,7 @@ D = json.loads((AQUI / "contenido.json").read_text(encoding="utf-8"))
 P, C, R, ICON = D["P"], D["C"], D["R"], D["ICON"]
 T = json.loads((AQUI / "tratamientos.json").read_text(encoding="utf-8"))
 SLUG = {"laser": "depilacion-laser", "facial": "estetica-facial", "corporal": "estetica-corporal",
-        "peluqueria": "peluqueria", "mirada": "cejas-y-pestanas", "unas": "unas"}
+        "bronceado": "bronceado", "peluqueria": "peluqueria", "mirada": "cejas-y-pestanas", "unas": "unas"}
 NAV = [("/", "Inicio"), ("/tratamientos/", "Tratamientos"), ("/tarifas/", "Tarifas"), ("/tarjeta-regalo/", "Tarjeta regalo"), ("/centro/", "Centro")]
 
 
@@ -164,8 +164,8 @@ def inicio():
 <h1>Tu centro de belleza de confianza en <span class="g">Nervión</span></h1>
 <p>Depilación láser, estética facial y corporal, peluquería, mirada y uñas, en un mismo sitio y con más de 20 años de experiencia.</p>
 <div class="row"><a class="btn" href="{RESERVAR}">Reservar cita</a><a class="btn wa" href="{wa('Hola, quería información')}">Escríbenos por WhatsApp</a></div>
-<div class="facts"><div><b>2001</b><span>abrimos en Nervión</span></div><div><b>+700</b><span>reseñas en Google</span></div><div><b>6</b><span>áreas de tratamiento</span></div></div></div>
-<div class="hero-foto">{imagen("portada-estetica", "(min-width: 900px) 560px, 100vw", eager=True)}</div></div></section>
+<div class="facts"><div><b>2001</b><span>abrimos en Nervión</span></div><div><b>+700</b><span>reseñas en Google</span></div><div><b>7</b><span>áreas de tratamiento</span></div></div></div>
+<div class="hero-foto"><img src="/marca/cara-portada.webp" width="1600" height="1067" alt="Mujer joven tocándose suavemente la mejilla, con la piel luminosa" fetchpriority="high" decoding="async"></div></div></section>
 <section class="band"><div class="in"><h2>Qué hacemos</h2><p class="muted">Elige un área para ver tratamientos, precios y preguntas frecuentes.</p><div class="grid">{tarjetas()}</div><p class="mt"><a href="/tarifas/">Ver todas las tarifas 2026 →</a></p></div></section>
 <section class="band blush"><div class="in split"><div><h2>Pregunta y reserva por WhatsApp</h2>
 <p>Escríbenos al {TEL_HUMANO}. Te contesta el asistente de Selfie Beauty: te dice precios y huecos libres y te deja la cita hecha. Si hace falta, te pasa con el equipo.</p>
