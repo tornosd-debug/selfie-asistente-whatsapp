@@ -156,6 +156,59 @@ def tarjetas():
         f'<a class="card" href="/tratamientos/{SLUG[c["id"]]}/">{imagen(SLUG[c["id"]], "(min-width: 900px) 280px, 90vw") or f'<div class="ic">{ICON[c["id"]]}</div>'}<h3>{c["name"]}</h3><p class="muted small">{c["short"]}</p><div class="from">Desde {eur(minimo(c))}</div></a>' for c in C)
 
 
+# Reseñas públicas de Google de Selfie Beauty (texto literal, nombre abreviado).
+TESTI_CUERPO = [
+    ("Andrea V.", "Experiencia maravillosa. Venía con las piernas muy inflamadas y me ha venido muy bien el tratamiento. 💯 recomendable. Trato de Lucía muy bueno."),
+    ("Isabel L.", "Presoterapia, con Maite, atenta en todo momento. Recomiendo los bonos👌"),
+    ("Lucía J.", "Muy contenta con los resultados del Dermapen y la presoterapia. Se nota la profesionalidad y el buen hacer del personal, además del trato cercano y amable. Me he sentido muy cómoda en todo momento. ¡Sin duda, repetiré! 😊"),
+]
+TESTI_BARROS = [
+    ("Isabel R.", "Fabuloso trabajo de Marga. Despues del deterioro del verano en mi pelo, me ha aconsejado ponerme barro (desconocido para mi) y despues de hacerme un presupuesto de todo lo necesario para tapar canas y nutrir mi pelo he salido encantada"),
+    ("Ester H.", "Marga ha realizado un trabajo eextraordinario con barros"),
+    ("María Ángeles G.", "Estupendo trato del personal y maravilloso trabajo de Marga, una estupenda y profesional estilista que corta como nadie. Estupenda también la línea de productos naturales que te dejan el pelo con un color y aspecto genial sin químicos ninguno. Recomendable 100 %."),
+]
+
+
+def testimonios(lista):
+    return "".join(f'<figure class="rev"><div class="stars" aria-label="5 estrellas">★★★★★</div><blockquote>{e(t)}</blockquote><figcaption class="muted small">{e(n)} · Google</figcaption></figure>' for n, t in lista)
+
+
+def cuerpo_firme():
+    tec = "".join(f"<li>{e(t)}</li>" for t in ["Body Sculpt", "Ondas de choque", "Cavitación", "Mesoterapia virtual", "Radiofrecuencia", "Criolipólisis", "Maderoterapia", "Plataforma vibradora", "Presoterapia", "Metaloterapia"])
+    faq = "".join(f"<details><summary>{e(q)}</summary><p>{e(a)}</p></details>" for q, a in [
+        ("¿Veré resultados inmediatos?", "Notarás mejoras desde las primeras sesiones, pero los resultados se aprecian de forma gradual a lo largo del programa. Dependen de cada persona."),
+        ("¿El tratamiento es doloroso?", "Es prácticamente indoloro. Algunas tecnologías dan una ligera sensación de calor o de frío, pero en general es cómodo y relajante."),
+        ("¿Puedo hacerlo si tengo alguna alergia?", "Antes de empezar hacemos una valoración personalizada para conocer tu historial y descartar contraindicaciones. Si tienes alguna alergia, cuéntanoslo para adaptar el tratamiento."),
+        ("¿Puedo comer antes y después?", "Sí, no hay restricciones específicas. Te recomendamos una dieta equilibrada y ejercicio para potenciar los resultados.")])
+    return f"""<section class="band" id="cuerpo-firme"><div class="in split top"><div><p class="kick-dark">Programa de 5 semanas</p><h2>Método Cuerpo Firme</h2>
+<p>Un programa para tonificar y reafirmar glúteos, brazos, piernas y abdomen. Combinamos hasta cuatro tecnologías en la misma sesión y lo personalizamos según las zonas que quieras trabajar.</p>
+<ul class="chips">{tec}</ul>
+<h3>¿Quién puede hacerlo?</h3>
+<ul class="list"><li>Mujeres y hombres mayores de 18 años</li><li>Que quieran tonificar y reafirmar la piel de glúteos, brazos, piernas y abdomen</li><li>Que busquen mejorar la apariencia de la celulitis</li><li>Con expectativas realistas y sin contraindicaciones médicas para las tecnologías</li></ul>
+<div class="row"><a class="btn" href="{RESERVAR}">Reservar cita</a><a class="btn wa" href="{wa('Hola, quería información sobre el Método Cuerpo Firme')}">Pedir información</a></div>
+<details class="testi"><summary class="btn ghost">Testimonios</summary><p class="small muted">Reseñas públicas de Google de clientas que se han hecho tratamientos corporales con nosotros, como la presoterapia, una de las tecnologías del programa. Ninguna cita el programa por su nombre.</p><div class="revs">{testimonios(TESTI_CUERPO)}</div></details></div>
+<div><h3>Preguntas frecuentes</h3>{faq}<p class="note">Los resultados varían de una persona a otra. Valoramos tu caso antes de empezar.</p></div></div></section>"""
+
+
+def barros():
+    mat = "".join(f"<li>{e(t)}</li>" for t in ["Marrón natural", "Rojo natural", "Extra rojo", "Mix nutritivo"])
+    ing = "".join(f"<li>{e(t)}</li>" for t in ["Lawsonia inermis (henna)", "Nuez", "Árnica montana", "Glicina de soja", "Althea officinalis", "Medicago sativa", "Cebada", "Tilia"])
+    return f"""<section class="band blush2" id="barros"><div class="in split top"><div><p class="kick-dark">Color vegetal · Peluquería</p><h2>Barros</h2>
+<p>Iluminadores de origen vegetal y tratamiento de coloración. Es un tratamiento versátil para hacer color 100 % natural, que ilumina y reestructura el cabello, y que además permite servicios de bienestar para cuidar el cuero cabelludo y las manos, gracias a su textura de barro.</p>
+<p>Trabajamos con la línea NYCE Cosmetics, una marca italiana de cosmética capilar con fórmulas eco-friendly e ingredientes naturales.</p>
+<div class="row"><a class="btn" href="{RESERVAR}">Reservar cita</a><a class="btn ghost" href="/tratamientos/peluqueria/">Ver peluquería</a></div></div>
+<div><h3>Matices</h3><ul class="chips">{mat}</ul><h3>Ingredientes</h3><ul class="chips">{ing}</ul></div></div>
+<div class="in"><h3 class="mt">Lo que dicen nuestras clientas</h3><div class="revs">{testimonios(TESTI_BARROS)}</div></div></section>"""
+
+
+def novedades():
+    return f"""<section class="band" id="novedades"><div class="in"><p class="kick-dark">Nuevo en el centro</p><h2>Novedades</h2>
+<div class="grid">
+<a class="card nov" href="{wa('Hola, quería información sobre el láser LEAXER')}"><span class="tag">Nuevo</span><h3>Láser LEAXER</h3><p class="muted small">Láser fraccionado no ablativo de 1470 nm, con fines estéticos. Actúa sobre puntos microscópicos de la piel sin retirar su capa superior, para estimular su renovación. Se puede trabajar en cara, cuerpo y cuero cabelludo, y se puede combinar con otros tratamientos como la radiofrecuencia.</p><div class="from">Pregúntanos por WhatsApp →</div></a>
+<a class="card nov" href="/tratamientos/bronceado/"><span class="tag">Nuevo</span><h3>Bronceado UVA con tubos Rainbow Light</h3><p class="muted small">Cabina renovada con tubos que combinan potencia y cromaterapia. Sesiones de 8 y 12 minutos o bonos de 60, 100 y 160 minutos.</p><div class="from">Ver bronceado →</div></a>
+</div><p class="note">Cada tratamiento se valora antes de empezar, y los resultados varían de una persona a otra. El láser LEAXER no se hace en embarazo ni lactancia.</p></div></section>"""
+
+
 def inicio():
     revs = "".join(
         f'<figure class="rev"><div class="stars" aria-label="5 estrellas">★★★★★</div><blockquote>{e(t)}</blockquote><figcaption class="muted small">{e(n)} · Google</figcaption></figure>' for n, t in R)
@@ -166,7 +219,9 @@ def inicio():
 <div class="row"><a class="btn" href="{RESERVAR}">Reservar cita</a><a class="btn wa" href="{wa('Hola, quería información')}">Escríbenos por WhatsApp</a></div>
 <div class="facts"><div><b>2001</b><span>abrimos en Nervión</span></div><div><b>+700</b><span>reseñas en Google</span></div><div><b>7</b><span>áreas de tratamiento</span></div></div></div>
 <div class="hero-foto"><img src="/marca/cara-portada.webp" width="1600" height="1067" alt="Mujer joven tocándose suavemente la mejilla, con la piel luminosa" fetchpriority="high" decoding="async"></div></div></section>
+{novedades()}
 <section class="band"><div class="in"><h2>Qué hacemos</h2><p class="muted">Elige un área para ver tratamientos, precios y preguntas frecuentes.</p><div class="grid">{tarjetas()}</div><p class="mt"><a href="/tarifas/">Ver todas las tarifas 2026 →</a></p></div></section>
+{cuerpo_firme()}{barros()}
 <section class="band blush"><div class="in split"><div><h2>Pregunta y reserva por WhatsApp</h2>
 <p>Escríbenos al {TEL_HUMANO}. Te contesta el asistente de Selfie Beauty: te dice precios y huecos libres y te deja la cita hecha. Si hace falta, te pasa con el equipo.</p>
 <ul class="list"><li>Precios y tratamientos al momento</li><li>Huecos reales de la agenda</li><li>Recordatorio de tu cita el día antes</li></ul>
