@@ -1148,3 +1148,16 @@ arrancar();
   };
   ["pointerdown", "keydown"].forEach((t) => document.addEventListener(t, intentar, true));
 })();
+
+// El logo de abajo a la izquierda se quita cuando el puntero se acerca, para ver lo que tapa
+(function () {
+  const logo = document.querySelector(".logo-pie");
+  if (!logo) return;
+  document.addEventListener("pointermove", (ev) => {
+    if (ev.pointerType === "touch") return;
+    const r = logo.getBoundingClientRect(), m = 30;
+    document.body.classList.toggle("logo-oculto",
+      ev.clientX >= r.left - m && ev.clientX <= r.right + m && ev.clientY >= r.top - m && ev.clientY <= r.bottom + m);
+  }, { passive: true });
+  document.addEventListener("pointerleave", () => document.body.classList.remove("logo-oculto"));
+})();
