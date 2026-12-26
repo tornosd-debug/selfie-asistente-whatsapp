@@ -254,3 +254,4 @@ details.testi .revs{margin-top:8px}
 #barros .in+.in{margin-top:8px}
 .card.nov{position:relative}
 .card.nov .tag{align-self:flex-start;background:var(--grad);color:#fff;border-radius:999px;padding:3px 12px;font-size:12.5px;font-weight:650}
+details.testi video{width:100%;border-radius:16px}
