@@ -331,8 +331,9 @@ def ver_para_firmar(token: str, s: Session = Depends(_sesion_publica)) -> dict:
 
 
 @router.post("/firma/{token}/codigo")
-def pedir_codigo_firma(token: str, s: Session = Depends(_sesion_publica)) -> dict:
-    """Manda por SMS un código de 6 cifras al móvil de la ficha, para comprobar que firma su dueña."""
+def pedir_codigo_firma(token: str, canal: str = "sms", s: Session = Depends(_sesion_publica)) -> dict:
+    """Manda un código de 6 cifras al móvil de la ficha, para comprobar que firma su dueña: por SMS (por defecto)
+    o, como segunda opción (?canal=whatsapp), por WhatsApp con la plantilla de códigos."""
     sol = _solicitud(s, token)
     if not _pide_codigo(sol):
         raise HTTPException(400, "Este consentimiento no necesita código")
@@ -347,21 +348,26 @@ def pedir_codigo_firma(token: str, s: Session = Depends(_sesion_publica)) -> dic
     if len(envios) >= CODIGO_POR_HORA:
         raise HTTPException(429, "Ya te hemos enviado varios códigos; prueba más tarde o llámanos al 954 42 48 13")
     codigo = f"{secrets.randbelow(10**6):06d}"
+    por_wa = canal == "whatsapp"
     try:
-        enviar_sms(tel, f"Tu código para firmar en Selfie Beauty es {codigo}. Caduca en {CODIGO_VALE_S // 60} minutos.")
+        if por_wa:
+            from .. import reservas
+            reservas.get_whatsapp().enviar_codigo(tel, reservas._plantilla_codigo(), codigo)
+        else:
+            enviar_sms(tel, f"Tu código para firmar en Selfie Beauty es {codigo}. Caduca en {CODIGO_VALE_S // 60} minutos.")
     except Exception:  # noqa: BLE001
-        log.exception("No se pudo mandar el código de firma por SMS")
+        log.exception("No se pudo mandar el código de firma por %s", "WhatsApp" if por_wa else "SMS")
         raise HTTPException(503, "No hemos podido mandarte el código; llámanos al 954 42 48 13 o fírmalo en el centro") from None
     sal = secrets.token_hex(8)
     _codigos_firma[token] = {"hash": _hash_codigo(token, codigo, sal), "sal": sal, "caduca": ahora_m + CODIGO_VALE_S,
                              "fallos": 0, "enviado": ahora_m, "envios": envios + [ahora_m]}
-    return {"ok": True, "movil": _movil_oculto(tel), "vale_s": CODIGO_VALE_S}
+    return {"ok": True, "movil": _movil_oculto(tel), "vale_s": CODIGO_VALE_S, "canal": "whatsapp" if por_wa else "sms"}
 
 
 def _comprobar_codigo_firma(token: str, codigo: str) -> None:
     c = _codigos_firma.get(token)
     if not c or time.monotonic() > c["caduca"]:
-        raise HTTPException(400, "Pide un código por SMS para poder firmar")
+        raise HTTPException(400, "Pide un código para poder firmar")
     if c["fallos"] >= CODIGO_INTENTOS:
         _codigos_firma.pop(token, None)
         raise HTTPException(400, "Demasiados intentos; pide un código nuevo")

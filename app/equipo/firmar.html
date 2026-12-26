@@ -89,6 +89,7 @@
           <div>Código por SMS</div>
           <p class="nota">Para comprobar que eres tú, te mandamos un código por SMS al móvil de tu ficha (${esc(d.movil)}).</p>
           <button type="button" class="secundario" id="pedir-codigo">Enviarme el código por SMS</button>
+          <button type="button" class="secundario" id="pedir-codigo-wa" style="margin-top:.4rem">¿Prefieres WhatsApp? Enviármelo por WhatsApp</button>
           <label class="campo" style="margin-top:.6rem">Código de 6 cifras <input type="text" id="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="10" pattern="[0-9]*"></label>
           <p class="nota" id="aviso-codigo" role="status"></p>
         </div>` : ""}
@@ -101,17 +102,20 @@
       caja.querySelectorAll("[name=condicion]").forEach((x) => x.addEventListener("change", () => { if (x.checked) ninguna.checked = false; }));
     }
     const pedir = document.getElementById("pedir-codigo");
-    if (pedir) pedir.addEventListener("click", async () => {
+    const pedirWa = document.getElementById("pedir-codigo-wa");
+    const pedirPor = (boton, canal) => async () => {
       const aviso = document.getElementById("aviso-codigo");
-      pedir.disabled = true; aviso.textContent = "Enviando…";
+      boton.disabled = true; aviso.textContent = "Enviando…";
       try {
-        const r = await fetch(`/api/v1/firma/${encodeURIComponent(token)}/codigo`, { method: "POST" });
+        const r = await fetch(`/api/v1/firma/${encodeURIComponent(token)}/codigo?canal=${canal}`, { method: "POST" });
         const res = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(typeof res.detail === "string" ? res.detail : "No se pudo enviar el código.");
-        aviso.textContent = "Código enviado. Te llegará en unos segundos; escríbelo aquí.";
-        setTimeout(() => { pedir.disabled = false; pedir.textContent = "Reenviar el código"; }, 45000);
-      } catch (err) { aviso.textContent = err.message; pedir.disabled = false; }
-    });
+        aviso.textContent = `Código enviado por ${canal === "whatsapp" ? "WhatsApp" : "SMS"}. Te llegará en unos segundos; escríbelo aquí.`;
+        setTimeout(() => { boton.disabled = false; }, 45000);
+      } catch (err) { aviso.textContent = err.message; boton.disabled = false; }
+    };
+    if (pedir) pedir.addEventListener("click", pedirPor(pedir, "sms"));
+    if (pedirWa) pedirWa.addEventListener("click", pedirPor(pedirWa, "whatsapp"));
     const lienzo = prepararLienzo();
     document.getElementById("borrar").addEventListener("click", lienzo.borrar);
     document.getElementById("form").addEventListener("submit", async (e) => {
@@ -123,7 +127,7 @@
       const hayCasillas = (d.casillas || []).length > 0;
       if (hayCasillas && [...caja.querySelectorAll("[name=casilla][data-obligatoria='1']")].some((x) => !x.checked)) return (error.textContent = "Marca todas las casillas obligatorias para poder firmar.");
       if (!hayCasillas && !document.getElementById("acepta").checked) return (error.textContent = "Marca la casilla de consentimiento.");
-      if (d.pide_codigo && !/^\d{4,10}$/.test(document.getElementById("codigo").value.trim())) return (error.textContent = "Escribe el código que te hemos mandado por SMS.");
+      if (d.pide_codigo && !/^\d{4,10}$/.test(document.getElementById("codigo").value.trim())) return (error.textContent = "Escribe el código que te hemos mandado.");
       const boton = document.getElementById("enviar");
       boton.disabled = true;
       error.textContent = "";

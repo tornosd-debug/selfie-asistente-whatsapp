@@ -252,6 +252,31 @@ def test_web_publica_se_sirve_en_la_raiz():
     assert c.get("/no-existe-xyz/").status_code == 404
 
 
+def test_firma_codigo_por_whatsapp_como_segunda_opcion(preparado, monkeypatch):
+    from app import reservas
+    from app.nucleo import salud
+    n, c, laser, lucia = preparado
+    crear(c)
+    p = c.post("/api/v1/consentimientos", headers=ADMIN, json={"nombre": "Láser diodo", "texto": TEXTO, "servicio_ids": [laser]}).json()
+    with n.sesiones() as s:
+        s.get(Clienta, lucia).movil_normalizado = "34600112233"
+        s.commit()
+    monkeypatch.setenv("SMS_GATEWAY_USER", "u")
+    monkeypatch.setenv("SMS_GATEWAY_PASSWORD", "p")
+    enviados = []
+
+    class WA:
+        def enviar_codigo(self, tel, plantilla, codigo):
+            enviados.append((tel, plantilla, codigo))
+    monkeypatch.setattr(reservas, "get_whatsapp", lambda: WA())
+    salud._codigos_firma.clear()
+    sol = c.post(f"/api/v1/clientas/{lucia}/firmas/solicitud", headers=ADMIN, json={"plantilla_id": p["id"]}).json()
+    token = sol["url"].rsplit("/", 1)[1]
+    r = c.post(f"/api/v1/firma/{token}/codigo?canal=whatsapp")
+    assert r.status_code == 200 and r.json()["canal"] == "whatsapp"
+    assert enviados and enviados[0][0] == "34600112233"
+
+
 def test_firma_por_enlace_pide_codigo_sms(preparado, monkeypatch):
     from app.nucleo import salud
     n, c, laser, lucia = preparado

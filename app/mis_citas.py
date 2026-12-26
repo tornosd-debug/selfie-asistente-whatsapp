@@ -86,9 +86,10 @@ def pedir_codigo(p: Telefono, request: Request, a: Asistente = Depends(get_asist
     """Respuesta igual tenga ficha o no, para no revelar quién es clienta; solo se envía si la tiene."""
     reservas._limitar("a:" + reservas._ip(request), (10, 3600))
     tel = normalizar_movil(p.telefono)
+    canal = "sms"
     if _fichas(a, tel):
-        reservas.mandar_codigo(tel, wa)
-    return {"ok": True, "vale_s": reservas.CODIGO_VALE_S}
+        canal = reservas.mandar_codigo(tel, wa)
+    return {"ok": True, "vale_s": reservas.CODIGO_VALE_S, "canal": canal}
 
 
 @router.post("/entrar")
