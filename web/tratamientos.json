@@ -42,13 +42,15 @@
   ["Kobido", "Masaje facial japonés con maniobras ágiles. Relaja la expresión y deja la piel más luminosa."]
  ]},
 "bronceado": {
- "intro": "Cabina UVA con tubos de nueva generación. Un bronceado gradual y cuidado, con el tiempo adaptado a tu piel.",
+ "intro": "Cabina UVA con tubos Rainbow Light: potencia y cromaterapia. Un bronceado gradual y cuidado, con el tiempo adaptado a tu piel.",
  "items": [
   ["Sesión de 8 minutos", "Para empezar o para mantener el color. Es la sesión más corta, ideal para las primeras visitas."],
   ["Sesión de 12 minutos", "Para cuando tu piel ya está acostumbrada y quieres más color."],
   ["Bonos de 60, 100 y 160 minutos", "Compras los minutos y los gastas en las sesiones que quieras. Salen más baratos que la sesión suelta."],
-  ["Antes de la sesión", "Ven con la piel limpia, sin cremas, perfume ni maquillaje."],
-  ["Cuidados", "Entre una sesión y la siguiente deja descansar la piel y mantenla hidratada. No tomes el sol en la misma jornada."],
+  ["Tubos Rainbow Light", "Combinan la luz UVA con luz de color (cromaterapia) para un bronceado y una sesión más agradables."],
+  ["Antes de la sesión", "Ven con la piel completamente limpia, sin cremas ni perfume, para evitar manchas por fotosensibilidad."],
+  ["Protección ocular", "Empezamos protegiendo los ojos con gafas protectoras, que son obligatorias en cada sesión."],
+  ["Entre sesiones", "Al empezar, deja al menos 4 días entre una y otra. Cuando la piel ya tiene color se pueden acercar, pero nunca a menos de 48 horas."],
   ["Quién no debe usarla", "No está permitido a menores de 18 años. Si estás embarazada, tomas medicación o tienes lunares que te preocupan, consúltalo antes con tu médico."]
  ]},
 "facial": {

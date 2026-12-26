@@ -759,18 +759,20 @@
    "id": "bronceado",
    "name": "Bronceado UVA",
    "title": "Bronceado UVA en Nervión, Sevilla",
-   "short": "Cabina de bronceado UVA por sesiones de 8 o 12 minutos, o con bonos de 60, 100 y 160 minutos.",
+   "short": "Cabina UVA con tubos Rainbow Light: bronceado con cromaterapia, por sesiones de 8 o 12 minutos o con bonos.",
    "groups": [
     "Bronceado"
    ],
    "body": [
-    "Cabina de bronceado UVA con tubos de nueva generación, en el centro de Nervión. Eliges sesión suelta o un bono de minutos y lo vas usando a tu ritmo.",
-    "El bronceado se construye poco a poco. Empezamos con sesiones cortas y la piel limpia, sin cremas, perfume ni maquillaje, y subimos el tiempo según cómo responda tu piel. Te explicamos cuánto esperar entre sesiones."
+    "Hemos renovado la cabina con tubos de bronceado Rainbow Light, que combinan potencia y cromaterapia: además de la luz UVA, incorporan luz de color (azul, verde, roja y amarilla) para una experiencia de bronceado y bienestar. Eliges sesión suelta o un bono de minutos y lo usas a tu ritmo.",
+    "El bronceado se construye poco a poco. El día de la sesión ven con la piel completamente limpia, sin cremas ni perfume, porque pueden aumentar el riesgo de manchas por fotosensibilidad. Te damos gafas protectoras y dosificamos las sesiones: al empezar, al menos 4 días entre una y otra, y cuando la piel ya tiene color se pueden juntar un poco más, nunca con menos de 48 horas de margen."
    ],
    "incl": [
+    "Tubos Rainbow Light con cromaterapia",
     "Sesiones sueltas de 8 y 12 minutos",
     "Bonos de 60, 100 y 160 minutos",
-    "Te aconsejamos el tiempo según tu tipo de piel"
+    "Gafas protectoras para los ojos",
+    "Mínimo 48 horas entre sesiones"
    ],
    "faq": []
   },
