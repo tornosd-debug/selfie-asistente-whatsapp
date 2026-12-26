@@ -258,3 +258,4 @@ details.testi video{width:100%;border-radius:16px}
 details.testi .rev{flex:0 0 calc(50% - 8px);padding:12px}
 details.testi video{aspect-ratio:4/5;object-fit:cover;background:#000;display:block}
 details.testi figcaption{margin-top:8px}
+.seccion-foto img{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:22px;margin:0 0 1.25rem;box-shadow:0 24px 50px -30px rgba(80,60,160,.5)}

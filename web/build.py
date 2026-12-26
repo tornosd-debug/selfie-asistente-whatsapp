@@ -168,7 +168,7 @@ def testimonios_video():
 
 
 def cuerpo_firme():
-    tec = "".join(f"<li>{e(t)}</li>" for t in ["Body Sculpt", "Ondas de choque", "Cavitación", "Mesoterapia virtual", "Radiofrecuencia", "Criolipólisis", "Maderoterapia", "Plataforma vibradora", "Presoterapia", "Metaloterapia"])
+    tec = "".join(f"<li>{e(t)}</li>" for t in ["Body Sculpt", "Ondas de choque", "Cavitación", "Mesoterapia virtual", "Radiofrecuencia", "Criolipólisis", "Maderoterapia", "Presoterapia", "Metaloterapia"])
     faq = "".join(f"<details><summary>{e(q)}</summary><p>{e(a)}</p></details>" for q, a in [
         ("¿Veré resultados inmediatos?", "Notarás mejoras desde las primeras sesiones, pero los resultados se aprecian de forma gradual a lo largo del programa. Dependen de cada persona."),
         ("¿El tratamiento es doloroso?", "Es prácticamente indoloro. Algunas tecnologías dan una ligera sensación de calor o de frío, pero en general es cómodo y relajante."),
@@ -181,7 +181,7 @@ def cuerpo_firme():
 <ul class="list"><li>Mujeres y hombres mayores de 18 años</li><li>Que quieran tonificar y reafirmar la piel de glúteos, brazos, piernas y abdomen</li><li>Que busquen mejorar la apariencia de la celulitis</li><li>Con expectativas realistas y sin contraindicaciones médicas para las tecnologías</li></ul>
 <div class="row"><a class="btn" href="{RESERVAR}">Reservar cita</a><a class="btn wa" href="{wa('Hola, quería información sobre el Método Cuerpo Firme')}">Pedir información</a></div>
 {testimonios_video()}</div>
-<div><h3>Preguntas frecuentes</h3>{faq}<p class="note">Los resultados varían de una persona a otra. Valoramos tu caso antes de empezar.</p></div></div></section>"""
+<div><div class="seccion-foto">{imagen("estetica-corporal", "(min-width: 900px) 560px, 100vw")}</div><h3>Preguntas frecuentes</h3>{faq}<p class="note">Los resultados varían de una persona a otra. Valoramos tu caso antes de empezar.</p></div></div></section>"""
 
 
 def barros():
@@ -191,7 +191,7 @@ def barros():
 <p>Iluminadores de origen vegetal y tratamiento de coloración. Es un tratamiento versátil para hacer color 100 % natural, que ilumina y reestructura el cabello, y que además permite servicios de bienestar para cuidar el cuero cabelludo y las manos, gracias a su textura de barro.</p>
 <p>Trabajamos con la línea NYCE Cosmetics, una marca italiana de cosmética capilar con fórmulas eco-friendly e ingredientes naturales.</p>
 <div class="row"><a class="btn" href="{RESERVAR}">Reservar cita</a><a class="btn ghost" href="/tratamientos/peluqueria/">Ver peluquería</a></div></div>
-<div><h3>Matices</h3><ul class="chips">{mat}</ul><h3>Ingredientes</h3><ul class="chips">{ing}</ul></div></div>
+<div><div class="seccion-foto">{imagen("peluqueria", "(min-width: 900px) 560px, 100vw")}</div><h3>Matices</h3><ul class="chips">{mat}</ul><h3>Ingredientes</h3><ul class="chips">{ing}</ul></div></div>
 </section>"""
 
 
@@ -199,8 +199,7 @@ def novedades():
     return f"""<section class="band" id="novedades"><div class="in"><p class="kick-dark">Nuevo en el centro</p><h2>Novedades</h2>
 <div class="grid">
 <a class="card nov" href="{wa('Hola, quería información sobre el láser LEAXER')}"><span class="tag">Nuevo</span><h3>Láser LEAXER</h3><p class="muted small">La nueva era del rejuvenecimiento facial. LEAXER es nuestra tecnología láser de nueva generación (fraccionado, no ablativo, de 1470 nm) para cuidar y mejorar el aspecto de la piel.</p><ul class="list small"><li>Rejuvenecimiento facial</li><li>Mejora de manchas y tono irregular</li><li>Marcas, cicatrices y estrías</li><li>Mejora de la textura y la firmeza de la piel</li></ul><div class="from">Pregúntanos por WhatsApp →</div></a>
-<a class="card nov" href="/tratamientos/bronceado/"><span class="tag">Nuevo</span><h3>Bronceado UVA con tubos Rainbow Light</h3><p class="muted small">Cabina renovada con tubos que combinan potencia y cromaterapia. Sesiones de 8 y 12 minutos o bonos de 60, 100 y 160 minutos.</p><div class="from">Ver bronceado →</div></a>
-</div><p class="note">Cada tratamiento se valora antes de empezar y los resultados varían de una persona a otra. El láser LEAXER no se hace en embarazo ni lactancia.</p></div></section>"""
+</div></div></section>"""
 
 
 def inicio():
