@@ -544,6 +544,8 @@ class Usuaria(Base):
     rol: Mapped[str] = mapped_column(String(20), default="empleada")
     profesional_id: Mapped[int | None] = mapped_column(ForeignKey("profesionales.id"))
     clave_hash: Mapped[str] = mapped_column(String(300))
+    # Móvil (34 + 9 cifras) al que se manda por SMS el código para crear o recuperar la clave
+    movil: Mapped[str] = mapped_column(String(20), default="")
     # Los accesos anteriores a esta fecha dejan de valer (cambio de clave o baja)
     clave_cambiada_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
     activa: Mapped[bool] = mapped_column(Boolean, default=True)

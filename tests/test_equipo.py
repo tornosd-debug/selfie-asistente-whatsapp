@@ -534,3 +534,46 @@ def test_borrar_conversacion_solo_admin_y_olvida_a_la_clienta(cliente_api, tmp_p
     # Si vuelve a escribir, empieza una conversación nueva
     n.registrar_whatsapp(telefono=tel, sentido="entrante", autor="clienta", texto="Hola otra vez", id_externo="w2")
     assert len(c.get("/api/v1/bandeja", headers=ADMIN).json()["conversaciones"]) == 1
+
+
+def test_primera_clave_por_sms(cliente_api, monkeypatch):
+    _, _, c = cliente_api
+    monkeypatch.setenv("SMS_GATEWAY_USER", "u")
+    monkeypatch.setenv("SMS_GATEWAY_PASSWORD", "p")
+    mandados = []
+    monkeypatch.setattr(equipo, "enviar_sms", lambda tel, texto: mandados.append((tel, texto)))
+    equipo._codigos.clear()
+    # Sin clave ni móvil no se puede crear
+    r = c.post("/api/v1/usuarias", headers=ADMIN, json={"usuario": "ana", "nombre": "Ana"})
+    assert r.status_code == 400
+    r = c.post("/api/v1/usuarias", headers=ADMIN, json={"usuario": "ana", "nombre": "Ana", "movil": "600 11 22 33"})
+    assert r.status_code == 201 and r.json()["movil"] == "34600112233"
+    # Una cuenta que no existe responde igual y no manda nada
+    assert c.post("/api/v1/acceso/codigo", json={"usuario": "nadie"}).json()["ok"] is True
+    assert mandados == []
+    # Pide el código con su usuario
+    assert c.post("/api/v1/acceso/codigo", json={"usuario": "ANA"}).status_code == 200
+    assert mandados[0][0] == "34600112233"
+    assert c.post("/api/v1/acceso/codigo", json={"usuario": "ana"}).status_code == 429  # muy seguido
+    codigo = mandados[0][1].split(" es ")[1].split(".")[0]
+    nueva = {"usuario": "ana", "clave": "mi-clave-nueva"}
+    assert c.post("/api/v1/acceso/clave", json={**nueva, "codigo": "000000" if codigo != "000000" else "111111"}).status_code == 400
+    r = c.post("/api/v1/acceso/clave", json={**nueva, "codigo": codigo})
+    assert r.status_code == 200
+    assert c.get("/api/v1/yo", headers={"Authorization": f"Bearer {r.json()['pase']}"}).status_code == 200
+    entrar(c, "ana", "mi-clave-nueva")
+    assert c.post("/api/v1/acceso/clave", json={**nueva, "codigo": codigo}).status_code == 400  # de un solo uso
+
+
+def test_cuentas_desde_profesionales(cliente_api):
+    _, n, c = cliente_api
+    from app.nucleo.modelos import Profesional
+    with n.sesiones() as s:
+        s.add(Profesional(nombre="Lucía Pérez", activa=True))
+        s.commit()
+    r = c.post("/api/v1/usuarias/desde-profesionales", headers=ADMIN, json={}).json()
+    assert r["creadas"] is False and any(x["usuario"] == "lucia" for x in r["cuentas"])
+    assert c.get("/api/v1/usuarias", headers=ADMIN).json() == []
+    c.post("/api/v1/usuarias/desde-profesionales", headers=ADMIN, json={"crear": True})
+    assert any(u["usuario"] == "lucia" and u["rol"] == "empleada" for u in c.get("/api/v1/usuarias", headers=ADMIN).json())
+    assert c.post("/api/v1/usuarias/desde-profesionales", headers=ADMIN, json={}).json()["cuentas"] == []

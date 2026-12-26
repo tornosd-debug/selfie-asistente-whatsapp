@@ -42,6 +42,17 @@
       <label>Clave <input name="clave" type="password" autocomplete="current-password" required></label>
       <button type="submit">Entrar</button>
       <p class="error" id="error-acceso" role="alert"></p>
+      <details class="admin-primera-vez" id="clave-sms">
+        <summary>Primera vez o clave olvidada: crear mi clave con un SMS</summary>
+        <p>Escribe tu usuario arriba y pulsa el botón: te mandamos un código al móvil que tiene administración en tu cuenta.</p>
+        <button type="button" id="pedir-codigo-clave" class="secundario">Enviarme el código por SMS</button>
+        <div id="bloque-codigo-clave" hidden>
+          <label>Código de 6 cifras <input id="codigo-clave" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label>
+          <label>Mi nueva clave (mínimo 8) <input id="nueva-clave" type="password" minlength="8" autocomplete="new-password"></label>
+          <button type="button" id="guardar-clave" class="secundario">Guardar mi clave y entrar</button>
+        </div>
+        <p class="nota" id="aviso-clave" role="status"></p>
+      </details>
       <details class="admin-primera-vez">
         <summary>Primera vez: entrar con la clave de administración</summary>
         <p>Es la variable <code>NUCLEO_API_TOKEN</code> de Railway. Sirve para crear las cuentas del equipo.</p>
@@ -225,11 +236,14 @@
         <tbody id="usuarias"></tbody>
       </table>
       <ul id="perfiles-ayuda" class="nota"></ul>
+      <p><button type="button" id="cuentas-desde-profesionales" class="secundario">Crear las cuentas de todo el equipo</button>
+        <span class="nota">Una por profesional que aún no tenga, como «Empleada», con el móvil de su ficha de Personal. Cada una crea su clave con un SMS.</span></p>
       <form id="form-usuaria" class="tarjeta nueva-usuaria">
         <h3>Nueva cuenta</h3>
         <label>Nombre <input name="nombre" required maxlength="80"></label>
         <label>Usuario <input name="usuario" required pattern="[a-z0-9._\-]+" title="Minúsculas, números, punto o guion" autocapitalize="none"></label>
-        <label>Clave (mínimo 8) <input name="clave" type="password" minlength="8" required autocomplete="new-password"></label>
+        <label>Móvil (le llega por SMS el código para crear su clave) <input name="movil" type="tel" inputmode="tel" placeholder="600 000 000"></label>
+        <label>Clave inicial (opcional si pones el móvil; mínimo 8) <input name="clave" type="password" minlength="8" autocomplete="new-password"></label>
         <label>Rol
           <select name="rol"><option value="empleada">Empleada</option><option value="recepcion">Recepción</option><option value="encargada">Encargada</option><option value="fiscal">Fiscal (gestoría)</option><option value="marketing">Marketing</option><option value="admin">Propietaria</option></select>
         </label>
