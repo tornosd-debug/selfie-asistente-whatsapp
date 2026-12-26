@@ -241,3 +241,16 @@ footer{background:var(--plum);background-image:radial-gradient(50% 120% at 85% 0
 .hero-foto{position:absolute;right:-6vw;bottom:0;width:min(79vw,1500px);z-index:0;pointer-events:none}
 }
 @media(max-width:820px){.hero-foto{width:170%;margin-left:-45%}.hero-foto img{max-width:none;width:100%;margin:0}}
+/* inicio: Cuerpo firme y Barros */
+.kick-dark{display:inline-block;font-size:13.5px;font-weight:600;color:var(--acc);margin:0 0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:14px 0 18px;list-style:none}
+.chips li{background:#fff;border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-size:14.5px;font-weight:550}
+.split.top{align-items:start}
+details.testi{border:0;padding:0;margin-top:18px}
+details.testi>summary{display:inline-block;list-style:none;cursor:pointer}
+details.testi>summary::-webkit-details-marker{display:none}
+details.testi[open]>summary{margin-bottom:12px}
+details.testi .revs{margin-top:8px}
+#barros .in+.in{margin-top:8px}
+.card.nov{position:relative}
+.card.nov .tag{align-self:flex-start;background:var(--grad);color:#fff;border-radius:999px;padding:3px 12px;font-size:12.5px;font-weight:650}
