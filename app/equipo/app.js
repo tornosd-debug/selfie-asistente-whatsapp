@@ -125,14 +125,9 @@ const MINUTOS_BLOQUEO = 2;
 let ultimaActividad = Date.now();
 
 function bloquear() {
-  if (!estado.yo || !$("#pantalla-bloqueo").hidden) return;
-  $("#bloqueo-nombre").textContent = estado.yo.nombre;
-  $("#error-bloqueo").textContent = "";
-  const t = window.OliviaTemporadas && OliviaTemporadas.tema();
-  $("#bloqueo-adorno").textContent = t ? t.icono || "" : "";
-  document.body.classList.add("bloqueada");
-  $("#pantalla-bloqueo").hidden = false;
-  $("#clave-bloqueo").focus();
+  // Por inactividad se vuelve a la pantalla de acceso, donde cada una mete su usuario y su clave.
+  if (!estado.yo) return;
+  salir();
 }
 
 function desbloquear() {

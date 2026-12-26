@@ -59,7 +59,7 @@ def test_crear_cuenta_y_entrar(cliente_api):
 def test_bloqueo_tras_varios_fallos(cliente_api):
     _, _, c = cliente_api
     crear(c)
-    for _ in range(5):
+    for _ in range(10):
         assert c.post("/api/v1/acceso", json={"usuario": "marga", "clave": "mal"}).status_code == 401
     assert c.post("/api/v1/acceso", json={"usuario": "marga", "clave": "clave-larga-1"}).status_code == 429
 
