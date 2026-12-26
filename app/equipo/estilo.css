@@ -38,7 +38,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 /* Entrar */
 .acceso { min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
 .acceso form { width: min(360px, 100%); display: grid; gap: .8rem; }
-.acceso h1 { margin: 0 0 .4rem; font-size: 1.6rem; }
+.acceso h1 { margin: 0 0 .4rem; font-size: 1.8rem; text-align: center; }
 .acceso h1 span { color: var(--acento); font-weight: 400; }
 .acceso label { display: grid; gap: .25rem; font-size: .9rem; }
 .admin-primera-vez { font-size: .85rem; color: var(--suave); }
@@ -279,16 +279,15 @@ input, select, textarea { border-radius: 12px; }
   pointer-events: none; filter: drop-shadow(0 0 5px rgba(255, 255, 255, .95)) drop-shadow(0 1px 2px rgba(255, 255, 255, .9)); }
 @media (max-width: 700px) { .logo-pie { height: 42px; } }
 
-/* Salvapantallas por inactividad: fondo oscuro con luz suave en movimiento, logo y OlivIA flotando despacio */
-.salvapantallas { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; cursor: pointer; overflow: hidden; color: #fff;
-  background: radial-gradient(60% 60% at 30% 30%, #5b1d4a 0%, transparent 70%), radial-gradient(55% 55% at 75% 70%, #2d1b5e 0%, transparent 70%), #12091a;
-  background-size: 140% 140%; animation: salva-fondo 18s ease-in-out infinite alternate; }
-.salvapantallas[hidden] { display: none; }
-.salva { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: .5rem; will-change: transform; pointer-events: none; }
-.salva-logo { height: 70px; width: auto; opacity: .95; }
-.salva-marca { font-size: clamp(1.6rem, 5vw, 2.4rem); font-weight: 300; letter-spacing: .12em; }
-.salva-marca span { color: #ff9db0; font-weight: 700; }
-.salva-toca { position: absolute; bottom: 2rem; left: 0; right: 0; text-align: center; margin: 0; font-size: .85rem; letter-spacing: .25em; text-transform: uppercase; opacity: .55; animation: salva-pulso 3.5s ease-in-out infinite; }
-@keyframes salva-fondo { from { background-position: 0% 0%; } to { background-position: 100% 100%; } }
-@keyframes salva-pulso { 50% { opacity: .15; } }
-@media (prefers-reduced-motion: reduce) { .salvapantallas, .salva, .salva-toca { animation: none; } }
+/* Pantalla de acceso: el logo de Selfie Beauty flota con suavidad por el fondo, detrás del recuadro */
+.acceso { position: relative; overflow: hidden; background: #ecebf2; }
+.acceso form { position: relative; z-index: 1; }
+.acceso-fondo { position: absolute; inset: 0; pointer-events: none; }
+.af { position: absolute; width: auto; will-change: transform; }
+.af-1 { height: clamp(70px, 11vw, 120px); left: 8%; top: 12%; opacity: .5; animation: af-deriva-1 26s ease-in-out infinite alternate; }
+.af-2 { height: clamp(120px, 22vw, 260px); right: -4%; bottom: 6%; opacity: .12; filter: blur(2px); animation: af-deriva-2 38s ease-in-out infinite alternate; }
+.af-3 { height: clamp(50px, 7vw, 80px); right: 22%; top: 8%; opacity: .22; filter: blur(1px); animation: af-deriva-3 31s ease-in-out infinite alternate; }
+@keyframes af-deriva-1 { 0% { transform: translate(0,0) rotate(-4deg) scale(1); } 33% { transform: translate(38vw,16vh) rotate(3deg) scale(1.12); } 66% { transform: translate(60vw,-4vh) rotate(-2deg) scale(.95); } 100% { transform: translate(24vw,52vh) rotate(5deg) scale(1.08); } }
+@keyframes af-deriva-2 { 0% { transform: translate(0,0) rotate(6deg); } 50% { transform: translate(-48vw,-26vh) rotate(-5deg) scale(1.15); } 100% { transform: translate(-20vw,-52vh) rotate(3deg) scale(.9); } }
+@keyframes af-deriva-3 { 0% { transform: translate(0,0) rotate(0); } 50% { transform: translate(-34vw,40vh) rotate(-8deg) scale(1.25); } 100% { transform: translate(-60vw,14vh) rotate(6deg) scale(.9); } }
+@media (prefers-reduced-motion: reduce) { .af { animation: none; } }
