@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import logging
 import re
+import secrets
 import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..sms import enviar_sms, sms_configurado
 from .acceso import cifrar_clave, clave_correcta, emitir_pase
 from .api import Quien, nucleo_actual, quien, sesion, solo_admin, permiso
 from .comunicacion import clientas_por_telefono, confirmar_clienta, enlazar_clienta, registrar_mensaje
@@ -38,7 +42,8 @@ class Entrada(BaseModel):
 class NuevaUsuaria(BaseModel):
     usuario: str = Field(min_length=2, max_length=60, pattern=r"^[a-z0-9._-]+$")
     nombre: str = Field(min_length=1, max_length=80)
-    clave: str = Field(min_length=8, max_length=200)
+    clave: str | None = Field(default=None, min_length=8, max_length=200)  # sin clave: la crea ella con un SMS
+    movil: str = Field(default="", max_length=20)
     rol: str = "empleada"
     profesional_id: int | None = None
     ve_datos_salud: bool = False
@@ -47,6 +52,7 @@ class NuevaUsuaria(BaseModel):
 class CambioUsuaria(BaseModel):
     nombre: str | None = Field(default=None, min_length=1, max_length=80)
     clave: str | None = Field(default=None, min_length=8, max_length=200)
+    movil: str | None = Field(default=None, max_length=20)
     rol: str | None = None
     activa: bool | None = None
     profesional_id: int | None = None
@@ -59,7 +65,7 @@ class Respuesta(BaseModel):
 
 def _usuaria(u: Usuaria) -> dict:
     return {"id": u.id, "usuario": u.usuario, "nombre": u.nombre, "rol": u.rol, "activa": u.activa,
-            "profesional_id": u.profesional_id, "ve_datos_salud": u.ve_datos_salud,
+            "profesional_id": u.profesional_id, "ve_datos_salud": u.ve_datos_salud, "movil": u.movil or "",
             "ultimo_acceso": u.ultimo_acceso.isoformat() if u.ultimo_acceso else None}
 
 
@@ -87,6 +93,99 @@ def entrar(datos: Entrada, n: Nucleo = Depends(nucleo_actual)) -> dict:
             _fallos.pop(usuario, None)
         u.ultimo_acceso = ahora()
         s.commit()
+        return {"pase": emitir_pase(n.api_token, u.id), "usuaria": _usuaria(u)}
+
+
+# --- Primera clave o clave olvidada: código por SMS al móvil de la cuenta -------------------
+
+CODIGO_VALE_S, CODIGO_INTENTOS, CODIGO_ESPERA_S, CODIGO_POR_HORA = 600, 5, 45, 4
+_codigos: dict[str, dict] = {}
+
+
+class PedirCodigoClave(BaseModel):
+    usuario: str = Field(min_length=1, max_length=60)
+
+
+class NuevaClave(BaseModel):
+    usuario: str = Field(min_length=1, max_length=60)
+    codigo: str = Field(min_length=4, max_length=10)
+    clave: str = Field(min_length=8, max_length=200)
+
+
+def _hash_codigo(usuario: str, codigo: str, sal: str) -> str:
+    return hashlib.sha256(f"{sal}:{usuario}:{codigo}".encode()).hexdigest()
+
+
+def _movil_cuenta(texto: str) -> str:
+    """Móvil de la cuenta normalizado (vacío si no se pone)."""
+    if not texto.strip():
+        return ""
+    from ..reservas import normalizar_movil
+    return normalizar_movil(texto)
+
+
+@router.post("/acceso/codigo")
+def pedir_codigo_clave(datos: PedirCodigoClave, request: Request, n: Nucleo = Depends(nucleo_actual)) -> dict:
+    """Manda por SMS un código de 6 cifras al móvil de la cuenta. La respuesta es la misma exista o no la cuenta,
+    para no revelar quién tiene acceso."""
+    from .. import reservas
+    reservas._limitar("uc:" + reservas._ip(request), (10, 3600))
+    usuario = datos.usuario.strip().lower()
+    respuesta = {"ok": True, "vale_s": CODIGO_VALE_S}
+    with n.sesiones() as s:
+        u = s.scalar(select(Usuaria).where(Usuaria.usuario == usuario))
+        movil = u.movil if u is not None and u.activa else ""
+    if not movil:
+        return respuesta
+    ahora_m = time.monotonic()
+    previo = _codigos.get(usuario)
+    if previo and ahora_m - previo["enviado"] < CODIGO_ESPERA_S:
+        raise HTTPException(429, "Espera unos segundos antes de pedir otro código")
+    envios = [t for t in (previo or {}).get("envios", []) if ahora_m - t < 3600]
+    if len(envios) >= CODIGO_POR_HORA:
+        raise HTTPException(429, "Ya te hemos enviado varios códigos; prueba más tarde o pídeselo a administración")
+    codigo = f"{secrets.randbelow(10**6):06d}"
+    try:
+        if not sms_configurado():
+            raise RuntimeError("SMS sin configurar")
+        enviar_sms(movil, f"Tu código de OlivIA es {codigo}. Caduca en {CODIGO_VALE_S // 60} minutos.")
+    except Exception:  # noqa: BLE001
+        log.exception("No se pudo mandar el código de clave por SMS")
+        raise HTTPException(503, "No hemos podido mandar el SMS; pídele a administración que te dé una clave") from None
+    sal = secrets.token_hex(8)
+    _codigos[usuario] = {"hash": _hash_codigo(usuario, codigo, sal), "sal": sal, "caduca": ahora_m + CODIGO_VALE_S,
+                         "fallos": 0, "enviado": ahora_m, "envios": envios + [ahora_m]}
+    return respuesta
+
+
+@router.post("/acceso/clave")
+def crear_clave_con_codigo(datos: NuevaClave, request: Request, n: Nucleo = Depends(nucleo_actual)) -> dict:
+    """Con el código del SMS, la persona pone su propia clave y entra."""
+    from .. import reservas
+    if not n.api_token:
+        raise HTTPException(503, "Falta NUCLEO_API_TOKEN en el servidor")
+    reservas._limitar("un:" + reservas._ip(request), (30, 3600))
+    usuario = datos.usuario.strip().lower()
+    c = _codigos.get(usuario)
+    if not c or time.monotonic() > c["caduca"]:
+        raise HTTPException(400, "Pide un código por SMS primero (vale 10 minutos)")
+    if c["fallos"] >= CODIGO_INTENTOS:
+        _codigos.pop(usuario, None)
+        raise HTTPException(400, "Demasiados intentos; pide un código nuevo")
+    if not hmac.compare_digest(c["hash"], _hash_codigo(usuario, datos.codigo.strip(), c["sal"])):
+        c["fallos"] += 1
+        raise HTTPException(400, "El código no es correcto")
+    with n.sesiones() as s:
+        u = s.scalar(select(Usuaria).where(Usuaria.usuario == usuario))
+        if u is None or not u.activa:
+            raise HTTPException(400, "El código no es correcto")
+        u.clave_hash = cifrar_clave(datos.clave)
+        u.clave_cambiada_en = ahora() - timedelta(seconds=1)  # los pases anteriores dejan de valer
+        u.ultimo_acceso = ahora()
+        s.commit()
+        _codigos.pop(usuario, None)  # de un solo uso
+        with _cerrojo:
+            _fallos.pop(usuario, None)
         return {"pase": emitir_pase(n.api_token, u.id), "usuaria": _usuaria(u)}
 
 
@@ -168,6 +267,13 @@ def _comprobar(s: Session, rol: str | None, profesional_id: int | None) -> None:
         raise HTTPException(400, "Esa profesional no existe")
 
 
+def _comprobar_movil(texto: str) -> str:
+    try:
+        return _movil_cuenta(texto)
+    except HTTPException as e:
+        raise HTTPException(400, "El móvil no parece válido (9 cifras)") from e
+
+
 @router.get("/usuarias")
 def usuarias(_: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> list[dict]:
     return [_usuaria(u) for u in s.scalars(select(Usuaria).order_by(Usuaria.nombre))]
@@ -178,13 +284,64 @@ def crear_usuaria(datos: NuevaUsuaria, _: Quien = Depends(solo_admin), s: Sessio
     _comprobar(s, datos.rol, datos.profesional_id)
     if s.scalar(select(Usuaria.id).where(Usuaria.usuario == datos.usuario)):
         raise HTTPException(409, "Ese usuario ya existe")
-    u = Usuaria(usuario=datos.usuario, nombre=datos.nombre.strip(), rol=datos.rol,
-                profesional_id=datos.profesional_id, clave_hash=cifrar_clave(datos.clave),
+    movil = _comprobar_movil(datos.movil)
+    if not datos.clave and not movil:
+        raise HTTPException(400, "Pon una clave o el móvil de la persona para que la cree ella con un SMS")
+    # Sin clave se guarda una al azar que nadie conoce: entrará con el código del SMS
+    u = Usuaria(usuario=datos.usuario, nombre=datos.nombre.strip(), rol=datos.rol, movil=movil,
+                profesional_id=datos.profesional_id, clave_hash=cifrar_clave(datos.clave or secrets.token_urlsafe(32)),
                 ve_datos_salud=datos.ve_datos_salud,
                 clave_cambiada_en=ahora() - timedelta(seconds=1))
     s.add(u)
     s.commit()
     return _usuaria(u)
+
+
+def _usuario_de(nombre: str, usados: set[str]) -> str:
+    """Usuario a partir del primer nombre: minúsculas, sin tildes ni espacios; si ya existe, con número."""
+    import unicodedata
+    base = unicodedata.normalize("NFKD", nombre.strip().split(" ")[0] if nombre.strip() else "usuaria")
+    base = re.sub(r"[^a-z0-9]", "", "".join(ch for ch in base if not unicodedata.combining(ch)).lower()) or "usuaria"
+    usuario, i = base, 2
+    while usuario in usados:
+        usuario, i = f"{base}{i}", i + 1
+    return usuario
+
+
+class DesdeProfesionales(BaseModel):
+    crear: bool = False  # False = solo enseña qué cuentas se crearían
+
+
+@router.post("/usuarias/desde-profesionales")
+def usuarias_desde_profesionales(datos: DesdeProfesionales, _: Quien = Depends(solo_admin),
+                                 n: Nucleo = Depends(nucleo_actual), s: Session = Depends(sesion)) -> dict:
+    """Una cuenta («Empleada», sin clave) por cada profesional activa que aún no tiene, con el móvil de su ficha de
+    Personal para que cree ella su clave con un SMS. Con crear=False solo lista lo que haría."""
+    from .modelos import PerfilPersonal
+    from .personal import _datos
+    ligadas = set(s.scalars(select(Usuaria.profesional_id).where(Usuaria.profesional_id.is_not(None))))
+    usados = set(s.scalars(select(Usuaria.usuario)))
+    salida = []
+    for p in s.scalars(select(Profesional).where(Profesional.activa.is_(True)).order_by(Profesional.nombre)):
+        if p.id in ligadas:
+            continue
+        perfil = s.scalar(select(PerfilPersonal).where(PerfilPersonal.profesional_id == p.id))
+        movil = ""
+        if perfil is not None:
+            try:
+                movil = _movil_cuenta(_datos(n, perfil).get("telefono", ""))
+            except Exception:  # noqa: BLE001 - teléfono ilegible o sin clave de cifrado: se queda sin móvil
+                movil = ""
+        usuario = _usuario_de(p.nombre, usados)
+        usados.add(usuario)
+        salida.append({"profesional_id": p.id, "nombre": p.nombre, "usuario": usuario, "movil": movil})
+        if datos.crear:
+            s.add(Usuaria(usuario=usuario, nombre=p.nombre.strip(), rol="empleada", profesional_id=p.id, movil=movil,
+                          clave_hash=cifrar_clave(secrets.token_urlsafe(32)),
+                          clave_cambiada_en=ahora() - timedelta(seconds=1)))
+    if datos.crear:
+        s.commit()
+    return {"creadas": datos.crear, "cuentas": salida}
 
 
 @router.patch("/usuarias/{usuaria_id}")
@@ -200,6 +357,8 @@ def cambiar_usuaria(usuaria_id: int, datos: CambioUsuaria, q: Quien = Depends(so
         valor = getattr(datos, campo)
         if valor is not None:
             setattr(u, campo, valor)
+    if datos.movil is not None:
+        u.movil = _comprobar_movil(datos.movil)
     if datos.clave:
         u.clave_hash = cifrar_clave(datos.clave)
     if datos.clave or datos.activa is False:

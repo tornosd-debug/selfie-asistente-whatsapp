@@ -101,6 +101,33 @@ $("#form-acceso").addEventListener("submit", async (e) => {
   }
 });
 
+// Primera clave o clave olvidada: código por SMS al móvil de la cuenta y la persona pone su propia clave.
+const usuarioClave = () => ($("#form-acceso").elements.usuario.value || "").trim().toLowerCase();
+$("#pedir-codigo-clave").addEventListener("click", async () => {
+  const aviso = $("#aviso-clave");
+  if (!usuarioClave()) { aviso.textContent = "Escribe primero tu usuario en el cuadro de arriba."; return; }
+  const b = $("#pedir-codigo-clave");
+  b.disabled = true; aviso.textContent = "Enviando…";
+  try {
+    await api("/acceso/codigo", { method: "POST", body: JSON.stringify({ usuario: usuarioClave() }) });
+    $("#bloque-codigo-clave").hidden = false;
+    aviso.textContent = "Si ese usuario tiene un móvil registrado, te llega ahora un SMS con el código (vale 10 minutos). Si no llega en un minuto, avisa a administración.";
+    setTimeout(() => { b.disabled = false; b.textContent = "Enviar otro código"; }, 45000);
+  } catch (err) { aviso.textContent = err.message; b.disabled = false; }
+});
+$("#guardar-clave").addEventListener("click", async () => {
+  const aviso = $("#aviso-clave");
+  try {
+    const r = await api("/acceso/clave", { method: "POST", body: JSON.stringify({
+      usuario: usuarioClave(), codigo: $("#codigo-clave").value.trim(), clave: $("#nueva-clave").value }) });
+    localStorage.setItem("pase", r.pase);
+    localStorage.setItem("pase_usuario", usuarioClave());
+    $("#form-acceso").reset();
+    $("#codigo-clave").value = ""; $("#nueva-clave").value = ""; aviso.textContent = "";
+    arrancar();
+  } catch (err) { aviso.textContent = err.message; }
+});
+
 $("#entrar-admin").addEventListener("click", async () => {
   const token = $("#token-admin").value.trim();
   if (!token) return;
@@ -707,6 +734,7 @@ async function cargarEquipo() {
       <td><button class="secundario" data-salud="${u.id}" data-valor="${!u.ve_datos_salud}">${u.ve_datos_salud ? "Sí, quitar" : "No, dar"}</button></td>
       <td>${u.ultimo_acceso ? hora(u.ultimo_acceso) : "Nunca"}</td>
       <td><button class="secundario" data-clave="${u.id}">Nueva clave</button>
+          <button class="secundario" data-movil="${u.id}" data-valor="${esc(u.movil)}">${u.movil ? "Móvil: " + esc(u.movil.slice(2)) : "Poner móvil"}</button>
           <button class="secundario" data-activa="${u.id}" data-valor="${!u.activa}">${u.activa ? "Dar de baja" : "Reactivar"}</button></td>
     </tr>`).join("") || `<tr><td colspan="7" class="nota">Aún no hay cuentas. Crea la tuya primero, como administración.</td></tr>`;
   $$("[data-rol]").forEach((s) => s.addEventListener("change", async () => {
@@ -717,6 +745,12 @@ async function cargarEquipo() {
     const p = await api("/perfiles");
     $("#perfiles-ayuda").innerHTML = p.perfiles.map((x) => `<li><b>${esc(x.nombre)}</b>: ${x.rol === "admin" ? "todo" : (x.areas.map((a) => esc(p.areas[a])).join("; ") || "agenda, fichas de clientas, su perfil y la información clínica solo si tiene el permiso")}</li>`).join("");
   } catch { /* sin conexión */ }
+  $$("[data-movil]").forEach((b) => b.addEventListener("click", async () => {
+    const movil = prompt("Móvil de la persona (le llegará por SMS el código para crear su clave). Vacío para quitarlo.", b.dataset.valor.slice(2));
+    if (movil === null) return;
+    try { await api(`/usuarias/${b.dataset.movil}`, { method: "PATCH", body: JSON.stringify({ movil }) }); cargarEquipo(); }
+    catch (err) { alert(err.message); }
+  }));
   $$("[data-clave]").forEach((b) => b.addEventListener("click", async () => {
     const clave = prompt("Nueva clave (mínimo 8 caracteres). Díctasela a la persona en persona, no por WhatsApp.");
     if (!clave) return;
@@ -1107,10 +1141,21 @@ $("#flowww-revision").addEventListener("click", async (e) => {
     pintarFlowww();
   } catch (err) { alert(err.message); b.disabled = false; }
 });
+$("#cuentas-desde-profesionales").addEventListener("click", async () => {
+  try {
+    const previo = await api("/usuarias/desde-profesionales", { method: "POST", body: JSON.stringify({ crear: false }) });
+    if (!previo.cuentas.length) { alert("Todas las profesionales activas ya tienen cuenta."); return; }
+    const lista = previo.cuentas.map((c) => `${c.nombre} → usuario «${c.usuario}» · ${c.movil ? "móvil " + c.movil.slice(2) : "SIN móvil (ponlo luego)"}`).join("\n");
+    if (!confirm(`Se crearán estas cuentas como «Empleada»:\n\n${lista}\n\n¿Crearlas?`)) return;
+    await api("/usuarias/desde-profesionales", { method: "POST", body: JSON.stringify({ crear: true }) });
+    cargarEquipo();
+  } catch (err) { alert(err.message); }
+});
 $("#form-usuaria").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = new FormData(e.target);
   const datos = Object.fromEntries(f);
+  if (!datos.clave) delete datos.clave;
   datos.profesional_id = datos.profesional_id ? Number(datos.profesional_id) : null;
   datos.ve_datos_salud = f.get("ve_datos_salud") === "on";
   try {
