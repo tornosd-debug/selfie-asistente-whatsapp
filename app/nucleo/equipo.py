@@ -24,8 +24,8 @@ from .nucleo import Nucleo, clave_de
 log = logging.getLogger("selfie.nucleo.equipo")
 router = APIRouter(prefix="/api/v1", tags=["equipo"])
 
-# Freno a quien prueba claves: 5 fallos seguidos bloquean ese usuario 15 minutos
-INTENTOS_MAX, BLOQUEO_SEG = 5, 15 * 60
+# Freno a quien prueba claves: 10 fallos seguidos bloquean ese usuario 15 minutos
+INTENTOS_MAX, BLOQUEO_SEG = 10, 15 * 60
 _fallos: dict[str, tuple[int, float]] = {}
 _cerrojo = threading.Lock()
 
