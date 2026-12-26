@@ -204,9 +204,9 @@ def barros():
 def novedades():
     return f"""<section class="band" id="novedades"><div class="in"><p class="kick-dark">Nuevo en el centro</p><h2>Novedades</h2>
 <div class="grid">
-<a class="card nov" href="{wa('Hola, quería información sobre el láser LEAXER')}"><span class="tag">Nuevo</span><h3>Láser LEAXER</h3><p class="muted small">Láser fraccionado no ablativo de 1470 nm, con fines estéticos. Actúa sobre puntos microscópicos de la piel sin retirar su capa superior, para estimular su renovación. Se puede trabajar en cara, cuerpo y cuero cabelludo, y se puede combinar con otros tratamientos como la radiofrecuencia.</p><div class="from">Pregúntanos por WhatsApp →</div></a>
+<a class="card nov" href="{wa('Hola, quería información sobre el láser LEAXER')}"><span class="tag">Nuevo</span><h3>Láser LEAXER</h3><p class="muted small">La nueva era del rejuvenecimiento facial. LEAXER es nuestra tecnología láser de nueva generación (fraccionado, no ablativo, de 1470 nm) para cuidar y mejorar el aspecto de la piel.</p><ul class="list small"><li>Rejuvenecimiento facial</li><li>Mejora de manchas y tono irregular</li><li>Marcas, cicatrices y estrías</li><li>Mejora de la textura y la firmeza de la piel</li></ul><div class="from">Pregúntanos por WhatsApp →</div></a>
 <a class="card nov" href="/tratamientos/bronceado/"><span class="tag">Nuevo</span><h3>Bronceado UVA con tubos Rainbow Light</h3><p class="muted small">Cabina renovada con tubos que combinan potencia y cromaterapia. Sesiones de 8 y 12 minutos o bonos de 60, 100 y 160 minutos.</p><div class="from">Ver bronceado →</div></a>
-</div><p class="note">Cada tratamiento se valora antes de empezar, y los resultados varían de una persona a otra. El láser LEAXER no se hace en embarazo ni lactancia.</p></div></section>"""
+</div><p class="note">Cada tratamiento se valora antes de empezar y los resultados varían de una persona a otra. El láser LEAXER no se hace en embarazo ni lactancia.</p></div></section>"""
 
 
 def inicio():
