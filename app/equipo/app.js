@@ -166,8 +166,11 @@ $("#form-bloqueo").addEventListener("submit", async (e) => {
       throw new Error("Clave incorrecta");
     }
     desbloquear();
-  } catch {
-    $("#error-bloqueo").textContent = "Clave incorrecta.";
+  } catch (err) {
+    // 429 = usuario frenado por 5 fallos seguidos; otros fallos (red, servidor) no son «clave incorrecta»
+    $("#error-bloqueo").textContent = err.status === 429 ? "Demasiados intentos. Espera 15 minutos."
+      : err.status === 401 || err.message === "Clave incorrecta" ? "Clave incorrecta: es la misma con la que entras en OlivIA."
+      : "No se pudo comprobar la clave (" + (err.message || "sin conexión") + "). Inténtalo otra vez.";
     $("#clave-bloqueo").select();
   }
 });
