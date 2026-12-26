@@ -278,6 +278,9 @@ input, select, textarea { border-radius: 12px; }
 .logo-pie { position: fixed; left: max(10px, env(safe-area-inset-left)); bottom: 6px; z-index: 9; height: 51px; width: auto;
   pointer-events: none; filter: drop-shadow(0 0 5px rgba(255, 255, 255, .95)) drop-shadow(0 1px 2px rgba(255, 255, 255, .9)); }
 @media (max-width: 700px) { .logo-pie { height: 42px; } }
+/* Al acercar el puntero, el logo se desvanece para poder ver lo que hay debajo */
+.logo-pie, .tp-gorro:has(> .logo-pie) { transition: opacity .15s; }
+body.logo-oculto .logo-pie, body.logo-oculto .tp-gorro:has(> .logo-pie) { opacity: 0; }
 
 /* Pantalla de acceso: el logo de Selfie Beauty flota con suavidad por el fondo, detrás del recuadro */
 .acceso { position: relative; overflow: hidden; background: #ecebf2; }
