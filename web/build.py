@@ -157,13 +157,13 @@ def tarjetas():
 
 
 # Testimonios en vídeo de clientas: lista de (titulo, url del .mp4 o .webm en web/assets). Vacía mientras no haya vídeos propios.
-TESTI_VIDEOS: list = []
+TESTI_VIDEOS: list = [("Testimonio 1", "/testimonios/cuerpo-firme-1.mp4"), ("Testimonio 2", "/testimonios/cuerpo-firme-2.mp4")]
 
 
 def testimonios_video():
     if not TESTI_VIDEOS:
         return ""
-    vids = "".join(f'<figure class="rev"><video controls preload="metadata" playsinline src="{e(u)}"></video><figcaption class="muted small">{e(t)}</figcaption></figure>' for t, u in TESTI_VIDEOS)
+    vids = "".join(f'<figure class="rev"><video controls preload="none" playsinline poster="{e(u[:-4])}.webp" src="{e(u)}"></video><figcaption class="muted small">{e(t)}</figcaption></figure>' for t, u in TESTI_VIDEOS)
     return f'<details class="testi"><summary class="btn ghost">Testimonios</summary><div class="revs">{vids}</div></details>'
 
 
@@ -381,6 +381,7 @@ def tecnicos():
         shutil.copy(AQUI / "assets" / f, SALIDA / f)
     shutil.copytree(AQUI / "assets" / "marca", SALIDA / "marca")
     shutil.copytree(AQUI / "assets" / "mascota", SALIDA / "mascota")
+    shutil.copytree(AQUI / "assets" / "testimonios", SALIDA / "testimonios")
     rutas = ["/", "/tratamientos/", "/tecnologia/", "/nutricion/", "/tarifas/", "/tarjeta-regalo/", "/centro/", "/privacidad/", "/aviso-legal/", "/cookies/"] + [f"/tratamientos/{s}/" for s in SLUG.values()]
     (SALIDA / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "".join(f"<url><loc>{DOMINIO}{r}</loc><lastmod>{date.today().isoformat()}</lastmod></url>\n" for r in rutas) + "</urlset>\n", encoding="utf-8")
     (SALIDA / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {DOMINIO}/sitemap.xml\n", encoding="utf-8")
