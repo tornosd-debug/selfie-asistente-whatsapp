@@ -226,3 +226,11 @@ footer{background:var(--plum);background-image:radial-gradient(50% 120% at 85% 0
 @keyframes oc-parpadeo{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
 
 @media(max-width:480px){.oc{--ms-h:140px}.oc-panel{position:fixed;left:8px;right:8px;bottom:calc(var(--ms-h) + 20px);width:auto}}
+
+/* portada: la cara sale desde el borde inferior de la zona oscura */
+.hero{padding-bottom:0}
+.hero .in.grid2{align-items:end}
+.hero .in.grid2>div:first-child{padding-bottom:clamp(32px,5vw,72px)}
+.hero-foto{align-self:end;line-height:0}
+.hero-foto img{display:block;width:100%;height:auto;aspect-ratio:auto;object-fit:contain;border:0;border-radius:0;box-shadow:none;margin:0;filter:drop-shadow(0 0 40px rgba(107,79,240,.35))}
+@media(max-width:820px){.hero .in.grid2>div:first-child{padding-bottom:12px}.hero-foto img{max-width:520px;margin-inline:auto}}

@@ -39,8 +39,17 @@
   ["Masaje con piedras calientes", "El calor de las piedras de basalto relaja la musculatura y mejora la sensación de circulación."],
   ["Masaje ayurveda", "Masaje suave y envolvente con aceites, de inspiración india, para desconectar."],
   ["Masaje anticelulítico", "Maniobras energéticas de abajo arriba para activar la circulación y el drenaje de la zona."],
-  ["Kobido", "Masaje facial japonés con maniobras ágiles. Relaja la expresión y deja la piel más luminosa."],
-  ["Bronceado", "Cabina de bronceado UVA con tubos de nueva generación. Empieza con poco tiempo y piel limpia, sin cremas ni perfume."]
+  ["Kobido", "Masaje facial japonés con maniobras ágiles. Relaja la expresión y deja la piel más luminosa."]
+ ]},
+"bronceado": {
+ "intro": "Cabina UVA con tubos de nueva generación. Un bronceado gradual y cuidado, con el tiempo adaptado a tu piel.",
+ "items": [
+  ["Sesión de 8 minutos", "Para empezar o para mantener el color. Es la sesión más corta, ideal para las primeras visitas."],
+  ["Sesión de 12 minutos", "Para cuando tu piel ya está acostumbrada y quieres más color."],
+  ["Bonos de 60, 100 y 160 minutos", "Compras los minutos y los gastas en las sesiones que quieras. Salen más baratos que la sesión suelta."],
+  ["Antes de la sesión", "Ven con la piel limpia, sin cremas, perfume ni maquillaje."],
+  ["Cuidados", "Entre una sesión y la siguiente deja descansar la piel y mantenla hidratada. No tomes el sol en la misma jornada."],
+  ["Quién no debe usarla", "No está permitido a menores de 18 años. Si estás embarazada, tomas medicación o tienes lunares que te preocupan, consúltalo antes con tu médico."]
  ]},
 "facial": {
  "intro": "Antes de elegir nada, miramos tu piel. A partir de ahí armamos el protocolo: limpieza, activos y tecnología.",
