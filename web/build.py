@@ -156,21 +156,15 @@ def tarjetas():
         f'<a class="card" href="/tratamientos/{SLUG[c["id"]]}/">{imagen(SLUG[c["id"]], "(min-width: 900px) 280px, 90vw") or f'<div class="ic">{ICON[c["id"]]}</div>'}<h3>{c["name"]}</h3><p class="muted small">{c["short"]}</p><div class="from">Desde {eur(minimo(c))}</div></a>' for c in C)
 
 
-# Reseñas públicas de Google de Selfie Beauty (texto literal, nombre abreviado).
-TESTI_CUERPO = [
-    ("Andrea V.", "Experiencia maravillosa. Venía con las piernas muy inflamadas y me ha venido muy bien el tratamiento. 💯 recomendable. Trato de Lucía muy bueno."),
-    ("Isabel L.", "Presoterapia, con Maite, atenta en todo momento. Recomiendo los bonos👌"),
-    ("Lucía J.", "Muy contenta con los resultados del Dermapen y la presoterapia. Se nota la profesionalidad y el buen hacer del personal, además del trato cercano y amable. Me he sentido muy cómoda en todo momento. ¡Sin duda, repetiré! 😊"),
-]
-TESTI_BARROS = [
-    ("Isabel R.", "Fabuloso trabajo de Marga. Despues del deterioro del verano en mi pelo, me ha aconsejado ponerme barro (desconocido para mi) y despues de hacerme un presupuesto de todo lo necesario para tapar canas y nutrir mi pelo he salido encantada"),
-    ("Ester H.", "Marga ha realizado un trabajo eextraordinario con barros"),
-    ("María Ángeles G.", "Estupendo trato del personal y maravilloso trabajo de Marga, una estupenda y profesional estilista que corta como nadie. Estupenda también la línea de productos naturales que te dejan el pelo con un color y aspecto genial sin químicos ninguno. Recomendable 100 %."),
-]
+# Testimonios en vídeo de clientas: lista de (titulo, url del .mp4 o .webm en web/assets). Vacía mientras no haya vídeos propios.
+TESTI_VIDEOS: list = []
 
 
-def testimonios(lista):
-    return "".join(f'<figure class="rev"><div class="stars" aria-label="5 estrellas">★★★★★</div><blockquote>{e(t)}</blockquote><figcaption class="muted small">{e(n)} · Google</figcaption></figure>' for n, t in lista)
+def testimonios_video():
+    if not TESTI_VIDEOS:
+        return ""
+    vids = "".join(f'<figure class="rev"><video controls preload="metadata" playsinline src="{e(u)}"></video><figcaption class="muted small">{e(t)}</figcaption></figure>' for t, u in TESTI_VIDEOS)
+    return f'<details class="testi"><summary class="btn ghost">Testimonios</summary><div class="revs">{vids}</div></details>'
 
 
 def cuerpo_firme():
@@ -186,7 +180,7 @@ def cuerpo_firme():
 <h3>¿Quién puede hacerlo?</h3>
 <ul class="list"><li>Mujeres y hombres mayores de 18 años</li><li>Que quieran tonificar y reafirmar la piel de glúteos, brazos, piernas y abdomen</li><li>Que busquen mejorar la apariencia de la celulitis</li><li>Con expectativas realistas y sin contraindicaciones médicas para las tecnologías</li></ul>
 <div class="row"><a class="btn" href="{RESERVAR}">Reservar cita</a><a class="btn wa" href="{wa('Hola, quería información sobre el Método Cuerpo Firme')}">Pedir información</a></div>
-<details class="testi"><summary class="btn ghost">Testimonios</summary><p class="small muted">Reseñas públicas de Google de clientas que se han hecho tratamientos corporales con nosotros, como la presoterapia, una de las tecnologías del programa. Ninguna cita el programa por su nombre.</p><div class="revs">{testimonios(TESTI_CUERPO)}</div></details></div>
+{testimonios_video()}</div>
 <div><h3>Preguntas frecuentes</h3>{faq}<p class="note">Los resultados varían de una persona a otra. Valoramos tu caso antes de empezar.</p></div></div></section>"""
 
 
@@ -198,7 +192,7 @@ def barros():
 <p>Trabajamos con la línea NYCE Cosmetics, una marca italiana de cosmética capilar con fórmulas eco-friendly e ingredientes naturales.</p>
 <div class="row"><a class="btn" href="{RESERVAR}">Reservar cita</a><a class="btn ghost" href="/tratamientos/peluqueria/">Ver peluquería</a></div></div>
 <div><h3>Matices</h3><ul class="chips">{mat}</ul><h3>Ingredientes</h3><ul class="chips">{ing}</ul></div></div>
-<div class="in"><h3 class="mt">Lo que dicen nuestras clientas</h3><div class="revs">{testimonios(TESTI_BARROS)}</div></div></section>"""
+</section>"""
 
 
 def novedades():
