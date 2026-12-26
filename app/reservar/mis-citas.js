@@ -29,23 +29,23 @@ function entrar(aviso = "") {
   const cod = el("input", { type: "text", name: "codigo", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6" });
   const campoCod = el("label", { class: "campo", hidden: true }, "Código de 6 cifras", cod);
   const msg = el("p", { class: "nota", role: "status" }, aviso);
-  const pedir = el("button", { class: "salir", type: "button", style: "margin-top:.4rem" }, "Prefiero que me lo envíen");
+  const pedir = el("button", { class: "boton", type: "button" }, "Enviarme el código por SMS");
   const ir = el("button", { class: "boton", type: "submit", hidden: true }, "Entrar");
   const wa = botonCodigoWhatsApp(() => { campoCod.hidden = false; ir.hidden = false; msg.className = "nota"; msg.textContent = AYUDA_CODIGO; cod.focus(); });
   const form = el("form", { class: "tarjeta", novalidate: true },
-    el("label", { class: "campo" }, "Tu móvil", tel), wa, el("div", {}, pedir), campoCod, ir, msg);
+    el("label", { class: "campo" }, "Tu móvil", tel), pedir, wa, campoCod, ir, msg);
   app.replaceChildren(el("h1", {}, "Mi cuenta"),
-    el("p", { class: "nota" }, "Entra con tu móvil. Para comprobar que eres tú, escríbenos por WhatsApp y te damos un código."), form,
+    el("p", { class: "nota" }, "Entra con tu móvil. Para comprobar que eres tú, te mandamos un código por SMS."), form,
     el("p", { class: "nota" }, "¿Primera vez? ", el("button", { class: "salir", type: "button", style: "margin-top:0", onclick: registro }, "Crear mi cuenta")));
   pedir.onclick = async () => {
     msg.className = "nota"; msg.textContent = "";
     if (!tel.value.trim()) { msg.className = "error"; msg.textContent = "Escribe tu móvil."; return; }
     pedir.disabled = true;
     try {
-      await llamar("/api/clienta", "/codigo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ telefono: tel.value }) });
+      const r = await llamar("/api/clienta", "/codigo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ telefono: tel.value }) });
       campoCod.hidden = false; ir.hidden = false; cod.focus();
       pedir.textContent = "Enviar otro código";
-      msg.textContent = "Si ese móvil está en nuestra agenda, te llega ahora un código por WhatsApp. Vale 10 minutos.";
+      msg.textContent = "Si ese móvil está en nuestra agenda, " + textoEnviado(r && r.canal).replace("Te lo hemos enviado", "te llega ahora un código");
     } catch (e) { msg.className = "error"; msg.textContent = e.message; }
     setTimeout(() => { pedir.disabled = false; }, 45000);
   };
@@ -198,13 +198,13 @@ async function cambiar(c) {
   cargarDias();
 }
 
-// Crear cuenta: móvil + código por WhatsApp + datos; la privacidad se informa en una línea y la publicidad es aparte y va desmarcada.
+// Crear cuenta: móvil + código por SMS + datos; la privacidad se informa en una línea y la publicidad es aparte y va desmarcada.
 async function registro() {
   let privacidad = "";
   try { privacidad = (await llamar("/api/clienta", "/info")).privacidad_url; } catch { /* sin enlace */ }
   const campo = (etiqueta, nombre, extra = {}) => { const i = el("input", { name: nombre, ...extra }); return [el("label", { class: "campo" }, etiqueta, i), i]; };
   const [lTel, tel] = campo("Tu móvil", "telefono", { type: "tel", autocomplete: "tel", inputmode: "tel", placeholder: "600 000 000" });
-  const [lCod, cod] = campo("Código de 6 cifras (te llega por WhatsApp)", "codigo", { inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6" });
+  const [lCod, cod] = campo("Código de 6 cifras (te llega por SMS)", "codigo", { inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6" });
   const [lNom, nom] = campo("Nombre", "nombre", { autocomplete: "given-name", maxlength: "60" });
   const [lA1, a1] = campo("Primer apellido", "apellido1", { autocomplete: "family-name", maxlength: "60" });
   const [lA2, a2] = campo("Segundo apellido (opcional)", "apellido2", { maxlength: "60" });
@@ -213,11 +213,11 @@ async function registro() {
   const pub = el("input", { type: "checkbox", name: "publicidad" });
   const trampa = el("input", { name: "web", tabindex: "-1", autocomplete: "off", style: "position:absolute;left:-9999px", "aria-hidden": "true" });
   const msg = el("p", { class: "error", role: "alert" });
-  const pedir = el("button", { class: "salir", type: "button", style: "margin-top:.4rem" }, "Prefiero que me lo envíen");
+  const pedir = el("button", { class: "boton", type: "button" }, "Enviarme el código por SMS");
   const crear = el("button", { class: "boton", type: "submit" }, "Crear mi cuenta");
   const wa = botonCodigoWhatsApp(() => { msg.textContent = ""; lCod.hidden = false; cod.focus(); });
-  const ayuda = el("p", { class: "nota" }, AYUDA_CODIGO);
-  const form = el("form", { class: "tarjeta", novalidate: true }, lTel, wa, ayuda, el("div", {}, pedir), lCod, lNom, lA1, lA2, lMail, lNac,
+  const ayuda = el("p", { class: "nota" }, "Te mandamos un código por SMS. Si prefieres WhatsApp, usa el enlace de abajo.");
+  const form = el("form", { class: "tarjeta", novalidate: true }, lTel, pedir, wa, ayuda, lCod, lNom, lA1, lA2, lMail, lNac,
     el("p", { class: "nota" }, "Espacios Nervión S.L. usa tus datos para gestionar tus citas y para enviarte por WhatsApp o correo información de servicios parecidos a los que usas; puedes darte de baja cuando quieras. Puedes verlos, corregirlos o borrarlos. Más información en la ",
       privacidad ? el("a", { href: privacidad, target: "_blank", rel: "noopener" }, "política de privacidad") : "política de privacidad", "."),
     el("label", { class: "campo", style: "display:flex;gap:.5rem;align-items:flex-start" }, pub,
@@ -230,8 +230,9 @@ async function registro() {
     if (!tel.value.trim()) { msg.textContent = "Escribe tu móvil."; return; }
     pedir.disabled = true;
     try {
-      await llamar("/api/clienta", "/codigo-alta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ telefono: tel.value, web: trampa.value }) });
-      pedir.textContent = "Enviar otro código"; cod.focus();
+      const r = await llamar("/api/clienta", "/codigo-alta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ telefono: tel.value, web: trampa.value }) });
+      pedir.textContent = "Enviar otro código"; lCod.hidden = false; cod.focus();
+      ayuda.textContent = textoEnviado(r && r.canal);
     } catch (e) { msg.textContent = e.message; }
     setTimeout(() => { pedir.disabled = false; }, 45000);
   };

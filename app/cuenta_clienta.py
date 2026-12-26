@@ -58,12 +58,12 @@ class Telefono(BaseModel):
 
 @router.post("/codigo-alta")
 def codigo_alta(p: Telefono, request: Request, wa: WhatsAppClient = Depends(get_whatsapp)) -> dict:
-    """Código por WhatsApp para crear la cuenta. Se manda tenga ficha o no; no revela nada."""
+    """Código por SMS (o WhatsApp si falla) para crear la cuenta. Se manda tenga ficha o no; no revela nada."""
     if p.web:
         return {"ok": True, "vale_s": reservas.CODIGO_VALE_S}
     reservas._limitar("ca:" + reservas._ip(request), (10, 3600))
-    reservas.mandar_codigo(normalizar_movil(p.telefono), wa)
-    return {"ok": True, "vale_s": reservas.CODIGO_VALE_S}
+    canal = reservas.mandar_codigo(normalizar_movil(p.telefono), wa)
+    return {"ok": True, "vale_s": reservas.CODIGO_VALE_S, "canal": canal}
 
 
 class Alta(BaseModel):

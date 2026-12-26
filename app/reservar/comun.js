@@ -49,8 +49,8 @@ function menuInferior() {
 }
 menuInferior();
 
-// Código de verificación: método principal = la clienta escribe «Quiero entrar» al WhatsApp del centro y se le contesta con el código
-// (gratis, dentro de las 24 h). El envío con plantilla queda como respaldo («Prefiero que me lo envíen»).
+// Código de verificación: método principal = SMS al móvil («Enviarme el código por SMS»). Alternativa: escribir «Quiero entrar»
+// al WhatsApp del centro y se le contesta con el código (gratis, dentro de las 24 h).
 let _enlaceWa;
 async function enlaceCodigo() {
   if (_enlaceWa === undefined) {
@@ -59,10 +59,11 @@ async function enlaceCodigo() {
   return _enlaceWa;
 }
 function botonCodigoWhatsApp(alAbrir) {
-  const a = el("a", { class: "boton", href: "#", target: "_blank", rel: "noopener", style: "display:block;text-align:center;text-decoration:none" },
-    "Pedir mi código por WhatsApp");
+  const a = el("a", { class: "salir", href: "#", target: "_blank", rel: "noopener", style: "display:block;text-align:center;margin-top:.4rem" },
+    "¿Prefieres WhatsApp? Pide el código por WhatsApp");
   enlaceCodigo().then((u) => { if (u) a.href = u; else a.hidden = true; });
   a.addEventListener("click", () => alAbrir());
   return a;
 }
 const AYUDA_CODIGO = "Se abre WhatsApp con «Quiero entrar» escrito: envíalo y te contestamos al momento con un código de 6 cifras. Escríbelo aquí. Vale 10 minutos.";
+const textoEnviado = (canal) => `Te lo hemos enviado por ${canal === "whatsapp" ? "WhatsApp" : "SMS"}. Vale 10 minutos.`;

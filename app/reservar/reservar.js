@@ -173,10 +173,9 @@ function pasoDatos() {
     el("div", { class: "fila2" }, campo("Móvil", "telefono", "tel", { autocomplete: "tel", inputmode: "tel", placeholder: "600 000 000" }),
       campo("Correo electrónico", "email", "email", { autocomplete: "email" })),
     el("div", { class: "tarjeta" },
-      el("p", { class: "nota", style: "margin-top:0" }, "Para comprobar que el móvil es tuyo, escríbenos por WhatsApp y te damos un código."),
-      botonCodigoWhatsApp(() => { form.querySelector("#campo-codigo").hidden = false; form.elements.codigo.focus(); }),
-      el("p", { class: "nota" }, AYUDA_CODIGO),
-      el("button", { class: "salir", type: "button", id: "pedir-codigo", style: "margin-top:.2rem" }, "Prefiero que me lo envíen"),
+      el("p", { class: "nota", style: "margin-top:0" }, "Para comprobar que el móvil es tuyo, te mandamos un código por SMS."),
+      el("button", { class: "boton", type: "button", id: "pedir-codigo" }, "Enviarme el código por SMS"),
+      botonCodigoWhatsApp(() => { form.querySelector("#campo-codigo").hidden = false; form.elements.codigo.focus(); error.textContent = ""; error.append(AYUDA_CODIGO); }),
       el("label", { class: "campo", id: "campo-codigo", hidden: true, style: "margin-top:.8rem" }, "Código de 6 cifras",
         el("input", { type: "text", name: "codigo", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6", pattern: "[0-9]*" }))),
     el("div", { class: "trampa", "aria-hidden": "true" }, el("input", { type: "text", name: "web", tabindex: "-1", autocomplete: "off" })),
@@ -193,13 +192,13 @@ function pasoDatos() {
     if (!form.elements.telefono.value.trim()) return (error.textContent = "Escribe primero tu móvil.");
     pedir.disabled = true;
     try {
-      await api("/codigo", { method: "POST", headers: { "Content-Type": "application/json" },
+      const r = await api("/codigo", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ telefono: form.elements.telefono.value, web: form.elements.web.value }) });
       form.querySelector("#campo-codigo").hidden = false;
       form.elements.codigo.focus();
       pedir.textContent = "Enviar otro código";
       error.textContent = "";
-      error.append("Te lo hemos enviado por WhatsApp. Vale 10 minutos.");
+      error.append(textoEnviado(r && r.canal));
     } catch (e) { error.textContent = e.message; }
     setTimeout(() => { pedir.disabled = false; }, 45000);
   });
@@ -208,7 +207,7 @@ function pasoDatos() {
     const f = Object.fromEntries(new FormData(form));
     const faltan = ["nombre", "apellido1", "fecha_nacimiento", "telefono", "email"].filter((k) => !String(f[k] || "").trim());
     if (faltan.length) return (error.textContent = "Rellena todos los datos obligatorios.");
-    if (!/^\d{6}$/.test((f.codigo || "").trim())) return (error.textContent = "Pide el código por WhatsApp y escríbelo aquí.");
+    if (!/^\d{6}$/.test((f.codigo || "").trim())) return (error.textContent = "Pide el código por SMS y escríbelo aquí.");
     E.enviando = true; siguiente.disabled = true; siguiente.textContent = "Reservando…";
     try {
       E.resultado = await api("/reservar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({

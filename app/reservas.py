@@ -317,30 +317,31 @@ def _guardar_codigo(tel: str, codigo: str, ahora: float, envios: list[float]) ->
 def _canales_codigo() -> list[str]:
     """Orden de canales para mandar el código (CODIGO_CANALES, p. ej. «sms,whatsapp»). El primero que funcione vale.
     Sin SMS configurado se ignora «sms»."""
-    pedidos = [c.strip().lower() for c in os.environ.get("CODIGO_CANALES", "whatsapp").split(",")]
+    pedidos = [c.strip().lower() for c in os.environ.get("CODIGO_CANALES", "sms,whatsapp").split(",")]
     canales = [c for c in pedidos if c in ("sms", "whatsapp") and (c != "sms" or sms_configurado())]
     return canales or ["whatsapp"]
 
 
-def mandar_codigo(tel: str, wa: WhatsAppClient) -> None:
+def mandar_codigo(tel: str, wa: WhatsAppClient) -> str:
     """Manda un código de 6 cifras al móvil `tel` (ya normalizado), con sus límites, por el canal configurado
-    (SMS y/o WhatsApp: si falla el primero se prueba el siguiente)."""
+    (por defecto SMS y, si falla, WhatsApp). Devuelve el canal que funcionó: «sms» o «whatsapp»."""
     ahora, envios = _ritmo(tel)
     codigo = f"{secrets.randbelow(10**6):06d}"
-    enviado = False
+    enviado = ""
     for canal in _canales_codigo():
         try:
             if canal == "sms":
                 enviar_sms(tel, f"Tu código de Selfie Beauty es {codigo}. Caduca en {CODIGO_VALE_S // 60} minutos.")
             else:
                 wa.enviar_codigo(tel, _plantilla_codigo(), codigo)
-            enviado = True
+            enviado = canal
             break
         except Exception:  # noqa: BLE001 - Meta rechaza números sin WhatsApp o plantilla sin aprobar; el SMS puede fallar
             log.exception("No se pudo enviar el código por %s", canal)
     if not enviado:
         raise HTTPException(503, "No hemos podido enviarte el código; llámanos al 954 42 48 13")
     _guardar_codigo(tel, codigo, ahora, envios)
+    return enviado
 
 
 def codigo_por_mensaje(tel: str) -> str:
@@ -362,12 +363,12 @@ def es_peticion_de_codigo(texto: str) -> bool:
 
 @router.post("/codigo")
 def pedir_codigo(p: PedirCodigo, request: Request, wa: WhatsAppClient = Depends(get_whatsapp)) -> dict:
-    """Manda por WhatsApp un código de 6 cifras al móvil de quien reserva, para comprobar que es suyo."""
+    """Manda por SMS (o WhatsApp si el SMS falla) un código de 6 cifras al móvil de quien reserva."""
     if p.web:
         return {"ok": True, "vale_s": CODIGO_VALE_S}
     _limitar("k:" + _ip(request), (10, 3600))
-    mandar_codigo(normalizar_movil(p.telefono), wa)
-    return {"ok": True, "vale_s": CODIGO_VALE_S}
+    canal = mandar_codigo(normalizar_movil(p.telefono), wa)
+    return {"ok": True, "vale_s": CODIGO_VALE_S, "canal": canal}
 
 
 def _ficha_existente(a: Asistente, telefono: str, nombre: str) -> dict | None:
