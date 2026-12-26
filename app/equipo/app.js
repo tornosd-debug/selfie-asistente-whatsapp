@@ -184,7 +184,7 @@ async function mostrarApp() {
 
 // Apartados del menú → permiso que piden ("@admin" = solo propietaria). Los que no salen son de todo el equipo.
 const VISTA_PERMISO = { bandeja: "bandeja", caja: "caja_ver", marketing: "marketing", cifras: "cifras", buzon: "documentos_ver",
-  facturas: "documentos_ver", banco: "banco_ver", equipo: "@admin", control: "@admin", asistencia: "@admin", tickets: "tickets_ver", agenda: "operativa", clientas: "operativa",
+  facturas: "documentos_ver", banco: "banco_ver", equipo: "@admin", control: "@admin", asistencia: "@admin", cuentas: "@admin", tickets: "tickets_ver", agenda: "operativa", clientas: "operativa",
   catalogo: "operativa", bonos: "operativa", horarios: "operativa", personal: "operativa" };
 
 function vistaPermitida(vista) {
@@ -226,6 +226,7 @@ const CARGAR_VISTA = {
   bandeja: () => cargarBandeja(),
   agenda: () => cargarAgenda(),
   equipo: () => { cargarEquipo(); cargarConsentimientosAdmin(); cargarRecursosAdmin(); },
+  cuentas: () => cargarEquipo(),
 };
 
 $$(".barra nav button").forEach((b) => b.addEventListener("click", () => irA(b.dataset.vista)));
