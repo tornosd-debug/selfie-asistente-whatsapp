@@ -84,6 +84,7 @@
     caja.innerHTML = `
       ${p.es_admin ? `<button type="button" class="secundario" id="pers-volver">← Todas</button>` : ""}
       <h2>${esc(p.nombre)}${p.activa ? "" : ` <small class="nota">· no activa</small>`}</h2>
+      <p><a class="boton pers-libro" href="https://sites.google.com/view/selfiebeauty/inicio" target="_blank" rel="noopener noreferrer">LIBRO DE SELFIE</a></p>
       ${p.es_admin ? `<label class="casilla"><input type="checkbox" id="pers-activa" ${p.activa ? "checked" : ""}> En activo <small class="nota">(si la quitas, desaparece de la agenda, los horarios y el catálogo; sus citas y ventas pasadas se conservan)</small></label>` : ""}
       <div class="pers-anio"><button type="button" class="secundario" id="pers-ant">‹</button> <b>${p.anio}</b> <button type="button" class="secundario" id="pers-sig">›</button></div>
       <div class="pers-cifras">
