@@ -67,6 +67,7 @@ from .nucleo.planificador import bucle as bucle_nucleo, bucle_google_contactos
 from .instagram import InstagramClient, clave as clave_ig, es_clave as es_ig, extraer_comentarios, extraer_directos, sin_prefijo
 from .store import Store
 from .web_chat import router as router_web_chat
+from .voz import router as router_voz
 from .whatsapp import WhatsAppClient, extraer_mensajes, firma_valida
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -77,6 +78,7 @@ app = FastAPI(title="Selfie Beauty · asistente de WhatsApp y núcleo de gestió
 app.include_router(router_nucleo)
 app.include_router(router_reservas)
 app.include_router(router_web_chat)
+app.include_router(router_voz)
 app.include_router(router_mis_citas)
 app.include_router(router_cuenta_clienta)
 app.include_router(router_equipo)
@@ -177,7 +179,9 @@ def componentes() -> tuple[Settings, Store, WhatsAppClient, Asistente]:
         for destino in s.avisos_a:
             wa.enviar_texto(destino, f"Atender {quien}: {motivo}")
 
-    return s, store, wa, Asistente(s, koibox, store, avisar_equipo=avisar_equipo, fichas=nucleo_global())
+    asistente = Asistente(s, koibox, store, avisar_equipo=avisar_equipo, fichas=nucleo_global())
+    asistente.enviar_texto = wa.enviar_texto  # el detalle de las citas hechas por teléfono va al WhatsApp
+    return s, store, wa, asistente
 
 
 @app.on_event("startup")

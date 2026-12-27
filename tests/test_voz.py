@@ -1,0 +1,153 @@
+"""Llamadas por voz (Retell): modo voz del asistente, websocket y aviso de fin. Sin red."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from app import voz
+from app.assistant import Asistente, _para_voz
+from app.main import app
+from app.nucleo.modelos import Mensaje, Tarea
+from app.nucleo.nucleo import nucleo_global
+from tests.test_asistente import FECHA, FakeClaude, entorno, herramienta, resp, texto  # noqa: F401
+
+FICHA_VACIA = {"nombre": "", "apellido1": "", "apellido2": "", "email": "", "fecha_nacimiento": "", "sexo": ""}
+
+
+def test_para_voz_limpia_emojis_y_markdown():
+    assert _para_voz("✅ *Listo*\n\nTe esperamos 😊") == "Listo Te esperamos"
+    assert _para_voz("🙂") == "¿Me lo repites, por favor?"
+
+
+def test_voz_reserva_detalle_por_whatsapp_y_frase_corta(entorno):
+    fk, koibox, settings, store = entorno
+    claude = FakeClaude([
+        resp(herramienta("ver_huecos", {"servicio_ids": [1], "fecha": FECHA, "empleada_id": None}), stop="tool_use"),
+        resp(texto("Tengo a las diez o a las once y media. ¿Cuál?")),
+        resp(herramienta("reservar_cita", {"servicio_ids": [1], "fecha": FECHA, "hora": "11:30", "empleada_id": 5,
+                                           "ficha_nueva": FICHA_VACIA, "confirmado_por_clienta": True}),
+             stop="tool_use"),
+        resp(texto("Hecho, mañana a las once y media. Te llega el detalle por WhatsApp. 😊")),
+    ])
+    enviados = []
+    a = Asistente(settings, koibox, store, claude=claude)
+    a.enviar_texto = lambda tel, t: enviados.append((tel, t))
+    dicho, pasada = a.responder_voz("c1", "34600111222", "Quiero láser de piernas mañana")
+    assert dicho == "Tengo a las diez o a las once y media. ¿Cuál?" and not pasada
+    dicho, pasada = a.responder_voz("c1", "34600111222", "A las once y media")
+    assert dicho == "Hecho, mañana a las once y media. Te llega el detalle por WhatsApp." and not pasada
+    assert len(enviados) == 1 and enviados[0][0] == "34600111222" and "Cita reservada" in enviados[0][1]
+    assert fk.citas_creadas
+    # la conversación de voz no toca el historial del WhatsApp y se suelta al colgar
+    assert store.historial("34600111222") == []
+    assert "c1" in a._voz
+    a.cerrar_voz("c1")
+    assert "c1" not in a._voz
+
+
+def test_voz_sin_botones_y_marca_la_nota(entorno):
+    _, koibox, settings, store = entorno
+    herramientas = []
+    claude = FakeClaude([resp(texto("Dime."))])
+    original = claude.messages.create
+
+    def espia(**kw):
+        herramientas.append([h["name"] for h in kw["tools"]])
+        return original(**kw)
+
+    claude.messages.create = espia
+    a = Asistente(settings, koibox, store, claude=claude)
+    a.responder_voz("c2", "34600111222", "Hola")
+    assert "ofrecer_opciones" not in herramientas[0]
+    assert "LLAMADA de teléfono" in str(claude.llamadas[0])
+
+
+def test_voz_pasar_a_persona_se_nota(entorno):
+    _, koibox, settings, store = entorno
+    claude = FakeClaude([
+        resp(herramienta("pasar_a_persona", {"motivo": "Quiere que la llamen mañana por la tarde"}), stop="tool_use"),
+        resp(texto("Anotado, te llaman en cuanto puedan.")),
+    ])
+    avisos = []
+    a = Asistente(settings, koibox, store, claude=claude, avisar_equipo=lambda t, m: avisos.append((t, m)))
+    dicho, pasada = a.responder_voz("c3", "34600111222", "Que me llamen mañana por la tarde")
+    assert pasada and avisos and "mañana por la tarde" in avisos[0][1]
+
+
+def test_ultima_frase_une_lo_dicho_tras_el_agente():
+    tr = [{"role": "agent", "content": "Selfie Beauty, dime."}, {"role": "user", "content": "Hola, quería"},
+          {"role": "user", "content": "una cita"}]
+    assert voz.ultima_frase(tr) == "Hola, quería una cita"
+    assert voz.ultima_frase([{"role": "agent", "content": "Hola"}]) == ""
+
+
+def test_telefono_de():
+    assert voz.telefono_de("+34600111222") == "34600111222"
+    assert voz.telefono_de("600 11 12 22") == "34600111222"
+    assert voz.telefono_de("anonymous") == "" and voz.telefono_de(None) == ""
+
+
+@pytest.fixture
+def ws(monkeypatch):
+    monkeypatch.setenv("RETELL_WS_TOKEN", "secreto-largo")
+    voz._llamadas.clear()
+    llamadas = []
+
+    def falso(call_id, telefono, texto_):
+        llamadas.append((call_id, telefono, texto_))
+        return ("Tengo a las diez.", "recado" in texto_)
+
+    monkeypatch.setattr(voz, "_responder", falso)
+
+    class Cerrable:
+        def cerrar_voz(self, _):
+            pass
+
+    monkeypatch.setattr(voz, "_asistente", lambda: Cerrable())
+    return llamadas
+
+
+def test_websocket_rechaza_token_malo(ws):
+    with TestClient(app) as c:
+        with pytest.raises(Exception):
+            with c.websocket_connect("/api/v1/voz/llm/otro/abc"):
+                pass
+
+
+def test_websocket_turno_completo(ws):
+    with TestClient(app) as c, c.websocket_connect("/api/v1/voz/llm/secreto-largo/abc") as s:
+        assert s.receive_json()["response_type"] == "config"
+        saludo = s.receive_json()
+        assert saludo["content"] == "Selfie Beauty, dime." and saludo["response_id"] == 0
+        s.send_json({"interaction_type": "call_details", "call": {"from_number": "+34600111222"}})
+        s.send_json({"interaction_type": "response_required", "response_id": 1,
+                     "transcript": [{"role": "agent", "content": "Selfie Beauty, dime."},
+                                    {"role": "user", "content": "Quiero una cita"}]})
+        r = s.receive_json()
+        assert r == {"response_type": "response", "response_id": 1, "content": "Tengo a las diez.",
+                     "content_complete": True}
+        s.send_json({"interaction_type": "reminder_required", "response_id": 2, "transcript": []})
+        assert s.receive_json()["content"] == voz.REMINDER
+    assert ws == [("abc", "34600111222", "Quiero una cita")]
+
+
+def test_evento_guarda_transcripcion_y_tarea_si_dejo_recado(ws):
+    voz._llamadas["z9"] = {"telefono": "34611222333", "pasada": True}
+    call = {"call_id": "z9", "from_number": "+34611222333", "start_timestamp": 1_800_000_000_000,
+            "end_timestamp": 1_800_000_042_000, "recording_url": "https://r.example/a.wav",
+            "transcript_object": [{"role": "agent", "content": "Selfie Beauty, dime."},
+                                  {"role": "user", "content": "Que me llamen mañana"}]}
+    with TestClient(app) as c:
+        assert c.post("/api/v1/voz/evento/mal", json={"event": "call_ended", "call": call}).status_code == 401
+        r = c.post("/api/v1/voz/evento/secreto-largo", json={"event": "call_ended", "call": call})
+        assert r.json() == {"ok": True}
+        # repetido: no duplica
+        c.post("/api/v1/voz/evento/secreto-largo", json={"event": "call_ended", "call": call})
+        n = nucleo_global()
+        with n.sesiones() as s:
+            msgs = s.scalars(select(Mensaje).where(Mensaje.id_externo == "retell:z9")).all()
+            tareas = s.scalars(select(Tarea).where(Tarea.tipo == "devolver_llamada")).all()
+        assert len(msgs) == 1 and "42 s" in msgs[0].texto and "Clienta: Que me llamen mañana" in msgs[0].texto
+        assert any("+34611222333" in t.titulo for t in tareas)

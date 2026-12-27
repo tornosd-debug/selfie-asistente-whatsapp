@@ -408,6 +408,18 @@ NOTA_INSTAGRAM = (
     "y llama a pasar_a_persona para que una compañera lo gestione, o invítala a reservar en la web de reservas.]"
 )
 
+NOTA_VOZ = (
+    "[Esto es una LLAMADA de teléfono, no WhatsApp: lo que escribas se lee en voz alta. Contesta con una o dos "
+    "frases cortas, tuteando, sin emojis, listas, markdown ni botones (no uses ofrecer_opciones: donde se diga "
+    "que ofrezcas botones, pregunta de viva voz). No digas el horario del centro ni avisos de ningún tipo, no "
+    "repitas lo que ya te ha dicho ni confirmes lo obvio, y no te presentes como IA salvo que te lo pregunten. "
+    "Ofrece como mucho dos horas a la vez. Di las horas y los precios como se hablan (\"a las cinco y media\", "
+    "\"sesenta euros\"). Si no se entiende, pide que lo repita en pocas palabras. Si quiere dejar un recado o no "
+    "puedes resolverlo, llama a pasar_a_persona con el recado completo en el motivo y dile en una frase que la "
+    "llaman en cuanto puedan. Al reservar, cambiar o anular, el detalle por escrito le llega a su WhatsApp: "
+    "no lo leas entero, di solo el día y la hora.]"
+)
+
 NOTA_YA_PASADA = (
     "[Ya pasaste esta conversación a recepción y aún no ha contestado nadie del equipo. No la dejes sin "
     "respuesta: si es algo que puedes resolver tú (dudas, precios, horarios, reservar), sigue con ello con "
@@ -460,6 +472,12 @@ class Asistente:
         if self.estilo:
             log.info("Guía de estilo cargada de %s", settings.estilo_path)
         self.herramientas = list(HERRAMIENTAS)
+        # Llamadas de voz: historial de cada una (solo en memoria, hasta que cuelga) y teléfonos pasados a persona
+        self._voz: dict[str, list[dict]] = {}
+        self._pasadas: set[str] = set()
+        self._voz_activa = False
+        # Opcional: función (telefono, texto) -> None para mandar por WhatsApp el detalle de la cita hecha por teléfono
+        self.enviar_texto = None
         if settings.cambios_citas:
             self.herramientas.append(HERRAMIENTA_CAMBIAR)
             if settings.estado_anulada_id:
@@ -506,6 +524,34 @@ class Asistente:
         self.store.guardar(telefono, _sin_razonamiento(mensajes))
         return respuesta
 
+    def responder_voz(self, llamada: str, telefono: str, texto: str) -> tuple[str, bool]:
+        """Turno de una llamada: devuelve lo que se dice en voz alta y si se pasó a una persona.
+
+        La conversación vive en memoria mientras dura la llamada (`cerrar_voz` la suelta) y no mezcla
+        el historial del WhatsApp de esa clienta. Ignora la pausa del chat: por teléfono siempre se atiende."""
+        mensajes = _sin_razonamiento(self._voz.get(llamada, []))
+        ahora = datetime.now(self.tz)
+        contexto = (f"[Contexto: {DIAS_ES[ahora.weekday()]} {ahora:%Y-%m-%d}, {ahora:%H:%M} en Sevilla.] "
+                    + NOTA_VOZ)
+        if self.store.confirmacion_pendiente(telefono) is not None:
+            contexto += (" Le hemos mandado los datos de su ficha (abierta en una llamada) para que los confirme o "
+                         "corrija: sigue el punto 6.")
+        varias = self._aviso_varias_fichas(telefono)
+        contexto += " " + varias if varias else self._nota_nombre(telefono)
+        mensajes.append({"role": "user", "content": [{"type": "text", "text": contexto},
+                                                     {"type": "text", "text": texto}]})
+        self._pasadas.discard(telefono)
+        self._voz_activa = True
+        try:
+            respuesta = self._bucle(telefono, "", mensajes, voz=True)
+        finally:
+            self._voz_activa = False
+        self._voz[llamada] = _sin_razonamiento(mensajes)
+        return _para_voz(str(respuesta)), telefono in self._pasadas
+
+    def cerrar_voz(self, llamada: str) -> None:
+        self._voz.pop(llamada, None)
+
     # --- Bucle con Claude -----------------------------------------------
     def _prompt_negocio(self) -> str:
         texto = PROMPT_NEGOCIO.format(negocio=self.s.nombre_negocio)
@@ -533,8 +579,9 @@ class Asistente:
         bloques[-1]["cache_control"] = {"type": "ephemeral"}
         return bloques
 
-    def _bucle(self, telefono: str, nombre_perfil: str, mensajes: list[dict]) -> str:
+    def _bucle(self, telefono: str, nombre_perfil: str, mensajes: list[dict], voz: bool = False) -> str:
         system = self._system(nombre_perfil)
+        herramientas = [h for h in self.herramientas if h["name"] != "ofrecer_opciones"] if voz else self.herramientas
         self._huecos_turno[telefono] = []
         for _ in range(MAX_VUELTAS):
             try:
@@ -542,13 +589,16 @@ class Asistente:
                     model=self.s.claude_model,
                     max_tokens=4000,
                     system=system,
-                    tools=self.herramientas,
+                    tools=herramientas,
                     output_config={"effort": self.s.claude_effort},
                     messages=mensajes,
                 )
             except anthropic.APIError as e:
                 log.exception("Error de Claude: %s", e)
                 mensajes.pop()  # no guardamos un turno a medias
+                if voz:
+                    self._pasar(telefono, "Falló el asistente durante una llamada")
+                    return "Perdona, ahora mismo no puedo. Una compañera te llama en cuanto pueda."
                 return ("Perdona, ahora mismo no puedo contestarte. Llámanos al 954 42 48 13 "
                         "o escríbenos en un rato.")
 
@@ -557,6 +607,8 @@ class Asistente:
 
             if resp.stop_reason == "refusal":
                 self._pasar(telefono, "El asistente no pudo responder a este mensaje")
+                if voz:
+                    return "Eso se lo paso a una compañera, que te llama en cuanto pueda."
                 return "Le paso tu mensaje a una compañera, que te contestará por aquí en horario del centro."
 
             usos = [b for b in resp.content if b.type == "tool_use"]
@@ -570,11 +622,13 @@ class Asistente:
 
             resultados = []
             confirmacion = None
+            conf_idx = 0
             for uso in usos:
                 try:
                     contenido = self._ejecutar(telefono, uso.name, uso.input)
                     if isinstance(contenido, dict) and contenido.get("mensaje_whatsapp"):
                         confirmacion = contenido.pop("mensaje_whatsapp")
+                        conf_idx = len(resultados)
                     resultados.append({"type": "tool_result", "tool_use_id": uso.id,
                                        "content": json.dumps(contenido, ensure_ascii=False)})
                 except (KoiboxError, ValueError) as e:
@@ -582,13 +636,24 @@ class Asistente:
                     resultados.append({"type": "tool_result", "tool_use_id": uso.id, "is_error": True,
                                        "content": f"No se pudo completar: {e}"})
             mensajes.append({"role": "user", "content": resultados})
-            if confirmacion:
+            if confirmacion and voz:
+                # Por teléfono no se lee el mensaje entero: va por escrito a su WhatsApp y se dice solo día y hora.
+                if self.enviar_texto:
+                    try:
+                        self.enviar_texto(telefono, confirmacion)
+                    except Exception:  # noqa: BLE001
+                        log.exception("No se pudo mandar por WhatsApp la confirmación de la llamada")
+                resultados[conf_idx]["content"] += (" · Hecho. Dile en una frase el día y la hora y que le llega el "
+                                              "detalle por WhatsApp.")
+            elif confirmacion:
                 # La cita ya está hecha, cambiada o anulada: el mensaje lo compone el código con la
                 # estructura del centro (no la IA), para que salga siempre igual.
                 mensajes.append({"role": "assistant", "content": [{"type": "text", "text": confirmacion}]})
                 return Respuesta(confirmacion)
 
         self._pasar(telefono, "La conversación se alargó sin resolverse")
+        if voz:
+            return "Eso se lo paso a una compañera, que te llama en cuanto pueda."
         return "Le paso tu consulta a una compañera, que te escribirá por aquí en horario del centro."
 
     def _con_opciones(self, mensajes: list[dict], usos: list, entrada: dict) -> Respuesta:
@@ -1189,6 +1254,7 @@ class Asistente:
         return {"ok": True, "nombre": ficha["nombre"]}
 
     def _pasar(self, telefono: str, motivo: str) -> None:
+        self._pasadas.add(telefono)
         self.store.pasar_a_humano(telefono, por="asistente")
         log.info("Conversación %s pasada a persona: %s", telefono, motivo)
         if self.avisar_equipo:
@@ -1202,6 +1268,15 @@ class Asistente:
 PROMETE_COMPANERA = re.compile(
     r"compa[ñn]era[^.?!]{0,40}\b(escrib|retom|contact|llam|atender|responder|contestar|ayudar|lleva)"
     r"|en manos de una compa[ñn]era|paso (tu|el) (caso|chat|mensaje)", re.IGNORECASE)
+
+
+_EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200d]")
+
+
+def _para_voz(texto: str) -> str:
+    """Quita lo que no se puede leer en voz alta: emojis, markdown y saltos de línea."""
+    texto = _EMOJI.sub("", texto).replace("*", "").replace("_", " ").replace("#", "")
+    return re.sub(r"\s+", " ", texto).strip() or "¿Me lo repites, por favor?"
 
 
 def saludo_de_hora(hora: int) -> str:
