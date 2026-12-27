@@ -30,3 +30,4 @@
 .asis-tramo { margin: .15rem 0 .15rem .8rem; }
 .asis-anulado { text-decoration: line-through; opacity: .6; }
 .asis-aviso { margin-left: .4rem; font-size: .75rem; color: #a15c00; background: #fff3dc; border-radius: 1rem; padding: .05rem .5rem; }
+.pers-libro { display: inline-block; padding: .55rem 1.1rem; border-radius: .6rem; background: var(--acento, #2b2b2b); color: #fff; font-weight: 600; letter-spacing: .04em; text-decoration: none; }
