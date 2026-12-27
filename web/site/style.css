@@ -259,3 +259,8 @@ details.testi .rev{flex:0 0 calc(50% - 8px);padding:12px}
 details.testi video{aspect-ratio:4/5;object-fit:cover;background:#000;display:block}
 details.testi figcaption{margin-top:8px}
 .seccion-foto img{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:22px;margin:0 0 1.25rem;box-shadow:0 24px 50px -30px rgba(80,60,160,.5)}
+
+.nov-foto{flex-direction:column;padding:0}
+.nov-foto img{aspect-ratio:3/4;border-radius:0;margin:0;max-height:520px;object-position:top}
+.nov-txt{display:flex;flex-direction:column;gap:8px;padding:22px;flex:1}
+@media(min-width:700px){.nov-foto{flex-direction:row;grid-column:1/-1;max-width:860px}.nov-foto img{width:320px;height:auto;flex:none;max-height:none;align-self:flex-start}}
