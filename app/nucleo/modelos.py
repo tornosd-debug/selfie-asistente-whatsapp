@@ -498,6 +498,12 @@ class Llamada(Base):
     atendida_por: Mapped[str] = mapped_column(String(80), default="")
     inicio: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, index=True)
     id_externo: Mapped[str | None] = mapped_column(String(200), unique=True)
+    # Grabación y resumen (centralita): id de la grabación en Zadarma, texto de la llamada y su resumen
+    grabacion_id: Mapped[str] = mapped_column(String(200), default="")
+    proceso: Mapped[str] = mapped_column(String(20), default="")  # "" | pedida | listo | error | sin
+    intentos: Mapped[int] = mapped_column(Integer, default=0)
+    transcripcion: Mapped[str] = mapped_column(Text, default="")
+    resumen: Mapped[str] = mapped_column(Text, default="")
 
 
 class Tarea(Base):

@@ -84,6 +84,8 @@ async def bucle(nucleo: Nucleo, zona: str = "Europe/Madrid") -> None:
             await asyncio.to_thread(ciclo_en_segundo_plano, nucleo)
             from .hoja_facturas import ciclo_en_segundo_plano as hoja_facturas  # hoja de la gestoría: facturas confirmadas
             await asyncio.to_thread(hoja_facturas, nucleo)
+            from .llamadas_ia import ciclo_en_segundo_plano as resumenes_llamadas  # transcripción y resumen de llamadas
+            await asyncio.to_thread(resumenes_llamadas, nucleo)
             if getattr(nucleo, "ciclo_fichas_por_llamada", None):  # fichas abiertas en una llamada → WhatsApp
                 await asyncio.to_thread(nucleo.ciclo_fichas_por_llamada)
         except Exception:  # noqa: BLE001 - se registra y se reintenta en la siguiente vuelta
