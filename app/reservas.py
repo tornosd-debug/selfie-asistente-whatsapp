@@ -87,8 +87,13 @@ def _limitar(clave: str, limite: tuple[int, int]) -> None:
 
 
 def _ip(request: Request) -> str:
-    adelante = request.headers.get("x-forwarded-for", "")
-    return adelante.split(",")[0].strip() or (request.client.host if request.client else "?")
+    # Tras el proxy de Railway, el primer valor de X-Forwarded-For lo puede inventar quien llama (así se saltaría
+    # el límite de peticiones): se usa X-Real-IP del proxy y, si no, el último valor, que añade el proxy.
+    real = request.headers.get("x-real-ip", "").strip()
+    if real:
+        return real
+    adelante = [x.strip() for x in request.headers.get("x-forwarded-for", "").split(",") if x.strip()]
+    return adelante[-1] if adelante else (request.client.host if request.client else "?")
 
 
 def _servicios_ok(a: Asistente, ids: list[int]) -> list:

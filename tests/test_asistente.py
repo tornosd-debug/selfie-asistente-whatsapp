@@ -642,7 +642,11 @@ def test_diagnostico_estados(monkeypatch):
 
     monkeypatch.setenv("KOIBOX_API_KEY", "k")
     monkeypatch.setattr(main, "KoiboxClient", KFalso)
-    r = TestClient(main.app).get("/diagnostico/estados").json()
+    main.app.dependency_overrides[main.solo_admin] = lambda: main.Quien(None, "Administración", "admin", True)
+    try:
+        r = TestClient(main.app).get("/diagnostico/estados").json()
+    finally:
+        main.app.dependency_overrides.pop(main.solo_admin, None)
     assert r["estados"] == [{"id": 1, "nombre": "Pendiente", "citas": 2},
                             {"id": 4, "nombre": "Anulada cliente", "citas": 1}]
 

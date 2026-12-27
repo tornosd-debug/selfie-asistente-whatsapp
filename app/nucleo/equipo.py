@@ -72,7 +72,14 @@ def _usuaria(u: Usuaria) -> dict:
 # --- Entrar --------------------------------------------------------------
 
 @router.post("/acceso")
-def entrar(datos: Entrada, n: Nucleo = Depends(nucleo_actual)) -> dict:
+def entrar(datos: Entrada, request: Request, n: Nucleo = Depends(nucleo_actual)) -> dict:
+    from .. import reservas
+    ip_clave = "ac:" + reservas._ip(request)  # además del bloqueo por usuaria: 30 fallos por IP cada 15 minutos
+    cola = reservas._golpes[ip_clave]
+    while cola and time.monotonic() - cola[0] > 900:
+        cola.popleft()
+    if len(cola) >= 30:
+        raise HTTPException(429, "Demasiados intentos. Espera 15 minutos.")
     if not n.api_token:
         raise HTTPException(503, "Falta NUCLEO_API_TOKEN en el servidor")
     usuario = datos.usuario.strip().lower()
@@ -83,6 +90,7 @@ def entrar(datos: Entrada, n: Nucleo = Depends(nucleo_actual)) -> dict:
     with n.sesiones() as s:
         u = s.scalar(select(Usuaria).where(Usuaria.usuario == usuario))
         if u is None or not u.activa or not clave_correcta(datos.clave, u.clave_hash):
+            cola.append(time.monotonic())
             with _cerrojo:
                 fallos, desde = _fallos.get(usuario, (0, 0.0))
                 if time.time() - desde >= BLOQUEO_SEG:
