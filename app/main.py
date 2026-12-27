@@ -26,7 +26,7 @@ from .mis_citas import router as router_mis_citas
 from . import reservas
 from .reservas import router as router_reservas
 from .nucleo import baja_publicidad
-from .nucleo.api import Quien, quien, router as router_nucleo
+from .nucleo.api import Quien, quien, solo_admin, router as router_nucleo
 from .nucleo.bonos import router as router_bonos
 from .nucleo.buscador import router as router_buscador
 from .nucleo.consultas import router as router_consultas
@@ -72,7 +72,8 @@ from .whatsapp import WhatsAppClient, extraer_mensajes, firma_valida
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("selfie")
 
-app = FastAPI(title="Selfie Beauty · asistente de WhatsApp y núcleo de gestión")
+app = FastAPI(title="Selfie Beauty · asistente de WhatsApp y núcleo de gestión",
+              docs_url=None, redoc_url=None, openapi_url=None)  # sin mapa público de rutas
 app.include_router(router_nucleo)
 app.include_router(router_reservas)
 app.include_router(router_web_chat)
@@ -129,6 +130,12 @@ async def equipo_sin_cache_vieja(request: Request, call_next):
     """La app del equipo se revalida en cada carga: tras un despliegue se ve la versión nueva sin
     tener que forzar la recarga (el navegador solo baja lo que ha cambiado)."""
     respuesta = await call_next(request)
+    # Cabeceras de endurecimiento (no hay CSP: las páginas llevan scripts y estilos en línea)
+    respuesta.headers.setdefault("X-Content-Type-Options", "nosniff")
+    respuesta.headers.setdefault("X-Frame-Options", "DENY")
+    respuesta.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    respuesta.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+    respuesta.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
     if request.url.path.startswith(("/equipo/", "/reservar/")):
         respuesta.headers["Cache-Control"] = "no-cache"
     # Mientras la web nueva se sirva desde la dirección de Railway, que no la indexe Google (duplicaría selfie-beauty.com)
@@ -365,7 +372,7 @@ _AVISOS_RECIBIDOS: list[dict] = []  # últimos avisos de Meta al /webhook (objet
 
 
 @app.get("/diagnostico/instagram")
-def diagnostico_instagram(suscribir: bool = False) -> dict:
+def diagnostico_instagram(suscribir: bool = False, _q: Quien = Depends(solo_admin)) -> dict:
     """Por qué no llegan los mensajes de Instagram: variables, token, suscripción de la página y avisos recibidos.
     Solo lectura, sin mostrar claves."""
     version = os.environ.get("GRAPH_API_VERSION", Settings.graph_api_version)
@@ -407,7 +414,7 @@ def diagnostico_instagram(suscribir: bool = False) -> dict:
 
 
 @app.get("/diagnostico/envios")
-def ultimos_envios() -> dict:
+def ultimos_envios(_q: Quien = Depends(solo_admin)) -> dict:
     """Últimos estados de entrega que Meta ha avisado (enviado, entregado, leído, fallido y su código de error).
     Solo últimas 4 cifras del móvil; se pierde al reiniciar."""
     return {"estados": _ULTIMOS_ESTADOS}
@@ -429,7 +436,7 @@ def prueba_codigo_whatsapp(telefono: str, q: Quien = Depends(quien)) -> dict:
 
 
 @app.get("/diagnostico/plantillas")
-def plantillas_meta(waba: str | None = None) -> dict:
+def plantillas_meta(waba: str | None = None, _q: Quien = Depends(solo_admin)) -> dict:
     """Estado de las plantillas de la WABA (nombre, estado, categoría, calidad). Solo lectura."""
     waba = (waba or os.environ.get("WA_WABA_ID", "")).strip()
     token = os.environ.get("WA_TOKEN", "").strip()
@@ -446,7 +453,7 @@ def plantillas_meta(waba: str | None = None) -> dict:
 
 
 @app.get("/diagnostico/waba")
-def datos_waba(waba: str | None = None, campos: str | None = None) -> dict:
+def datos_waba(waba: str | None = None, campos: str | None = None, _q: Quien = Depends(solo_admin)) -> dict:
     """Datos de la WABA que Meta devuelve por API (moneda, cuenta de pago, revisión, verificación). Solo lectura."""
     waba = (waba or os.environ.get("WA_WABA_ID", "")).strip()
     token = os.environ.get("WA_TOKEN", "").strip()
@@ -468,7 +475,7 @@ def datos_waba(waba: str | None = None, campos: str | None = None) -> dict:
 
 
 @app.get("/diagnostico/estados")
-def estados_de_citas() -> dict:
+def estados_de_citas(_q: Quien = Depends(solo_admin)) -> dict:
     """Estados de cita que usa este centro en Koibox (id, nombre y cuántas citas), para
     saber qué id poner en ESTADO_ANULADA_ID. Solo lectura y sin datos de clientas."""
     clave = os.environ.get("KOIBOX_API_KEY", "").strip()
@@ -489,7 +496,7 @@ def estados_de_citas() -> dict:
 
 
 @app.get("/diagnostico/nucleo")
-def diagnostico_nucleo() -> dict:
+def diagnostico_nucleo(_q: Quien = Depends(solo_admin)) -> dict:
     """Cuántos datos tiene el núcleo y cómo fueron las últimas copias de Koibox.
     Solo cifras: ni nombres, ni teléfonos, ni mensajes."""
     from sqlalchemy import func, select

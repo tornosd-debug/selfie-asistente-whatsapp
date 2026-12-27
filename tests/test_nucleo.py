@@ -281,7 +281,8 @@ def test_diagnostico_nucleo_solo_cifras(entorno, monkeypatch):
     _, n = entorno
     n.sync.citas(HOY, HOY + timedelta(days=1))
     monkeypatch.setattr(main, "nucleo_global", lambda: n)
-    r = TestClient(app).get("/diagnostico/nucleo").json()
+    monkeypatch.setattr("app.nucleo.api.nucleo_global", lambda: n)
+    r = TestClient(app).get("/diagnostico/nucleo", headers={"Authorization": "Bearer t0k3n"}).json()
     assert r["cuentas"]["citas"] == 60 and r["cuentas"]["clientas"] == 1
     assert "Lucía" not in str(r) and "600111222" not in str(r)
 
@@ -335,7 +336,8 @@ def test_revision_de_notas_solo_cuenta(entorno, monkeypatch):
     assert r["informacion_clinica"]["con_palabras_salud"] == 1
     assert r["informacion_clinica"]["por_grupo"]["alergia"] == 1
     monkeypatch.setattr(main, "nucleo_global", lambda: n)
-    d = TestClient(app).get("/diagnostico/nucleo").json()
+    monkeypatch.setattr("app.nucleo.api.nucleo_global", lambda: n)
+    d = TestClient(app).get("/diagnostico/nucleo", headers={"Authorization": "Bearer t0k3n"}).json()
     assert d["revision_notas"]["fichas"] == 1
     assert "Alergia X" not in str(d) and "Lucía" not in str(d)
 
@@ -468,3 +470,29 @@ def test_instagram_se_une_a_la_ficha_por_el_movil_que_dice(entorno):
         assert convs["222"].clienta_id is None and convs["333"].clienta_id is None
         avisos = [m.texto for m in s.scalars(select(Mensaje).where(Mensaje.autor == "sistema"))]
     assert len(avisos) == 3 and "no está verificado" in avisos[0]
+
+
+def test_diagnosticos_con_datos_piden_administracion(entorno, monkeypatch):
+    import app.main as main
+    _, n = entorno
+    monkeypatch.setattr(main, "nucleo_global", lambda: n)
+    monkeypatch.setattr("app.nucleo.api.nucleo_global", lambda: n)
+    c = TestClient(app)
+    for ruta in ("nucleo", "estados", "waba", "plantillas", "envios", "instagram"):
+        assert c.get(f"/diagnostico/{ruta}").status_code == 401
+    assert c.get("/diagnostico").status_code == 200 and c.get("/salud").status_code == 200
+    assert c.get("/docs").status_code == 404 and c.get("/openapi.json").status_code == 404
+
+
+def test_cabeceras_de_seguridad_y_ip_no_falsificable():
+    from starlette.requests import Request
+
+    from app.reservas import _ip
+    r = TestClient(app).get("/salud")
+    assert r.headers["X-Content-Type-Options"] == "nosniff" and r.headers["X-Frame-Options"] == "DENY"
+    assert "max-age" in r.headers["Strict-Transport-Security"]
+
+    def pet(cab):
+        return Request({"type": "http", "headers": [(k.encode(), v.encode()) for k, v in cab.items()], "client": ("9.9.9.9", 1)})
+    assert _ip(pet({"x-forwarded-for": "1.1.1.1, 2.2.2.2"})) == "2.2.2.2"
+    assert _ip(pet({"x-real-ip": "3.3.3.3", "x-forwarded-for": "1.1.1.1"})) == "3.3.3.3"
