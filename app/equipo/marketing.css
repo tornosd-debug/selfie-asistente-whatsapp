@@ -3,6 +3,18 @@
 .mk-tarjetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .7rem; }
 .mk-tarjeta { display: grid; gap: .3rem; text-align: left; align-content: start; background: var(--papel); color: inherit;
   border: 1px solid var(--linea); border-radius: var(--radio); padding: .9rem 1rem; font-weight: normal; }
+.mk-fondo { min-height: 10rem; background-size: cover; background-position: center; }
+.mk-fondo > * { position: relative; text-shadow: 0 0 6px #fff, 0 0 3px #fff; }
+.mk-fondo { background-image: linear-gradient(90deg, rgba(255,255,255,.93) 40%, rgba(255,255,255,.35)); }
+.mk-f-campanas { background-image: linear-gradient(90deg, rgba(255,255,255,.93) 40%, rgba(255,255,255,.35)), url(img/marketing/campanas.jpg); }
+.mk-f-embudo { background-image: linear-gradient(90deg, rgba(255,255,255,.93) 40%, rgba(255,255,255,.35)), url(img/marketing/embudo.jpg); }
+.mk-f-resenas { background-image: linear-gradient(90deg, rgba(255,255,255,.93) 40%, rgba(255,255,255,.35)), url(img/marketing/resenas.jpg); }
+.mk-f-cumple { background-image: linear-gradient(90deg, rgba(255,255,255,.93) 40%, rgba(255,255,255,.35)), url(img/marketing/cumple.jpg); }
+.mk-f-tarjetas { background-image: linear-gradient(90deg, rgba(255,255,255,.93) 40%, rgba(255,255,255,.35)), url(img/marketing/tarjetas.jpg); }
+.mk-f-instagram { background-image: linear-gradient(90deg, rgba(255,255,255,.93) 40%, rgba(255,255,255,.35)), url(img/marketing/instagram.jpg); }
+.mk-f-web { background-image: linear-gradient(90deg, rgba(255,255,255,.93) 40%, rgba(255,255,255,.35)), url(img/marketing/web.jpg); }
+.mk-f-fondos { background-image: linear-gradient(90deg, rgba(255,255,255,.93) 40%, rgba(255,255,255,.35)), url(img/marketing/fondos.jpg); }
+.mk-f-app { background-image: linear-gradient(90deg, rgba(255,255,255,.93) 40%, rgba(255,255,255,.35)), url(img/marketing/app.jpg); }
 .mk-tarjeta:hover { border-color: var(--acento); }
 .mk-tarjeta b { font-size: 1.05rem; }
 .mk-tarjeta > span:last-child { color: var(--suave); font-size: .88rem; }

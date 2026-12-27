@@ -64,7 +64,7 @@ async function mkInicio(caja) {
   ].filter((t) => !t[4] || esAdminMk());
   const ETQ = { listo: "Listo", falta: "Falta un dato", cuenta: "Necesita tu cuenta", pendiente: "Más adelante" };
   caja.innerHTML = `<div class="mk-tarjetas">${tarjetas.map(([id, titulo, est, texto]) => `
-    <button class="mk-tarjeta" data-ir="${id}"><span class="mk-estado mk-${est}">${ETQ[est]}</span>
+    <button class="mk-tarjeta mk-fondo mk-f-${id}" data-ir="${id}"><span class="mk-estado mk-${est}">${ETQ[est]}</span>
       <b>${titulo}</b><span>${esc(texto)}</span></button>`).join("")}</div>`;
   $$(".mk-tarjeta", caja).forEach((x) => x.addEventListener("click", () => pestanaMk(x.dataset.ir)));
 }
