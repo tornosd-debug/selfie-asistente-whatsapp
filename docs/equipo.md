@@ -27,7 +27,8 @@ Dirección: `https://<servidor>/equipo/`. Se puede instalar en el móvil o la ta
 
 1. En Zadarma: Ajustes > Integraciones y API > Claves de la API. Copia la clave secreta (Secret) a Railway como `ZADARMA_API_SECRET`.
 2. En Zadarma: Ajustes > Integraciones y API > Notificaciones, en «Sobre llamadas de la centralita» pon `https://<servidor>/api/v1/zadarma/aviso` y marca los avisos de fin de llamada entrante (NOTIFY_END) y saliente (NOTIFY_OUT_END).
-3. Cada llamada terminada aparece en la bandeja (canal Teléfono) y en la ficha. Una entrante no contestada crea «Devolver llamada a …»; cuando se habla con ese número (entrante o saliente contestada), la tarea queda hecha.
+3. Resumen de las llamadas: pon también `ZADARMA_API_KEY` (la clave pública de la misma pantalla) en Railway y, en Zadarma, en cada extensión: Grabación > «Para reconocimiento manual». Cada pasada (15 min) OlivIA pide la transcripción de las llamadas atendidas con grabación (más de 12 s), Claude escribe el resumen y sale en el Chat, en la conversación de WhatsApp de esa clienta y en la del teléfono. El filtro «Llamadas» del Chat lista los números que han llamado. La transcripción completa se guarda en la llamada (`llamadas.transcripcion`).
+4. Cada llamada terminada aparece en la bandeja (canal Teléfono) y en la ficha. Una entrante no contestada crea «Devolver llamada a …»; cuando se habla con ese número (entrante o saliente contestada), la tarea queda hecha.
 
 ## Información clínica y DNI
 

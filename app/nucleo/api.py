@@ -292,7 +292,10 @@ def bandeja(estado: str = "abierta", canal: str | None = None, s: Session = Depe
         .order_by(Conversacion.ultimo_mensaje_en.desc()).limit(100)
     if estado != "todas":
         q = q.where(Conversacion.estado == estado)
-    if canal:
+    if canal == "llamadas":  # conversaciones de números que han llamado (o a los que se ha llamado)
+        q = q.where(Conversacion.canal.in_(("telefono", "whatsapp")),
+                    Conversacion.contacto.in_(select(Llamada.telefono)))
+    elif canal:
         q = q.where(Conversacion.canal == canal)
     salida = []
     for v in s.scalars(q):

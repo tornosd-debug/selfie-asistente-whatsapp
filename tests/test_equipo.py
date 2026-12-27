@@ -577,3 +577,54 @@ def test_cuentas_desde_profesionales(cliente_api):
     c.post("/api/v1/usuarias/desde-profesionales", headers=ADMIN, json={"crear": True})
     assert any(u["usuario"] == "lucia" and u["rol"] == "empleada" for u in c.get("/api/v1/usuarias", headers=ADMIN).json())
     assert c.post("/api/v1/usuarias/desde-profesionales", headers=ADMIN, json={}).json()["cuentas"] == []
+
+
+def test_resumen_de_llamada(cliente_api, monkeypatch):
+    """Una llamada grabada se transcribe con Zadarma, Claude la resume y el resumen sale en el Chat."""
+    import httpx
+    from app.nucleo import llamadas_ia
+    from app.nucleo.modelos import Llamada
+    _, n, c = cliente_api
+    monkeypatch.setenv("ZADARMA_API_SECRET", "zd-secreto")
+    monkeypatch.setenv("ZADARMA_API_KEY", "zd-clave")
+    n.registrar_whatsapp(telefono="34600111222", sentido="entrante", autor="clienta", texto="Hola", id_externo="w9")
+    ok = {"event": "NOTIFY_END", "call_start": "2026-12-27 21:06:59", "pbx_call_id": "in_77", "caller_id": "34600111222",
+          "called_did": "34854943025", "duration": "27", "disposition": "answered", "internal": "100",
+          "is_recorded": "1", "call_id_with_rec": "1-123.45"}
+    assert _aviso_zadarma(c, ok).status_code == 200
+    peticiones = []
+
+    def zadarma(request: httpx.Request) -> httpx.Response:
+        peticiones.append((request.method, request.headers["Authorization"].split(":")[0]))
+        if request.method == "PUT":
+            return httpx.Response(200, json={"status": "success"})
+        return httpx.Response(200, json={"status": "success", "recognitionStatus": "recognized",
+                                         "phrases": [{"result": "quiero cita para cejas", "channel": 1},
+                                                     {"result": "el martes a las cinco", "channel": 2}]})
+
+    class Falso:
+        class messages:  # noqa: N801
+            @staticmethod
+            def create(**kw):
+                assert "quiero cita para cejas" in kw["messages"][0]["content"]
+                return type("R", (), {"content": [type("B", (), {"type": "text", "text": "Cita de cejas el martes a las 17:00."})()]})()
+
+    cliente = httpx.Client(transport=httpx.MockTransport(zadarma))
+    with n.sesiones() as s:
+        assert llamadas_ia.procesar(s, cliente, Falso()) == 0   # primera pasada: solo la pide
+        assert llamadas_ia.procesar(s, cliente, Falso()) == 1   # segunda: ya está transcrita
+        assert llamadas_ia.procesar(s, cliente, Falso()) == 0   # y no se repite
+        ll = s.query(Llamada).one()
+        assert ll.proceso == "listo" and "cejas" in ll.resumen and "Voz 2: el martes" in ll.transcripcion
+    assert peticiones == [("PUT", "zd-clave"), ("GET", "zd-clave")]
+    lista = c.get("/api/v1/bandeja", headers=ADMIN, params={"canal": "llamadas"}).json()["conversaciones"]
+    assert {v["canal"] for v in lista} == {"telefono", "whatsapp"}
+    wa = next(v["id"] for v in lista if v["canal"] == "whatsapp")
+    textos = [m["texto"] for m in c.get(f"/api/v1/conversaciones/{wa}/mensajes", headers=ADMIN).json()]
+    assert any(t.startswith("📞 Llamada entrante · 0:27") and "cejas" in t for t in textos)
+
+
+def test_firma_api_zadarma():
+    from app.nucleo.llamadas_ia import firmar
+    # Los parámetros se ordenan antes de firmar, así que el orden en que se pasen no cambia la firma
+    assert firmar("a", "/v1/x/", {"b": "2", "a": "1"}) == firmar("a", "/v1/x/", {"a": "1", "b": "2"})

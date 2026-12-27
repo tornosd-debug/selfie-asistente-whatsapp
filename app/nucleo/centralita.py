@@ -22,9 +22,11 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import PlainTextResponse
+from sqlalchemy import select
 
 from .api import nucleo_actual
 from .comunicacion import registrar_llamada
+from .modelos import Llamada
 from .nucleo import Nucleo
 
 log = logging.getLogger("selfie.nucleo.centralita")
@@ -58,6 +60,16 @@ async def aviso(request: Request, n: Nucleo = Depends(nucleo_actual)) -> dict:
     if evento == "NOTIFY_END":
         firmado = datos.get("caller_id", "") + datos.get("called_did", "") + datos.get("call_start", "")
         telefono, sentido = datos.get("caller_id", ""), "entrante"
+    elif evento == "NOTIFY_RECORD":  # la grabación ya se puede descargar
+        firmado = datos.get("pbx_call_id", "") + datos.get("call_id_with_rec", "")
+        if not hmac.compare_digest(request.headers.get("Signature", ""), firma_zadarma(secreto, firmado)):
+            raise HTTPException(401, "Firma no válida")
+        with n.sesiones() as s:
+            llamada = s.scalar(select(Llamada).where(Llamada.id_externo == datos.get("pbx_call_id", "")))
+            if llamada is not None and datos.get("call_id_with_rec") and not llamada.grabacion_id:
+                llamada.grabacion_id = datos["call_id_with_rec"]
+                s.commit()
+        return {"ok": True}
     elif evento == "NOTIFY_OUT_END":
         firmado = datos.get("internal", "") + datos.get("destination", "") + datos.get("call_start", "")
         telefono, sentido = datos.get("destination", ""), "saliente"
@@ -71,8 +83,10 @@ async def aviso(request: Request, n: Nucleo = Depends(nucleo_actual)) -> dict:
         duracion = 0
     estado = "atendida" if datos.get("disposition") == "answered" else "perdida"
     with n.sesiones() as s:
-        registrar_llamada(s, telefono=telefono, sentido=sentido, estado=estado, duracion_seg=duracion,
-                          atendida_por=datos.get("internal", ""), inicio=_inicio(datos.get("call_start", "")),
-                          id_externo=datos.get("pbx_call_id") or None)
+        llamada = registrar_llamada(s, telefono=telefono, sentido=sentido, estado=estado, duracion_seg=duracion,
+                                    atendida_por=datos.get("internal", ""), inicio=_inicio(datos.get("call_start", "")),
+                                    id_externo=datos.get("pbx_call_id") or None)
+        if llamada is not None and datos.get("is_recorded") == "1":
+            llamada.grabacion_id = datos.get("call_id_with_rec", "")
         s.commit()
     return {"ok": True}
