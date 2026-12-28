@@ -73,6 +73,30 @@ def reenlazar_conversaciones(sesion: Session, clienta: Clienta) -> int:
     return n
 
 
+PRIORIDAD_CANAL = {"whatsapp": 0, "instagram": 1, "telefono": 2, "web": 3}
+
+
+def hermanas(sesion: Session, conv: Conversacion) -> list[Conversacion]:
+    """Todas las conversaciones de la misma persona (WhatsApp, Instagram, llamadas, web), la propia incluida.
+    Con ficha, son las de esa ficha; sin ficha, solo WhatsApp y llamadas del mismo número."""
+    if conv.clienta_id:
+        filas = list(sesion.scalars(select(Conversacion).where(Conversacion.clienta_id == conv.clienta_id)))
+    elif conv.canal in ("whatsapp", "telefono"):
+        filas = list(sesion.scalars(select(Conversacion).where(Conversacion.canal.in_(("whatsapp", "telefono")),
+                                                               Conversacion.contacto == conv.contacto,
+                                                               Conversacion.clienta_id.is_(None))))
+    else:
+        filas = []
+    if all(f.id != conv.id for f in filas):
+        filas.append(conv)
+    return filas
+
+
+def principal(grupo: list[Conversacion]) -> Conversacion:
+    """La conversación que da la cara al grupo: el canal en que se puede contestar, y dentro de él la más reciente."""
+    return min(grupo, key=lambda c: (PRIORIDAD_CANAL.get(c.canal, 9), -c.ultimo_mensaje_en.timestamp()))
+
+
 def confirmar_clienta(sesion: Session, conv: Conversacion, clienta: Clienta | None) -> None:
     conv.clienta_id = clienta.id if clienta else None
     conv.clienta_confirmada = clienta is not None

@@ -308,3 +308,6 @@ body.logo-oculto .logo-pie, body.logo-oculto .tp-gorro:has(> .logo-pie) { opacit
 .aviso-tareas { list-style: none; padding: 0; margin: 0 0 14px; }
 .aviso-tareas li { padding: 6px 0; }
 .mensaje .audio-llamada { display: block; width: 100%; max-width: 280px; margin-top: .4rem; }
+
+.responder-por { display: block; padding: .35rem 1rem 0; font-size: .8rem; color: var(--suave); }
+.mensaje .pie .canal { font-size: .65rem; }

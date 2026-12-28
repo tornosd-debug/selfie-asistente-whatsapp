@@ -254,6 +254,31 @@ def test_api_ficha_agenda_y_bandeja(cliente_api):
     assert c.get("/api/v1/bandeja", headers=h).json()["conversaciones"] == []
 
 
+def test_bandeja_une_whatsapp_llamadas_e_instagram_de_una_clienta(cliente_api):
+    _, n, c = cliente_api
+    h = {"Authorization": "Bearer t0k3n"}
+    n.sync.citas(HOY, HOY + timedelta(days=14))
+    n.registrar_whatsapp(telefono="34600111222", sentido="entrante", autor="clienta", texto="Hola por WA",
+                         id_externo="wamid.a")
+    with n.sesiones() as s:
+        registrar_llamada(s, telefono="34600111222", sentido="entrante", estado="perdida")
+        ig = registrar_mensaje(s, canal="instagram", contacto="ig:77", sentido="entrante", autor="clienta",
+                               texto="Hola por IG", id_externo="ig.1")
+        wa = s.scalar(select(Conversacion).where(Conversacion.canal == "whatsapp"))
+        conv_ig = s.get(Conversacion, ig.conversacion_id)
+        conv_ig.clienta_id = wa.clienta_id
+        s.commit()
+        ids_ig = conv_ig.id
+    lista = c.get("/api/v1/bandeja", headers=h).json()["conversaciones"]
+    assert len(lista) == 1 and lista[0]["canal"] == "whatsapp"
+    assert {x["canal"] for x in lista[0]["hermanas"]} == {"whatsapp", "telefono", "instagram"}
+    junto = c.get(f"/api/v1/conversaciones/{lista[0]['id']}/mensajes", params={"junto": True}, headers=h).json()
+    assert {m["texto"] for m in junto} >= {"Hola por WA", "Hola por IG"} and {m["canal"] for m in junto} >= {"whatsapp", "instagram"}
+    c.post(f"/api/v1/conversaciones/{lista[0]['id']}/leida", params={"cerrar": True}, headers=h)
+    assert c.get("/api/v1/bandeja", headers=h).json()["conversaciones"] == []
+    assert ids_ig
+
+
 def test_aviso_de_koibox_relee_la_cita(cliente_api):
     fk, n, c = cliente_api
     assert c.post("/api/v1/koibox/aviso/malo/cita", json={"id": 321}).status_code == 404
