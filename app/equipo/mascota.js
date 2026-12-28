@@ -10,7 +10,7 @@
   var DUR = { saludo: 5200, pensando: 5200, bailando: 6200, corriendo: 5000, andando: 5000, asomando: 6500, columpio: 6500 }; // ms de cada clip
   // Tamaño en píxeles de cada vídeo (ancho, alto) con la misma escala que las imágenes fijas (366x640)
   var CABEZA = { corriendo: [0.52, 0.04] }; // dónde está lo alto de la cabeza en el vídeo (fracción del ancho y alto), para colocar el adorno
-  var TAM = { saludo: [366, 640], pensando: [366, 640], bailando: [366, 640], corriendo: [306, 602], andando: [278, 600], asomando: [366, 640], columpio: [172, 624], "andando-feria": [352, 586], "andando-navidad": [304, 584], "andando-rocio": [346, 582], "andando-semana-santa": [304, 590], "andando-verano": [296, 564], "asomando-feria": [366, 640], "asomando-navidad": [366, 640], "asomando-rocio": [366, 640], "asomando-semana-santa": [366, 640], "asomando-verano": [366, 640], "corriendo-feria": [340, 554], "corriendo-navidad": [298, 598], "corriendo-rocio": [354, 596], "corriendo-semana-santa": [280, 568], "corriendo-verano": [292, 560] };
+  var TAM = { saludo: [366, 640], pensando: [366, 640], bailando: [366, 640], corriendo: [306, 602], andando: [278, 600], asomando: [366, 640], columpio: [172, 624], "andando-feria": [352, 586], "andando-navidad": [304, 584], "andando-rocio": [346, 582], "andando-semana-santa": [304, 590], "andando-verano": [296, 564], "asomando-feria": [366, 640], "asomando-navidad": [366, 640], "asomando-rocio": [366, 640], "asomando-semana-santa": [366, 640], "asomando-verano": [366, 640], "corriendo-feria": [340, 554], "corriendo-navidad": [298, 598], "corriendo-rocio": [354, 596], "corriendo-semana-santa": [280, 568], "corriendo-verano": [292, 560], "saludo-rocio": [366, 640], "pensando-rocio": [366, 640], "bailando-rocio": [366, 640], "reposo-rocio": [366, 640], "saludo-feria": [366, 640], "pensando-feria": [366, 640], "bailando-feria": [366, 640], "reposo-feria": [366, 640], "saludo-semana-santa": [366, 640], "pensando-semana-santa": [366, 640], "bailando-semana-santa": [366, 640], "reposo-semana-santa": [366, 640], "saludo-navidad": [366, 640], "pensando-navidad": [366, 640], "bailando-navidad": [366, 640], "reposo-navidad": [366, 640], "saludo-verano": [366, 640], "pensando-verano": [366, 640], "bailando-verano": [366, 640], "reposo-verano": [366, 640], "columpio-rocio": [244, 640], "columpio-feria": [290, 640], "columpio-semana-santa": [282, 640], "columpio-navidad": [278, 640], "columpio-verano": [334, 640] };
   var SAFARI = /iPad|iPhone|iPod/.test(navigator.userAgent) || /^((?!chrome|android|crios|fxios|edg).)*safari/i.test(navigator.userAgent);
   var AHORRO = !!(navigator.connection && navigator.connection.saveData);
   var reducir = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -19,7 +19,7 @@
 
   var GORRO = "url(\"data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 32"><path d="M6 27C8 12 17 4 30 3c-5 4-6 9-5 14l8 10z" fill="#d8232a"/><rect x="3" y="24" width="32" height="8" rx="4" fill="#fff"/><circle cx="31" cy="4" r="4" fill="#fff"/></svg>') + "\")";
   // Traje de la mascota según la temporada (clips «andando-rocio», «corriendo-feria», «asomando-verano»…); el resto del año y los demás movimientos usan la ropa normal
-  var TRAJES = { "rocio": "rocio", "feria": "feria", "semana-santa": "semana-santa", "navidad": "navidad", "verano": "verano" }, CON_TRAJE = { andando: 1, corriendo: 1, asomando: 1 };
+  var TRAJES = { "rocio": "rocio", "feria": "feria", "semana-santa": "semana-santa", "navidad": "navidad", "verano": "verano" }, CON_TRAJE = { andando: 1, corriendo: 1, asomando: 1, saludo: 1, pensando: 1, bailando: 1, columpio: 1, reposo: 1 };
   function nombre(n) { var T = window.OliviaTemporadas && OliviaTemporadas.tema && OliviaTemporadas.tema(), t = T && TRAJES[T.id]; return (t && CON_TRAJE[n] && TAM[n + "-" + t]) ? n + "-" + t : n; }
   var ADORNO = { "navidad": "gorro", "san-valentin": "💖", "semana-santa": "🌸", "feria": "🌺", "rocio": "🌼", "verano": "👒",
     "rebajas-verano": "🏷️", "rebajas-invierno": "🏷️", "otono": "🍂", "blackfriday": "🏷️", "primavera": "🌸" };
@@ -70,7 +70,7 @@
     var fx = null, col = null, tAsoma = null, tClip = null, tCol = null, jugando = false, tJuego = null, tPaseo = null, tVer = null, ultima = Date.now(), home = null, tHabla = null, dicho = null;
 
     function pose(n) {
-      if (n === "asomando") n = nombre("asomando"); // la de asomada lleva el traje de temporada
+      n = nombre(n); // las poses fijas (reposo, saludo, pensando, asomando) llevan el traje de temporada
       var antes = img.getAttribute("data-pose");
       if (antes === n) return;
       img.setAttribute("data-pose", n);
@@ -80,7 +80,7 @@
     function adorno() {
       var T = window.OliviaTemporadas && OliviaTemporadas.tema && OliviaTemporadas.tema();
       var a = T && ADORNO[T.id];
-      if (o.modo === "app" && !jugando && REPOSO) pose(REPOSO); // al cambiar de temporada, cambia el traje de la pose de espera
+      if (!jugando && REPOSO) pose(REPOSO); // al cambiar de temporada, cambia el traje de la pose de espera
       ad.hidden = true; // sin adorno en la cabeza (david: no queda bien); la temporada se nota en el fondo y en las chispas
       return T;
     }
@@ -144,10 +144,10 @@
       if (reducir || AHORRO || col) return 0;
       var h = Math.round(Math.min(innerHeight * 0.62, 480));
       col = el("div", "ms-col"); col.setAttribute("aria-hidden", "true"); col.style.height = h + "px";
-      col.style.left = Math.round(rnd(4, Math.max(5, innerWidth - h * 0.2756 - 4))) + "px";
+      var nc = nombre("columpio"), ta = (TAM[nc] || [172, 624]), asp = ta[0] / ta[1]; col.style.left = Math.round(rnd(4, Math.max(5, innerWidth - h * asp - 4))) + "px";
       var v = el(SAFARI ? "img" : "video");
-      if (SAFARI) v.src = RUTA + "columpio.anim.webp?" + Date.now();
-      else { v.src = RUTA + "columpio.webm"; v.muted = true; v.loop = true; v.setAttribute("playsinline", ""); v.autoplay = true; }
+      if (SAFARI) v.src = RUTA + nc + ".anim.webp?" + Date.now();
+      else { v.src = RUTA + nc + ".webm"; v.muted = true; v.loop = true; v.setAttribute("playsinline", ""); v.autoplay = true; }
       col.appendChild(v); document.body.appendChild(col);
       void col.offsetWidth; col.classList.add("ms-col-in");
       if (!SAFARI) { var pr = v.play(); if (pr && pr.catch) pr.catch(function () {}); }
