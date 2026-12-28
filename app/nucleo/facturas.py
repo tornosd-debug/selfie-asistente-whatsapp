@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .api import Quien, sesion, solo_admin, permiso
 from .beneficio import CATEGORIAS
+from .fichas_producto import poner_ficha
 from .buscador import cliente_claude
 from . import proveedores as prov
 from zoneinfo import ZoneInfo
@@ -544,6 +545,7 @@ def confirmar(factura_id: int, d: Confirmar, q: Quien = Depends(permiso("documen
             p = Producto(nombre=l.descripcion[:200] or "Producto sin nombre", referencia=l.referencia, proveedor=f.proveedor[:160],
                          precio=l.precio_venta if l.aplicar_precio and l.precio_venta is not None else Decimal(0),
                          precio_coste=l.coste_unitario, iva=l.iva, existencias=0)
+            poner_ficha(p)
             s.add(p)
             s.flush()
             resumen["creados"] += 1

@@ -937,6 +937,12 @@ class Producto(Base):
     # envases abiertos van en unidades_sueltas, de donde se va restando al gastarlas
     unidades_por_envase: Mapped[int | None] = mapped_column(Integer)
     unidades_sueltas: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Ficha de venta para el equipo: marca, para qué sirve y argumentos (uno por línea). `ficha_revisar` = texto sin
+    # confirmar en fuentes fiables, que alguien debe revisar antes de fiarse
+    ficha_marca: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    para_que: Mapped[str] = mapped_column(Text, default="", server_default="")
+    argumentos: Mapped[str] = mapped_column(Text, default="", server_default="")
+    ficha_revisar: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # Editado o con stock movido en OlivIA (p. ej. por una factura): manda OlivIA y la copia de Koibox no lo pisa
     gestion_local: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # Coste estimado (no real) por envase: solo se usa mientras no haya coste de Koibox, propio o de facturas.

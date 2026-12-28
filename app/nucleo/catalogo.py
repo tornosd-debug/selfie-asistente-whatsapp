@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, object_session, selectinload
 
+from .fichas_producto import poner_ficha
 from .api import Quien, quien, sesion, solo_admin, permiso
 from .escandallos import coste_de, coste_linea, mapa_costes
 from .modelos import (Categoria, EscandalloServicio, FaseServicio, MovimientoStock, Producto, Profesional, Recurso,
@@ -301,6 +302,8 @@ def _producto(p: Producto, costes: dict | None = None) -> dict:
             "uso_interno": p.uso_interno, "existencias": p.existencias, "stock_minimo": p.stock_minimo,
             "bajo_minimo": bajo, "unidades_por_envase": p.unidades_por_envase,
             "unidades_sueltas": p.unidades_sueltas or 0, "unidades_sugeridas": sugerir_unidades(p.nombre),
+            "ficha_marca": p.ficha_marca or "", "para_que": p.para_que or "", "argumentos": p.argumentos or "",
+            "ficha_revisar": bool(p.ficha_revisar),
             "unidades_totales": (p.existencias or 0) * p.unidades_por_envase + (p.unidades_sueltas or 0)
             if p.unidades_por_envase else None}
 
@@ -335,8 +338,16 @@ class DatosProducto(BaseModel):
     stock_minimo: int | None = Field(default=None, ge=0, le=100000)
     # Unidades que trae cada envase; vacío = se cuenta por envases enteros
     unidades_por_envase: int | None = Field(default=None, ge=2, le=1000)
+    # Ficha de venta (para qué sirve y argumentos, uno por línea)
+    ficha_marca: str | None = Field(default=None, max_length=80)
+    para_que: str | None = Field(default=None, max_length=1500)
+    argumentos: str | None = Field(default=None, max_length=3000)
+    ficha_revisar: bool | None = None
     # Corregir la estimación de coste de OlivIA (vacío la quita); no sustituye a un coste real
     coste_estimado: Decimal | None = Field(default=None, ge=0, le=100000)
+
+
+CAMPOS_FICHA = {"ficha_marca", "para_que", "argumentos", "ficha_revisar"}
 
 
 def _aplicar(p: Producto, d: DatosProducto) -> None:
@@ -364,10 +375,18 @@ def cambiar_producto(producto_id: int, d: DatosProducto, _: Quien = Depends(perm
     if p is None:
         raise HTTPException(404, "No existe")
     _aplicar(p, d)
-    if d.model_dump(exclude_unset=True).keys() - {"coste_estimado"}:
-        p.gestion_local = True  # desde ahora la copia de Koibox no pisa sus datos
+    if set(d.model_dump(exclude_unset=True)) - CAMPOS_FICHA - {"coste_estimado"}:
+        p.gestion_local = True  # desde ahora la copia de Koibox no pisa sus datos (la ficha de venta no cuenta)
     s.commit()
     return _producto(p)
+
+
+@router.post("/productos/fichas/rellenar")
+def rellenar_fichas(_: Quien = Depends(permiso("catalogo_editar")), s: Session = Depends(sesion)) -> dict:
+    """Escribe la ficha de venta de los productos que aún no la tienen (por marca y línea). Nunca pisa una ya escrita."""
+    n = sum(poner_ficha(p) for p in s.scalars(select(Producto)))
+    s.commit()
+    return {"rellenadas": n}
 
 
 class DatosMovimiento(BaseModel):
