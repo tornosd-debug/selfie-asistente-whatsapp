@@ -784,74 +784,126 @@ function mkLeerFoto(archivo) {
   });
 }
 
+const MKE_ELEM = [["logo", "Logo"], ["gancho", "Titular"], ["subtitulo", "Subtítulo"], ["oferta", "Oferta"], ["pie", "Web y teléfono"]];
+
 async function mkEstados(caja) {
-  let fotos;
-  try { fotos = await api("/marketing/estados/fotos"); } catch (err) { return error(caja, err); }
-  mke.foto_b64 = null;
+  let fotos, logos;
+  try { [fotos, logos] = await Promise.all([api("/marketing/estados/fotos"), api("/marketing/estados/logos")]); } catch (err) { return error(caja, err); }
+  mke.foto_b64 = null; mke.pos = {}; mke.cajas = null;
   caja.innerHTML = `<div class="tarjeta"><p class="nota">WhatsApp no permite publicar estados desde programas: OlivIA te prepara la imagen o el vídeo
-    y lo compartes desde tu móvil (📲 Compartir → WhatsApp → Mi estado). En el ordenador, descárgalo y súbelo desde WhatsApp.</p>
+    y lo compartes desde tu móvil (📲 Compartir → WhatsApp → Mi estado). En el ordenador, descárgalo y súbelo desde WhatsApp.
+    <b>Arrastra</b> cualquier elemento sobre la imagen para moverlo.</p>
     <div class="mkc-cols">
       <form id="mke-form" class="mk-form mkc-form">
         <label class="mk-ancho">Idea para la IA (opcional) <input id="mke-idea" maxlength="400" placeholder="p. ej. última semana de láser con huecos"></label>
-        <label class="mk-ancho">Titular <input name="gancho" maxlength="160" required placeholder="p. ej. Hoy hay huecos de última hora"></label>
+        <label class="mk-ancho">Titular <input name="gancho" maxlength="160" placeholder="p. ej. Hoy hay huecos de última hora"></label>
         <label class="mk-ancho">Subtítulo <input name="subtitulo" maxlength="200"></label>
         <label class="mk-ancho">Oferta (la decides tú) <input name="oferta" maxlength="120" placeholder="p. ej. 2.ª sesión −20 %"></label>
         <label class="mk-ancho">Texto del estado (pie, para copiar) <textarea name="texto" rows="3" maxlength="600"></textarea></label>
+        <div class="mk-ancho mkc-botones"><b>Mostrar:</b>${MKE_ELEM.map(([k, n]) => `<label><input type="checkbox" data-el="${k}" checked> ${n}</label>`).join(" ")}</div>
+        <label>Logo <select name="logo">${logos.map((l) => `<option value="${l.clave}">${esc(l.nombre)}</option>`).join("")}</select></label>
+        <label>Tamaño del logo <input type="range" name="escala_logo" min="0.4" max="2" step="0.1" value="1"></label>
+        <label>Tamaño del texto <input type="range" name="escala_texto" min="0.5" max="1.6" step="0.1" value="1"></label>
         <label class="mk-ancho">Mi foto <input type="file" id="mke-archivo" accept="image/*"></label>
         <label>Foto del centro <select name="foto">${fotos.map((f) => `<option value="${f.clave}">${esc(f.nombre)}</option>`).join("")}</select></label>
         <div class="mk-ancho mkc-botones"><button type="submit">Ver estado</button>
           <button type="button" class="secundario" id="mke-ia" title="Cuesta unos céntimos">✨ Crear textos con IA</button>
           <button type="button" class="secundario" id="mke-canva" title="Abre Canva con la plantilla de story y copia el texto">🎨 Hacer en Canva (estado)</button>
-          <button type="button" class="secundario" id="mke-video">🎬 Hacer vídeo animado</button><span class="error" id="mke-err"></span></div>
+          <button type="button" class="secundario" id="mke-reset">↺ Recolocar todo</button>
+          <button type="button" class="secundario" id="mke-video" title="El vídeo usa la colocación automática">🎬 Hacer vídeo animado</button>
+          <span class="error" id="mke-err"></span></div>
       </form>
-      <div class="mkc-vista"><div id="mke-img" class="mkc-img nota">Rellena el titular y pulsa «Ver estado».</div>
+      <div class="mkc-vista"><div id="mke-img" class="mkc-img nota">Pulsa «Ver estado».</div>
         <div id="mke-acc" class="mkc-botones"></div></div></div></div>`;
-  const form = $("#mke-form", caja);
-  const datos = () => { const { texto, ...resto } = Object.fromEntries(new FormData(form)); return { ...resto, foto_b64: mke.foto_b64 }; };
-  $("#mke-ia", caja).addEventListener("click", async (e) => {
-    e.target.disabled = true; $("#mke-err", caja).textContent = "Escribiendo…";
-    try {
-      const r = await api("/marketing/estados/redactar", { method: "POST", body: JSON.stringify({ idea: $("#mke-idea", caja).value }) });
-      form.gancho.value = r.gancho; form.subtitulo.value = r.subtitulo; form.texto.value = r.texto;
-      $("#mke-err", caja).textContent = "";
-      ejecutar(form.querySelector("[type=submit]"), "/marketing/estados/imagen", "image/jpeg", "estado.jpg");
-    } catch (err) { $("#mke-err", caja).textContent = err.message; }
-    e.target.disabled = false;
-  });
-  $("#mke-canva", caja).addEventListener("click", () => {
-    const d = datos(), t = [d.gancho, d.subtitulo, d.oferta, form.texto.value].filter(Boolean).join("\n");
-    if (t) navigator.clipboard?.writeText(t).catch(() => {});
-    $("#mke-err", caja).textContent = t ? "Texto copiado: pégalo en Canva." : "";
-    window.open("https://www.canva.com/design?create=true&template=EAHeTzNLyZY", "_blank", "noopener");
-  });
+  const form = $("#mke-form", caja), err = (t) => { $("#mke-err", caja).textContent = t; };
+  const datos = () => {
+    const f = Object.fromEntries(new FormData(form));
+    const elementos = {};
+    $$("[data-el]", form).forEach((c) => { elementos[c.dataset.el] = { oculto: !c.checked, ...(mke.pos[c.dataset.el] || {}) }; });
+    return { gancho: f.gancho, subtitulo: f.subtitulo, oferta: f.oferta, foto: f.foto, logo: f.logo, escala_logo: Number(f.escala_logo),
+      escala_texto: Number(f.escala_texto), elementos, foto_b64: mke.foto_b64 };
+  };
   const pedir = async (ruta) => {
     const r = await fetch(API + ruta, { method: "POST", headers: { Authorization: `Bearer ${localStorage.getItem("pase")}`, "Content-Type": "application/json" }, body: JSON.stringify(datos()) });
     if (!r.ok) { let m = `Error ${r.status}`; try { const j = await r.json(); m = typeof j.detail === "string" ? j.detail : m; } catch {} throw new Error(m); }
-    return r.blob();
+    return r;
   };
-  const mostrar = (blob, tipo, nombre) => {
-    if (mke.url) URL.revokeObjectURL(mke.url);
-    mke.url = URL.createObjectURL(blob);
-    $("#mke-img", caja).classList.remove("nota");
-    $("#mke-img", caja).innerHTML = tipo === "video/mp4" ? `<video src="${mke.url}" controls playsinline autoplay muted loop></video>` : `<img src="${mke.url}" alt="Estado">`;
+  const acciones = (blob, tipo, nombre) => {
     const f = new File([blob], nombre, { type: tipo });
     $("#mke-acc", caja).innerHTML = `<a class="boton" href="${mke.url}" download="${nombre}">⬇ Descargar</a>
       ${navigator.canShare?.({ files: [f] }) ? `<button id="mke-compartir" class="secundario">📲 Compartir (WhatsApp → Mi estado)</button>` : ""}`;
     $("#mke-compartir")?.addEventListener("click", () => navigator.share({ files: [f] }).catch(() => {}));
   };
-  const ejecutar = async (boton, ruta, tipo, nombre) => {
-    $("#mke-err", caja).textContent = ""; boton.disabled = true;
-    try { mostrar(await pedir(ruta), tipo, nombre); } catch (err) { $("#mke-err", caja).textContent = err.message; }
-    boton.disabled = false;
+  const nuevaUrl = (blob) => { if (mke.url) URL.revokeObjectURL(mke.url); mke.url = URL.createObjectURL(blob); };
+  const pintarCapas = () => {
+    const cont = $("#mke-lienzo", caja), img = cont && $("img", cont);
+    if (!img || !mke.cajas) return;
+    for (const [k, [x, y, w, h]] of Object.entries(mke.cajas)) {
+      const d = document.createElement("div");
+      d.className = "mke-caja"; d.title = "Arrastra para mover";
+      Object.assign(d.style, { position: "absolute", left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%`,
+        outline: "1px dashed rgba(255,255,255,.7)", cursor: "move", touchAction: "none" });
+      d.addEventListener("pointerdown", (e) => {
+        e.preventDefault(); d.setPointerCapture(e.pointerId);
+        const r = img.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY;
+        const mover = (ev) => { d.style.left = `${(x + (ev.clientX - x0) / r.width) * 100}%`; d.style.top = `${(y + (ev.clientY - y0) / r.height) * 100}%`; };
+        const soltar = (ev) => {
+          d.removeEventListener("pointermove", mover); d.removeEventListener("pointerup", soltar);
+          if (Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 4) return;
+          mke.pos[k] = { x: Math.round((x + (ev.clientX - x0) / r.width) * 1000) / 1000, y: Math.round((y + (ev.clientY - y0) / r.height) * 1000) / 1000 };
+          ver();
+        };
+        d.addEventListener("pointermove", mover); d.addEventListener("pointerup", soltar);
+      });
+      cont.appendChild(d);
+    }
+  };
+  const ver = async () => {
+    err(""); const b = form.querySelector("[type=submit]"); b.disabled = true;
+    try {
+      const r = await pedir("/marketing/estados/imagen");
+      mke.cajas = JSON.parse(r.headers.get("X-Cajas") || "{}");
+      const blob = await r.blob();
+      nuevaUrl(blob);
+      const c = $("#mke-img", caja); c.classList.remove("nota");
+      c.innerHTML = `<div id="mke-lienzo" style="position:relative;display:inline-block;max-width:100%"><img src="${mke.url}" alt="Estado" style="display:block;max-width:100%;max-height:70vh"></div>`;
+      const img = $("#mke-lienzo img", caja);
+      if (img.complete) pintarCapas(); else img.addEventListener("load", pintarCapas);
+      acciones(blob, "image/jpeg", "estado.jpg");
+    } catch (e) { err(e.message); }
+    b.disabled = false;
   };
   $("#mke-archivo", caja).addEventListener("change", async (e) => {
-    try { mke.foto_b64 = e.target.files[0] ? await mkLeerFoto(e.target.files[0]) : null; } catch (err) { $("#mke-err", caja).textContent = err.message; }
+    try { mke.foto_b64 = e.target.files[0] ? await mkLeerFoto(e.target.files[0]) : null; } catch (x) { err(x.message); }
   });
-  form.addEventListener("submit", (e) => { e.preventDefault(); ejecutar(form.querySelector("[type=submit]"), "/marketing/estados/imagen", "image/jpeg", "estado.jpg"); });
-  $("#mke-video", caja).addEventListener("click", (e) => {
-    if (!form.reportValidity()) return;
-    $("#mke-err", caja).textContent = "Creando el vídeo (unos segundos)…";
-    ejecutar(e.target, "/marketing/estados/video", "video/mp4", "estado.mp4");
+  form.addEventListener("submit", (e) => { e.preventDefault(); ver(); });
+  form.addEventListener("change", (e) => { if (e.target.matches("[data-el], [name=logo], [name=escala_logo], [name=escala_texto], [name=foto]") && mke.cajas) ver(); });
+  $("#mke-reset", caja).addEventListener("click", () => { mke.pos = {}; ver(); });
+  $("#mke-ia", caja).addEventListener("click", async (e) => {
+    e.target.disabled = true; err("Escribiendo…");
+    try {
+      const r = await api("/marketing/estados/redactar", { method: "POST", body: JSON.stringify({ idea: $("#mke-idea", caja).value }) });
+      form.gancho.value = r.gancho; form.subtitulo.value = r.subtitulo; form.texto.value = r.texto;
+      await ver();
+    } catch (x) { err(x.message); }
+    e.target.disabled = false;
+  });
+  $("#mke-canva", caja).addEventListener("click", () => {
+    const d = datos(), t = [d.gancho, d.subtitulo, d.oferta, form.texto.value].filter(Boolean).join("\n");
+    if (t) navigator.clipboard?.writeText(t).catch(() => {});
+    err(t ? "Texto copiado: pégalo en Canva." : "");
+    window.open("https://www.canva.com/design?create=true&template=EAHeTzNLyZY", "_blank", "noopener");
+  });
+  $("#mke-video", caja).addEventListener("click", async (e) => {
+    e.target.disabled = true; err("Creando el vídeo (unos segundos)…");
+    try {
+      const blob = await (await pedir("/marketing/estados/video")).blob();
+      nuevaUrl(blob);
+      $("#mke-img", caja).classList.remove("nota");
+      $("#mke-img", caja).innerHTML = `<video src="${mke.url}" controls playsinline autoplay muted loop></video>`;
+      acciones(blob, "video/mp4", "estado.mp4"); err("");
+    } catch (x) { err(x.message); }
+    e.target.disabled = false;
   });
 }
 
