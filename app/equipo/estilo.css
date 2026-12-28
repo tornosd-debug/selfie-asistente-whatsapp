@@ -104,6 +104,9 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 .mensaje .texto { white-space: pre-wrap; }
 .mensaje.saliente { align-self: flex-end; background: #eaf3ee; border-color: #d3e6da; }
 .mensaje.saliente.asistente { background: #eef0fa; border-color: #d9ddf2; }
+.mensaje .tick { letter-spacing: -.15em; margin-left: .15em; font-weight: 700; }
+.mensaje .tick.leido { color: #1d9bf0; }
+.mensaje .tick.fallido { color: #c0392b; letter-spacing: 0; }
 .mensaje .pie { display: block; font-size: .72rem; color: var(--suave); margin-top: .2rem; }
 .dia-separador { align-self: center; font-size: .75rem; color: var(--suave); margin: .5rem 0; }
 .responder { display: flex; gap: .5rem; padding: .6rem; border-top: 1px solid var(--linea); background: var(--papel); }

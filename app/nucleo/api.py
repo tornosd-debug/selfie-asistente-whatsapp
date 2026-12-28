@@ -132,7 +132,7 @@ def _clienta(c: Clienta) -> dict:
 
 def _mensaje(m: Mensaje) -> dict:
     return {"id": m.id, "sentido": m.sentido, "autor": m.autor, "usuaria": m.usuaria, "texto": m.texto,
-            "creado": m.creado.isoformat()}
+            "creado": m.creado.isoformat(), "estado": m.estado or ""}
 
 
 def _tarea(t: Tarea) -> dict:

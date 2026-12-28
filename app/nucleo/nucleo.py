@@ -116,6 +116,28 @@ class Nucleo:
         except Exception:  # noqa: BLE001
             log.exception("No se pudo guardar el mensaje de %s en el núcleo", canal)
 
+    _ORDEN_ESTADO = {"": 0, "enviado": 1, "entregado": 2, "leido": 3}
+
+    def actualizar_estado_mensaje(self, id_externo: str, estado: str) -> None:
+        """Estado de entrega que avisa WhatsApp (sent/delivered/read/failed). Nunca baja de estado
+        (los avisos pueden llegar desordenados). Nunca rompe el flujo."""
+        nuevo = {"sent": "enviado", "delivered": "entregado", "read": "leido", "failed": "fallido"}.get(estado)
+        if not nuevo or not id_externo:
+            return
+        try:
+            with self.sesiones() as sesion:
+                m = sesion.scalar(select(Mensaje).where(Mensaje.id_externo == id_externo))
+                if m is None or m.sentido != "saliente":
+                    return
+                if nuevo == "fallido":
+                    if m.estado in ("", "enviado"):
+                        m.estado = nuevo
+                elif self._ORDEN_ESTADO.get(nuevo, 0) > self._ORDEN_ESTADO.get(m.estado, 0) or m.estado == "fallido":
+                    m.estado = nuevo
+                sesion.commit()
+        except Exception:  # noqa: BLE001
+            log.exception("No se pudo guardar el estado del mensaje")
+
     def mensaje_guardado(self, id_externo: str) -> bool:
         """¿Está ya en la bandeja este mensaje? (Instagram devuelve como «eco» también los que manda OlivIA.)"""
         try:
