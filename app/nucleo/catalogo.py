@@ -17,10 +17,11 @@ import re
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, object_session, selectinload
 
 from .fichas_producto import poner_ficha
 from .api import Quien, quien, sesion, solo_admin, permiso
+from .escandallos import coste_de, coste_linea, mapa_costes
 from .modelos import (Categoria, EscandalloServicio, FaseServicio, MovimientoStock, Producto, Profesional, Recurso,
                       Servicio)
 
@@ -34,15 +35,19 @@ def _num(v) -> float | None:
 
 # --- Servicios ---------------------------------------------------------------
 
-def _coste(s: Servicio) -> float | None:
-    """Coste del escandallo: cantidad × precio de coste de cada producto (None si no hay escandallo)."""
+def _coste(s: Servicio, costes: dict) -> tuple[float | None, bool]:
+    """Coste del escandallo (cantidad × coste efectivo de cada producto: ficha, facturas o estimación) y si alguna
+    parte es estimada. None si no hay escandallo."""
     if not s.escandallo:
-        return None
-    return round(sum(float(e.cantidad or 0) * float(e.producto.precio_coste or 0) for e in s.escandallo), 2)
+        return None, False
+    lineas = [(e, *coste_linea(e, costes)) for e in s.escandallo]
+    return round(sum(c for _, c, _ in lineas), 2), any(e.estimado or o in ("estimado", "") for e, _, o in lineas)
 
 
-def _servicio(s: Servicio) -> dict:
-    coste = _coste(s)
+def _servicio(s: Servicio, costes: dict | None = None) -> dict:
+    if costes is None:
+        costes = mapa_costes(object_session(s))
+    coste, estimado = _coste(s, costes)
     precio = float(s.precio or 0)
     return {"id": s.id, "koibox_id": s.koibox_id, "nombre": s.nombre, "detalle": s.detalle,
             "categoria": s.categoria.nombre if s.categoria else "Sin categoría",
@@ -54,12 +59,14 @@ def _servicio(s: Servicio) -> dict:
             "profesional_ids": sorted(p.id for p in s.profesionales if p.activa),
             "recursos": sorted(r.nombre for r in s.recursos),
             "con_fases": any(f.tipo == "espera" for f in s.fases),
-            "coste": coste, "margen_pct": round((precio - coste) / precio * 100, 1) if coste is not None and precio else None}
+            "coste": coste, "coste_estimado": estimado, "margen_pct": round((precio - coste) / precio * 100, 1) if coste is not None and precio else None}
 
 
-def _ficha(s: Servicio) -> dict:
+def _ficha(s: Servicio, costes: dict | None = None) -> dict:
     """Todo lo editable de un servicio: fases (trabajo y espera), texto de la web y escandallo."""
-    d = _servicio(s)
+    if costes is None:
+        costes = mapa_costes(object_session(s))
+    d = _servicio(s, costes)
     d.update({
         "texto_web": s.texto_web, "de_koibox": s.koibox_id is not None or s.combinado_koibox_id is not None,
         "gestion_local": s.gestion_local,
@@ -69,8 +76,9 @@ def _ficha(s: Servicio) -> dict:
                  or [{"tipo": "trabajo", "nombre": s.nombre, "duracion_min": s.duracion_min or 30}],
         "minutos_trabajo": sum(f.duracion_min for f in s.fases if f.tipo == "trabajo") if s.fases else s.duracion_min,
         "escandallo": [{"producto_id": e.producto_id, "producto": e.producto.nombre, "cantidad": float(e.cantidad),
-                        "precio_coste": _num(e.producto.precio_coste),
-                        "coste": round(float(e.cantidad) * float(e.producto.precio_coste or 0), 2)}
+                        "precio_coste": costes.get(e.producto_id, (None, ""))[0], "estimado": e.estimado,
+                        "origen_coste": costes.get(e.producto_id, (None, ""))[1],
+                        "coste": coste_linea(e, costes)[0]}
                        for e in s.escandallo]})
     return d
 
@@ -86,8 +94,9 @@ def servicios(activos: bool = True, s: Session = Depends(sesion)) -> dict:
     if activos:
         q = q.where(Servicio.activo.is_(True))
     por_categoria: dict[str, list[dict]] = {}
+    costes = mapa_costes(s)
     for x in s.scalars(q):
-        d = _servicio(x)
+        d = _servicio(x, costes)
         por_categoria.setdefault(d["categoria"], []).append(d)
     return {"categorias": [{"nombre": k, "id": v[0]["categoria_id"], "color": v[0]["color"], "servicios": v}
                            for k, v in sorted(por_categoria.items())]}
@@ -110,6 +119,8 @@ class DatosFase(BaseModel):
 class DatosEscandallo(BaseModel):
     producto_id: int
     cantidad: float = Field(gt=0, le=100000)
+    # La línea sigue siendo una estimación de OlivIA; al revisarla o cambiarla se manda false
+    estimado: bool = False
 
 
 class DatosServicio(BaseModel):
@@ -162,7 +173,7 @@ def _aplicar_servicio(s: Session, x: Servicio, d: DatosServicio) -> None:
         existen = set(s.scalars(select(Producto.id).where(Producto.id.in_(ids))))
         if existen != set(ids):
             raise HTTPException(400, "Hay un producto que no existe")
-        x.escandallo = [EscandalloServicio(producto_id=e.producto_id, cantidad=Decimal(str(e.cantidad)))
+        x.escandallo = [EscandalloServicio(producto_id=e.producto_id, cantidad=Decimal(str(e.cantidad)), estimado=e.estimado)
                         for e in d.escandallo]
 
 
@@ -277,15 +288,17 @@ def sugerir_unidades(nombre: str) -> int | None:
     return n if 2 <= n <= 500 else None
 
 
-def _producto(p: Producto) -> dict:
+def _producto(p: Producto, costes: dict | None = None) -> dict:
     bajo = p.existencias is not None and p.stock_minimo is not None and p.existencias <= p.stock_minimo
+    coste, origen = (costes or {}).get(p.id) or coste_de(p, {})
     margen = None
-    if p.precio_coste is not None and p.precio:
-        margen = round(float((p.precio - p.precio_coste) / p.precio * 100), 1)
+    if coste is not None and p.precio:
+        margen = round((float(p.precio) - coste) / float(p.precio) * 100, 1)
     return {"id": p.id, "koibox_id": p.koibox_id, "de_koibox": p.koibox_id is not None, "gestion_local": p.gestion_local, "nombre": p.nombre,
             "referencia": p.referencia, "codigo_barras": p.codigo_barras, "categoria": p.categoria,
             "proveedor": p.proveedor, "detalle": p.detalle, "precio": float(p.precio or 0),
-            "precio_coste": _num(p.precio_coste), "iva": _num(p.iva), "margen_pct": margen, "activo": p.activo,
+            "precio_coste": _num(p.precio_coste), "coste": coste, "coste_origen": origen, "coste_estimado": _num(p.coste_estimado),
+            "iva": _num(p.iva), "margen_pct": margen, "activo": p.activo,
             "uso_interno": p.uso_interno, "existencias": p.existencias, "stock_minimo": p.stock_minimo,
             "bajo_minimo": bajo, "unidades_por_envase": p.unidades_por_envase,
             "unidades_sueltas": p.unidades_sueltas or 0, "unidades_sugeridas": sugerir_unidades(p.nombre),
@@ -305,7 +318,8 @@ def productos(buscar: str = "", bajo_minimo: bool = False, activos: bool = True,
         t = f"%{buscar.strip()}%"
         q = q.where(or_(Producto.nombre.ilike(t), Producto.referencia.ilike(t), Producto.codigo_barras == buscar.strip(),
                         Producto.proveedor.ilike(t), Producto.categoria.ilike(t)))
-    lista = [_producto(p) for p in s.scalars(q)]
+    costes = mapa_costes(s)
+    lista = [_producto(p, costes) for p in s.scalars(q)]
     return [p for p in lista if p["bajo_minimo"]] if bajo_minimo else lista
 
 
@@ -329,6 +343,8 @@ class DatosProducto(BaseModel):
     para_que: str | None = Field(default=None, max_length=1500)
     argumentos: str | None = Field(default=None, max_length=3000)
     ficha_revisar: bool | None = None
+    # Corregir la estimación de coste de OlivIA (vacío la quita); no sustituye a un coste real
+    coste_estimado: Decimal | None = Field(default=None, ge=0, le=100000)
 
 
 CAMPOS_FICHA = {"ficha_marca", "para_que", "argumentos", "ficha_revisar"}
@@ -359,7 +375,7 @@ def cambiar_producto(producto_id: int, d: DatosProducto, _: Quien = Depends(perm
     if p is None:
         raise HTTPException(404, "No existe")
     _aplicar(p, d)
-    if set(d.model_dump(exclude_unset=True)) - CAMPOS_FICHA:
+    if set(d.model_dump(exclude_unset=True)) - CAMPOS_FICHA - {"coste_estimado"}:
         p.gestion_local = True  # desde ahora la copia de Koibox no pisa sus datos (la ficha de venta no cuenta)
     s.commit()
     return _producto(p)

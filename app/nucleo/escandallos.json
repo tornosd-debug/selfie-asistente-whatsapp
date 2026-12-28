@@ -1,0 +1,4782 @@
+{
+ "consumibles": {
+  "cera": {
+   "nombre": "Cera depilatoria",
+   "unidad": "10 g",
+   "coste": 0.1
+  },
+  "banda": {
+   "nombre": "Banda de depilación",
+   "unidad": "unidad",
+   "coste": 0.03
+  },
+  "espatula": {
+   "nombre": "Espátula desechable",
+   "unidad": "unidad",
+   "coste": 0.03
+  },
+  "guantes": {
+   "nombre": "Guantes desechables",
+   "unidad": "par",
+   "coste": 0.05
+  },
+  "mousse_post": {
+   "nombre": "Mousse post depilación",
+   "unidad": "dosis",
+   "coste": 0.12,
+   "producto": {
+    "claves": [
+     [
+      "mousse",
+      "post",
+      "depilacion"
+     ]
+    ],
+    "fraccion": 0.025,
+    "por_unidad": false
+   }
+  },
+  "hilo": {
+   "nombre": "Hilo de depilar",
+   "unidad": "tramo",
+   "coste": 0.02
+  },
+  "tinte_cejas": {
+   "nombre": "Tinte de cejas",
+   "unidad": "aplicación",
+   "coste": 0.35
+  },
+  "gel": {
+   "nombre": "Gel conductor (láser, IPL, radiofrecuencia)",
+   "unidad": "dosis",
+   "coste": 0.1
+  },
+  "cuchilla": {
+   "nombre": "Cuchilla desechable",
+   "unidad": "unidad",
+   "coste": 0.15
+  },
+  "toallita": {
+   "nombre": "Toallita limpiadora",
+   "unidad": "unidad",
+   "coste": 0.03
+  },
+  "gafas": {
+   "nombre": "Gafas o protectores desechables",
+   "unidad": "par",
+   "coste": 0.2
+  },
+  "camilla": {
+   "nombre": "Papel de camilla",
+   "unidad": "servicio",
+   "coste": 0.15
+  },
+  "sabana": {
+   "nombre": "Sábana o funda desechable",
+   "unidad": "unidad",
+   "coste": 0.35
+  },
+  "aceite_masaje": {
+   "nombre": "Aceite de masaje",
+   "unidad": "dosis",
+   "coste": 0.4
+  },
+  "semi_color": {
+   "nombre": "Esmalte semipermanente (color)",
+   "unidad": "aplicación",
+   "coste": 0.45
+  },
+  "base_top": {
+   "nombre": "Base y top coat",
+   "unidad": "aplicación",
+   "coste": 0.3
+  },
+  "esmalte_trad": {
+   "nombre": "Esmalte tradicional",
+   "unidad": "aplicación",
+   "coste": 0.2
+  },
+  "lima": {
+   "nombre": "Lima desechable",
+   "unidad": "unidad",
+   "coste": 0.08
+  },
+  "removedor": {
+   "nombre": "Removedor y acetona",
+   "unidad": "dosis",
+   "coste": 0.1
+  },
+  "algodon": {
+   "nombre": "Algodón y papel",
+   "unidad": "dosis",
+   "coste": 0.05
+  },
+  "aceite_cuticulas": {
+   "nombre": "Aceite de cutículas",
+   "unidad": "dosis",
+   "coste": 0.05,
+   "producto": {
+    "claves": [
+     [
+      "aceite",
+      "cuticulas"
+     ]
+    ],
+    "fraccion": 0.02,
+    "por_unidad": false
+   }
+  },
+  "fresa": {
+   "nombre": "Fresa de torno",
+   "unidad": "uso",
+   "coste": 0.12
+  },
+  "guantes_spa": {
+   "nombre": "Guantes o calcetines de hidratación SPA",
+   "unidad": "par",
+   "coste": 0.6,
+   "producto": {
+    "claves": [
+     [
+      "guantes",
+      "hidratacion"
+     ]
+    ],
+    "fraccion": 1,
+    "por_unidad": false
+   }
+  },
+  "crema_manos": {
+   "nombre": "Crema hidratante de manos o pies",
+   "unidad": "dosis",
+   "coste": 0.15
+  },
+  "acrilico": {
+   "nombre": "Acrílico (polvo y líquido)",
+   "unidad": "aplicación",
+   "coste": 1.2
+  },
+  "gel_unas": {
+   "nombre": "Gel de refuerzo",
+   "unidad": "aplicación",
+   "coste": 0.6
+  },
+  "parafina": {
+   "nombre": "Parafina",
+   "unidad": "tratamiento",
+   "coste": 1.0
+  },
+  "kit_pestanas": {
+   "nombre": "Kit de lifting o permanente de pestañas",
+   "unidad": "aplicación",
+   "coste": 2.5
+  },
+  "tinte_pestanas": {
+   "nombre": "Tinte de pestañas",
+   "unidad": "aplicación",
+   "coste": 0.4
+  },
+  "almohadillas": {
+   "nombre": "Almohadillas y pegamento de pestañas",
+   "unidad": "servicio",
+   "coste": 0.3
+  },
+  "extensiones": {
+   "nombre": "Pestañas para extensiones",
+   "unidad": "set",
+   "coste": 4.0
+  },
+  "pegamento_ext": {
+   "nombre": "Pegamento de extensiones",
+   "unidad": "set",
+   "coste": 0.8
+  },
+  "champu": {
+   "nombre": "Champú",
+   "unidad": "lavado",
+   "coste": 0.2
+  },
+  "mascarilla": {
+   "nombre": "Mascarilla o acondicionador",
+   "unidad": "lavado",
+   "coste": 0.3
+  },
+  "therapia": {
+   "nombre": "Tratamiento Therapia NYCE",
+   "unidad": "dosis",
+   "coste": 1.4
+  },
+  "capa": {
+   "nombre": "Cuello o capa desechable",
+   "unidad": "servicio",
+   "coste": 0.06
+  },
+  "styling": {
+   "nombre": "Producto de peinado (laca, espuma, protector)",
+   "unidad": "servicio",
+   "coste": 0.35
+  },
+  "tinte": {
+   "nombre": "Tinte con amoniaco",
+   "unidad": "30 g",
+   "coste": 1.1
+  },
+  "tinte_organico": {
+   "nombre": "Tinte orgánico",
+   "unidad": "30 g",
+   "coste": 1.3
+  },
+  "tinte_oil": {
+   "nombre": "Tinte OIL Infusión",
+   "unidad": "30 g",
+   "coste": 1.6
+  },
+  "tinte_barros": {
+   "nombre": "Tinte con barros",
+   "unidad": "30 g",
+   "coste": 2.0
+  },
+  "oxidante": {
+   "nombre": "Oxidante",
+   "unidad": "30 ml",
+   "coste": 0.25
+  },
+  "papel_alu": {
+   "nombre": "Papel o film para mechas",
+   "unidad": "paquete",
+   "coste": 0.25
+  },
+  "decolorante": {
+   "nombre": "Polvo decolorante",
+   "unidad": "30 g",
+   "coste": 1.4
+  },
+  "tonalizante": {
+   "nombre": "Tonalizante o matiz",
+   "unidad": "30 g",
+   "coste": 1.2
+  },
+  "bonder": {
+   "nombre": "Protector bonder",
+   "unidad": "dosis",
+   "coste": 1.5
+  },
+  "trat_nutri": {
+   "nombre": "Tratamiento de nutrición (Beautox, Rebirth…)",
+   "unidad": "dosis",
+   "coste": 5.0
+  },
+  "trat_hidra": {
+   "nombre": "Tratamiento de hidratación (Olaplex, aceites)",
+   "unidad": "dosis",
+   "coste": 3.0
+  },
+  "beautox": {
+   "nombre": "Botox capilar",
+   "unidad": "10 g",
+   "coste": 2.3
+  },
+  "alisado": {
+   "nombre": "Alisado orgánico (keratina)",
+   "unidad": "dosis",
+   "coste": 30.0
+  },
+  "keratina_light": {
+   "nombre": "Keratina light",
+   "unidad": "dosis",
+   "coste": 18.0
+  },
+  "bano_cristal": {
+   "nombre": "Baño de cristal",
+   "unidad": "dosis",
+   "coste": 3.5
+  },
+  "diamond": {
+   "nombre": "Higiene capilar profunda (Diamond Shine)",
+   "unidad": "dosis",
+   "coste": 8.0
+  },
+  "infusion": {
+   "nombre": "Monodosis Infusion Gold",
+   "unidad": "monodosis",
+   "coste": 3.5,
+   "producto": {
+    "claves": [
+     [
+      "monodosis",
+      "infusion"
+     ]
+    ],
+    "fraccion": 1,
+    "por_unidad": false
+   }
+  },
+  "equalizer": {
+   "nombre": "Equalizer (lavado del barro)",
+   "unidad": "dosis",
+   "coste": 2.0
+  },
+  "exfol_capilar": {
+   "nombre": "Exfoliante capilar",
+   "unidad": "dosis",
+   "coste": 2.5
+  },
+  "capilar_neddle": {
+   "nombre": "Cartucho y sérum de microneedling capilar",
+   "unidad": "servicio",
+   "coste": 7.0
+  },
+  "limpiador": {
+   "nombre": "Limpiador facial",
+   "unidad": "dosis",
+   "coste": 0.25
+  },
+  "exfoliante": {
+   "nombre": "Exfoliante facial",
+   "unidad": "dosis",
+   "coste": 0.4
+  },
+  "mascarilla_fac": {
+   "nombre": "Mascarilla facial",
+   "unidad": "dosis",
+   "coste": 1.2
+  },
+  "serum": {
+   "nombre": "Sérum o ampolla facial",
+   "unidad": "dosis",
+   "coste": 1.8
+  },
+  "crema_fac": {
+   "nombre": "Crema facial",
+   "unidad": "dosis",
+   "coste": 0.5
+  },
+  "discos": {
+   "nombre": "Discos y gasas",
+   "unidad": "dosis",
+   "coste": 0.08
+  },
+  "hydra_kit": {
+   "nombre": "Kit Hydra (puntas y soluciones)",
+   "unidad": "servicio",
+   "coste": 14.0
+  },
+  "cartucho_dermapen": {
+   "nombre": "Cartucho de agujas de dermapen",
+   "unidad": "unidad",
+   "coste": 6.0
+  },
+  "ampolla_ha": {
+   "nombre": "Ampolla de ácido hialurónico",
+   "unidad": "ampolla",
+   "coste": 3.0,
+   "producto": {
+    "claves": [
+     [
+      "ampollas",
+      "acido",
+      "hialuronico"
+     ]
+    ],
+    "fraccion": 0.1,
+    "por_unidad": true
+   }
+  },
+  "exosomas": {
+   "nombre": "Exosomas",
+   "unidad": "dosis",
+   "coste": 8.0
+  },
+  "punta_plasma": {
+   "nombre": "Punta de plasma",
+   "unidad": "unidad",
+   "coste": 4.0
+  },
+  "meso_virtual": {
+   "nombre": "Sérum de mesoterapia virtual",
+   "unidad": "dosis",
+   "coste": 3.0
+  },
+  "peeling": {
+   "nombre": "Peeling profesional",
+   "unidad": "dosis",
+   "coste": 5.0
+  },
+  "peeling_exp": {
+   "nombre": "Dermo Peel Expert",
+   "unidad": "dosis",
+   "coste": 8.0
+  },
+  "mascara_post": {
+   "nombre": "Mascarilla post tratamiento",
+   "unidad": "dosis",
+   "coste": 1.5
+  },
+  "membrana_crio": {
+   "nombre": "Membrana antifreeze de criolipólisis",
+   "unidad": "unidad",
+   "coste": 6.0
+  },
+  "gel_electrodos": {
+   "nombre": "Gel y electrodos de electroestimulación",
+   "unidad": "sesión",
+   "coste": 0.8
+  },
+  "funda_preso": {
+   "nombre": "Funda desechable de presoterapia",
+   "unidad": "unidad",
+   "coste": 0.6
+  },
+  "vendas_frias": {
+   "nombre": "Vendas frías (producto)",
+   "unidad": "servicio",
+   "coste": 3.0
+  },
+  "crema_anticel": {
+   "nombre": "Crema anticelulítica o drenante",
+   "unidad": "dosis",
+   "coste": 0.8
+  },
+  "maquillaje": {
+   "nombre": "Maquillaje y desechables",
+   "unidad": "servicio",
+   "coste": 2.5
+  },
+  "anestesia": {
+   "nombre": "Crema anestésica",
+   "unidad": "dosis",
+   "coste": 1.5
+  },
+  "desinf_uva": {
+   "nombre": "Desinfectante de cabina UVA",
+   "unidad": "sesión",
+   "coste": 0.04
+  }
+ },
+ "reglas": [
+  {
+   "claves": [
+    "reti$"
+   ],
+   "grupo": "Sesión 2/3 o 3/3 de un paquete",
+   "lineas": [],
+   "nota": "Sesión de seguimiento; el consumo va en el servicio de pago."
+  },
+  {
+   "claves": [
+    "zona xs"
+   ],
+   "grupo": "Depilación láser zona XS",
+   "lineas": [
+    [
+     "gel",
+     1
+    ],
+    [
+     "cuchilla",
+     1
+    ],
+    [
+     "toallita",
+     1
+    ],
+    [
+     "gafas",
+     1
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado por tamaño de zona: gel, rasurado previo y limpieza."
+  },
+  {
+   "claves": [
+    "zona s"
+   ],
+   "grupo": "Depilación láser zona S",
+   "lineas": [
+    [
+     "gel",
+     1
+    ],
+    [
+     "cuchilla",
+     1
+    ],
+    [
+     "toallita",
+     1
+    ],
+    [
+     "gafas",
+     1
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado por tamaño de zona: gel, rasurado previo y limpieza."
+  },
+  {
+   "claves": [
+    "zona m"
+   ],
+   "grupo": "Depilación láser zona M",
+   "lineas": [
+    [
+     "gel",
+     2
+    ],
+    [
+     "cuchilla",
+     1
+    ],
+    [
+     "toallita",
+     2
+    ],
+    [
+     "gafas",
+     1
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado por tamaño de zona: gel, rasurado previo y limpieza."
+  },
+  {
+   "claves": [
+    "zona l"
+   ],
+   "grupo": "Depilación láser zona L",
+   "lineas": [
+    [
+     "gel",
+     3
+    ],
+    [
+     "cuchilla",
+     2
+    ],
+    [
+     "toallita",
+     3
+    ],
+    [
+     "gafas",
+     1
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado por tamaño de zona: gel, rasurado previo y limpieza."
+  },
+  {
+   "claves": [
+    "zona xl"
+   ],
+   "grupo": "Depilación láser zona XL",
+   "lineas": [
+    [
+     "gel",
+     4
+    ],
+    [
+     "cuchilla",
+     2
+    ],
+    [
+     "toallita",
+     4
+    ],
+    [
+     "gafas",
+     1
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado por tamaño de zona: gel, rasurado previo y limpieza."
+  },
+  {
+   "claves": [
+    "zona",
+    "intima"
+   ],
+   "grupo": "Depilación láser zona íntima",
+   "lineas": [
+    [
+     "gel",
+     3
+    ],
+    [
+     "cuchilla",
+     2
+    ],
+    [
+     "toallita",
+     3
+    ],
+    [
+     "gafas",
+     1
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "aplicacion",
+    "producto",
+    "extra",
+    "nyce"
+   ],
+   "grupo": "Producto extra NYCE",
+   "lineas": [
+    [
+     "therapia",
+     1
+    ]
+   ],
+   "nota": "10 g ≈ 1 dosis; estimado."
+  },
+  {
+   "claves": [
+    "pecho",
+    "y",
+    "abdomen"
+   ],
+   "grupo": "Depilación con cera: pecho y abdomen",
+   "lineas": [
+    [
+     "cera",
+     8
+    ],
+    [
+     "banda",
+     4
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "labio",
+    "superior",
+    "hilo"
+   ],
+   "grupo": "Labio al hilo",
+   "lineas": [
+    [
+     "hilo",
+     1
+    ],
+    [
+     "toallita",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "retirar",
+    "sin",
+    "torno"
+   ],
+   "grupo": "Retirar sin torno",
+   "lineas": [
+    [
+     "removedor",
+     2
+    ],
+    [
+     "algodon",
+     2
+    ],
+    [
+     "lima",
+     1
+    ],
+    [
+     "aceite_cuticulas",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "pedicura",
+    "es$",
+    "tradicional"
+   ],
+   "grupo": "Pedicura + esmaltado tradicional + SPA",
+   "lineas": [
+    [
+     "esmalte_trad",
+     1
+    ],
+    [
+     "base_top",
+     0.5
+    ],
+    [
+     "lima",
+     1
+    ],
+    [
+     "removedor",
+     1
+    ],
+    [
+     "algodon",
+     1
+    ],
+    [
+     "aceite_cuticulas",
+     1
+    ],
+    [
+     "crema_manos",
+     2
+    ],
+    [
+     "guantes_spa",
+     1
+    ],
+    [
+     "fresa",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "manicura",
+    "es$",
+    "tradicional"
+   ],
+   "grupo": "Manicura + esmaltado tradicional",
+   "lineas": [
+    [
+     "esmalte_trad",
+     1
+    ],
+    [
+     "base_top",
+     0.5
+    ],
+    [
+     "lima",
+     1
+    ],
+    [
+     "removedor",
+     1
+    ],
+    [
+     "algodon",
+     1
+    ],
+    [
+     "aceite_cuticulas",
+     1
+    ],
+    [
+     "crema_manos",
+     1
+    ],
+    [
+     "guantes_spa",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "esmaltado",
+    "semi",
+    "guantes"
+   ],
+   "grupo": "Semipermanente + guantes SPA",
+   "lineas": [
+    [
+     "semi_color",
+     1
+    ],
+    [
+     "base_top",
+     1
+    ],
+    [
+     "lima",
+     1
+    ],
+    [
+     "removedor",
+     1
+    ],
+    [
+     "algodon",
+     1
+    ],
+    [
+     "aceite_cuticulas",
+     1
+    ],
+    [
+     "guantes_spa",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "permanente",
+    "pestana",
+    "tinte"
+   ],
+   "grupo": "Permanente + tinte de pestañas",
+   "lineas": [
+    [
+     "kit_pestanas",
+     1
+    ],
+    [
+     "tinte_pestanas",
+     1
+    ],
+    [
+     "almohadillas",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "color",
+    "barros",
+    "completo"
+   ],
+   "grupo": "Color con barros completo",
+   "lineas": [
+    [
+     "tinte_barros",
+     4
+    ],
+    [
+     "oxidante",
+     4
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "capa",
+     1
+    ],
+    [
+     "champu",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "color",
+    "oil",
+    "completo"
+   ],
+   "grupo": "Color OIL completo",
+   "lineas": [
+    [
+     "tinte_oil",
+     4
+    ],
+    [
+     "oxidante",
+     4
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "capa",
+     1
+    ],
+    [
+     "champu",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "color",
+    "organico",
+    "completo"
+   ],
+   "grupo": "Color orgánico completo",
+   "lineas": [
+    [
+     "tinte_organico",
+     4
+    ],
+    [
+     "oxidante",
+     4
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "capa",
+     1
+    ],
+    [
+     "champu",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "color",
+    "hd",
+    "completo"
+   ],
+   "grupo": "Color HD Organic completo",
+   "lineas": [
+    [
+     "tinte_organico",
+     4
+    ],
+    [
+     "oxidante",
+     4
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "capa",
+     1
+    ],
+    [
+     "champu",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "color",
+    "amoniaco",
+    "completo"
+   ],
+   "grupo": "Color con amoniaco completo",
+   "lineas": [
+    [
+     "tinte",
+     4
+    ],
+    [
+     "oxidante",
+     4
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "capa",
+     1
+    ],
+    [
+     "champu",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "aplicacion",
+    "producto",
+    "extra"
+   ],
+   "grupo": "Producto extra",
+   "lineas": [
+    [
+     "tinte",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "botox",
+    "capilar",
+    "100g"
+   ],
+   "grupo": "Botox capilar 100 g",
+   "lineas": [
+    [
+     "beautox",
+     10
+    ],
+    [
+     "champu",
+     1
+    ],
+    [
+     "styling",
+     0.5
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "capa",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "botox",
+    "capilar",
+    "2"
+   ],
+   "grupo": "Botox capilar (2ª fase)",
+   "lineas": [],
+   "nota": "Segunda fase: el producto se gasta en la primera."
+  },
+  {
+   "claves": [
+    "limpiar",
+    "tinte",
+    "pestanas"
+   ],
+   "grupo": "Limpiar tinte de pestañas",
+   "lineas": [
+    [
+     "algodon",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "labio",
+    "superior"
+   ],
+   "grupo": "Depilación con cera: labio superior",
+   "lineas": [
+    [
+     "cera",
+     0.5
+    ],
+    [
+     "banda",
+     1
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "ingles",
+    "brasilenas"
+   ],
+   "grupo": "Depilación con cera: ingles brasilenas",
+   "lineas": [
+    [
+     "cera",
+     2.5
+    ],
+    [
+     "banda",
+     1
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "ingles",
+    "caribenas"
+   ],
+   "grupo": "Depilación con cera: ingles caribenas",
+   "lineas": [
+    [
+     "cera",
+     3.5
+    ],
+    [
+     "banda",
+     2
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "ingles",
+    "normal"
+   ],
+   "grupo": "Depilación con cera: ingles normal",
+   "lineas": [
+    [
+     "cera",
+     2
+    ],
+    [
+     "banda",
+     1
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "ingles",
+    "hombre"
+   ],
+   "grupo": "Depilación con cera: ingles hombre",
+   "lineas": [
+    [
+     "cera",
+     2
+    ],
+    [
+     "banda",
+     1
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "pubis",
+    "completo"
+   ],
+   "grupo": "Depilación con cera: pubis completo",
+   "lineas": [
+    [
+     "cera",
+     4
+    ],
+    [
+     "banda",
+     2
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "zona",
+    "perianal"
+   ],
+   "grupo": "Depilación con cera: zona perianal",
+   "lineas": [
+    [
+     "cera",
+     2
+    ],
+    [
+     "banda",
+     1
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "medias",
+    "piernas"
+   ],
+   "grupo": "Depilación con cera: medias piernas",
+   "lineas": [
+    [
+     "cera",
+     6
+    ],
+    [
+     "banda",
+     3
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "piernas",
+    "enteras"
+   ],
+   "grupo": "Depilación con cera: piernas enteras",
+   "lineas": [
+    [
+     "cera",
+     10
+    ],
+    [
+     "banda",
+     5
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "brazos",
+    "completos"
+   ],
+   "grupo": "Depilación con cera: brazos completos",
+   "lineas": [
+    [
+     "cera",
+     5
+    ],
+    [
+     "banda",
+     2
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "medios",
+    "brazos"
+   ],
+   "grupo": "Depilación con cera: medios brazos",
+   "lineas": [
+    [
+     "cera",
+     3
+    ],
+    [
+     "banda",
+     2
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "zona",
+    "lumbar"
+   ],
+   "grupo": "Depilación con cera: zona lumbar",
+   "lineas": [
+    [
+     "cera",
+     2
+    ],
+    [
+     "banda",
+     1
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "espalda",
+    "entera"
+   ],
+   "grupo": "Depilación con cera: espalda entera",
+   "lineas": [
+    [
+     "cera",
+     8
+    ],
+    [
+     "banda",
+     4
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "media",
+    "espalda"
+   ],
+   "grupo": "Depilación con cera: media espalda",
+   "lineas": [
+    [
+     "cera",
+     4
+    ],
+    [
+     "banda",
+     2
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "zona",
+    "extra"
+   ],
+   "grupo": "Depilación con cera: zona extra",
+   "lineas": [
+    [
+     "cera",
+     1
+    ],
+    [
+     "banda",
+     1
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "zonas",
+    "extra"
+   ],
+   "grupo": "Depilación con cera: zonas extra",
+   "lineas": [
+    [
+     "cera",
+     1.5
+    ],
+    [
+     "banda",
+     1
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "cejas",
+    "cera"
+   ],
+   "grupo": "Cejas con cera",
+   "lineas": [
+    [
+     "cera",
+     1
+    ],
+    [
+     "banda",
+     1
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "cejas",
+    "hilo"
+   ],
+   "grupo": "Cejas con hilo",
+   "lineas": [
+    [
+     "hilo",
+     2
+    ],
+    [
+     "toallita",
+     1
+    ],
+    [
+     "crema_fac",
+     0.3
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "cejas",
+    "repaso"
+   ],
+   "grupo": "Cejas repaso",
+   "lineas": [
+    [
+     "cera",
+     0.7
+    ],
+    [
+     "banda",
+     1
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "cejas",
+    "diseno"
+   ],
+   "grupo": "Cejas diseño",
+   "lineas": [
+    [
+     "cera",
+     1
+    ],
+    [
+     "banda",
+     1
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "tinte",
+    "cejas"
+   ],
+   "grupo": "Tinte de cejas",
+   "lineas": [
+    [
+     "tinte_cejas",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "algodon",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "alisado",
+    "cejas"
+   ],
+   "grupo": "Alisado de cejas",
+   "lineas": [
+    [
+     "kit_pestanas",
+     0.5
+    ],
+    [
+     "algodon",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "depilacion",
+    "electrica"
+   ],
+   "grupo": "Depilación eléctrica",
+   "lineas": [
+    [
+     "gel",
+     1
+    ],
+    [
+     "toallita",
+     2
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Agujas desechables incluidas en toallita/gel; estimado."
+  },
+  {
+   "claves": [
+    "sesion",
+    "uva"
+   ],
+   "grupo": "Sesión UVA",
+   "lineas": [
+    [
+     "desinf_uva",
+     1
+    ]
+   ],
+   "nota": "Solo consumible; la luz y la electricidad no entran aquí."
+  },
+  {
+   "claves": [
+    "retirar",
+    "torno"
+   ],
+   "grupo": "Retirar con torno",
+   "lineas": [
+    [
+     "fresa",
+     1
+    ],
+    [
+     "removedor",
+     1
+    ],
+    [
+     "algodon",
+     1
+    ],
+    [
+     "aceite_cuticulas",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "pedicura",
+    "semi"
+   ],
+   "grupo": "Pedicura + semipermanente",
+   "lineas": [
+    [
+     "semi_color",
+     1
+    ],
+    [
+     "base_top",
+     1
+    ],
+    [
+     "lima",
+     1
+    ],
+    [
+     "removedor",
+     1
+    ],
+    [
+     "algodon",
+     1
+    ],
+    [
+     "aceite_cuticulas",
+     1
+    ],
+    [
+     "crema_manos",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "fresa",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "pedicura",
+    "guantes"
+   ],
+   "grupo": "Pedicura + guantes SPA",
+   "lineas": [
+    [
+     "lima",
+     1
+    ],
+    [
+     "removedor",
+     1
+    ],
+    [
+     "algodon",
+     1
+    ],
+    [
+     "crema_manos",
+     2
+    ],
+    [
+     "guantes_spa",
+     1
+    ],
+    [
+     "fresa",
+     1
+    ],
+    [
+     "aceite_cuticulas",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "manicura",
+    "guantes"
+   ],
+   "grupo": "Manicura + guantes SPA",
+   "lineas": [
+    [
+     "lima",
+     1
+    ],
+    [
+     "removedor",
+     1
+    ],
+    [
+     "algodon",
+     1
+    ],
+    [
+     "crema_manos",
+     2
+    ],
+    [
+     "guantes_spa",
+     1
+    ],
+    [
+     "aceite_cuticulas",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "esmaltado",
+    "semi"
+   ],
+   "grupo": "Esmaltado semipermanente",
+   "lineas": [
+    [
+     "semi_color",
+     1
+    ],
+    [
+     "base_top",
+     1
+    ],
+    [
+     "lima",
+     1
+    ],
+    [
+     "removedor",
+     1
+    ],
+    [
+     "algodon",
+     1
+    ],
+    [
+     "aceite_cuticulas",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "esmaltado",
+    "tradicional"
+   ],
+   "grupo": "Esmaltado tradicional",
+   "lineas": [
+    [
+     "esmalte_trad",
+     1
+    ],
+    [
+     "base_top",
+     0.5
+    ],
+    [
+     "lima",
+     1
+    ],
+    [
+     "removedor",
+     1
+    ],
+    [
+     "algodon",
+     1
+    ],
+    [
+     "aceite_cuticulas",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "acrilica",
+    "relleno"
+   ],
+   "grupo": "Acrílica relleno",
+   "lineas": [
+    [
+     "acrilico",
+     1
+    ],
+    [
+     "lima",
+     2
+    ],
+    [
+     "fresa",
+     1
+    ],
+    [
+     "removedor",
+     1
+    ],
+    [
+     "algodon",
+     1
+    ],
+    [
+     "aceite_cuticulas",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "acrilica",
+    "primera"
+   ],
+   "grupo": "Acrílica primera puesta",
+   "lineas": [
+    [
+     "acrilico",
+     1.5
+    ],
+    [
+     "lima",
+     2
+    ],
+    [
+     "fresa",
+     1
+    ],
+    [
+     "removedor",
+     1
+    ],
+    [
+     "algodon",
+     1
+    ],
+    [
+     "aceite_cuticulas",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "acrilica",
+    "retirada"
+   ],
+   "grupo": "Acrílica retirada",
+   "lineas": [
+    [
+     "fresa",
+     1
+    ],
+    [
+     "removedor",
+     3
+    ],
+    [
+     "algodon",
+     2
+    ],
+    [
+     "lima",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "refuerzo",
+    "gel"
+   ],
+   "grupo": "Refuerzo con gel",
+   "lineas": [
+    [
+     "gel_unas",
+     1
+    ],
+    [
+     "lima",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "tratamiento",
+    "parafina"
+   ],
+   "grupo": "Parafina",
+   "lineas": [
+    [
+     "parafina",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "guante",
+    "hidratacion"
+   ],
+   "grupo": "Guante de hidratación SPA",
+   "lineas": [
+    [
+     "guantes_spa",
+     1
+    ],
+    [
+     "crema_manos",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "lifting",
+    "tinte"
+   ],
+   "grupo": "Lifting + tinte de pestañas",
+   "lineas": [
+    [
+     "kit_pestanas",
+     1
+    ],
+    [
+     "tinte_pestanas",
+     1
+    ],
+    [
+     "almohadillas",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "permanente",
+    "pestana"
+   ],
+   "grupo": "Permanente de pestañas",
+   "lineas": [
+    [
+     "kit_pestanas",
+     1
+    ],
+    [
+     "almohadillas",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "tinte",
+    "pestana"
+   ],
+   "grupo": "Tinte de pestañas",
+   "lineas": [
+    [
+     "tinte_pestanas",
+     1
+    ],
+    [
+     "almohadillas",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "relleno",
+    "extensiones"
+   ],
+   "grupo": "Relleno de extensiones",
+   "lineas": [
+    [
+     "extensiones",
+     0.5
+    ],
+    [
+     "pegamento_ext",
+     0.5
+    ],
+    [
+     "almohadillas",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "retirada",
+    "extension"
+   ],
+   "grupo": "Retirada de extensiones",
+   "lineas": [
+    [
+     "removedor",
+     1
+    ],
+    [
+     "almohadillas",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "lavado",
+    "equalizer"
+   ],
+   "grupo": "Lavado + Equalizer",
+   "lineas": [
+    [
+     "champu",
+     1
+    ],
+    [
+     "equalizer",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "lavado",
+    "therapia"
+   ],
+   "grupo": "Lavado + Therapia NYCE",
+   "lineas": [
+    [
+     "champu",
+     1
+    ],
+    [
+     "therapia",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "lavado",
+    "mascarilla"
+   ],
+   "grupo": "Lavado + mascarilla",
+   "lineas": [
+    [
+     "champu",
+     1
+    ],
+    [
+     "mascarilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "lavado",
+    "crema"
+   ],
+   "grupo": "Lavado + crema",
+   "lineas": [
+    [
+     "champu",
+     1
+    ],
+    [
+     "mascarilla",
+     0.7
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "corte",
+    "senora"
+   ],
+   "grupo": "Corte señora",
+   "lineas": [
+    [
+     "capa",
+     1
+    ],
+    [
+     "styling",
+     0.3
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "secado",
+    "aire"
+   ],
+   "grupo": "Secado al aire",
+   "lineas": [
+    [
+     "styling",
+     0.6
+    ],
+    [
+     "capa",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "color",
+    "barros"
+   ],
+   "grupo": "Color con barros raíz",
+   "lineas": [
+    [
+     "tinte_barros",
+     2
+    ],
+    [
+     "oxidante",
+     2
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "capa",
+     1
+    ],
+    [
+     "champu",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "color",
+    "oil"
+   ],
+   "grupo": "Color OIL raíz",
+   "lineas": [
+    [
+     "tinte_oil",
+     2
+    ],
+    [
+     "oxidante",
+     2
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "capa",
+     1
+    ],
+    [
+     "champu",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "color",
+    "organico"
+   ],
+   "grupo": "Color orgánico raíz",
+   "lineas": [
+    [
+     "tinte_organico",
+     2
+    ],
+    [
+     "oxidante",
+     2
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "capa",
+     1
+    ],
+    [
+     "champu",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "color",
+    "hd"
+   ],
+   "grupo": "Color HD Organic raíz",
+   "lineas": [
+    [
+     "tinte_organico",
+     2
+    ],
+    [
+     "oxidante",
+     2
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "capa",
+     1
+    ],
+    [
+     "champu",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "color",
+    "amoniaco"
+   ],
+   "grupo": "Color con amoniaco raíz",
+   "lineas": [
+    [
+     "tinte",
+     2
+    ],
+    [
+     "oxidante",
+     2
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "capa",
+     1
+    ],
+    [
+     "champu",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "color",
+    "fantasia"
+   ],
+   "grupo": "Color fantasía",
+   "lineas": [
+    [
+     "tinte",
+     3
+    ],
+    [
+     "decolorante",
+     2
+    ],
+    [
+     "oxidante",
+     5
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "capa",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "mechas",
+    "clasicas"
+   ],
+   "grupo": "Mechas / balayage",
+   "lineas": [
+    [
+     "decolorante",
+     3
+    ],
+    [
+     "oxidante",
+     5
+    ],
+    [
+     "tonalizante",
+     2
+    ],
+    [
+     "papel_alu",
+     8
+    ],
+    [
+     "bonder",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "capa",
+     1
+    ],
+    [
+     "champu",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "mechas",
+    "toda"
+   ],
+   "grupo": "Mechas toda la cabeza",
+   "lineas": [
+    [
+     "decolorante",
+     2
+    ],
+    [
+     "oxidante",
+     4
+    ],
+    [
+     "papel_alu",
+     6
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "capa",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "mechas",
+    "20"
+   ],
+   "grupo": "Mechas (20 paquetes)",
+   "lineas": [
+    [
+     "decolorante",
+     1
+    ],
+    [
+     "oxidante",
+     2
+    ],
+    [
+     "papel_alu",
+     4
+    ],
+    [
+     "guantes",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "focused",
+    "10"
+   ],
+   "grupo": "Focused Shine (10 paquetes)",
+   "lineas": [
+    [
+     "decolorante",
+     1.5
+    ],
+    [
+     "oxidante",
+     3
+    ],
+    [
+     "papel_alu",
+     10
+    ],
+    [
+     "tonalizante",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "capa",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "focused",
+    "5"
+   ],
+   "grupo": "Focused Shine (5 paquetes)",
+   "lineas": [
+    [
+     "decolorante",
+     1
+    ],
+    [
+     "oxidante",
+     2
+    ],
+    [
+     "papel_alu",
+     5
+    ],
+    [
+     "tonalizante",
+     0.5
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "capa",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "nutricion",
+    "mineral"
+   ],
+   "grupo": "Nutrición mineral / blondy",
+   "lineas": [
+    [
+     "trat_nutri",
+     1
+    ],
+    [
+     "champu",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "nutricion",
+    "castigados"
+   ],
+   "grupo": "Nutrición cabellos muy castigados",
+   "lineas": [
+    [
+     "beautox",
+     6
+    ],
+    [
+     "champu",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "hidratacion",
+    "olaplex"
+   ],
+   "grupo": "Hidratación Olaplex / aceites",
+   "lineas": [
+    [
+     "trat_hidra",
+     1
+    ],
+    [
+     "champu",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "botox",
+    "capilar"
+   ],
+   "grupo": "Botox capilar 60 g",
+   "lineas": [
+    [
+     "beautox",
+     6
+    ],
+    [
+     "champu",
+     1
+    ],
+    [
+     "styling",
+     0.5
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "capa",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "botox",
+    "acido"
+   ],
+   "grupo": "Botox + ácido hialurónico (paso 2)",
+   "lineas": [],
+   "nota": "Segunda fase: el producto se gasta en la primera."
+  },
+  {
+   "claves": [
+    "enzimoterapia",
+    "2"
+   ],
+   "grupo": "Enzimoterapia (2º paso)",
+   "lineas": [],
+   "nota": "Segunda fase: el producto se gasta en la primera."
+  },
+  {
+   "claves": [
+    "bano",
+    "cristal"
+   ],
+   "grupo": "Baño de cristal",
+   "lineas": [
+    [
+     "bano_cristal",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "exfoliacion",
+    "capilar"
+   ],
+   "grupo": "Exfoliación capilar",
+   "lineas": [
+    [
+     "exfol_capilar",
+     1
+    ],
+    [
+     "champu",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "microneedling",
+    "capilar"
+   ],
+   "grupo": "Microneedling capilar",
+   "lineas": [
+    [
+     "capilar_neddle",
+     1
+    ],
+    [
+     "gel",
+     1
+    ],
+    [
+     "toallita",
+     2
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "hydra",
+    "firm"
+   ],
+   "grupo": "Hydrafacial",
+   "lineas": [
+    [
+     "hydra_kit",
+     1
+    ],
+    [
+     "limpiador",
+     1
+    ],
+    [
+     "mascara_post",
+     1
+    ],
+    [
+     "crema_fac",
+     1
+    ],
+    [
+     "discos",
+     2
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "fresh",
+    "care"
+   ],
+   "grupo": "Higiene facial básica",
+   "lineas": [
+    [
+     "limpiador",
+     1
+    ],
+    [
+     "exfoliante",
+     1
+    ],
+    [
+     "mascarilla_fac",
+     1
+    ],
+    [
+     "crema_fac",
+     1
+    ],
+    [
+     "discos",
+     3
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "luz",
+    "face"
+   ],
+   "grupo": "Luz Face Détox",
+   "lineas": [
+    [
+     "limpiador",
+     1
+    ],
+    [
+     "serum",
+     1
+    ],
+    [
+     "mascarilla_fac",
+     1
+    ],
+    [
+     "crema_fac",
+     1
+    ],
+    [
+     "gel",
+     1
+    ],
+    [
+     "discos",
+     3
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "celular",
+    "skin"
+   ],
+   "grupo": "Celular skin",
+   "lineas": [
+    [
+     "limpiador",
+     1
+    ],
+    [
+     "serum",
+     2
+    ],
+    [
+     "mascarilla_fac",
+     1
+    ],
+    [
+     "crema_fac",
+     1
+    ],
+    [
+     "gel",
+     1
+    ],
+    [
+     "discos",
+     3
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "dermo",
+    "peel"
+   ],
+   "grupo": "Dermo Peel Expert",
+   "lineas": [
+    [
+     "limpiador",
+     1
+    ],
+    [
+     "peeling_exp",
+     1
+    ],
+    [
+     "mascara_post",
+     1
+    ],
+    [
+     "discos",
+     3
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "facial",
+    "personalizado"
+   ],
+   "grupo": "Facial personalizado",
+   "lineas": [
+    [
+     "limpiador",
+     1
+    ],
+    [
+     "exfoliante",
+     1
+    ],
+    [
+     "serum",
+     1
+    ],
+    [
+     "mascarilla_fac",
+     1
+    ],
+    [
+     "crema_fac",
+     1
+    ],
+    [
+     "discos",
+     3
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "faciales",
+    "rocio"
+   ],
+   "grupo": "Faciales Rocío",
+   "lineas": [
+    [
+     "limpiador",
+     1
+    ],
+    [
+     "serum",
+     2
+    ],
+    [
+     "mascarilla_fac",
+     1
+    ],
+    [
+     "crema_fac",
+     1
+    ],
+    [
+     "discos",
+     3
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "dermapen",
+    "acido"
+   ],
+   "grupo": "Dermapen con ácido hialurónico y exosomas",
+   "lineas": [
+    [
+     "cartucho_dermapen",
+     1
+    ],
+    [
+     "ampolla_ha",
+     1
+    ],
+    [
+     "exosomas",
+     1
+    ],
+    [
+     "limpiador",
+     1
+    ],
+    [
+     "anestesia",
+     1
+    ],
+    [
+     "mascara_post",
+     1
+    ],
+    [
+     "discos",
+     3
+    ],
+    [
+     "toallita",
+     2
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "radiofrecuencia",
+    "dermapen"
+   ],
+   "grupo": "Radiofrecuencia + dermapen",
+   "lineas": [
+    [
+     "cartucho_dermapen",
+     1
+    ],
+    [
+     "gel",
+     2
+    ],
+    [
+     "ampolla_ha",
+     1
+    ],
+    [
+     "limpiador",
+     1
+    ],
+    [
+     "mascara_post",
+     1
+    ],
+    [
+     "discos",
+     3
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "radiofrecuencia",
+    "facial"
+   ],
+   "grupo": "Radiofrecuencia facial / mesoterapia virtual",
+   "lineas": [
+    [
+     "gel",
+     2
+    ],
+    [
+     "meso_virtual",
+     1
+    ],
+    [
+     "limpiador",
+     1
+    ],
+    [
+     "discos",
+     3
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "rejuvenecimiento",
+    "ipl"
+   ],
+   "grupo": "Rejuvenecimiento IPL",
+   "lineas": [
+    [
+     "gel",
+     2
+    ],
+    [
+     "toallita",
+     2
+    ],
+    [
+     "gafas",
+     1
+    ],
+    [
+     "limpiador",
+     1
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "laser",
+    "plasma"
+   ],
+   "grupo": "Plasma / verrugas / flacidez",
+   "lineas": [
+    [
+     "punta_plasma",
+     1
+    ],
+    [
+     "anestesia",
+     1
+    ],
+    [
+     "toallita",
+     2
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "hidratacion",
+    "labios"
+   ],
+   "grupo": "Hidratación de labios",
+   "lineas": [
+    [
+     "serum",
+     1
+    ],
+    [
+     "exfoliante",
+     0.5
+    ],
+    [
+     "discos",
+     2
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "peeling",
+    "corporal"
+   ],
+   "grupo": "Peeling corporal + hidratación",
+   "lineas": [
+    [
+     "peeling",
+     3
+    ],
+    [
+     "crema_manos",
+     4
+    ],
+    [
+     "sabana",
+     1
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "renovacion",
+    "corporal"
+   ],
+   "grupo": "Renovación corporal",
+   "lineas": [
+    [
+     "peeling",
+     3
+    ],
+    [
+     "crema_manos",
+     4
+    ],
+    [
+     "sabana",
+     1
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "quitar",
+    "presoterapia"
+   ],
+   "grupo": "Quitar presoterapia",
+   "lineas": [
+    [
+     "toallita",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "quitar",
+    "vendas"
+   ],
+   "grupo": "Quitar vendas frías",
+   "lineas": [
+    [
+     "toallita",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "vendas",
+    "frias"
+   ],
+   "grupo": "Vendas frías",
+   "lineas": [
+    [
+     "vendas_frias",
+     1
+    ],
+    [
+     "sabana",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "quitar",
+    "criolipolisis"
+   ],
+   "grupo": "Quitar criolipólisis",
+   "lineas": [
+    [
+     "toallita",
+     2
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "ondas",
+    "choque"
+   ],
+   "grupo": "Ondas de choque",
+   "lineas": [
+    [
+     "gel",
+     2
+    ],
+    [
+     "toallita",
+     2
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "abdomen",
+    "firme"
+   ],
+   "grupo": "Abdomen firme (paquete)",
+   "lineas": [
+    [
+     "gel",
+     2
+    ],
+    [
+     "gel_electrodos",
+     1
+    ],
+    [
+     "crema_anticel",
+     1
+    ],
+    [
+     "membrana_crio",
+     0.5
+    ],
+    [
+     "funda_preso",
+     1
+    ],
+    [
+     "sabana",
+     1
+    ]
+   ],
+   "nota": "Estimado para el servicio con precio; las sesiones 2/3 y 3/3 llevan lo suyo."
+  },
+  {
+   "claves": [
+    "gluteos",
+    "firmes"
+   ],
+   "grupo": "Glúteos firmes",
+   "lineas": [
+    [
+     "gel",
+     2
+    ],
+    [
+     "gel_electrodos",
+     1
+    ],
+    [
+     "crema_anticel",
+     1
+    ],
+    [
+     "funda_preso",
+     1
+    ],
+    [
+     "sabana",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "piernas",
+    "firmes"
+   ],
+   "grupo": "Piernas firmes",
+   "lineas": [
+    [
+     "gel",
+     3
+    ],
+    [
+     "gel_electrodos",
+     1
+    ],
+    [
+     "crema_anticel",
+     1
+    ],
+    [
+     "funda_preso",
+     1
+    ],
+    [
+     "sabana",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "brazos",
+    "firmes"
+   ],
+   "grupo": "Brazos firmes",
+   "lineas": [
+    [
+     "gel",
+     2
+    ],
+    [
+     "gel_electrodos",
+     1
+    ],
+    [
+     "crema_anticel",
+     1
+    ],
+    [
+     "funda_preso",
+     1
+    ],
+    [
+     "sabana",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "cuerpo",
+    "entero"
+   ],
+   "grupo": "Cuerpo entero mujer",
+   "lineas": [
+    [
+     "cera",
+     30
+    ],
+    [
+     "banda",
+     15
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "Estimado, depilación completa con cera."
+  },
+  {
+   "claves": [
+    "masaje",
+    "anticelulitico"
+   ],
+   "grupo": "Masaje anticelulítico",
+   "lineas": [
+    [
+     "aceite_masaje",
+     2
+    ],
+    [
+     "crema_anticel",
+     2
+    ],
+    [
+     "sabana",
+     1
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "masajes",
+    "mil"
+   ],
+   "grupo": "Masajes a Mil",
+   "lineas": [
+    [
+     "aceite_masaje",
+     2
+    ],
+    [
+     "sabana",
+     1
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "prueba",
+    "laser"
+   ],
+   "grupo": "Prueba láser",
+   "lineas": [
+    [
+     "gel",
+     1
+    ],
+    [
+     "toallita",
+     1
+    ],
+    [
+     "gafas",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "test",
+    "laser"
+   ],
+   "grupo": "Test láser",
+   "lineas": [
+    [
+     "gel",
+     1
+    ],
+    [
+     "toallita",
+     1
+    ],
+    [
+     "gafas",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "entrecejo"
+   ],
+   "grupo": "Depilación con cera: entrecejo",
+   "lineas": [
+    [
+     "cera",
+     0.5
+    ],
+    [
+     "banda",
+     1
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "menton"
+   ],
+   "grupo": "Depilación con cera: menton",
+   "lineas": [
+    [
+     "cera",
+     1
+    ],
+    [
+     "banda",
+     1
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "axilas"
+   ],
+   "grupo": "Depilación con cera: axilas",
+   "lineas": [
+    [
+     "cera",
+     1.5
+    ],
+    [
+     "banda",
+     1
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "muslos"
+   ],
+   "grupo": "Depilación con cera: muslos",
+   "lineas": [
+    [
+     "cera",
+     5
+    ],
+    [
+     "banda",
+     2
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "gluteos"
+   ],
+   "grupo": "Depilación con cera: gluteos",
+   "lineas": [
+    [
+     "cera",
+     4
+    ],
+    [
+     "banda",
+     2
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "abdomen"
+   ],
+   "grupo": "Depilación con cera: abdomen",
+   "lineas": [
+    [
+     "cera",
+     3
+    ],
+    [
+     "banda",
+     2
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "pecho"
+   ],
+   "grupo": "Depilación con cera: pecho",
+   "lineas": [
+    [
+     "cera",
+     4
+    ],
+    [
+     "banda",
+     2
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "10 g de cera por unidad; estimación por superficie de la zona."
+  },
+  {
+   "claves": [
+    "cejas"
+   ],
+   "grupo": "Cejas",
+   "lineas": [
+    [
+     "cera",
+     1
+    ],
+    [
+     "banda",
+     1
+    ],
+    [
+     "espatula",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "mousse_post",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "retirar"
+   ],
+   "grupo": "Retirar",
+   "lineas": [
+    [
+     "removedor",
+     1
+    ],
+    [
+     "algodon",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "pedicura"
+   ],
+   "grupo": "Pedicura",
+   "lineas": [
+    [
+     "esmalte_trad",
+     1
+    ],
+    [
+     "base_top",
+     0.5
+    ],
+    [
+     "lima",
+     1
+    ],
+    [
+     "removedor",
+     1
+    ],
+    [
+     "algodon",
+     1
+    ],
+    [
+     "aceite_cuticulas",
+     1
+    ],
+    [
+     "crema_manos",
+     2
+    ],
+    [
+     "fresa",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "manicura"
+   ],
+   "grupo": "Manicura",
+   "lineas": [
+    [
+     "esmalte_trad",
+     1
+    ],
+    [
+     "base_top",
+     0.5
+    ],
+    [
+     "lima",
+     1
+    ],
+    [
+     "removedor",
+     1
+    ],
+    [
+     "algodon",
+     1
+    ],
+    [
+     "aceite_cuticulas",
+     1
+    ],
+    [
+     "crema_manos",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "acrilica"
+   ],
+   "grupo": "Acrílica (arreglos)",
+   "lineas": [
+    [
+     "acrilico",
+     0.3
+    ],
+    [
+     "lima",
+     1
+    ],
+    [
+     "fresa",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "suplemento"
+   ],
+   "grupo": "Suplemento de manos",
+   "lineas": [
+    [
+     "lima",
+     1
+    ],
+    [
+     "fresa",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "decoracion"
+   ],
+   "grupo": "Decoración de uñas",
+   "lineas": [
+    [
+     "base_top",
+     0.5
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "calcetin"
+   ],
+   "grupo": "Calcetín de hidratación SPA",
+   "lineas": [
+    [
+     "guantes_spa",
+     1
+    ],
+    [
+     "crema_manos",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "lifting"
+   ],
+   "grupo": "Lifting de pestañas",
+   "lineas": [
+    [
+     "kit_pestanas",
+     1
+    ],
+    [
+     "almohadillas",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "extensiones"
+   ],
+   "grupo": "Extensiones de pestañas",
+   "lineas": [
+    [
+     "extensiones",
+     1
+    ],
+    [
+     "pegamento_ext",
+     1
+    ],
+    [
+     "almohadillas",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "lavado"
+   ],
+   "grupo": "Lavado",
+   "lineas": [
+    [
+     "champu",
+     1
+    ],
+    [
+     "mascarilla",
+     0.5
+    ]
+   ],
+   "nota": "Lavado previo al color o al corte; estimado."
+  },
+  {
+   "claves": [
+    "corte"
+   ],
+   "grupo": "Corte",
+   "lineas": [
+    [
+     "capa",
+     1
+    ],
+    [
+     "styling",
+     0.2
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "peinado"
+   ],
+   "grupo": "Peinado",
+   "lineas": [
+    [
+     "styling",
+     1
+    ],
+    [
+     "capa",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "trenza"
+   ],
+   "grupo": "Trenzas",
+   "lineas": [
+    [
+     "styling",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "moldeador"
+   ],
+   "grupo": "Moldeador",
+   "lineas": [
+    [
+     "styling",
+     1
+    ],
+    [
+     "capa",
+     1
+    ],
+    [
+     "champu",
+     1
+    ]
+   ],
+   "nota": "Producto del moldeador no incluido; revisar."
+  },
+  {
+   "claves": [
+    "matiz"
+   ],
+   "grupo": "Matiz",
+   "lineas": [
+    [
+     "tonalizante",
+     1.5
+    ],
+    [
+     "oxidante",
+     1.5
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "capa",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "decoloracion"
+   ],
+   "grupo": "Decoloración raíz",
+   "lineas": [
+    [
+     "decolorante",
+     2
+    ],
+    [
+     "oxidante",
+     3
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "capa",
+     1
+    ],
+    [
+     "bonder",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "nutricion"
+   ],
+   "grupo": "Tratamiento de nutrición",
+   "lineas": [
+    [
+     "trat_nutri",
+     1
+    ],
+    [
+     "champu",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "beautox"
+   ],
+   "grupo": "Tratamiento Beautox",
+   "lineas": [
+    [
+     "trat_nutri",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "alisado"
+   ],
+   "grupo": "Alisado orgánico",
+   "lineas": [
+    [
+     "alisado",
+     1
+    ],
+    [
+     "champu",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "capa",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "keratina"
+   ],
+   "grupo": "Keratina light",
+   "lineas": [
+    [
+     "keratina_light",
+     1
+    ],
+    [
+     "champu",
+     1
+    ],
+    [
+     "guantes",
+     1
+    ],
+    [
+     "capa",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "diamond"
+   ],
+   "grupo": "Diamond Shine",
+   "lineas": [
+    [
+     "diamond",
+     1
+    ],
+    [
+     "champu",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "anticaida"
+   ],
+   "grupo": "Tratamiento anticaída",
+   "lineas": [
+    [
+     "trat_nutri",
+     0.5
+    ],
+    [
+     "champu",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "renoval"
+   ],
+   "grupo": "Renoval skin",
+   "lineas": [
+    [
+     "limpiador",
+     1
+    ],
+    [
+     "peeling",
+     1
+    ],
+    [
+     "serum",
+     1
+    ],
+    [
+     "mascara_post",
+     1
+    ],
+    [
+     "discos",
+     3
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "sensible"
+   ],
+   "grupo": "Tratamiento piel sensible",
+   "lineas": [
+    [
+     "limpiador",
+     1
+    ],
+    [
+     "serum",
+     1
+    ],
+    [
+     "mascarilla_fac",
+     1
+    ],
+    [
+     "crema_fac",
+     1
+    ],
+    [
+     "discos",
+     3
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "dermapen"
+   ],
+   "grupo": "Dermapen / microneedling",
+   "lineas": [
+    [
+     "cartucho_dermapen",
+     1
+    ],
+    [
+     "ampolla_ha",
+     1
+    ],
+    [
+     "limpiador",
+     1
+    ],
+    [
+     "anestesia",
+     1
+    ],
+    [
+     "mascara_post",
+     1
+    ],
+    [
+     "discos",
+     3
+    ],
+    [
+     "toallita",
+     2
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "radiofrecuencia"
+   ],
+   "grupo": "Radiofrecuencia",
+   "lineas": [
+    [
+     "gel",
+     3
+    ],
+    [
+     "limpiador",
+     1
+    ],
+    [
+     "discos",
+     2
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "mesoterapia"
+   ],
+   "grupo": "Mesoterapia facial",
+   "lineas": [
+    [
+     "meso_virtual",
+     1
+    ],
+    [
+     "gel",
+     2
+    ],
+    [
+     "limpiador",
+     1
+    ],
+    [
+     "discos",
+     3
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "leaxer"
+   ],
+   "grupo": "Leaxer facial",
+   "lineas": [
+    [
+     "gel",
+     2
+    ],
+    [
+     "toallita",
+     2
+    ],
+    [
+     "gafas",
+     1
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "plasma"
+   ],
+   "grupo": "Plasma",
+   "lineas": [
+    [
+     "punta_plasma",
+     2
+    ],
+    [
+     "anestesia",
+     1
+    ],
+    [
+     "toallita",
+     2
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "maquillaje"
+   ],
+   "grupo": "Maquillaje",
+   "lineas": [
+    [
+     "maquillaje",
+     1
+    ],
+    [
+     "toallita",
+     2
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "automaquillaje"
+   ],
+   "grupo": "Curso de automaquillaje",
+   "lineas": [
+    [
+     "maquillaje",
+     1.5
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "presoterapia"
+   ],
+   "grupo": "Presoterapia",
+   "lineas": [
+    [
+     "funda_preso",
+     1
+    ],
+    [
+     "crema_anticel",
+     0.5
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "criolipolisis"
+   ],
+   "grupo": "Criolipólisis",
+   "lineas": [
+    [
+     "membrana_crio",
+     1
+    ],
+    [
+     "gel",
+     2
+    ],
+    [
+     "sabana",
+     1
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "bodysculpt"
+   ],
+   "grupo": "BodySculpt",
+   "lineas": [
+    [
+     "gel_electrodos",
+     1
+    ],
+    [
+     "sabana",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "masaje"
+   ],
+   "grupo": "Masaje",
+   "lineas": [
+    [
+     "aceite_masaje",
+     2
+    ],
+    [
+     "sabana",
+     1
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "quiromasaje"
+   ],
+   "grupo": "Quiromasaje",
+   "lineas": [
+    [
+     "aceite_masaje",
+     2
+    ],
+    [
+     "sabana",
+     1
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "maderoterapia"
+   ],
+   "grupo": "Maderoterapia",
+   "lineas": [
+    [
+     "aceite_masaje",
+     2
+    ],
+    [
+     "sabana",
+     1
+    ],
+    [
+     "camilla",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "kobido"
+   ],
+   "grupo": "Masaje Kobido",
+   "lineas": [
+    [
+     "aceite_masaje",
+     1
+    ],
+    [
+     "camilla",
+     1
+    ],
+    [
+     "limpiador",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "anestesia"
+   ],
+   "grupo": "Anestesia",
+   "lineas": [
+    [
+     "anestesia",
+     1
+    ]
+   ],
+   "nota": "Estimado."
+  },
+  {
+   "claves": [
+    "neutralizante"
+   ],
+   "grupo": "Neutralizante de pestañas",
+   "lineas": [
+    [
+     "kit_pestanas",
+     0.3
+    ]
+   ],
+   "nota": "Estimado."
+  }
+ ]
+}

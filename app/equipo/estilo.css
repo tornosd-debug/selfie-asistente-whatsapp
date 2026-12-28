@@ -294,6 +294,8 @@ body.logo-oculto .logo-pie, body.logo-oculto .tp-gorro:has(> .logo-pie) { opacit
 @keyframes af-deriva-2 { 0% { transform: translate(0,0) rotate(6deg); } 50% { transform: translate(-48vw,-26vh) rotate(-5deg) scale(1.15); } 100% { transform: translate(-20vw,-52vh) rotate(3deg) scale(.9); } }
 @keyframes af-deriva-3 { 0% { transform: translate(0,0) rotate(0); } 50% { transform: translate(-34vw,40vh) rotate(-8deg) scale(1.25); } 100% { transform: translate(-60vw,14vh) rotate(6deg) scale(.9); } }
 @media (prefers-reduced-motion: reduce) { .af { animation: none; } }
+.etiqueta-estimado { background: #fff3cd; color: #7a5b00; border-radius: .6rem; padding: .05rem .5rem; font-size: .75rem; white-space: nowrap; }
+.tabla-escandallo td, .tabla-escandallo th { padding: .2rem .5rem; }
 
 /* Aviso del día para la empleada (tareas y producto estrella) */
 .aviso-dia { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .45); display: flex; align-items: center; justify-content: center; padding: 16px; }

@@ -31,6 +31,7 @@ from .nucleo.bonos import router as router_bonos
 from .nucleo.buscador import router as router_buscador
 from .nucleo.consultas import router as router_consultas
 from .nucleo.catalogo import router as router_catalogo
+from .nucleo.escandallos import router as router_escandallos
 from .nucleo.centralita import router as router_centralita
 from .nucleo.equipo import router as router_equipo
 from .nucleo.estadisticas import router as router_estadisticas
@@ -92,7 +93,7 @@ app.include_router(router_recursos)
 app.include_router(router_buscador)
 app.include_router(router_consultas)
 # Módulos copiados de Koibox (catálogo y stock, bonos, horarios, estadísticas)
-for _r in (router_catalogo, router_facturas, router_bonos, router_horarios, router_estadisticas, router_agenda, router_clientas_lista,
+for _r in (router_catalogo, router_escandallos, router_facturas, router_bonos, router_horarios, router_estadisticas, router_agenda, router_clientas_lista,
            router_nuevas, router_tickets, router_caja, router_caja2, router_beneficio, router_marketing, router_campanas, router_publico_promo, router_temporadas, router_publico_temporadas, router_instagram_mk, router_duplicados,
            router_flowww, router_personal, router_asistencia, router_banco, router_buzon, router_redsys, router_proveedores, router_dropbox, router_hoja_facturas, router_google_contactos, router_control, router_caja_panel):
     app.include_router(_r)

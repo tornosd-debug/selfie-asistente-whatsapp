@@ -125,6 +125,8 @@ class EscandalloServicio(Base):
     servicio_id: Mapped[int] = mapped_column(ForeignKey("servicios.id", ondelete="CASCADE"), index=True)
     producto_id: Mapped[int] = mapped_column(ForeignKey("productos.id"))
     cantidad: Mapped[Decimal] = mapped_column(Numeric(10, 3), default=1)
+    # Cantidad puesta por OlivIA como estimación (no medida): david la revisa y, al tocarla, deja de ser estimada
+    estimado: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
     producto: Mapped["Producto"] = relationship()
 
@@ -943,6 +945,9 @@ class Producto(Base):
     ficha_revisar: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # Editado o con stock movido en OlivIA (p. ej. por una factura): manda OlivIA y la copia de Koibox no lo pisa
     gestion_local: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Coste estimado (no real) por envase: solo se usa mientras no haya coste de Koibox, propio o de facturas.
+    # Columna aparte para que la copia de Koibox nunca lo pise ni se confunda con un dato real
+    coste_estimado: Mapped[Decimal | None] = mapped_column(Numeric(10, 4))
     actualizado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, onupdate=ahora)
 
 
