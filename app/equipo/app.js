@@ -475,7 +475,7 @@ async function cargarMensajes(id, silencioso = false) {
     const d = m.creado.slice(0, 10);
     const separador = d !== dia ? `<div class="dia-separador">${fechaLarga(d)}</div>` : "";
     dia = d;
-    const autor = m.sentido === "entrante" ? "" : m.autor === "asistente" ? "OlivIA" : m.autor === "sistema" ? "Aviso" : (m.usuaria || "Equipo");
+    const autor = m.sentido === "entrante" ? "" : m.autor === "asistente" ? "OlivIA" : m.autor === "sistema" ? (m.usuaria || "Aviso") : (m.usuaria || "Equipo");
     const deLlamada = m.canal === "telefono" || /^(📞|Llamada )/.test(m.texto || "");
     const canalVis = deLlamada ? "telefono" : m.canal || "whatsapp";
     const canalMsg = ` · <span class="canal ${canalVis}">${NOMBRE_CANAL[canalVis]}</span>`;

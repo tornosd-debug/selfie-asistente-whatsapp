@@ -277,6 +277,14 @@ def test_bandeja_une_whatsapp_llamadas_e_instagram_de_una_clienta(cliente_api):
     c.post(f"/api/v1/conversaciones/{lista[0]['id']}/leida", params={"cerrar": True}, headers=h)
     assert c.get("/api/v1/bandeja", headers=h).json()["conversaciones"] == []
     assert ids_ig
+    with n.sesiones() as s:
+        s.add(Tarea(tipo="devolver_llamada", titulo="Devolver llamada a Lucía", conversacion_id=lista[0]["id"]))
+        s.commit()
+        tid = s.scalar(select(Tarea.id))
+    assert c.post(f"/api/v1/tareas/{tid}/hecha", headers=h).status_code == 200
+    with n.sesiones() as s:
+        assert s.get(Tarea, tid).responsable == "Administración"
+        assert s.scalar(select(Mensaje).where(Mensaje.texto.like("✔ Devolver llamada%"))).usuaria == "Administración"
 
 
 def test_aviso_de_koibox_relee_la_cita(cliente_api):
