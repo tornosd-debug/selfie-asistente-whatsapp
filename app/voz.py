@@ -31,7 +31,7 @@ router = APIRouter(prefix="/api/v1", tags=["voz"])
 
 SALUDO = "Selfie Beauty, dime."
 MOMENTITO = "Un momentito."
-ESPERA_MOMENTITO = 1.3  # segundos sin respuesta antes de decir «un momentito»
+ESPERA_MOMENTITO = 3.5  # segundos sin respuesta antes de decir «un momentito»
 REMINDER = "¿Hola? ¿Sigues ahí?"
 OCULTO = "oculto"
 SIN_NUMERO = "No me sale tu número. Dime tu nombre y qué necesitas, y una compañera te llama en cuanto pueda."
