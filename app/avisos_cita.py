@@ -4,7 +4,7 @@ Dos textos fijos de david (no los redacta la IA), que terminan preguntando si qu
 sigue la conversación normal de reserva (ver Asistente._nota_aviso_cita).
 
 - «falta»: la cita está en un estado «No asistió» y han pasado HORAS_FALTA h desde su hora de inicio (david, 2026-12-28:
-  «a las 4 horas de no asistir»). De 21:00 a 9:00 no se manda: sale a las 9:00 (la cita sigue vigente 2 días).
+  «a las 4 horas de no asistir»). Si las 4 h caen después de las 21:00 sale a las 21:00; de noche no se manda (lo marcado tarde sale a las 9:00).
 - «tardia»: la cita está en estado «Anulada», todavía no ha empezado y faltan menos de HORAS_AVISO h. Se detecta en el
   repaso (cada pocos minutos), venga la anulación de donde venga (app del equipo, WhatsApp, web o Koibox).
 
@@ -20,7 +20,7 @@ from __future__ import annotations
 import logging
 import os
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
@@ -31,7 +31,8 @@ log = logging.getLogger("selfie.avisos_cita")
 TZ = ZoneInfo("Europe/Madrid")
 HORAS_AVISO = 24
 HORAS_FALTA = 4          # david: el aviso de falta sale 4 h después de la hora de la cita
-HORA_DESDE, HORA_HASTA = 9, 21  # no se escribe de noche
+HORA_TOPE = 21           # si las 4 h caen más tarde, sale a las 21:00 (david, 2026-12-28)
+HORA_DESDE, HORA_HASTA = 9, 22  # no se escribe de noche (a las 21:00 queda una hora de margen)
 DIAS_FALTA = 2  # solo citas de hoy o de los dos días anteriores (el equipo marca «No asistió» el mismo día o al siguiente)
 ES_FALTA = re.compile(r"no\s*asist|no\s*acud|no\s*vino|no\s*se\s*present", re.I)
 ES_ANULADA = re.compile(r"anulad", re.I)
@@ -97,8 +98,9 @@ def candidatas(sesion, ahora_: datetime | None = None) -> list[tuple[str, Cita, 
         inicio = _inicio(cita)
         if inicio is None:
             continue
-        if ES_FALTA.search(estado or "") and ahora_ >= inicio + timedelta(hours=HORAS_FALTA) \
-                and HORA_DESDE <= ahora_.hour < HORA_HASTA:
+        if ES_FALTA.search(estado or "") and ahora_ >= min(
+                inicio + timedelta(hours=HORAS_FALTA),
+                datetime.combine(cita.fecha, time(HORA_TOPE), tzinfo=TZ)) and HORA_DESDE <= ahora_.hour < HORA_HASTA:
             tipo = "falta"
         elif ES_ANULADA.search(estado or "") and ahora_ < inicio <= ahora_ + timedelta(hours=HORAS_AVISO):
             tipo = "tardia"
