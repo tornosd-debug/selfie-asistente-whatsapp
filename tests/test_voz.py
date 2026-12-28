@@ -198,3 +198,23 @@ def test_evento_guarda_transcripcion_y_tarea_si_dejo_recado(ws):
             tareas = s.scalars(select(Tarea).where(Tarea.tipo == "devolver_llamada")).all()
         assert len(msgs) == 1 and "42 s" in msgs[0].texto and "Clienta: Que me llamen mañana" in msgs[0].texto
         assert any("+34611222333" in t.titulo for t in tareas)
+
+
+def test_purgar_audios_llamadas_quita_enlace_viejo():
+    from datetime import timedelta
+    from app.nucleo.comunicacion import purgar_audios_llamadas, registrar_mensaje
+    from app.nucleo.modelos import Mensaje, ahora
+    from app.nucleo.nucleo import Nucleo
+    n = Nucleo("sqlite://")
+    with n.sesiones() as s:
+        viejo = registrar_mensaje(s, canal="telefono", contacto="34600000001", sentido="entrante", autor="sistema",
+                                  texto="Llamada atendida por OlivIA (20 s) · Audio: https://x.test/a.wav\nhola",
+                                  id_externo="retell:a", cuando=ahora() - timedelta(days=31))
+        nuevo = registrar_mensaje(s, canal="telefono", contacto="34600000002", sentido="entrante", autor="sistema",
+                                  texto="Llamada atendida por OlivIA (20 s) · Audio: https://x.test/b.wav\nhola",
+                                  id_externo="retell:b", cuando=ahora())
+        s.commit()
+        assert purgar_audios_llamadas(s) == 1
+        s.commit()
+        assert "https://" not in s.get(Mensaje, viejo.id).texto and "hola" in s.get(Mensaje, viejo.id).texto
+        assert "https://x.test/b.wav" in s.get(Mensaje, nuevo.id).texto

@@ -304,3 +304,4 @@ body.logo-oculto .logo-pie, body.logo-oculto .tp-gorro:has(> .logo-pie) { opacit
 .aviso-estrella small, .aviso-tareas small { display: block; color: #666; }
 .aviso-tareas { list-style: none; padding: 0; margin: 0 0 14px; }
 .aviso-tareas li { padding: 6px 0; }
+.mensaje .audio-llamada { display: block; width: 100%; max-width: 280px; margin-top: .4rem; }

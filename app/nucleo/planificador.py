@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
-from .comunicacion import purgar_mensajes
+from .comunicacion import purgar_audios_llamadas, purgar_mensajes
 from .modelos import Sincronizacion, ahora
 from .nucleo import Nucleo
 
@@ -32,8 +32,10 @@ def proxima_noche(ahora: datetime) -> datetime:
 def tareas_nocturnas(nucleo: Nucleo) -> None:
     with nucleo.sesiones() as sesion:
         borrados = purgar_mensajes(sesion)
+        audios = purgar_audios_llamadas(sesion)
         sesion.commit()
-    log.info("Mensajes de más de 90 días borrados: %s", borrados)
+    log.info("Mensajes de más de 90 días borrados: %s; audios de llamadas de más de un mes quitados: %s",
+             borrados, audios)
     if nucleo.sync_activo and nucleo.sync:
         nucleo.sync.repaso_largo()
 

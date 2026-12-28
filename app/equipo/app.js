@@ -21,6 +21,13 @@ function hoyISO() {
   const d = new Date();
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
+// Llamada atendida por la IA de voz: «· Audio: <enlace>» se muestra como reproductor, no como enlace
+function textoMensaje(texto) {
+  const r = / · Audio: (https:\/\/\S+)/.exec(texto || "");
+  if (!r) return `<span class="texto">${esc(texto)}</span>`;
+  return `<span class="texto">${esc(texto.replace(r[0], ""))}</span><audio class="audio-llamada" controls preload="none" src="${esc(r[1])}"></audio>`;
+}
+
 function esc(texto) {
   return String(texto ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
@@ -446,7 +453,7 @@ async function cargarMensajes(id, silencioso = false) {
     const separador = d !== dia ? `<div class="dia-separador">${fechaLarga(d)}</div>` : "";
     dia = d;
     const autor = m.sentido === "entrante" ? "" : m.autor === "asistente" ? "OlivIA" : m.autor === "sistema" ? "Aviso" : (m.usuaria || "Equipo");
-    return `${separador}<div class="mensaje ${m.sentido} ${m.autor}"><span class="texto">${esc(m.texto)}</span><span class="pie">${autor ? esc(autor) + " · " : ""}${new Date(m.creado).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</span></div>`;
+    return `${separador}<div class="mensaje ${m.sentido} ${m.autor}">${textoMensaje(m.texto)}<span class="pie">${autor ? esc(autor) + " · " : ""}${new Date(m.creado).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</span></div>`;
   }).join("");
   const ultimaEntrante = [...mensajes].reverse().find((m) => m.sentido === "entrante");
   const dentro24h = ultimaEntrante && Date.now() - new Date(ultimaEntrante.creado).getTime() < 24 * 3600 * 1000;
