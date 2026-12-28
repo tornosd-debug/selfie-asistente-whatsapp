@@ -627,7 +627,7 @@ def test_resumen_de_llamada(cliente_api, monkeypatch):
         assert ll.proceso == "listo" and "cejas" in ll.resumen and "Voz 2: el martes" in ll.transcripcion
     assert peticiones == [("PUT", "zd-clave"), ("GET", "zd-clave")]
     lista = c.get("/api/v1/bandeja", headers=ADMIN, params={"canal": "llamadas"}).json()["conversaciones"]
-    assert {v["canal"] for v in lista} == {"telefono", "whatsapp"}
+    assert len(lista) == 1 and {h["canal"] for h in lista[0]["hermanas"]} == {"telefono", "whatsapp"}  # una sola conversación
     wa = next(v["id"] for v in lista if v["canal"] == "whatsapp")
     textos = [m["texto"] for m in c.get(f"/api/v1/conversaciones/{wa}/mensajes", headers=ADMIN).json()]
     assert any(t.startswith("📞 Llamada entrante · 0:27") and "cejas" in t for t in textos)
