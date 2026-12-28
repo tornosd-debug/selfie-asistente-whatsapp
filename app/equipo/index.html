@@ -71,7 +71,7 @@
         <button data-vista="bandeja" class="activa">Chat <span id="contador" class="contador" hidden></span></button>
         <button data-vista="agenda">Agenda</button>
         <button data-vista="clientas">Clientes</button>
-        <button data-vista="equipo" data-tambien="catalogo bonos horarios tickets control asistencia cuentas llamadas tareas" id="nav-equipo" hidden>Configuración</button>
+        <button data-vista="equipo" data-tambien="importacion consentimientos catalogo bonos horarios tickets control asistencia cuentas llamadas tareas" id="nav-equipo" hidden>Configuración</button>
       </nav>
       <label id="partir" class="partir" hidden title="Ver dos apartados a la vez">Al lado
         <select id="vista2"><option value="">— nada —</option></select>
@@ -230,6 +230,10 @@
         <p><a href="/equipo/hoja-facturas.html">Hoja de facturas para la gestoría</a>: Google Sheet que se rellena sola.</p>
       </div>
 
+    </section>
+
+    <!-- Configuración › Importación -->
+    <section id="vista-importacion" class="vista equipo" hidden>
       <h2>Importar clientes de Koibox</h2>
       <p class="nota">La copia automática solo trae los clientes con citas recientes o próximas. Para tenerlos todos, exporta el listado de clientes de Koibox (Excel o CSV) y súbelo aquí. Los que ya están se completan sin pisar lo que vino de Koibox; el DNI se guarda cifrado. Puedes repetirlo cuando quieras.</p>
       <form id="form-importar" class="tarjeta importar">
@@ -296,6 +300,10 @@
       </form>
       </div>
 
+    </section>
+
+    <!-- Configuración › Consentimientos -->
+    <section id="vista-consentimientos" class="vista equipo" hidden>
       <h2>Consentimientos</h2>
       <p class="nota">Cada consentimiento se asigna a los servicios que lo piden. Si cambias el texto, se crea una versión nueva y hay que volver a firmarlo.</p>
       <div id="plantillas" class="plantillas"></div>
@@ -428,6 +436,7 @@
   <script src="cuentas.js"></script>
   <script src="llamadas.js"></script>
   <script src="tareas.js"></script>
+  <script src="configtabs.js"></script>
   <script src="temporada.js" defer></script>
 </body>
 </html>
