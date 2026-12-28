@@ -283,6 +283,23 @@ def _pendientes(s, c: Clienta) -> tuple[list[dict], list[dict]]:
     return por_firmar, firmados
 
 
+@router.get("/puntos")
+def puntos(ficha: int, tel: str = Depends(sesion), a: Asistente = Depends(get_asistente),
+           n: Nucleo = Depends(get_nucleo)) -> dict:
+    """Puntos de la clienta en el programa de la app (si el centro lo tiene encendido)."""
+    from .nucleo.fidelidad import saldo
+    from .nucleo.marketing import _ajustes
+    _ficha_ok(a, tel, ficha)
+    with n.sesiones() as s:
+        aj = _ajustes(s)
+        c = _clienta(s, ficha, n)
+        if not aj.fid_activa or c is None:
+            return {"activa": False}
+        return {"activa": True, "puntos_por_euro": aj.fid_puntos_por_euro, "puntos_premio": aj.fid_puntos_premio,
+                "premio_euros": aj.fid_premio_euros, "puntos_amiga": aj.fid_puntos_amiga, "codigo": c.codigo or "",
+                **saldo(s, aj, c.id)}
+
+
 @router.get("/consentimientos")
 def consentimientos(ficha: int, tel: str = Depends(sesion), a: Asistente = Depends(get_asistente),
                     n: Nucleo = Depends(get_nucleo)) -> dict:

@@ -109,7 +109,7 @@ S.extras = el("div");
 S.extrasCargados = false;
 async function cargarExtras() {
   S.extrasCargados = true;
-  const [cons, bonos] = await Promise.allSettled([api(`/consentimientos?ficha=${S.ficha}`), api(`/bonos?ficha=${S.ficha}`)]);
+  const [cons, bonos, pts] = await Promise.allSettled([api(`/consentimientos?ficha=${S.ficha}`), api(`/bonos?ficha=${S.ficha}`), api(`/puntos?ficha=${S.ficha}`)]);
   const trozos = [];
   if (cons.status === "fulfilled" && (cons.value.por_firmar.length || cons.value.firmados.length)) {
     const error = el("p", { class: "error", role: "alert" });
@@ -132,6 +132,14 @@ async function cargarExtras() {
         ? el("ul", { class: "nota" }, b.servicios.map((x) => el("li", {}, `${x.servicio}${x.restantes != null ? ": " + x.restantes : ""}`))) : null,
       b.caducidad ? el("div", { class: "nota" }, "Caduca el " + new Date(b.caducidad + "T12:00:00").toLocaleDateString("es-ES")) : null)),
       el("p", { class: "nota" }, "Si algo no cuadra, díselo a tu profesional."));
+  }
+  if (pts.status === "fulfilled" && pts.value.activa) {
+    const p = pts.value;
+    trozos.unshift(el("h2", {}, "Mis puntos"), el("div", { class: "tarjeta" }, el("b", {}, `${p.saldo} puntos`), el("br"),
+      el("span", {}, p.saldo >= p.puntos_premio ? `¡Tienes un premio de ${p.premio_euros} € para tu próxima visita! Díselo a tu profesional.`
+        : `Te faltan ${p.faltan} para un descuento de ${p.premio_euros} €.`),
+      el("div", { class: "nota" }, `Ganas ${p.puntos_por_euro} punto${p.puntos_por_euro === 1 ? "" : "s"} por cada euro que pagas.`),
+      p.puntos_amiga ? el("div", { class: "nota" }, `Trae a una amiga: cuando venga, las dos ganáis ${p.puntos_amiga} puntos. Que nos diga que va de tu parte${p.codigo ? ` (tu número de clienta es el ${p.codigo})` : ""}.`) : null));
   }
   S.extras.replaceChildren(...trozos.filter(Boolean));
 }
