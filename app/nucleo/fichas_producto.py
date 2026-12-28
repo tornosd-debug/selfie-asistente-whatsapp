@@ -51,7 +51,7 @@ _REGLAS: list[tuple[str, str, str, list[str], bool]] = [
      "Protección solar facial o corporal con SPF; el factor indica cuánto protege.",
      ["Se reaplica cada 2 horas en exposición.", "Imprescindible en verano."], True),
     (r"exfoliante aloe", "Kefus",
-     "Exfoliante con aloe vera para eliminar células muertas y dejar la piel suave e hidratada.",
+     "Exfoliante con aloe vera para retirar las células muertas y dejar la piel suave e hidratada.",
      ["Se usa 1-2 veces por semana.", "Aloe vera: sensación fresca."], True),
     (r"revitalizing day cream", "Anesi (Epigenesse)",
      "Crema de día hidratante y sedosa con proteínas vegetales, oligosacáridos y ceramidas, de la línea antiedad Epigenesse.",
