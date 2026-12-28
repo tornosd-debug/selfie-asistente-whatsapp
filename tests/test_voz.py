@@ -235,3 +235,15 @@ def test_confirmacion_de_llamada_usa_plantilla_si_el_texto_libre_falla(entorno):
     tel, nombre, params = plantillas[0]
     assert nombre == "confirmacion_llamada" and "\n" not in params[1]
     assert "Cita reservada" in params[1] and "11:30" in params[1] and "Te esperamos" not in params[1]
+
+
+def test_despedida_con_marca_fin_cuelga(ws, monkeypatch):
+    monkeypatch.setattr(voz, "_responder", lambda c, t, x: ("Perfecto, hasta luego. [FIN]", False))
+    with TestClient(app) as c, c.websocket_connect("/api/v1/voz/llm/secreto-largo/fin") as s:
+        s.receive_json()
+        s.send_json({"interaction_type": "call_details", "call": {"from_number": "anonymous"}})
+        s.receive_json()
+        s.send_json({"interaction_type": "response_required", "response_id": 1,
+                     "transcript": [{"role": "user", "content": "No, nada más"}]})
+        r = s.receive_json()
+        assert r["content"] == "Perfecto, hasta luego." and r["end_call"] is True

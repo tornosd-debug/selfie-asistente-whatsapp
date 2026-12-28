@@ -420,8 +420,12 @@ NOTA_VOZ = (
     "\"sesenta euros\"). Si no se entiende, pide que lo repita en pocas palabras. Si quiere dejar un recado o no "
     "puedes resolverlo, llama a pasar_a_persona con el recado completo en el motivo y dile en una frase que la "
     "llaman en cuanto puedan. Al reservar, cambiar o anular, el detalle por escrito le llega a su WhatsApp: "
-    "no lo leas entero, di solo el día y la hora.]"
+    "no lo leas entero, di solo el día y la hora. "
+    "Cuando hayas resuelto lo que pedía (cita hecha, duda contestada o recado pasado), pregúntale «¿Algo más?». "
+    "Si dice que no, que eso es todo o se despide, contesta solo con una despedida de media frase («Perfecto, "
+    "hasta luego») seguida de la marca [FIN]; esa marca cuelga la llamada, así que no la pongas si aún queda algo.]"
 )
+MARCA_FIN = "[FIN]"
 
 NOTA_YA_PASADA = (
     "[Ya pasaste esta conversación a recepción y aún no ha contestado nadie del equipo. No la dejes sin "
