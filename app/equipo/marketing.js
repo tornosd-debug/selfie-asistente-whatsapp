@@ -4,7 +4,7 @@
 
 const mk = { pestana: "inicio", resumen: null, ajustes: null, tarjeta: null };
 const MK_PESTANAS = [
-  ["inicio", "Resumen"], ["campanas", "Campañas"], ["embudo", "Embudo", true], ["resenas", "Reseñas Google"], ["cumple", "Cumpleaños"],
+  ["inicio", "Resumen"], ["campanas", "Campañas"], ["estados", "Estados WhatsApp"], ["embudo", "Embudo", true], ["resenas", "Reseñas Google"], ["cumple", "Cumpleaños"],
   ["tarjetas", "Tarjeta regalo"], ["instagram", "Instagram"], ["web", "Página web"], ["app", "App clientes"], ["fondos", "Fondos", true],
 ];
 
@@ -35,7 +35,7 @@ function pestanaMk(id) {
   $$("#vista-marketing [data-mk]").forEach((x) => x.classList.toggle("activa", x.dataset.mk === id));
   const caja = $("#mk-cuerpo");
   caja.innerHTML = `<p class="nota">Cargando…</p>`;
-  ({ inicio: mkInicio, campanas: mkCampanas, embudo: mkEmbudo, resenas: mkResenas, cumple: mkCumple, tarjetas: mkTarjetas,
+  ({ inicio: mkInicio, campanas: mkCampanas, estados: mkEstados, embudo: mkEmbudo, resenas: mkResenas, cumple: mkCumple, tarjetas: mkTarjetas,
     instagram: mkInstagram, web: mkWeb, app: mkApp, fondos: mkFondos }[id] || mkInicio)(caja);
 }
 
@@ -52,6 +52,7 @@ async function mkInicio(caja) {
   const ig = r.conversaciones?.instagram || 0;
   const tarjetas = [
     ["campanas", "Campañas", "listo", "Calendario con lo que conviene anunciar y los anuncios ya hechos."],
+    ["estados", "Estados WhatsApp", "listo", "Crea la imagen o el vídeo del estado y compártelo desde el móvil."],
     ["embudo", "Embudo", "listo", "Del primer mensaje a la cita, y de cliente nuevo a cliente fiel.", true],
     ["resenas", "Reseñas Google", r.enlace_resenas ? "listo" : "falta",
       r.enlace_resenas ? `${r.resenas_pedidas_30_dias} pedidas en 30 días.` : "Falta pegar el enlace de reseñas de Google."],
@@ -682,6 +683,78 @@ async function mkPintarAnuncio(c) {
     $("#mkc-video").addEventListener("click", hacerVideo);
     $("#mkc-video-tv").addEventListener("click", hacerVideo);
   } catch (err) { caja.textContent = err.message; }
+}
+
+
+// --- Estados de WhatsApp ---------------------------------------------------------------------
+// WhatsApp no deja publicar estados por la API oficial: aquí se prepara la pieza y se comparte desde el móvil.
+
+const mke = { foto_b64: null, url: null };
+
+function mkLeerFoto(archivo) {
+  return new Promise((ok, mal) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      ok(c.toDataURL("image/jpeg", 0.88).split(",")[1]);
+    };
+    img.onerror = () => mal(new Error("No se puede leer esa foto"));
+    img.src = URL.createObjectURL(archivo);
+  });
+}
+
+async function mkEstados(caja) {
+  let fotos;
+  try { fotos = await api("/marketing/estados/fotos"); } catch (err) { return error(caja, err); }
+  mke.foto_b64 = null;
+  caja.innerHTML = `<div class="tarjeta"><p class="nota">WhatsApp no permite publicar estados desde programas: OlivIA te prepara la imagen o el vídeo
+    y lo compartes desde tu móvil (📲 Compartir → WhatsApp → Mi estado). En el ordenador, descárgalo y súbelo desde WhatsApp.</p>
+    <div class="mkc-cols">
+      <form id="mke-form" class="mk-form mkc-form">
+        <label class="mk-ancho">Titular <input name="gancho" maxlength="160" required placeholder="p. ej. Hoy hay huecos de última hora"></label>
+        <label class="mk-ancho">Subtítulo <input name="subtitulo" maxlength="200"></label>
+        <label class="mk-ancho">Oferta (la decides tú) <input name="oferta" maxlength="120" placeholder="p. ej. 2.ª sesión −20 %"></label>
+        <label class="mk-ancho">Mi foto <input type="file" id="mke-archivo" accept="image/*"></label>
+        <label>Foto del centro <select name="foto">${fotos.map((f) => `<option value="${f.clave}">${esc(f.nombre)}</option>`).join("")}</select></label>
+        <div class="mk-ancho mkc-botones"><button type="submit">Ver estado</button>
+          <button type="button" class="secundario" id="mke-video">🎬 Hacer vídeo (9 s)</button><span class="error" id="mke-err"></span></div>
+      </form>
+      <div class="mkc-vista"><div id="mke-img" class="mkc-img nota">Rellena el titular y pulsa «Ver estado».</div>
+        <div id="mke-acc" class="mkc-botones"></div></div></div></div>`;
+  const form = $("#mke-form", caja);
+  const datos = () => ({ ...Object.fromEntries(new FormData(form)), foto_b64: mke.foto_b64 });
+  const pedir = async (ruta) => {
+    const r = await fetch(API + ruta, { method: "POST", headers: { Authorization: `Bearer ${localStorage.getItem("pase")}`, "Content-Type": "application/json" }, body: JSON.stringify(datos()) });
+    if (!r.ok) { let m = `Error ${r.status}`; try { const j = await r.json(); m = typeof j.detail === "string" ? j.detail : m; } catch {} throw new Error(m); }
+    return r.blob();
+  };
+  const mostrar = (blob, tipo, nombre) => {
+    if (mke.url) URL.revokeObjectURL(mke.url);
+    mke.url = URL.createObjectURL(blob);
+    $("#mke-img", caja).classList.remove("nota");
+    $("#mke-img", caja).innerHTML = tipo === "video/mp4" ? `<video src="${mke.url}" controls playsinline autoplay muted loop></video>` : `<img src="${mke.url}" alt="Estado">`;
+    const f = new File([blob], nombre, { type: tipo });
+    $("#mke-acc", caja).innerHTML = `<a class="boton" href="${mke.url}" download="${nombre}">⬇ Descargar</a>
+      ${navigator.canShare?.({ files: [f] }) ? `<button id="mke-compartir" class="secundario">📲 Compartir (WhatsApp → Mi estado)</button>` : ""}`;
+    $("#mke-compartir")?.addEventListener("click", () => navigator.share({ files: [f] }).catch(() => {}));
+  };
+  const ejecutar = async (boton, ruta, tipo, nombre) => {
+    $("#mke-err", caja).textContent = ""; boton.disabled = true;
+    try { mostrar(await pedir(ruta), tipo, nombre); } catch (err) { $("#mke-err", caja).textContent = err.message; }
+    boton.disabled = false;
+  };
+  $("#mke-archivo", caja).addEventListener("change", async (e) => {
+    try { mke.foto_b64 = e.target.files[0] ? await mkLeerFoto(e.target.files[0]) : null; } catch (err) { $("#mke-err", caja).textContent = err.message; }
+  });
+  form.addEventListener("submit", (e) => { e.preventDefault(); ejecutar(form.querySelector("[type=submit]"), "/marketing/estados/imagen", "image/jpeg", "estado.jpg"); });
+  $("#mke-video", caja).addEventListener("click", (e) => {
+    if (!form.reportValidity()) return;
+    $("#mke-err", caja).textContent = "Creando el vídeo (unos segundos)…";
+    ejecutar(e.target, "/marketing/estados/video", "video/mp4", "estado.mp4");
+  });
 }
 
 
