@@ -83,15 +83,15 @@ class WhatsAppClient:
     def enviar_plantilla(self, telefono: str, plantilla: str, parametros: list[str],
                          idioma: str = "es") -> dict:
         """Mensajes que inicia el negocio (p. ej. recordatorios): necesitan plantilla aprobada por Meta."""
+        plantilla_meta: dict = {"name": plantilla, "language": {"code": idioma}}
+        if parametros:  # una plantilla sin variables (p. ej. «Buenas») no lleva componentes
+            plantilla_meta["components"] = [{
+                "type": "body",
+                "parameters": [{"type": "text", "text": p} for p in parametros],
+            }]
         return self._post({
             "messaging_product": "whatsapp", "to": telefono, "type": "template",
-            "template": {
-                "name": plantilla, "language": {"code": idioma},
-                "components": [{
-                    "type": "body",
-                    "parameters": [{"type": "text", "text": p} for p in parametros],
-                }],
-            },
+            "template": plantilla_meta,
         })
 
     def enviar_codigo(self, telefono: str, plantilla: str, codigo: str, idioma: str = "es") -> dict:

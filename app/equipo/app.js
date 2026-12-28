@@ -558,7 +558,24 @@ async function enviarRespuesta(id) {
     texto.value = "";
     await cargarMensajes(id);
   } catch (err) {
-    $("#error-respuesta").textContent = err.message;
+    const msg = $("#error-respuesta");
+    msg.textContent = err.message;
+    if (/24 h/.test(err.message) && /plantilla/.test(err.message)) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = "Reabrir con «Buenas»";
+      b.addEventListener("click", async () => {
+        b.disabled = true;
+        try {
+          await api(`/conversaciones/${id}/reabrir`, { method: "POST" });
+          msg.textContent = "Enviado «Buenas». Cuando conteste podrás escribirle.";
+          await cargarMensajes(id);
+        } catch (e2) {
+          msg.textContent = e2.message;
+        }
+      });
+      msg.append(" ", b);
+    }
   } finally {
     boton.disabled = false;
   }

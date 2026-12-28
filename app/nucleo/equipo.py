@@ -463,6 +463,30 @@ def responder(conversacion_id: int, datos: Respuesta, q: Quien = Depends(quien),
     return {"ok": True, "mensaje_id": m.id if m else None}
 
 
+@router.post("/conversaciones/{conversacion_id}/reabrir", dependencies=[Depends(permiso("bandeja"))])
+def reabrir(conversacion_id: int, q: Quien = Depends(quien), n: Nucleo = Depends(nucleo_actual),
+            s: Session = Depends(sesion)) -> dict:
+    """Fuera de las 24 h: manda la plantilla «Buenas» para que la clienta conteste y el chat quede abierto."""
+    v = s.get(Conversacion, conversacion_id)
+    if v is None:
+        raise HTTPException(404, "No existe")
+    if v.canal != "whatsapp":
+        raise HTTPException(400, "Solo se puede reabrir un chat de WhatsApp")
+    if n.reabrir_whatsapp is None:
+        raise HTTPException(503, "WhatsApp no está conectado todavía (faltan las claves de Meta)")
+    try:
+        wamid = n.reabrir_whatsapp(v.contacto)
+    except Exception as e:  # noqa: BLE001
+        log.exception("No se pudo mandar la plantilla de reapertura")
+        raise HTTPException(502, "WhatsApp no aceptó la plantilla. ¿Está aprobada en Meta? (ver docs/plantilla-reabrir.md)") from e
+    m = registrar_mensaje(s, canal=v.canal, contacto=v.contacto, sentido="saliente", autor="equipo",
+                          texto="Buenas", id_externo=wamid or None)
+    if m is not None:
+        m.usuaria = q.nombre
+    s.commit()
+    return {"ok": True, "mensaje_id": m.id if m else None}
+
+
 # --- OlivIA en cada conversación: ver si está en pausa, pausarla o devolverle el chat ---
 
 class CambioAsistente(BaseModel):
