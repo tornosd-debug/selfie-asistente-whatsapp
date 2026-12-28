@@ -311,3 +311,4 @@ body.logo-oculto .logo-pie, body.logo-oculto .tp-gorro:has(> .logo-pie) { opacit
 
 .responder-por { display: block; padding: .35rem 1rem 0; font-size: .8rem; color: var(--suave); }
 .mensaje .pie .canal { font-size: .65rem; }
+.tarea-chat { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .5rem 1rem; background: #fff8ec; border-bottom: 1px solid var(--linea); font-size: .85rem; }
