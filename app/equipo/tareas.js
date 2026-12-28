@@ -5,6 +5,8 @@
   const admin = () => Boolean(estado.yo && estado.yo.rol === "admin");
   const DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
   const fecha = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+  const REPETIR = [[1, "Solo esta semana"], [4, "Las próximas 4 semanas"], [8, "Las próximas 8 semanas"],
+    [13, "Las próximas 13 semanas (3 meses)"], [26, "Las próximas 26 semanas (6 meses)"], [52, "Todo un año"]];
   let avisos = [], hechas = [], editando = null;
 
   // ----- Configuración › Tareas -----
@@ -27,7 +29,8 @@
     return a.profesionales.length ? n.join(", ") || "Sin empleadas activas" : "Todas";
   };
   const cuando = (a) => [a.dias_semana.length ? a.dias_semana.map((d) => DIAS[d].slice(0, 3)).join(" ") : "Cada día",
-    a.desde ? `desde ${fecha(a.desde)}` : "", a.hasta ? `hasta ${fecha(a.hasta)}` : ""].filter(Boolean).join(" · ");
+    a.desde ? `desde ${fecha(a.desde)}` : "", a.hasta ? `hasta ${fecha(a.hasta)}` : "",
+    a.semanas ? (a.semanas === 1 ? "solo esa semana" : `${a.semanas} semanas`) : "", a.numeros_semana.length ? `semanas nº ${a.numeros_semana.join(", ")}` : ""].filter(Boolean).join(" · ");
 
   function pintar() {
     $("#ta-lista").innerHTML = avisos.map((a) => {
@@ -52,6 +55,9 @@
     f.reset();
     $("#ta-titulo-form").textContent = a ? "Editar" : "Nuevo";
     f.tipo.value = a ? a.tipo : "tarea"; f.titulo.value = a ? a.titulo : ""; f.detalle.value = a ? a.detalle : "";
+    f.repetir.value = a && a.numeros_semana.length ? "concretas" : a && a.semanas ? String(a.semanas) : "";
+    f.numeros.value = a ? a.numeros_semana.join(", ") : "";
+    $("#ta-concretas").hidden = f.repetir.value !== "concretas";
     f.desde.value = a && a.desde || ""; f.hasta.value = a && a.hasta || ""; f.activo.checked = a ? a.activo : true;
     $("#ta-profs").innerHTML = (estado.profesionales || []).filter((p) => p.activa !== false).map((p) =>
       `<label class="casilla"><input type="checkbox" data-prof="${p.id}"${a && a.profesionales.includes(p.id) ? " checked" : ""}> ${esc(p.nombre)}</label>`).join("");
@@ -63,6 +69,9 @@
   }
 
   $("#ta-nueva").addEventListener("click", () => abrirForm(null));
+  $("#ta-form").repetir.innerHTML = `<option value="">Sin fin (hasta que lo quite o llegue «Hasta»)</option>` +
+    REPETIR.map(([n, x]) => `<option value="${n}">${esc(x)}</option>`).join("") + `<option value="concretas">Solo en las semanas que elija…</option>`;
+  $("#ta-form").repetir.addEventListener("change", (ev) => { $("#ta-concretas").hidden = ev.target.value !== "concretas"; });
   $("#ta-cancelar").addEventListener("click", () => { $("#ta-form").hidden = true; });
   $("#ta-lista").addEventListener("click", async (ev) => {
     const e = ev.target.dataset;
@@ -74,8 +83,11 @@
     const f = ev.target;
     const cuerpo = { tipo: f.tipo.value, titulo: f.titulo.value, detalle: f.detalle.value, activo: f.activo.checked,
       desde: f.desde.value || null, hasta: f.hasta.value || null,
+      semanas: f.repetir.value && f.repetir.value !== "concretas" ? +f.repetir.value : null,
+      numeros_semana: f.repetir.value === "concretas" ? (f.numeros.value.match(/\d+/g) || []).map(Number) : [],
       profesionales: $$("[data-prof]:checked", f).map((c) => +c.dataset.prof), dias_semana: $$("[data-dia]:checked", f).map((c) => +c.dataset.dia) };
     try {
+      if (f.repetir.value === "concretas" && !cuerpo.numeros_semana.length) throw new Error("Escribe los números de semana, por ejemplo 1, 3, 8.");
       await api(editando ? `/avisos-equipo/${editando}` : "/avisos-equipo", { method: editando ? "PUT" : "POST", body: JSON.stringify(cuerpo) });
       f.hidden = true;
       cargar();

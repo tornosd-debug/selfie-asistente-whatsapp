@@ -539,6 +539,9 @@ class AvisoEmpleada(Base):
     dias_semana: Mapped[list] = mapped_column(JSON, default=list)  # 0 = lunes ... 6 = domingo; vacío = todos
     desde: Mapped[date | None] = mapped_column(Date)
     hasta: Mapped[date | None] = mapped_column(Date)
+    # Repetir como en Horarios: contando desde la semana de `desde`, N semanas seguidas o solo las semanas nº elegidas
+    semanas: Mapped[int | None] = mapped_column(Integer)
+    numeros_semana: Mapped[list] = mapped_column(JSON, default=list)
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
 

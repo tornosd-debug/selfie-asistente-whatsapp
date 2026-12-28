@@ -355,6 +355,9 @@
         <fieldset><legend>Para quién <small class="nota">(sin marcar = todas)</small></legend><div id="ta-profs" class="casillas"></div></fieldset>
         <fieldset><legend>Días de la semana <small class="nota">(sin marcar = todos)</small></legend><div id="ta-dias" class="casillas"></div></fieldset>
         <label>Desde <input type="date" name="desde"></label>
+        <label>Repetir <select name="repetir"></select></label>
+        <label id="ta-concretas" hidden>Semanas nº <input name="numeros" placeholder="1, 3, 8" size="14" inputmode="numeric"></label>
+        <small class="nota">Con «Repetir» se cuenta desde la semana de «Desde» (pon la fecha). Las semanas nº son las del año (1–53): se aplican la próxima vez que llegue cada una y a la semana de «Desde».</small>
         <label>Hasta <input type="date" name="hasta"></label>
         <label class="casilla"><input type="checkbox" name="activo" checked> Activo</label>
         <div><button type="submit">Guardar</button> <button type="button" class="secundario" id="ta-cancelar">Cancelar</button></div>
