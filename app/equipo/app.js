@@ -31,6 +31,13 @@ function textoMensaje(texto) {
 function esc(texto) {
   return String(texto ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
+// Ticks de entrega como en WhatsApp: ✓ enviado, ✓✓ entregado, ✓✓ azul leído, ⚠ fallido
+function ticks(m) {
+  if (m.sentido !== "saliente" || !m.estado) return "";
+  const t = { enviado: ["✓", "Enviado"], entregado: ["✓✓", "Entregado"], leido: ["✓✓", "Leído"], fallido: ["⚠", "No se pudo entregar"] }[m.estado];
+  return t ? ` <span class="tick ${m.estado}" title="${t[1]}" aria-label="${t[1]}">${t[0]}</span>` : "";
+}
+
 function hora(iso) {
   const d = new Date(iso);
   const hoy = new Date();
@@ -453,7 +460,7 @@ async function cargarMensajes(id, silencioso = false) {
     const separador = d !== dia ? `<div class="dia-separador">${fechaLarga(d)}</div>` : "";
     dia = d;
     const autor = m.sentido === "entrante" ? "" : m.autor === "asistente" ? "OlivIA" : m.autor === "sistema" ? "Aviso" : (m.usuaria || "Equipo");
-    return `${separador}<div class="mensaje ${m.sentido} ${m.autor}">${textoMensaje(m.texto)}<span class="pie">${autor ? esc(autor) + " · " : ""}${new Date(m.creado).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</span></div>`;
+    return `${separador}<div class="mensaje ${m.sentido} ${m.autor}">${textoMensaje(m.texto)}<span class="pie">${autor ? esc(autor) + " · " : ""}${new Date(m.creado).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}${ticks(m)}</span></div>`;
   }).join("");
   const ultimaEntrante = [...mensajes].reverse().find((m) => m.sentido === "entrante");
   const dentro24h = ultimaEntrante && Date.now() - new Date(ultimaEntrante.creado).getTime() < 24 * 3600 * 1000;

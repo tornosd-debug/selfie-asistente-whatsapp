@@ -485,6 +485,8 @@ class Mensaje(Base):
     # Quién del equipo lo escribió desde la app (vacío si fue desde el móvil o el asistente)
     usuaria: Mapped[str] = mapped_column(String(80), default="")
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, index=True)
+    # Estado de entrega que avisa WhatsApp en los salientes: enviado | entregado | leido | fallido (vacío si no consta)
+    estado: Mapped[str] = mapped_column(String(12), default="", server_default="")
 
 
 class Llamada(Base):

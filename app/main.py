@@ -638,6 +638,9 @@ async def recibir(request: Request, tareas: BackgroundTasks) -> dict:
                                                       "detalle": str(e.get("error_data", {}).get("details", e.get("message", "")))[:200]}
                                                      for e in st.get("errors", []) or []]})
                 del _ULTIMOS_ESTADOS[:-30]
+                n = nucleo_global()
+                if n is not None:
+                    n.actualizar_estado_mensaje(st.get("id", ""), st.get("status", ""))
                 if st.get("status") == "failed":
                     log.error("WhatsApp no pudo entregar a %s: %s", st.get("recipient_id"),
                               json.dumps(st.get("errors", []), ensure_ascii=False)[:500])

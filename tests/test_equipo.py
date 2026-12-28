@@ -701,3 +701,15 @@ def test_avisos_de_tareas_y_producto_estrella(cliente_api):
     assert c.get("/api/v1/avisos-equipo/hechas", headers=ADMIN).json() == [{"aviso_id": todas["id"], "profesional": "Ana"}]
     assert c.post(f"/api/v1/mis-avisos/{todas['id']}/hecha", headers=ha, json={"hecha": False}).json()["hecha"] is False
     assert c.delete(f"/api/v1/avisos-equipo/{todas['id']}", headers=ADMIN).status_code == 200
+
+
+def test_estado_de_entrega_solo_sube(cliente_api):
+    _, n, c = cliente_api
+    crear(c, rol="recepcion")
+    h = entrar(c)
+    n.registrar_whatsapp(telefono="34600111222", sentido="saliente", autor="asistente", texto="Hola", id_externo="wamid.s")
+    conv = c.get("/api/v1/bandeja", headers=h).json()["conversaciones"][0]
+    url = f"/api/v1/conversaciones/{conv['id']}/mensajes"
+    for st, esperado in (("sent", "enviado"), ("read", "leido"), ("delivered", "leido")):
+        n.actualizar_estado_mensaje("wamid.s", st)
+        assert c.get(url, headers=h).json()[0]["estado"] == esperado
