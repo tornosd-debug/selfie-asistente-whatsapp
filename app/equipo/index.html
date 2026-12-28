@@ -71,7 +71,7 @@
         <button data-vista="bandeja" class="activa">Chat <span id="contador" class="contador" hidden></span></button>
         <button data-vista="agenda">Agenda</button>
         <button data-vista="clientas">Clientes</button>
-        <button data-vista="equipo" data-tambien="catalogo bonos horarios tickets control asistencia cuentas llamadas" id="nav-equipo" hidden>Configuración</button>
+        <button data-vista="equipo" data-tambien="catalogo bonos horarios tickets control asistencia cuentas llamadas tareas" id="nav-equipo" hidden>Configuración</button>
       </nav>
       <label id="partir" class="partir" hidden title="Ver dos apartados a la vez">Al lado
         <select id="vista2"><option value="">— nada —</option></select>
@@ -341,6 +341,27 @@
       </div>
     </section>
 
+    <!-- Configuración › Tareas (solo propietaria) -->
+    <section id="vista-tareas" class="vista equipo" hidden>
+      <h2>Tareas y producto estrella</h2>
+      <p class="nota">Lo que pongas aquí le sale como aviso a cada empleada al abrir la app con su cuenta, el día que le toque. Las tareas las marca ella como hechas; el producto estrella es el que tiene que ofrecer ese día.</p>
+      <div id="ta-lista"></div>
+      <button type="button" id="ta-nueva" class="secundario">Añadir tarea o producto estrella</button>
+      <form id="ta-form" class="tarjeta form-plantilla" hidden>
+        <h3 id="ta-titulo-form">Nuevo</h3>
+        <label>Qué es <select name="tipo"><option value="tarea">Tarea diaria</option><option value="estrella">Producto estrella</option></select></label>
+        <label>Título <input name="titulo" maxlength="200" required placeholder="Ej.: Reponer toallas de cabina 2"></label>
+        <label>Detalle <textarea name="detalle" rows="3" maxlength="2000" placeholder="Opcional: cómo hacerlo, o argumentos para vender el producto"></textarea></label>
+        <fieldset><legend>Para quién <small class="nota">(sin marcar = todas)</small></legend><div id="ta-profs" class="casillas"></div></fieldset>
+        <fieldset><legend>Días de la semana <small class="nota">(sin marcar = todos)</small></legend><div id="ta-dias" class="casillas"></div></fieldset>
+        <label>Desde <input type="date" name="desde"></label>
+        <label>Hasta <input type="date" name="hasta"></label>
+        <label class="casilla"><input type="checkbox" name="activo" checked> Activo</label>
+        <div><button type="submit">Guardar</button> <button type="button" class="secundario" id="ta-cancelar">Cancelar</button></div>
+        <p class="error" id="ta-error" role="alert"></p>
+      </form>
+    </section>
+
     <!-- Configuración › Cuentas (solo propietaria) -->
     <section id="vista-cuentas" class="vista equipo" hidden>
       <h2>Cuentas del equipo</h2>
@@ -392,6 +413,7 @@
   <script src="asistencia.js"></script>
   <script src="cuentas.js"></script>
   <script src="llamadas.js"></script>
+  <script src="tareas.js"></script>
   <script src="temporada.js" defer></script>
 </body>
 </html>
