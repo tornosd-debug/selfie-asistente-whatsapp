@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import delete, func, select
@@ -179,3 +180,20 @@ def purgar_mensajes(sesion: Session, dias: int = DIAS_CONSERVAR_MENSAJES) -> int
     limite = ahora() - timedelta(days=dias)
     resultado = sesion.execute(delete(Mensaje).where(Mensaje.creado < limite))
     return resultado.rowcount or 0
+
+
+AUDIO_LLAMADA = re.compile(r" · Audio: https?://\S+")
+DIAS_AUDIO_LLAMADA = 30
+
+
+def purgar_audios_llamadas(sesion: Session, dias: int = DIAS_AUDIO_LLAMADA) -> int:
+    """Quita el enlace al audio de las llamadas atendidas por la IA de voz con más de un mes (el texto se queda)."""
+    limite = ahora() - timedelta(days=dias)
+    n = 0
+    for m in sesion.scalars(select(Mensaje).where(Mensaje.id_externo.like("retell:%"), Mensaje.creado < limite,
+                                                  Mensaje.texto.like("% · Audio: http%"))):
+        nuevo = AUDIO_LLAMADA.sub(" · Audio borrado (más de un mes)", m.texto, count=1)
+        if nuevo != m.texto:
+            m.texto = nuevo
+            n += 1
+    return n
