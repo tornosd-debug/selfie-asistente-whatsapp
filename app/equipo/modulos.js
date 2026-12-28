@@ -54,6 +54,7 @@ function error(caja, err) {
           <button class="secundario" data-pestana="productos">Productos</button>
           <button class="secundario" data-pestana="bonos">Bonos</button>
           <button class="secundario" data-pestana="packs">Packs</button>
+          <button class="secundario" data-pestana="recursos" data-solo-admin-pestana>Cabinas y equipos</button>
         </div>
         <input type="search" id="buscar-catalogo" placeholder="Buscar…" autocomplete="off">
         <label class="casilla nota" id="caja-bajo-minimo" hidden><input type="checkbox" id="solo-bajo-minimo"> Solo bajo mínimo</label>
@@ -230,6 +231,19 @@ const puedeHorarios = () => tienePermiso("horarios_editar");
 // --- Catálogo ------------------------------------------------------------------
 
 async function cargarCatalogo() {
+  const recursos = mod.pestana === "recursos";
+  const panel = $("#catalogo-recursos");
+  if (panel && !panel.closest("#vista-catalogo")) $("#vista-catalogo").appendChild(panel);  // vive en index.html para conservar sus eventos
+  $("#buscar-catalogo").hidden = recursos;
+  $("#catalogo-resumen").hidden = recursos;
+  $("#catalogo").hidden = recursos;
+  if (panel) panel.hidden = !recursos;
+  $("#vista-catalogo > .nota").hidden = recursos;
+  $("#vista-catalogo [data-pestana=recursos]").hidden = !esAdmin();
+  if (recursos) {
+    for (const id of ["caja-bajo-minimo", "caja-revisar-fichas", "rellenar-fichas", "nuevo-producto", "nuevo-servicio", "rellenar-textos-web", "rellenar-escandallos", "editor-servicio", "form-producto"]) $("#" + id).hidden = true;
+    return cargarRecursosAdmin();
+  }
   const productos = mod.pestana === "productos";
   $("#caja-bajo-minimo").hidden = !productos;
   $("#caja-revisar-fichas").hidden = !productos;

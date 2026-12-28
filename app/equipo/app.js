@@ -243,7 +243,7 @@ function refrescar() {
 const CARGAR_VISTA = {
   bandeja: () => cargarBandeja(),
   agenda: () => cargarAgenda(),
-  equipo: () => { cargarEquipo(); cargarConsentimientosAdmin(); cargarRecursosAdmin(); },
+  equipo: () => { cargarEquipo(); cargarConsentimientosAdmin(); },
   cuentas: () => cargarEquipo(),
 };
 
@@ -895,7 +895,7 @@ function selectorEquipos(raiz, elegidos) {
   const marcados = new Set(elegidos);
   lista.innerHTML = equiposConsentimiento.filter((r) => r.activo || marcados.has(r.id)).map((r) =>
     `<label class="casilla"><input type="checkbox" value="${r.id}" ${marcados.has(r.id) ? "checked" : ""}> ${esc(r.nombre)} <small class="nota">(${r.servicios.length} servicios)</small></label>`).join("")
-    || `<p class="nota">Aún no hay equipos. Llegan con la copia de Koibox o se crean en «Cabinas y equipos».</p>`;
+    || `<p class="nota">Aún no hay equipos. Llegan con la copia de Koibox o se crean en Catálogo › Cabinas y equipos.</p>`;
   $$("input", lista).forEach((x) => x.addEventListener("change", () => { x.checked ? marcados.add(Number(x.value)) : marcados.delete(Number(x.value)); }));
   return () => [...marcados];
 }
