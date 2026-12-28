@@ -395,6 +395,16 @@ def test_ultimos_servicios_de_la_ultima_visita(entorno):
                                          "servicios": [{"id": 901, "nombre": "Láser"},
                                                        {"id": 902, "nombre": "Uñas"}]}
     assert n.ultimos_servicios(1) is None
+    # con profesional en la visita, se devuelve para ofrecer «la de siempre»
+    from app.nucleo.modelos import Cita as _Cita, Profesional
+    with n.sesiones() as s:
+        marga = Profesional(koibox_id=5, nombre="Marga")
+        s.add(marga)
+        s.flush()
+        for cita in s.query(_Cita).filter(_Cita.fecha == HOY - timedelta(days=10)).all():
+            cita.profesional_id = marga.id
+        s.commit()
+    assert n.ultimos_servicios(4242)["profesional"] == {"id": 5, "nombre": "Marga"}
 
 
 def test_copia_horarios_incluye_el_de_por_defecto(entorno):

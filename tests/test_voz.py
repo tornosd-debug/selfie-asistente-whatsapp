@@ -105,6 +105,9 @@ def ws(monkeypatch):
         def cerrar_voz(self, _):
             pass
 
+        def pila_de(self, telefono):
+            return "Lucía" if telefono == "34600111222" else ""
+
     monkeypatch.setattr(voz, "_asistente", lambda: Cerrable())
     return llamadas
 
@@ -119,11 +122,11 @@ def test_websocket_rechaza_token_malo(ws):
 def test_websocket_turno_completo(ws):
     with TestClient(app) as c, c.websocket_connect("/api/v1/voz/llm/secreto-largo/abc") as s:
         assert s.receive_json()["response_type"] == "config"
-        saludo = s.receive_json()
-        assert saludo["content"] == "Selfie Beauty, dime." and saludo["response_id"] == 0
         s.send_json({"interaction_type": "call_details", "call": {"from_number": "+34600111222"}})
+        saludo = s.receive_json()
+        assert saludo["content"] == "Hola, Lucía. Dime." and saludo["response_id"] == 0
         s.send_json({"interaction_type": "response_required", "response_id": 1,
-                     "transcript": [{"role": "agent", "content": "Selfie Beauty, dime."},
+                     "transcript": [{"role": "agent", "content": "Hola, Lucía. Dime."},
                                     {"role": "user", "content": "Quiero una cita"}]})
         r = s.receive_json()
         assert r == {"response_type": "response", "response_id": 1, "content": "Tengo a las diez.",
@@ -131,6 +134,30 @@ def test_websocket_turno_completo(ws):
         s.send_json({"interaction_type": "reminder_required", "response_id": 2, "transcript": []})
         assert s.receive_json()["content"] == voz.REMINDER
     assert ws == [("abc", "34600111222", "Quiero una cita")]
+
+
+def test_saludo_corto_si_no_se_sabe_quien_es(ws):
+    with TestClient(app) as c, c.websocket_connect("/api/v1/voz/llm/secreto-largo/def") as s:
+        s.receive_json()
+        s.send_json({"interaction_type": "call_details", "call": {"from_number": "anonymous"}})
+        assert s.receive_json()["content"] == "Selfie Beauty, dime."
+
+
+def test_servicios_ultima_vez_con_profesional_habitual(entorno):
+    _, koibox, settings, store = entorno
+
+    class Fichas:
+        def fichas_de_telefono(self, tel):
+            return {"elegida": 7, "fichas": [{"koibox_id": 7, "nombre": "Lucía", "nombre_pila": "Lucía"}]}
+
+        def ultimos_servicios(self, kid):
+            return {"fecha": "2026-12-01", "servicios": [{"id": 1, "nombre": "Láser"}],
+                    "profesional": {"id": 5, "nombre": "Marga"}}
+
+    a = Asistente(settings, koibox, store, claude=FakeClaude([]), fichas=Fichas())
+    r = a._servicios_ultima_vez("34600111222")
+    assert r["profesional_habitual"] == {"id": 5, "nombre": "Marga"} and "lo de siempre" in r["nota"]
+    assert a.pila_de("34600111222") == "Lucía"
 
 
 def test_evento_guarda_transcripcion_y_tarea_si_dejo_recado(ws):

@@ -413,6 +413,8 @@ NOTA_VOZ = (
     "frases cortas, tuteando, sin emojis, listas, markdown ni botones (no uses ofrecer_opciones: donde se diga "
     "que ofrezcas botones, pregunta de viva voz). No digas el horario del centro ni avisos de ningún tipo, no "
     "repitas lo que ya te ha dicho ni confirmes lo obvio, y no te presentes como IA salvo que te lo pregunten. "
+    "Si es clienta con visitas anteriores y quiere reservar, ofrécele en una frase lo de siempre con su profesional "
+    "de siempre (servicios_ultima_vez) antes de preguntarle nada más. "
     "Ofrece como mucho dos horas a la vez. Si el día que pide no tiene hueco, no lo expliques: ofrece directamente el siguiente día con hueco, con una sola opción, y si no le sirve, pasa su recado con pasar_a_persona. Di las horas y los precios como se hablan (\"a las cinco y media\", "
     "\"sesenta euros\"). Si no se entiende, pide que lo repita en pocas palabras. Si quiere dejar un recado o no "
     "puedes resolverlo, llama a pasar_a_persona con el recado completo en el motivo y dile en una frase que la "
@@ -1151,6 +1153,21 @@ class Asistente:
         pila = _pila(nombre_ficha_nueva) or self._pila_de_ficha(telefono)
         return base.format(nombre=f", {pila}" if pila else "")
 
+    def pila_de(self, telefono: str) -> str:
+        """Nombre de pila de quien llama si tiene una sola ficha (o ya eligió una); si no, ''."""
+        if self.fichas is None:
+            return ""
+        try:
+            d = self.fichas.fichas_de_telefono(telefono)
+        except Exception:  # noqa: BLE001
+            return ""
+        elegida = d.get("elegida") or self.store.ficha_elegida(telefono)
+        fichas = d.get("fichas") or []
+        ficha = next((f for f in fichas if f["koibox_id"] == elegida), None) if elegida else None
+        if ficha is None and len(fichas) == 1 and elegida != 0:
+            ficha = fichas[0]
+        return _pila((ficha or {}).get("nombre_pila") or "")
+
     def _nota_nombre(self, telefono: str) -> str:
         """Cómo llamarla: por el nombre de pila de su ficha si se sabe quién es; si no, sin nombre.
         Solo con el núcleo (sin gastar peticiones a Koibox en cada mensaje)."""
@@ -1212,7 +1229,13 @@ class Asistente:
                             "quiere (no hace falta pasarla a una compañera ni pedirle sus datos)"}
         # Solo los que se pueden reservar por aquí (no los internos ni los retirados)
         reservables = [s for s in ultima["servicios"] if self.agenda.servicio(int(s["id"]))]
-        return {"fecha": ultima["fecha"], "servicios": reservables}
+        res = {"fecha": ultima["fecha"], "servicios": reservables}
+        prof = ultima.get("profesional")
+        if prof and prof.get("id") is not None and str(prof["id"]) in {str(k) for k in self.s.empleadas}:
+            res["profesional_habitual"] = prof
+            res["nota"] = ("Ofrécele lo mismo de la última vez y con su profesional de siempre, en una sola frase "
+                           "(«¿lo de siempre, con X?»); usa su id como empleada_id en ver_huecos.")
+        return res
 
     def _ultima_visita_koibox(self, cliente_id: int) -> dict | None:
         """Sus citas de los últimos dos años en Koibox (una sola clienta, filtrado por cliente__id)."""

@@ -60,6 +60,18 @@ def ultima_frase(transcript: list[dict]) -> str:
     return " ".join(reversed(partes))
 
 
+def saludo_para(telefono: str) -> str:
+    """«Hola, Lucía. Dime.» si se sabe quién es; si no, el saludo corto de siempre."""
+    if not telefono:
+        return SALUDO
+    try:
+        pila = _asistente().pila_de(telefono)
+    except Exception:  # noqa: BLE001
+        log.exception("No se pudo buscar el nombre de quien llama")
+        return SALUDO
+    return f"Hola, {pila}. Dime." if pila else SALUDO
+
+
 def _asistente():
     from .main import componentes  # import tardío: main importa este módulo
     return componentes()[3]
@@ -104,9 +116,19 @@ async def llm(ws: WebSocket, token: str, call_id: str) -> None:
 
     try:
         await ws.send_json({"response_type": "config", "config": {"auto_reconnect": False, "call_details": True}})
-        await enviar(0, SALUDO)
+        # El saludo espera un instante a saber quién llama, para decir su nombre si tiene ficha
+        pendiente = None
+        try:
+            ev = await asyncio.wait_for(ws.receive_json(), timeout=1.5)
+            if ev.get("interaction_type") == "call_details":
+                estado["telefono"] = telefono_de((ev.get("call") or {}).get("from_number"))
+            else:
+                pendiente = ev
+        except asyncio.TimeoutError:
+            pass
+        await enviar(0, await asyncio.to_thread(saludo_para, estado["telefono"]))
         while True:
-            ev = await ws.receive_json()
+            ev, pendiente = (pendiente, None) if pendiente else (await ws.receive_json(), None)
             tipo = ev.get("interaction_type")
             if tipo == "call_details":
                 origen = (ev.get("call") or {}).get("from_number")

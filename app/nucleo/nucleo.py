@@ -192,7 +192,24 @@ class Nucleo:
                     if sid and sid not in vistos:
                         vistos.add(sid)
                         servicios.append({"id": sid, "nombre": sv.nombre})
-            return {"fecha": dia.isoformat(), "servicios": servicios}
+            prof = next((c.profesional_id for c in validas if c.fecha == dia and c.profesional_id), None)
+            nombre = None
+            if prof:
+                from .modelos import Profesional
+                p = s.get(Profesional, prof)
+                nombre = p.nombre if p is not None and p.activa else None
+            res = {"fecha": dia.isoformat(), "servicios": servicios}
+            if nombre:
+                res["profesional"] = {"id": self._id_profesional(prof, s), "nombre": nombre}
+            return res
+
+    def _id_profesional(self, profesional_id: int, s) -> int | None:
+        """Id con el que el asistente conoce a la profesional (el de Koibox, o el propio en modo OlivIA)."""
+        if self.modo_olivia:
+            return profesional_id
+        from .modelos import Profesional
+        p = s.get(Profesional, profesional_id)
+        return p.koibox_id if p is not None else None
 
     def alta_clienta(self, datos_koibox: dict) -> bool:
         """Una clienta recién creada en Koibox (por OlivIA) entra ya en la copia y su chat de WhatsApp
