@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 import anthropic
 
+from .pago_reincidentes import enlace_de_pago, es_reincidente, texto_pago
 from .config import Settings
 from .agenda import Agenda
 from .koibox import KoiboxError
@@ -965,11 +966,23 @@ class Asistente:
         mensaje = mensaje_cita(
             "✅ *Cita reservada*", e["fecha"], e["hora"], self.s.empleadas.get(str(e["empleada_id"]), ""),
             nombres, precio, self._cierre(telefono, "¡Te esperamos{nombre}! 😊", ficha_nueva.get("nombre") or ""))
-        if not ficha_nueva:
+        enlace = self._enlace_si_reincidente(telefono, precio, f"Cita {e['fecha']} {e['hora']}: {titulo}")
+        if enlace:
+            mensaje += texto_pago(enlace)
+        elif not ficha_nueva:
             mensaje += self._pregunta_datos(int(cliente["id"]))
         return {"ok": True, "cita_id": cita.get("id"), "fecha": e["fecha"], "hora": e["hora"],
                 "servicio": titulo, "precio_eur": precio, "mensaje_whatsapp": mensaje,
-                "ficha_pendiente": bool(sin_ficha)}
+                "ficha_pendiente": bool(sin_ficha), "pago_por_adelantado": bool(enlace)}
+
+    def _enlace_si_reincidente(self, telefono: str, precio, concepto: str) -> str | None:
+        try:
+            if not es_reincidente(self.store, telefono):
+                return None
+            return enlace_de_pago(telefono, float(precio or 0), concepto)
+        except Exception:  # noqa: BLE001 - nunca debe estropear una reserva ya hecha
+            log.exception("No se pudo comprobar si %s es reincidente", telefono)
+            return None
 
     def _pregunta_datos(self, cliente_id: int) -> str:
         """Pregunta opcional, una sola vez por ficha, al final de la reserva: fecha de nacimiento y segundo

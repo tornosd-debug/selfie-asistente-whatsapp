@@ -237,3 +237,23 @@ def test_sms_sin_configurar_usa_whatsapp(entorno, monkeypatch):
     monkeypatch.delenv("SMS_GATEWAY_USER", raising=False)
     assert c.post("/api/reservas/codigo", json={"telefono": "600112233"}).status_code == 200
     assert c.wa.enviados
+
+
+def test_reserva_de_reincidente_devuelve_enlace_de_pago(entorno, monkeypatch):
+    from app import assistant
+    from app.store import Store
+    c, ag = entorno
+    store = Store(":memory:")
+    store.marcar_aviso_cita("falta:1:2026-12-01", "falta", "34600112233")
+    app_dep = c.app.dependency_overrides[reservas.get_asistente]
+    a = app_dep()
+    a.store = store
+    llamadas = []
+    monkeypatch.setattr(assistant, "enlace_de_pago", lambda tel, importe, concepto: llamadas.append((tel, importe)) or "https://pago/x")
+    r = c.post("/api/reservas/reservar", json=_datos(_con_codigo(c)))
+    assert r.status_code == 201 and r.json()["pago_enlace"] == "https://pago/x" and llamadas == [("34600112233", 20.0)]
+    # clienta sin avisos previos: sin enlace
+    ag.creadas.clear()
+    a.store = Store(":memory:")
+    r = c.post("/api/reservas/reservar", json=_datos(_con_codigo(c), hora="11:30", empleada_id=6))
+    assert r.status_code == 201 and r.json()["pago_enlace"] is None

@@ -238,6 +238,9 @@ function pasoListo() {
     el("p", {}, "Te esperamos en Calle Luis Montoto 24 (Nervión, Sevilla)."),
     el("dl", {}, fila("Cuándo", `${fechaLarga(r.fecha)}, ${r.hora}`), fila("Qué", r.servicio),
       fila("Con", r.profesional), fila("Duración", duracion(r.duracion_min)), fila("Precio", euros(r.precio)))),
+    r.pago_enlace ? el("div", { class: "tarjeta" },
+      el("p", {}, "Como en otra ocasión no pudiste asistir, esta cita se confirma pagándola por adelantado."),
+      el("a", { class: "boton", href: r.pago_enlace }, "Pagar ahora")) : "",
     el("p", { class: "nota" }, `Si necesitas cambiarla o anularla, avísanos con ${E.catalogo.horas_minimas_cambio} horas: 954 42 48 13.`),
     el("button", { class: "boton", type: "button", onclick: () => location.reload() }, "Reservar otra cita"));
 }

@@ -123,3 +123,46 @@ def test_falta_espera_4_horas_y_no_escribe_de_noche(tmp_path, monkeypatch):
     assert ciclo(n, store, wa) == 0  # 23:30: de noche
     monkeypatch.setattr(avisos_cita, "datetime", _Reloj(hoy.replace(hour=9) + timedelta(days=1)))
     assert ciclo(n, store, wa) == 1 and cid2
+
+
+# --- Clienta reincidente: enlace de pago al reservar ---------------------------------------
+
+def test_reincidente_tras_un_aviso_y_umbral_configurable(monkeypatch):
+    from app import pago_reincidentes as pr
+    store = Store(":memory:")
+    assert not pr.es_reincidente(store, "34611000000")
+    store.marcar_aviso_cita("falta:1:2026-12-01", "falta", "34611000000")
+    store.marcar_aviso_cita("falta:9:2026-12-01", "falta", "34699000000", enviado=False)  # descartado al activar: no cuenta
+    assert pr.es_reincidente(store, "34611000000") and not pr.es_reincidente(store, "34699000000")
+    monkeypatch.setenv("REINCIDENCIA_AVISOS", "2")
+    assert not pr.es_reincidente(store, "34611000000")
+    monkeypatch.setenv("REINCIDENCIA_AVISOS", "0")
+    assert not pr.es_reincidente(store, "34611000000")
+
+
+def test_enlace_de_pago_crea_el_pago_completo(tmp_path, monkeypatch):
+    from app import pago_reincidentes as pr
+    from app.nucleo import nucleo as modulo_nucleo
+    from app.nucleo.modelos import PagoRedsys
+    n = _n(tmp_path)
+    monkeypatch.setattr(modulo_nucleo, "nucleo_global", lambda: n)
+    assert pr.enlace_de_pago("34611000000", 35.0, "Cita") is None  # TPV sin configurar: sin enlace
+    monkeypatch.setenv("REDSYS_FUC", "123456789")
+    monkeypatch.setenv("REDSYS_CLAVE", "c2Vjcg==")
+    enlace = pr.enlace_de_pago("34611000000", 35.0, "Cita 2026-12-30 10:00: Corte")
+    assert enlace and "/pagar/" in enlace
+    with n.sesiones() as s:
+        p = s.query(PagoRedsys).one()
+        assert p.importe_cent == 3500 and p.tipo == "senal" and p.estado == "pendiente" and p.clienta_id is not None
+    assert pr.enlace_de_pago("34611000000", 0, "Cita") is None
+
+
+def test_si_las_4_horas_pasan_de_las_21_sale_a_las_21(tmp_path, monkeypatch):
+    n, store, wa = _n(tmp_path), Store(":memory:"), FakeWA()
+    hoy = datetime.now(TZ).replace(hour=19, minute=0, second=0, microsecond=0)
+    cid = _cita(n, "Pendiente", hoy)  # 19:00 + 4 h = 23:00 → tope 21:00
+    ciclo(n, store, wa)
+    _cambiar_estado(n, cid, "No asistió")
+    for hora, esperado in ((20, 0), (21, 1)):
+        monkeypatch.setattr(avisos_cita, "datetime", _Reloj(hoy.replace(hour=hora, minute=5)))
+        assert ciclo(n, store, wa) == esperado

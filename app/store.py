@@ -152,6 +152,12 @@ class Store:
         with self._lock:
             return self._db.execute("SELECT 1 FROM avisos_cita LIMIT 1").fetchone() is not None
 
+    def avisos_cita_previos(self, telefono: str) -> int:
+        """Avisos de falta o de anulación tardía que se le mandaron a este número (nunca caducan)."""
+        with self._lock:
+            return self._db.execute("SELECT COUNT(*) FROM avisos_cita WHERE telefono = ? AND enviado = 1",
+                                    (telefono,)).fetchone()[0]
+
     def aviso_cita_reciente(self, telefono: str, horas: float = 72) -> str | None:
         """Tipo del último aviso (falta | tardia) mandado a este número en las últimas horas."""
         with self._lock:

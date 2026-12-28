@@ -424,7 +424,8 @@ def reservar(r: Reserva, request: Request, a: Asistente = Depends(get_asistente)
         raise HTTPException(503, "No hemos podido reservar ahora; llámanos al 954 42 48 13") from None
     _codigos.pop(digitos, None)  # de un solo uso
     precio = sum(s.precio for s in servicios)
-    return {"ok": True, "cita_id": cita.get("id"), "fecha": r.fecha, "hora": r.hora, "servicio": titulo,
+    enlace = a._enlace_si_reincidente(digitos, precio, f"Cita {r.fecha} {r.hora}: {titulo}")
+    return {"ok": True, "pago_enlace": enlace, "cita_id": cita.get("id"), "fecha": r.fecha, "hora": r.hora, "servicio": titulo,
             "profesional": a.s.empleadas.get(str(empleada), ""), "precio": precio,
             "duracion_min": sum(s.duracion_min for s in servicios),
             "mensaje": mensaje_cita("✅ Cita reservada", r.fecha, r.hora, a.s.empleadas.get(str(empleada), ""),
