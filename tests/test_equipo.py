@@ -699,6 +699,11 @@ def test_avisos_de_tareas_y_producto_estrella(cliente_api):
     assert c.get("/api/v1/mis-avisos", headers=ha).json()["tareas"][0]["hecha"] is True
     assert c.get("/api/v1/mis-avisos", headers=hb).json()["tareas"][0]["hecha"] is False
     assert c.get("/api/v1/avisos-equipo/hechas", headers=ADMIN).json() == [{"aviso_id": todas["id"], "profesional": "Ana"}]
+    sem = c.get("/api/v1/avisos-equipo/semana", headers=ADMIN).json()
+    por = {p["nombre"]: p["dias"][hoy().weekday()] for p in sem["personas"]}
+    assert [x["titulo"] for x in por["Ana"]] == ["Crema solar", "Reponer toallas"] and por["Ana"][1]["hecha"] is True
+    assert [x["titulo"] for x in por["Bea"]] == ["Reponer toallas"] and por["Bea"][0]["hecha"] is False
+    assert c.get("/api/v1/avisos-equipo/semana", headers=ha).status_code == 403
     assert c.post(f"/api/v1/mis-avisos/{todas['id']}/hecha", headers=ha, json={"hecha": False}).json()["hecha"] is False
     assert c.delete(f"/api/v1/avisos-equipo/{todas['id']}", headers=ADMIN).status_code == 200
 

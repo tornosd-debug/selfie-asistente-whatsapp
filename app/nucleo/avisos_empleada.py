@@ -179,3 +179,19 @@ def hechas_hoy(s: Session = Depends(sesion)) -> list[dict]:
     nombres = {p.id: p.nombre for p in s.scalars(select(Profesional))}
     return [{"aviso_id": h.aviso_id, "profesional": nombres.get(h.profesional_id, "")}
             for h in s.scalars(select(AvisoHecho).where(AvisoHecho.fecha == dia))]
+
+
+@router.get("/avisos-equipo/semana", dependencies=[Depends(solo_admin)])
+def semana(fecha: date | None = None, s: Session = Depends(sesion)) -> dict:
+    """Cuadrícula de la semana: por cada empleada activa y cada día, qué tareas y producto estrella le tocan y si las hizo."""
+    lunes = _lunes(fecha or hoy())
+    dias = [lunes + timedelta(days=i) for i in range(7)]
+    avisos = list(s.scalars(select(AvisoEmpleada).order_by(AvisoEmpleada.tipo, AvisoEmpleada.id)))
+    hechas = {(h.aviso_id, h.profesional_id, h.fecha) for h in s.scalars(
+        select(AvisoHecho).where(AvisoHecho.fecha >= dias[0], AvisoHecho.fecha <= dias[-1]))}
+    profs = list(s.scalars(select(Profesional).where(Profesional.activa.is_(True)).order_by(
+        Profesional.orden.is_(None), Profesional.orden, Profesional.nombre)))
+    return {"lunes": lunes.isoformat(), "dias": [d.isoformat() for d in dias], "personas": [
+        {"id": p.id, "nombre": p.nombre, "dias": [
+            [{"id": a.id, "tipo": a.tipo, "titulo": a.titulo, "hecha": (a.id, p.id, d) in hechas}
+             for a in avisos if aplica(a, p.id, d)] for d in dias]} for p in profs]}
