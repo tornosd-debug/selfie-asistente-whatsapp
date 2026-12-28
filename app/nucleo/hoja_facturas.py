@@ -193,7 +193,7 @@ def sincronizar(s: Session, forzar: bool = False, n: Nucleo | None = None) -> di
     (y si allí se desmarcan, vuelven a «Facturas»); lo demás se reescribe desde la base de datos."""
     cred = _credenciales(s, n)
     if cred is None:
-        return {"activa": False, "motivo": _ultimo["error"] or "Falta la clave de Google: súbela en /equipo/hoja-facturas.html"}
+        return {"activa": False, "motivo": _ultimo["error"] or "Falta la clave de Google: súbela en Configuración › Gestoría"}
     datos = filas(s)
     por_clave = {clave_fila(r): r for r in datos}
     sid, pestana = _hoja()

@@ -71,7 +71,7 @@
         <button data-vista="bandeja" class="activa">Chat <span id="contador" class="contador" hidden></span></button>
         <button data-vista="agenda">Agenda</button>
         <button data-vista="clientas">Clientes</button>
-        <button data-vista="equipo" data-tambien="importacion consentimientos catalogo bonos horarios tickets control asistencia cuentas llamadas tareas" id="nav-equipo" hidden>Configuración</button>
+        <button data-vista="equipo" data-tambien="importacion consentimientos gestoria catalogo bonos horarios tickets control asistencia cuentas llamadas tareas" id="nav-equipo" hidden>Configuración</button>
       </nav>
       <label id="partir" class="partir" hidden title="Ver dos apartados a la vez">Al lado
         <select id="vista2"><option value="">— nada —</option></select>
@@ -227,7 +227,7 @@
       <h2>Conexiones con Google</h2>
       <div class="tarjeta">
         <p><a href="/equipo/google-contactos.html">Google Contactos</a>: copia las clientas activas (código delante del nombre) a los contactos de la cuenta del centro.</p>
-        <p><a href="/equipo/hoja-facturas.html">Hoja de facturas para la gestoría</a>: Google Sheet que se rellena sola.</p>
+        <p>La hoja de facturas para la gestoría está en la pestaña <b>Gestoría</b> de Configuración.</p>
       </div>
 
     </section>
@@ -300,6 +300,22 @@
       </form>
       </div>
 
+    </section>
+
+    <!-- Configuración › Gestoría -->
+    <section id="vista-gestoria" class="vista equipo" hidden>
+      <h2>Gestoría</h2>
+      <div class="tarjeta" id="gestoria-estado">Cargando…</div>
+      <div class="tarjeta">
+        <p id="gestoria-clave-ok" class="nota" hidden>Clave subida ✓</p>
+        <details id="gestoria-avanzado">
+          <summary>Avanzado</summary>
+          <p><b>Subir la clave de Google</b><br><small>El archivo .json que descargó Google Cloud (nombre tipo selfieresview-….json). Se guarda cifrado. Solo hace falta si cambias o renuevas la clave.</small></p>
+          <input type="file" id="gestoria-archivo" accept=".json,application/json">
+          <p><button id="gestoria-subir">Subir y rellenar la hoja</button></p>
+          <p id="gestoria-resultado" class="nota"></p>
+        </details>
+      </div>
     </section>
 
     <!-- Configuración › Consentimientos -->
@@ -437,6 +453,7 @@
   <script src="llamadas.js"></script>
   <script src="tareas.js"></script>
   <script src="configtabs.js"></script>
+  <script src="gestoria.js"></script>
   <script src="temporada.js" defer></script>
 </body>
 </html>
