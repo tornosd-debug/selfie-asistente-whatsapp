@@ -424,13 +424,15 @@ NOTA_VOZ = (
     "Para reservar sigues los mismos pasos y reglas que por WhatsApp, hablados: todos los servicios antes de dar "
     "horas; si no dice hora, pregunta «¿mañana, mediodía o tarde?»; da primero las horas con sin_dejar_hueco; "
     "antes de reservar resume en una frase servicio, día, hora, profesional y precio y espera su sí. Si no tiene "
-    "ficha, pide nombre y dos apellidos, fecha de nacimiento y correo (que lo deletree despacio; repítelo para "
-    "confirmarlo). Cambiar o anular se rige por las mismas normas de arriba. "
+    "ficha, pídele solo su nombre y reserva con sin_ficha en true: por teléfono NUNCA pidas apellidos, correo ni "
+    "fecha de nacimiento, eso se le pide después por WhatsApp. Cambiar o anular se rige por las mismas normas de arriba. "
     "Cuando hayas resuelto lo que pedía (cita hecha, duda contestada o recado pasado), pregúntale «¿Algo más?». "
     "Si dice que no, que eso es todo o se despide, contesta solo con una despedida de media frase («Perfecto, "
     "hasta luego») seguida de la marca [FIN]; esa marca cuelga la llamada, así que no la pongas si aún queda algo.]"
 )
 MARCA_FIN = "[FIN]"
+FICHA_POR_WHATSAPP = ("\n\nPara abrirte ficha, contéstanos por aquí con tu nombre y dos apellidos, tu correo "
+                      "electrónico y tu fecha de nacimiento 😊")
 
 NOTA_YA_PASADA = (
     "[Ya pasaste esta conversación a recepción y aún no ha contestado nadie del equipo. No la dejes sin "
@@ -642,6 +644,8 @@ class Asistente:
                     if isinstance(contenido, dict) and contenido.get("mensaje_whatsapp"):
                         confirmacion = contenido.pop("mensaje_whatsapp")
                         conf_idx = len(resultados)
+                        if contenido.pop("ficha_pendiente", False) and voz:
+                            confirmacion += FICHA_POR_WHATSAPP
                     resultados.append({"type": "tool_result", "tool_use_id": uso.id,
                                        "content": json.dumps(contenido, ensure_ascii=False)})
                 except (KoiboxError, ValueError) as e:
@@ -900,7 +904,8 @@ class Asistente:
         if not ficha_nueva:
             mensaje += self._pregunta_datos(int(cliente["id"]))
         return {"ok": True, "cita_id": cita.get("id"), "fecha": e["fecha"], "hora": e["hora"],
-                "servicio": titulo, "precio_eur": precio, "mensaje_whatsapp": mensaje}
+                "servicio": titulo, "precio_eur": precio, "mensaje_whatsapp": mensaje,
+                "ficha_pendiente": bool(sin_ficha)}
 
     def _pregunta_datos(self, cliente_id: int) -> str:
         """Pregunta opcional, una sola vez por ficha, al final de la reserva: fecha de nacimiento y segundo
