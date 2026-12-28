@@ -111,3 +111,17 @@ async def bucle_google_contactos(nucleo: Nucleo) -> None:
         except Exception:  # noqa: BLE001
             log.exception("Falló la pasada de Google Contactos")
         await asyncio.sleep(MINUTOS_GOOGLE_CONTACTOS * 60)
+
+
+MINUTOS_AVISOS_CITA = 5
+
+
+async def bucle_avisos_cita(nucleo: Nucleo) -> None:
+    """Avisos por faltas y anulaciones tardías en su propio bucle (el repaso largo de Koibox retrasaría el aviso)."""
+    while True:
+        try:
+            if getattr(nucleo, "ciclo_avisos_cita", None):
+                await asyncio.to_thread(nucleo.ciclo_avisos_cita)
+        except Exception:  # noqa: BLE001
+            log.exception("Falló el repaso de avisos de citas")
+        await asyncio.sleep(MINUTOS_AVISOS_CITA * 60)

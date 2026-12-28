@@ -64,6 +64,14 @@ class Store:
                     ts REAL NOT NULL,
                     cerrada INTEGER NOT NULL DEFAULT 0
                 );
+                -- Avisos por faltas y anulaciones tardías ya mandados (o descartados al activarlos): uno por clave
+                CREATE TABLE IF NOT EXISTS avisos_cita (
+                    clave TEXT PRIMARY KEY,
+                    tipo TEXT NOT NULL,
+                    telefono TEXT NOT NULL DEFAULT '',
+                    enviado INTEGER NOT NULL DEFAULT 1,
+                    ts REAL NOT NULL
+                );
                 -- Respuestas reales del equipo desde el móvil: de aquí se aprende el estilo
                 CREATE TABLE IF NOT EXISTS ejemplos_equipo (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -128,6 +136,28 @@ class Store:
         with self._lock:
             self._db.execute("UPDATE confirmar_ficha SET cerrada = 1 WHERE cliente_id = ?", (cliente_id,))
             self._db.commit()
+
+    # --- Avisos por faltas y anulaciones tardías --------------------------
+    def aviso_cita_hecho(self, clave: str) -> bool:
+        with self._lock:
+            return self._db.execute("SELECT 1 FROM avisos_cita WHERE clave = ?", (clave,)).fetchone() is not None
+
+    def marcar_aviso_cita(self, clave: str, tipo: str, telefono: str = "", enviado: bool = True) -> None:
+        with self._lock:
+            self._db.execute("INSERT OR IGNORE INTO avisos_cita (clave, tipo, telefono, enviado, ts) VALUES (?, ?, ?, ?, ?)",
+                             (clave, tipo, telefono, 1 if enviado else 0, time.time()))
+            self._db.commit()
+
+    def hay_avisos_cita(self) -> bool:
+        with self._lock:
+            return self._db.execute("SELECT 1 FROM avisos_cita LIMIT 1").fetchone() is not None
+
+    def aviso_cita_reciente(self, telefono: str, horas: float = 72) -> str | None:
+        """Tipo del último aviso (falta | tardia) mandado a este número en las últimas horas."""
+        with self._lock:
+            fila = self._db.execute("SELECT tipo FROM avisos_cita WHERE telefono = ? AND enviado = 1 AND ts > ? "
+                                    "ORDER BY ts DESC LIMIT 1", (telefono, time.time() - horas * 3600)).fetchone()
+        return fila[0] if fila else None
 
     # --- Deduplicación (Meta puede reenviar el mismo mensaje) -------------
     def marcar_procesado(self, wamid: str) -> bool:
