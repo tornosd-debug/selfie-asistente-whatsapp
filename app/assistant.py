@@ -525,6 +525,9 @@ class Asistente:
         if telefono.startswith("ig:") is False and self.store.confirmacion_pendiente(telefono) is not None:
             contexto += (" Le hemos mandado los datos de su ficha (abierta en una llamada) para que los confirme o "
                          "corrija: sigue el punto 6.")
+        aviso = self._nota_aviso_cita(telefono)
+        if aviso:
+            contexto += " " + aviso
         varias = self._aviso_varias_fichas(telefono)
         if varias:
             contexto += " " + varias
@@ -555,6 +558,9 @@ class Asistente:
         if self.store.confirmacion_pendiente(telefono) is not None:
             contexto += (" Le hemos mandado los datos de su ficha (abierta en una llamada) para que los confirme o "
                          "corrija: sigue el punto 6.")
+        aviso = self._nota_aviso_cita(telefono)
+        if aviso:
+            contexto += " " + aviso
         varias = self._aviso_varias_fichas(telefono)
         contexto += " " + varias if varias else self._nota_nombre(telefono)
         mensajes.append({"role": "user", "content": [{"type": "text", "text": contexto},
@@ -1025,6 +1031,17 @@ class Asistente:
             except Exception:  # noqa: BLE001 - Koibox ya lo tiene; la copia se pondrá al día en la sincronización
                 log.exception("No se pudo guardar el dato en el núcleo")
         return {"ok": True, "guardado": sorted(cambios)}
+
+    def _nota_aviso_cita(self, telefono: str) -> str:
+        """Si hace poco le mandamos el aviso de falta o de anulación tardía, su respuesta es a esa pregunta."""
+        if telefono.startswith("ig:"):
+            return ""
+        tipo = self.store.aviso_cita_reciente(telefono)
+        if tipo is None:
+            return ""
+        motivo = ("no asistió a su cita" if tipo == "falta" else "anuló o cambió su cita con menos de 24 horas")
+        return (f"Hace poco le mandamos un aviso porque {motivo} y le preguntamos si quiere reservar otra. Si contesta "
+                "que sí, ayúdala a reservar una cita nueva con normalidad; sin reproches ni volver a explicar la norma.")
 
     def _confirmar_ficha(self, telefono: str) -> dict:
         ident = self.store.confirmacion_pendiente(telefono)

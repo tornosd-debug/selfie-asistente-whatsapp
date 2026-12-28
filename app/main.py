@@ -66,7 +66,7 @@ from .nucleo.caja_panel import router as router_caja_panel
 from .nucleo.recursos import router as router_recursos
 from .nucleo.salud import router as router_salud
 from .nucleo.nucleo import nucleo_global
-from .nucleo.planificador import bucle as bucle_nucleo, bucle_google_contactos
+from .nucleo.planificador import bucle as bucle_nucleo, bucle_avisos_cita, bucle_google_contactos
 from .instagram import InstagramClient, clave as clave_ig, es_clave as es_ig, extraer_comentarios, extraer_directos, sin_prefijo
 from .store import Store
 from .web_chat import router as router_web_chat
@@ -226,6 +226,7 @@ async def arrancar_nucleo() -> None:
              "activa" if n.sync_activo else "apagada (SYNC_KOIBOX=no)")
     app.state.tarea_nucleo = asyncio.create_task(bucle_nucleo(n, os.environ.get("TZ_NEGOCIO", "Europe/Madrid")))
     app.state.tarea_google_contactos = asyncio.create_task(bucle_google_contactos(n))
+    app.state.tarea_avisos_cita = asyncio.create_task(bucle_avisos_cita(n))
 
 
 @lru_cache
@@ -304,6 +305,13 @@ def conectar_whatsapp_a_bandeja(n) -> None:
         return ciclo(n, store, wa)
 
     n.ciclo_fichas_por_llamada = fichas_por_llamada
+
+    def avisos_cita() -> int:
+        from .avisos_cita import ciclo
+        _, store, wa, _ = componentes()
+        return ciclo(n, store, wa)
+
+    n.ciclo_avisos_cita = avisos_cita
     n.pausar_asistente = lambda telefono: componentes()[1].pasar_a_humano(telefono, por="equipo")
     n.estado_asistente = lambda telefono: componentes()[1].pausa_hasta(telefono)
     n.reanudar_asistente = lambda telefono: componentes()[1].devolver_al_asistente(telefono)
