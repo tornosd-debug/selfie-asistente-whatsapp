@@ -60,6 +60,8 @@ function error(caja, err) {
         <button id="nuevo-producto" class="secundario" hidden>Nuevo producto</button>
         <button id="nuevo-servicio" class="secundario" hidden>Nuevo servicio</button>
         <button id="rellenar-textos-web" class="secundario" hidden>Rellenar textos web</button>
+        <label class="casilla nota" id="caja-revisar-fichas" hidden><input type="checkbox" id="solo-revisar-fichas"> Fichas por revisar</label>
+        <button id="rellenar-fichas" class="secundario" hidden>Rellenar fichas de venta</button>
       </div>
       <p class="nota">Lo que viene de Koibox se cambia en Koibox mientras lo sigamos usando; aquí se copia cada noche.</p>
       <form id="form-producto" class="tarjeta form-modulo" hidden>
@@ -186,6 +188,11 @@ function enlazar() {
   $("#rellenar-textos-web").addEventListener("click", () => vistaPreviaTextosWeb());
   $("#buscar-catalogo").addEventListener("input", () => { clearTimeout(espera); espera = setTimeout(pintarCatalogo, 200); });
   $("#solo-bajo-minimo").addEventListener("change", pintarCatalogo);
+  $("#solo-revisar-fichas").addEventListener("change", pintarCatalogo);
+  $("#rellenar-fichas").addEventListener("click", async () => {
+    try { const r = await api("/productos/fichas/rellenar", { method: "POST" }); alert(`Fichas escritas: ${r.rellenadas}`); cargarCatalogo(); }
+    catch (err) { alert(err.message); }
+  });
   $("#nuevo-producto").addEventListener("click", () => { $("#form-producto").hidden = false; });
   $("#cancelar-producto").addEventListener("click", () => { $("#form-producto").hidden = true; });
   $("#form-producto").addEventListener("submit", guardarProducto);
@@ -223,6 +230,8 @@ const puedeHorarios = () => tienePermiso("horarios_editar");
 async function cargarCatalogo() {
   const productos = mod.pestana === "productos";
   $("#caja-bajo-minimo").hidden = !productos;
+  $("#caja-revisar-fichas").hidden = !productos;
+  $("#rellenar-fichas").hidden = !productos || !puedeCatalogo();
   $("#nuevo-producto").hidden = !productos || !puedeCatalogo();
   $("#nuevo-servicio").hidden = mod.pestana !== "servicios" || !puedeCatalogo();
   $("#rellenar-textos-web").hidden = mod.pestana !== "servicios" || !puedeCatalogo();
@@ -311,7 +320,8 @@ function pintarCatalogo() {
     return;
   }
   const solo = $("#solo-bajo-minimo").checked;
-  const lista = mod.productos.filter((p) => (!solo || p.bajo_minimo) &&
+  const revisar = $("#solo-revisar-fichas").checked;
+  const lista = mod.productos.filter((p) => (!solo || p.bajo_minimo) && (!revisar || p.ficha_revisar) &&
     (!t || `${p.nombre} ${p.categoria} ${p.proveedor} ${p.referencia} ${p.codigo_barras}`.toLowerCase().includes(t)));
   caja.innerHTML = lista.length ? `
     <table class="tabla">
@@ -322,12 +332,51 @@ function pintarCatalogo() {
           <td>${esc(p.categoria)}</td><td>${esc(p.proveedor)}</td><td>${euros(p.precio)}</td>
           <td>${p.precio_coste == null ? "" : euros(p.precio_coste)}</td><td>${p.margen_pct == null ? "" : `${numero(p.margen_pct, 1)} %`}</td>
           <td><b>${p.existencias ?? ""}</b>${p.unidades_por_envase ? `<br><small class="nota">+ ${p.unidades_sueltas} sueltas (${p.unidades_totales} uds.)</small>` : ""}</td><td>${p.stock_minimo ?? ""}</td>
-          <td><button class="secundario" data-stock="${p.id}">Stock</button></td>
+          <td><button class="secundario" data-stock="${p.id}">Stock</button> <button class="secundario" data-ficha="${p.id}">Ficha${p.ficha_revisar ? " ⚠" : ""}</button></td>
         </tr>
-        <tr class="fila-stock" id="stock-${p.id}" hidden><td colspan="9"></td></tr>`).join("")}
+        <tr class="fila-stock" id="stock-${p.id}" hidden><td colspan="9"></td></tr>
+        <tr class="fila-stock" id="ficha-${p.id}" hidden><td colspan="9"></td></tr>`).join("")}
       </tbody>
     </table>` : `<p class="vacio">${solo ? "Ningún producto bajo mínimo." : "No hay productos. Llegan con la copia de Koibox, o créalos aquí."}</p>`;
   $$("[data-stock]", caja).forEach((b) => b.addEventListener("click", () => abrirStock(Number(b.dataset.stock))));
+  $$("[data-ficha]", caja).forEach((b) => b.addEventListener("click", () => abrirFicha(Number(b.dataset.ficha))));
+}
+
+// Ficha de venta: para qué sirve el producto y qué decir para recomendarlo (la leen las empleadas; la edita quien puede editar el catálogo)
+function abrirFicha(id) {
+  const fila = $(`#ficha-${id}`);
+  if (!fila.hidden) { fila.hidden = true; return; }
+  fila.hidden = false;
+  const p = mod.productos.find((x) => x.id === id) || {};
+  const args = (p.argumentos || "").split("\n").map((x) => x.trim()).filter(Boolean);
+  const celda = fila.firstElementChild;
+  celda.innerHTML = `
+    <div class="ficha-venta">
+      ${p.ficha_marca ? `<p class="nota"><b>Marca:</b> ${esc(p.ficha_marca)}</p>` : ""}
+      <p><b>Para qué sirve:</b> ${esc(p.para_que || "Sin ficha todavía.")}</p>
+      ${args.length ? `<p><b>Qué decir:</b></p><ul>${args.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>` : ""}
+      ${p.ficha_revisar ? `<p class="nota">⚠ Texto sin confirmar en fuentes fiables: confírmalo con el proveedor antes de fiarte.</p>` : ""}
+      ${puedeCatalogo() ? `
+      <form class="form-stock form-ficha">
+        <label>Marca <input name="ficha_marca" maxlength="80" value="${esc(p.ficha_marca || "")}"></label>
+        <label>Para qué sirve <textarea name="para_que" rows="3" maxlength="1500">${esc(p.para_que || "")}</textarea></label>
+        <label>Argumentos (uno por línea) <textarea name="argumentos" rows="4" maxlength="3000">${esc(p.argumentos || "")}</textarea></label>
+        <label class="casilla"><input type="checkbox" name="ficha_revisar" ${p.ficha_revisar ? "checked" : ""}> Pendiente de revisar</label>
+        <button type="submit">Guardar ficha</button> <span class="error" role="alert"></span>
+      </form>` : ""}
+    </div>`;
+  const form = $("form", celda);
+  if (form) form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(form);
+    try {
+      const nuevo = await api(`/productos/${id}`, { method: "PATCH", body: JSON.stringify({
+        ficha_marca: f.get("ficha_marca"), para_que: f.get("para_que"), argumentos: f.get("argumentos"), ficha_revisar: f.get("ficha_revisar") === "on" }) });
+      Object.assign(p, nuevo);
+      fila.hidden = true;
+      pintarCatalogo();
+    } catch (err) { $(".error", form).textContent = err.message; }
+  });
 }
 
 async function abrirStock(id) {

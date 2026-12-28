@@ -395,3 +395,26 @@ def test_facturacion_mensual_historica(cliente_api):
     assert por[2023]["meses"][6] == 1000
     assert por[2024]["meses"][0] == 100 - 25460.25  # ene-2024: ajuste de david (aquí sin datos reales)
     assert {x["mes"] for x in d["ajustados"]} == {"2023-06", "2024-01"}
+
+
+def test_ficha_de_venta_del_producto(cliente_api):
+    _, n, c = cliente_api
+    crear(c)
+    p = c.post("/api/v1/productos", headers=ADMIN, json={"nombre": "Peptide T98 Champoo 300ml"}).json()
+    assert p["para_que"] == "" and p["gestion_local"] is False
+    assert c.post("/api/v1/productos/fichas/rellenar", headers=ADMIN).json() == {"rellenadas": 1}
+    p = next(x for x in c.get("/api/v1/productos", headers=ADMIN).json() if x["id"] == p["id"])
+    assert p["ficha_marca"] == "Tahe" and "péptidos" in p["para_que"] and p["argumentos"] and not p["ficha_revisar"]
+    # Editar la ficha no congela la copia de Koibox; una ficha ya escrita no se pisa
+    r = c.patch(f"/api/v1/productos/{p['id']}", headers=ADMIN, json={"para_que": "Mi texto", "ficha_revisar": True}).json()
+    assert r["para_que"] == "Mi texto" and r["ficha_revisar"] and r["gestion_local"] is False
+    assert c.post("/api/v1/productos/fichas/rellenar", headers=ADMIN).json() == {"rellenadas": 0}
+
+
+def test_fichas_sin_promesas_medicas_ni_huecos():
+    from app.nucleo.fichas_producto import _REGLAS, ficha_para
+    prohibidas = ("cura", "curar", "trata la ", "elimina", "garantiza", "medic", "enfermedad", "terapéutic")
+    for _, _, para_que, args, _r in _REGLAS:
+        for t in [para_que, *args]:
+            assert not any(w in t.lower() for w in prohibidas), t
+    assert ficha_para("Algo que no existe")["revisar"] is True
