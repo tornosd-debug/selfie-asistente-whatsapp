@@ -228,7 +228,16 @@ def estado(_: Quien = Depends(solo_admin), s: Session = Depends(sesion), n: Nucl
     cuentas = [{"id": c.id, "rol": c.rol, "contenido": c.contenido, "cuenta": c.cuenta, "carpeta": c.carpeta, "ultimo_error": c.ultimo_error,
                 "pendientes": len(pendientes(s, c)) if c.rol == "salida" and c.carpeta else 0}
                for c in _conexiones(s)]
-    return {"configurada": bool(clave and secreto), "cifrado": n.cifrador is not None, "redirect_uri": _redirect(), "cuentas": cuentas}
+    from .copias import activa, ultima_copia
+    return {"configurada": bool(clave and secreto), "cifrado": n.cifrador is not None, "redirect_uri": _redirect(), "cuentas": cuentas,
+            "copia": {"activa": activa(), "ultima": ultima_copia(n)}}
+
+
+@router.post("/copia-ahora")
+def copia_ahora(_: Quien = Depends(solo_admin), n: Nucleo = Depends(nucleo_actual)) -> dict:
+    """Hace la copia de seguridad cifrada ya (aunque COPIAS_DROPBOX no esté puesta) para probar que sube bien."""
+    from .copias import hacer_copia
+    return hacer_copia(n)
 
 
 class Conectar(BaseModel):

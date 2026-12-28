@@ -8,7 +8,7 @@ from app.nucleo import copias
 from app.nucleo.cifrado import Cifrador
 from app.nucleo.db import crear_engine, fabrica_sesiones
 from app.nucleo.modelos import Base, Cita, Clienta, Profesional
-from tests.test_nucleo import HOY, entorno  # noqa: F401
+from tests.test_nucleo import HOY, cliente_api, entorno  # noqa: F401
 
 CLAVE = "x" * 40
 
@@ -66,3 +66,61 @@ def test_copia_apagada_por_defecto(entorno, monkeypatch):
     assert not copias.toca_copia(n)
     monkeypatch.setenv("COPIAS_DROPBOX", "si")
     assert copias.toca_copia(n)
+
+
+def test_copia_ahora_sube_cifrada_poda_y_se_puede_restaurar(cliente_api, monkeypatch, tmp_path):
+    """De punta a punta con un Dropbox simulado: conectar carpeta «copias», copia ya, poda de las antiguas y restaurar."""
+    import json as _json
+    from types import SimpleNamespace
+
+    from app.nucleo import dropbox as dbx
+    from tests.test_buzon import con_clave
+    from tests.test_dropbox import FakeDropbox, conectar
+    from tests.test_equipo import ADMIN
+
+    _, n, c = cliente_api
+    con_clave(n)
+
+    class Falso(FakeDropbox):
+        def __init__(self):
+            super().__init__()
+            self.cuerpo, self.borrados = None, []
+            self.en_carpeta = ["olivia_2026-10-14.copia", "olivia_2026-10-15.copia", "notas.txt"]
+
+        def __call__(self, url, **kw):
+            if url.endswith("/files/upload"):
+                self.cuerpo = kw["content"]
+                return super().__call__(url, **kw)
+            if url.endswith("/files/delete_v2"):
+                self.borrados.append(kw["json"]["path"])
+                return SimpleNamespace(status_code=200, text="{}", json=lambda: {})
+            if url.endswith("/files/list_folder") and kw["json"]["path"] == "/Copias OlivIA":
+                d = {"entries": [{".tag": "file", "name": x} for x in self.en_carpeta], "has_more": False}
+                return SimpleNamespace(status_code=200, text="{}", json=lambda: d)
+            return super().__call__(url, **kw)
+
+    falso = Falso()
+    _, i = conectar(c, monkeypatch, "salida", falso=falso, contenido="copias")
+    assert c.put(f"/api/v1/dropbox/{i}/carpeta", headers=ADMIN, json={"carpeta": "/Copias OlivIA"}).status_code == 200
+    assert c.get("/api/v1/dropbox", headers=ADMIN).json()["copia"] == {"activa": False, "ultima": None}
+
+    r = c.post("/api/v1/dropbox/copia-ahora", headers=ADMIN).json()
+    assert r["ok"], r
+    ruta, modo, _ = falso.subidas[-1]
+    assert ruta.startswith("/Copias OlivIA/olivia_") and ruta.endswith(".copia") and modo == "add"
+    assert "/Copias OlivIA/olivia_2026-10-14.copia" in falso.borrados  # poda de una antigua que no es domingo ni día 1
+    assert not any("notas.txt" in b for b in falso.borrados)  # nunca toca lo que no es una copia
+    ultima = c.get("/api/v1/dropbox", headers=ADMIN).json()["copia"]["ultima"]
+    assert ultima["ok"] and ultima["bytes"] == len(falso.cuerpo)
+
+    destino = crear_engine(f"sqlite:///{tmp_path}/prueba.sqlite3")
+    assert copias.restaurar(falso.cuerpo, destino, n.cifrador)
+
+
+def test_copia_ahora_sin_carpeta_explica_el_fallo(cliente_api):
+    from tests.test_buzon import con_clave
+    from tests.test_equipo import ADMIN
+    _, n, c = cliente_api
+    con_clave(n)
+    r = c.post("/api/v1/dropbox/copia-ahora", headers=ADMIN).json()
+    assert not r["ok"] and "copias" in r["error"]

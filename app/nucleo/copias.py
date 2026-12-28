@@ -247,3 +247,12 @@ def toca_copia(n, horas: int = 25) -> bool:
         return False
     buena = ultimo(True)
     return buena is None or ahora() - buena > timedelta(hours=horas)
+
+
+def ultima_copia(n) -> dict | None:
+    """Cómo salió el último intento (solo cifras y el error), para mostrarlo en Buzón › Dropbox."""
+    with n.sesiones() as s:
+        u = s.scalar(select(Sincronizacion).where(Sincronizacion.tipo == TIPO).order_by(Sincronizacion.id.desc()).limit(1))
+        if u is None:
+            return None
+        return {"cuando": u.inicio.isoformat(), "ok": u.ok, "error": u.error, "bytes": (u.resumen or {}).get("bytes")}
