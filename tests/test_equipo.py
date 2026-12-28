@@ -655,3 +655,40 @@ def test_ajustes_y_resumen_de_llamadas(cliente_api):
     assert {x["estado"] for x in res["llamadas"]} == {"pendiente"}
     assert c.delete(f"/api/v1/llamadas/vip/{v.json()['id']}", headers=ADMIN).status_code == 200
     assert c.get("/api/v1/llamadas/ajustes", headers=ADMIN).json()["vip"] == []
+
+
+def test_avisos_de_tareas_y_producto_estrella(cliente_api):
+    """Configuración › Tareas: lo que le toca a cada empleada hoy y marcar como hecha."""
+    from datetime import timedelta
+    from app.nucleo.avisos_empleada import hoy
+    from app.nucleo.modelos import Profesional, Usuaria
+    _, n, c = cliente_api
+    with n.sesiones() as s:
+        ana, bea = Profesional(nombre="Ana"), Profesional(nombre="Bea")
+        s.add_all([ana, bea])
+        s.commit()
+        ana_id, bea_id = ana.id, bea.id
+    crear(c, "ana")
+    crear(c, "bea")
+    with n.sesiones() as s:
+        for usuario, pid in (("ana", ana_id), ("bea", bea_id)):
+            s.query(Usuaria).filter_by(usuario=usuario).one().profesional_id = pid
+        s.commit()
+    ha, hb = entrar(c, "ana"), entrar(c, "bea")
+    assert c.post("/api/v1/avisos-equipo", headers=ha, json={"tipo": "tarea", "titulo": "x"}).status_code == 403
+    todas = c.post("/api/v1/avisos-equipo", headers=ADMIN, json={"tipo": "tarea", "titulo": "Reponer toallas"}).json()
+    c.post("/api/v1/avisos-equipo", headers=ADMIN, json={"tipo": "estrella", "titulo": "Crema solar", "detalle": "Ofrecer tras UVA",
+                                                         "profesionales": [ana_id]})
+    c.post("/api/v1/avisos-equipo", headers=ADMIN, json={"tipo": "tarea", "titulo": "De ayer", "hasta": (hoy() - timedelta(days=1)).isoformat()})
+    c.post("/api/v1/avisos-equipo", headers=ADMIN, json={"tipo": "tarea", "titulo": "Otro día", "dias_semana": [(hoy().weekday() + 1) % 7]})
+    assert c.post("/api/v1/avisos-equipo", headers=ADMIN, json={"tipo": "tarea", "titulo": "x", "dias_semana": [9]}).status_code == 400
+    a, b = c.get("/api/v1/mis-avisos", headers=ha).json(), c.get("/api/v1/mis-avisos", headers=hb).json()
+    assert [t["titulo"] for t in a["tareas"]] == ["Reponer toallas"] and [e["titulo"] for e in a["estrella"]] == ["Crema solar"]
+    assert b["estrella"] == [] and len(b["tareas"]) == 1
+    assert c.get("/api/v1/mis-avisos", headers=ADMIN).json()["tareas"] == []
+    assert c.post(f"/api/v1/mis-avisos/{todas['id']}/hecha", headers=ha, json={}).json()["hecha"] is True
+    assert c.get("/api/v1/mis-avisos", headers=ha).json()["tareas"][0]["hecha"] is True
+    assert c.get("/api/v1/mis-avisos", headers=hb).json()["tareas"][0]["hecha"] is False
+    assert c.get("/api/v1/avisos-equipo/hechas", headers=ADMIN).json() == [{"aviso_id": todas["id"], "profesional": "Ana"}]
+    assert c.post(f"/api/v1/mis-avisos/{todas['id']}/hecha", headers=ha, json={"hecha": False}).json()["hecha"] is False
+    assert c.delete(f"/api/v1/avisos-equipo/{todas['id']}", headers=ADMIN).status_code == 200

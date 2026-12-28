@@ -526,6 +526,32 @@ class LlamadaVip(Base):
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
 
 
+class AvisoEmpleada(Base):
+    """Configuración › Tareas: tarea diaria o producto estrella que le salta a la empleada al abrir su perfil."""
+    __tablename__ = "avisos_empleada"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tipo: Mapped[str] = mapped_column(String(10))  # tarea | estrella
+    titulo: Mapped[str] = mapped_column(String(200))
+    detalle: Mapped[str] = mapped_column(Text, default="")
+    profesionales: Mapped[list] = mapped_column(JSON, default=list)  # ids; vacío = todas
+    dias_semana: Mapped[list] = mapped_column(JSON, default=list)  # 0 = lunes ... 6 = domingo; vacío = todos
+    desde: Mapped[date | None] = mapped_column(Date)
+    hasta: Mapped[date | None] = mapped_column(Date)
+    activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
+class AvisoHecho(Base):
+    """Una tarea marcada como hecha por una empleada un día concreto."""
+    __tablename__ = "avisos_hechos"
+    __table_args__ = (UniqueConstraint("aviso_id", "profesional_id", "fecha"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    aviso_id: Mapped[int] = mapped_column(ForeignKey("avisos_empleada.id", ondelete="CASCADE"), index=True)
+    profesional_id: Mapped[int] = mapped_column(ForeignKey("profesionales.id", ondelete="CASCADE"))
+    fecha: Mapped[date] = mapped_column(Date)
+    hecha_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
 class Tarea(Base):
     """Cosas pendientes para el equipo: devolver una llamada, confirmar una cita..."""
     __tablename__ = "tareas"
