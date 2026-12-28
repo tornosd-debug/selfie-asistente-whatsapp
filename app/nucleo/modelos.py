@@ -1173,6 +1173,26 @@ class AjustesMarketing(Base):
     texto_cumple: Mapped[str] = mapped_column(Text, default="")
     # Calendario de fondos de temporada: JSON con las fechas que el equipo ha cambiado (ver nucleo/temporadas.py).
     calendario_fondos: Mapped[str] = mapped_column(Text, default="")
+    # App de clientas: programa de puntos y amigas (ver nucleo/fidelidad.py)
+    fid_activa: Mapped[bool] = mapped_column(Boolean, default=False)
+    fid_desde: Mapped[date | None] = mapped_column(Date)
+    fid_puntos_por_euro: Mapped[int] = mapped_column(Integer, default=1)
+    fid_puntos_premio: Mapped[int] = mapped_column(Integer, default=100)
+    fid_premio_euros: Mapped[int] = mapped_column(Integer, default=10)
+    fid_puntos_amiga: Mapped[int] = mapped_column(Integer, default=50)
+
+
+class MovimientoPuntos(Base):
+    """Puntos que no salen de las ventas: canjes (negativos) y premios por invitar a una amiga."""
+    __tablename__ = "movimientos_puntos"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    clienta_id: Mapped[int] = mapped_column(ForeignKey("clientas.id"), index=True)
+    puntos: Mapped[int] = mapped_column(Integer)
+    motivo: Mapped[str] = mapped_column(String(20))  # canje | amiga | ajuste
+    ref_clienta_id: Mapped[int | None] = mapped_column(ForeignKey("clientas.id"))  # la amiga invitada / quien invitó
+    nota: Mapped[str] = mapped_column(String(300), default="")
+    usuario: Mapped[str] = mapped_column(String(80), default="")
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
 
 
 class ReglaInstagram(Base):

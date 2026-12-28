@@ -61,7 +61,7 @@ async function mkInicio(caja) {
     ["instagram", "Instagram", ig ? "listo" : "cuenta", ig ? `${ig} conversaciones en el Chat.` : "Falta conectar la cuenta de Instagram a Meta."],
     ["web", "Página web", "listo", "Web nueva publicada. Falta apuntar el dominio selfie-beauty.com."],
     ["fondos", "Fondos de temporada", "listo", "Calendario de adornos y fondos por fechas: Navidad, Feria, verano…", true],
-    ["app", "App clientes", "pendiente", "Puntos, invitar amigas y reservar. Después de la web."],
+    ["app", "App clientes", "listo", "Instalable en el móvil, con puntos y amigas."],
   ].filter((t) => !t[4] || esAdminMk());
   const ETQ = { listo: "Listo", falta: "Falta un dato", cuenta: "Necesita tu cuenta", pendiente: "Más adelante" };
   caja.innerHTML = `<div class="mk-tarjetas">${tarjetas.map(([id, titulo, est, texto]) => `
@@ -378,18 +378,96 @@ function mkWeb(caja) {
   </div>`;
 }
 
-function mkApp(caja) {
-  caja.innerHTML = `<div class="tarjeta mk-info">
-    <p><span class="mk-estado mk-pendiente">Más adelante</span></p>
-    <h3>Qué tendrá</h3>
-    <ul>
-      <li>Sus citas, reservar y anular.</li>
-      <li>Puntos por cada visita y regalo al llegar a X puntos.</li>
-      <li>Invitar a una amiga: las dos ganan algo cuando viene.</li>
-      <li>Sus bonos, lo que le queda y sus tarjetas regalo.</li>
-    </ul>
-    <p class="nota">Va después de la web, porque comparten la reserva y el acceso de cada cliente.</p>
-  </div>`;
+async function mkApp(caja) {
+  let d;
+  try { d = await api("/marketing/fidelidad"); } catch (err) { return error(caja, err); }
+  const r = d.reglas;
+  const enlace = location.origin + "/reservar/";
+  caja.innerHTML = `
+    <div class="tarjeta mk-info">
+      <p><span class="mk-estado ${r.activa ? "mk-listo" : "mk-falta"}">${r.activa ? "Puntos encendidos" : "Puntos apagados"}</span></p>
+      <h3>La app de las clientas</h3>
+      <p>Ya es una app que se instala en el móvil: <a href="${enlace}" target="_blank" rel="noopener">${esc(enlace)}</a>. Entran con su móvil y un código por WhatsApp (sin contraseñas) y ven sus citas, pueden reservar, cambiar o anular, firmar consentimientos, ver sus bonos y sus puntos.</p>
+      <p class="nota">Para instalarla: abrir el enlace en el móvil y «Añadir a pantalla de inicio». <button class="secundario" type="button" id="mk-app-copiar">Copiar enlace</button></p>
+    </div>
+    <h3>Puntos y amigas</h3>
+    <form id="mk-fid" class="tarjeta mk-form">
+      <label class="mk-ancho"><span><input type="checkbox" name="activa" ${r.activa ? "checked" : ""}> Programa encendido${r.desde ? ` (cuenta desde el ${new Date(r.desde + "T12:00:00").toLocaleDateString("es-ES")})` : ""}</span></label>
+      <label>Puntos por cada euro pagado <input type="number" name="puntos_por_euro" min="1" max="100" value="${r.puntos_por_euro}"></label>
+      <label>Puntos para un premio <input type="number" name="puntos_premio" min="1" value="${r.puntos_premio}"></label>
+      <label>Premio: descuento en € <input type="number" name="premio_euros" min="1" value="${r.premio_euros}"></label>
+      <label>Puntos para cada amiga (las dos) <input type="number" name="puntos_amiga" min="0" value="${r.puntos_amiga}"></label>
+      <div class="cl-filtros-botones"><button type="submit">Guardar</button> <span id="mk-fid-aviso" class="nota"></span></div>
+      <p class="nota mk-ancho" id="mk-fid-nota"></p>
+    </form>
+    <h3>Canjear premio o apuntar amiga</h3>
+    <div class="tarjeta">
+      <input type="search" id="mk-fid-buscar" placeholder="Buscar clienta por nombre o móvil">
+      <div id="mk-fid-res"></div>
+    </div>
+    <h3>Últimos movimientos</h3>
+    <p class="nota">${d.premios_canjeados} premios canjeados · ${d.parejas_amigas} parejas de amigas.</p>
+    ${d.movimientos.length ? `<table class="tabla"><thead><tr><th>Fecha</th><th>Clienta</th><th>Puntos</th><th>Qué</th></tr></thead><tbody>
+      ${d.movimientos.map((m) => `<tr><td>${m.fecha}</td><td>${esc(m.clienta)}</td><td>${m.puntos > 0 ? "+" : ""}${m.puntos}</td><td>${esc(m.nota || m.motivo)}</td></tr>`).join("")}</tbody></table>` : `<p class="nota">Todavía no hay movimientos.</p>`}`;
+  const f = $("#mk-fid");
+  const pintaNota = () => {
+    const p = Number(f.puntos_por_euro.value) || 0;
+    $("#mk-fid-nota").textContent = `Con ${p} punto${p === 1 ? "" : "s"} por euro, una clienta que gasta 100 € gana ${100 * p} puntos. Los puntos cuentan desde el día en que se enciende; el premio es un descuento que se aplica a mano en Caja.`;
+  };
+  pintaNota();
+  f.puntos_por_euro.addEventListener("input", pintaNota);
+  $("#mk-app-copiar").addEventListener("click", () => { navigator.clipboard?.writeText(enlace); $("#mk-app-copiar").textContent = "Copiado"; });
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/marketing/fidelidad", { method: "PUT", body: JSON.stringify({ activa: f.activa.checked,
+        puntos_por_euro: +f.puntos_por_euro.value, puntos_premio: +f.puntos_premio.value, premio_euros: +f.premio_euros.value,
+        puntos_amiga: +f.puntos_amiga.value }) });
+      mkApp(caja);
+    } catch (err) { $("#mk-fid-aviso").textContent = err.message; }
+  });
+  let espera;
+  const res = $("#mk-fid-res");
+  const buscarClientas = async (q) => (q.length < 2 ? [] : api(`/clientas?q=${encodeURIComponent(q)}`).catch(() => []));
+  const nombre = (a) => esc(a.etiqueta || a.nombre);
+  const verClienta = async (c) => {
+    let x;
+    try { x = await api(`/marketing/fidelidad/clienta/${c.id}`); } catch (err) { res.textContent = err.message; return; }
+    res.innerHTML = `<p><b>${esc(x.clienta)}</b>: ${x.saldo} puntos ${x.premios_disponibles ? `· <b>${x.premios_disponibles} premio(s) para canjear</b>` : `· le faltan ${x.faltan} para el premio`}</p>
+      <div class="acciones"><button type="button" id="mk-canje" ${x.premios_disponibles && x.reglas.activa ? "" : "disabled"}>Canjear premio de ${x.reglas.premio_euros} €</button></div>
+      <p class="nota">¿Ha invitado a una amiga? Busca a la amiga y apúntala.</p>
+      <input type="search" id="mk-amiga-buscar" placeholder="Buscar a la amiga invitada"><div id="mk-amiga-res"></div><p id="mk-fid-msg" class="nota"></p>`;
+    $("#mk-canje").addEventListener("click", async () => {
+      try {
+        const z = await api("/marketing/fidelidad/canje", { method: "POST", body: JSON.stringify({ clienta_id: c.id }) });
+        $("#mk-fid-msg").textContent = `Hecho: aplica ${z.descuento_euros} € de descuento en Caja. Le quedan ${z.saldo} puntos.`;
+        $("#mk-canje").disabled = true;
+      } catch (err) { $("#mk-fid-msg").textContent = err.message; }
+    });
+    let e2;
+    $("#mk-amiga-buscar").addEventListener("input", (ev) => {
+      clearTimeout(e2);
+      e2 = setTimeout(async () => {
+        const l = (await buscarClientas(ev.target.value.trim())).filter((a) => a.id !== c.id).slice(0, 8);
+        $("#mk-amiga-res").innerHTML = l.map((a) => `<button class="secundario" data-a="${a.id}">${nombre(a)}</button>`).join(" ");
+        $$("#mk-amiga-res [data-a]").forEach((b) => b.addEventListener("click", async () => {
+          try {
+            const z = await api("/marketing/fidelidad/amiga", { method: "POST", body: JSON.stringify({ invitadora_id: c.id, invitada_id: +b.dataset.a }) });
+            $("#mk-fid-msg").textContent = `Apuntado: ${z.puntos} puntos para ${z.invitadora} y ${z.invitada}.`;
+            $("#mk-amiga-res").innerHTML = "";
+          } catch (err) { $("#mk-fid-msg").textContent = err.message; }
+        }));
+      }, 300);
+    });
+  };
+  $("#mk-fid-buscar").addEventListener("input", (ev) => {
+    clearTimeout(espera);
+    espera = setTimeout(async () => {
+      const l = (await buscarClientas(ev.target.value.trim())).slice(0, 8);
+      res.innerHTML = l.map((a) => `<button class="secundario" data-c="${a.id}">${nombre(a)}</button>`).join(" ");
+      $$("#mk-fid-res [data-c]").forEach((b) => b.addEventListener("click", () => verClienta(l.find((a) => a.id === +b.dataset.c))));
+    }, 300);
+  });
 }
 
 
