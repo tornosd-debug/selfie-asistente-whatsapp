@@ -71,7 +71,7 @@
         <button data-vista="bandeja" class="activa">Chat <span id="contador" class="contador" hidden></span></button>
         <button data-vista="agenda">Agenda</button>
         <button data-vista="clientas">Clientes</button>
-        <button data-vista="equipo" data-tambien="catalogo bonos horarios tickets control asistencia cuentas" id="nav-equipo" hidden>Configuración</button>
+        <button data-vista="equipo" data-tambien="catalogo bonos horarios tickets control asistencia cuentas llamadas" id="nav-equipo" hidden>Configuración</button>
       </nav>
       <label id="partir" class="partir" hidden title="Ver dos apartados a la vez">Al lado
         <select id="vista2"><option value="">— nada —</option></select>
@@ -314,6 +314,33 @@
       </form>
     </section>
 
+    <!-- Configuración › Llamadas (solo propietaria) -->
+    <section id="vista-llamadas" class="vista equipo" hidden>
+      <h2>Llamadas</h2>
+      <div class="tarjeta">
+        <h3>Cómo se atienden</h3>
+        <label class="casilla"><input type="checkbox" id="ll-ia"> Si el centro no coge, contesta la voz de OlivIA</label>
+        <label>Señales que suenan en el centro antes de pasar a OlivIA
+          <select id="ll-tonos"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+        <p class="nota">Una señal dura unos 5 segundos. Si la voz no puede atender, deja un mensaje de voz y queda en el Chat.</p>
+        <button type="button" id="ll-guardar">Guardar</button> <span class="nota" id="ll-ok"></span>
+      </div>
+      <div class="tarjeta">
+        <h3>Teléfonos VIP</h3>
+        <p class="nota">Suenan siempre en el centro y la voz de OlivIA no los atiende (proveedores, familia…).</p>
+        <ul id="ll-vip"></ul>
+        <form id="ll-form-vip"><input name="telefono" type="tel" inputmode="tel" placeholder="600 000 000" required>
+          <input name="nombre" placeholder="Nombre" maxlength="120"> <button type="submit" class="secundario">Añadir</button></form>
+        <p class="error" id="ll-error" role="alert"></p>
+      </div>
+      <div class="tarjeta">
+        <h3>Últimos 30 días</h3>
+        <p id="ll-cifras" class="nota"></p>
+        <table class="tabla"><thead><tr><th>Cuándo</th><th>Teléfono</th><th>Duración</th><th>Estado</th><th>Resumen</th></tr></thead>
+          <tbody id="ll-lista"></tbody></table>
+      </div>
+    </section>
+
     <!-- Configuración › Cuentas (solo propietaria) -->
     <section id="vista-cuentas" class="vista equipo" hidden>
       <h2>Cuentas del equipo</h2>
@@ -364,6 +391,7 @@
   <script src="control.js"></script>
   <script src="asistencia.js"></script>
   <script src="cuentas.js"></script>
+  <script src="llamadas.js"></script>
   <script src="temporada.js" defer></script>
 </body>
 </html>

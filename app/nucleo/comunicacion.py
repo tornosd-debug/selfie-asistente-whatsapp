@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -132,6 +132,10 @@ def marcar_pasada(sesion: Session, telefono: str, cuando: datetime | None = None
     return conv
 
 
+VENTANA_INSISTE = timedelta(minutes=60)  # llamadas perdidas del mismo número que cuentan como «insiste»
+VECES_INSISTE = 3
+
+
 def registrar_llamada(sesion: Session, *, telefono: str, sentido: str, estado: str, duracion_seg: int = 0,
                       atendida_por: str = "", inicio: datetime | None = None,
                       id_externo: str | None = None) -> Llamada | None:
@@ -154,10 +158,17 @@ def registrar_llamada(sesion: Session, *, telefono: str, sentido: str, estado: s
     if sentido == "entrante" and estado == "perdida":
         conv.no_leidos += 1
         conv.estado = "abierta"
+        nombre = conv.clienta.nombre_completo if conv.clienta else f"+{conv.contacto}"
         if pendiente is None:
-            nombre = conv.clienta.nombre_completo if conv.clienta else f"+{conv.contacto}"
             sesion.add(Tarea(tipo="devolver_llamada", titulo=f"Devolver llamada a {nombre}",
                              clienta_id=conv.clienta_id, conversacion_id=conv.id, llamada_id=llamada.id))
+        else:
+            # Si llama varias veces seguidas sin que nadie conteste, la tarea lo dice (es más urgente)
+            veces = sesion.scalar(select(func.count(Llamada.id)).where(
+                Llamada.telefono == conv.contacto, Llamada.sentido == "entrante", Llamada.estado == "perdida",
+                Llamada.inicio >= inicio - VENTANA_INSISTE)) or 0
+            if veces >= VECES_INSISTE:
+                pendiente.titulo = f"Devolver llamada a {nombre} (ha llamado {veces} veces seguidas)"
     elif pendiente is not None and estado == "atendida":
         # Ya se habló con ella: la tarea de devolver la llamada queda hecha
         pendiente.hecha_en = inicio

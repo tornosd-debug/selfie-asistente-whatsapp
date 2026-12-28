@@ -628,3 +628,30 @@ def test_firma_api_zadarma():
     from app.nucleo.llamadas_ia import firmar
     # Los parámetros se ordenan antes de firmar, así que el orden en que se pasen no cambia la firma
     assert firmar("a", "/v1/x/", {"b": "2", "a": "1"}) == firmar("a", "/v1/x/", {"a": "1", "b": "2"})
+
+
+def test_ajustes_y_resumen_de_llamadas(cliente_api):
+    """Configuración › Llamadas: ajustes, teléfonos VIP, estado de cada llamada y aviso si insisten."""
+    from app.nucleo import ajustes_llamadas
+    from app.nucleo.comunicacion import registrar_llamada
+    from app.nucleo.modelos import Tarea
+    _, n, c = cliente_api
+    r = c.get("/api/v1/llamadas/ajustes", headers=ADMIN)
+    assert r.json()["ia_activa"] is True and r.json()["tonos_antes_ia"] == 4 and r.json()["vip"] == []
+    assert c.put("/api/v1/llamadas/ajustes", headers=ADMIN, json={"ia_activa": False, "tonos_antes_ia": 5}).json()["tonos_antes_ia"] == 5
+    assert c.put("/api/v1/llamadas/ajustes", headers=ADMIN, json={"ia_activa": True, "tonos_antes_ia": 0}).status_code == 422
+    v = c.post("/api/v1/llamadas/vip", headers=ADMIN, json={"telefono": "600 11 12 22", "nombre": "Proveedor"})
+    assert v.status_code == 201 and v.json()["telefono"] == "34600111222"
+    with n.sesiones() as s:
+        assert ajustes_llamadas.es_vip(s, "+34600111222") and not ajustes_llamadas.es_vip(s, "34699999999")
+        for minutos in (30, 20, 10):  # tres perdidas seguidas del mismo número
+            registrar_llamada(s, telefono="34655000111", sentido="entrante", estado="perdida",
+                              inicio=ahora() - timedelta(minutes=minutos))
+        s.commit()
+        titulos = [t.titulo for t in s.query(Tarea).all()]
+    assert len(titulos) == 1 and "3 veces seguidas" in titulos[0]
+    res = c.get("/api/v1/llamadas/resumen", headers=ADMIN).json()
+    assert res["entrantes"] == 3 and res["perdidas"] == 3 and res["pendientes"] == 1
+    assert {x["estado"] for x in res["llamadas"]} == {"pendiente"}
+    assert c.delete(f"/api/v1/llamadas/vip/{v.json()['id']}", headers=ADMIN).status_code == 200
+    assert c.get("/api/v1/llamadas/ajustes", headers=ADMIN).json()["vip"] == []
