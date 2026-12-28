@@ -477,7 +477,8 @@ async function cargarMensajes(id, silencioso = false) {
     dia = d;
     const autor = m.sentido === "entrante" ? "" : m.autor === "asistente" ? "OlivIA" : m.autor === "sistema" ? "Aviso" : (m.usuaria || "Equipo");
     const canalMsg = varios && m.canal ? `<span class="canal ${m.canal}">${NOMBRE_CANAL[m.canal] || m.canal}</span> ` : "";
-    return `${separador}<div class="mensaje ${m.sentido} ${m.autor}">${textoMensaje(m.texto)}<span class="pie">${canalMsg}${autor ? esc(autor) + " · " : ""}${new Date(m.creado).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}${ticks(m)}</span></div>`;
+    const deLlamada = m.canal === "telefono" || /^(📞|Llamada )/.test(m.texto || "");
+    return `${separador}<div class="mensaje ${m.sentido} ${m.autor} v-${deLlamada ? "telefono" : m.canal || "whatsapp"}">${textoMensaje(m.texto)}<span class="pie">${canalMsg}${autor ? esc(autor) + " · " : ""}${new Date(m.creado).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}${ticks(m)}</span></div>`;
   }).join("");
   // Se contesta por el canal en que ella escribió por última vez (WhatsApp o Instagram); si hay varios, se puede elegir
   const contestables = (c.hermanas || [{ id: c.id, canal: c.canal }]).filter((h) => h.canal === "whatsapp" || h.canal === "instagram");
