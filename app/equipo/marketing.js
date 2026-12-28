@@ -792,18 +792,38 @@ async function mkEstados(caja) {
     y lo compartes desde tu móvil (📲 Compartir → WhatsApp → Mi estado). En el ordenador, descárgalo y súbelo desde WhatsApp.</p>
     <div class="mkc-cols">
       <form id="mke-form" class="mk-form mkc-form">
+        <label class="mk-ancho">Idea para la IA (opcional) <input id="mke-idea" maxlength="400" placeholder="p. ej. última semana de láser con huecos"></label>
         <label class="mk-ancho">Titular <input name="gancho" maxlength="160" required placeholder="p. ej. Hoy hay huecos de última hora"></label>
         <label class="mk-ancho">Subtítulo <input name="subtitulo" maxlength="200"></label>
         <label class="mk-ancho">Oferta (la decides tú) <input name="oferta" maxlength="120" placeholder="p. ej. 2.ª sesión −20 %"></label>
+        <label class="mk-ancho">Texto del estado (pie, para copiar) <textarea name="texto" rows="3" maxlength="600"></textarea></label>
         <label class="mk-ancho">Mi foto <input type="file" id="mke-archivo" accept="image/*"></label>
         <label>Foto del centro <select name="foto">${fotos.map((f) => `<option value="${f.clave}">${esc(f.nombre)}</option>`).join("")}</select></label>
         <div class="mk-ancho mkc-botones"><button type="submit">Ver estado</button>
-          <button type="button" class="secundario" id="mke-video">🎬 Hacer vídeo (9 s)</button><span class="error" id="mke-err"></span></div>
+          <button type="button" class="secundario" id="mke-ia" title="Cuesta unos céntimos">✨ Crear textos con IA</button>
+          <button type="button" class="secundario" id="mke-canva" title="Abre Canva con la plantilla de story y copia el texto">🎨 Hacer en Canva (estado)</button>
+          <button type="button" class="secundario" id="mke-video">🎬 Hacer vídeo animado</button><span class="error" id="mke-err"></span></div>
       </form>
       <div class="mkc-vista"><div id="mke-img" class="mkc-img nota">Rellena el titular y pulsa «Ver estado».</div>
         <div id="mke-acc" class="mkc-botones"></div></div></div></div>`;
   const form = $("#mke-form", caja);
-  const datos = () => ({ ...Object.fromEntries(new FormData(form)), foto_b64: mke.foto_b64 });
+  const datos = () => { const { texto, ...resto } = Object.fromEntries(new FormData(form)); return { ...resto, foto_b64: mke.foto_b64 }; };
+  $("#mke-ia", caja).addEventListener("click", async (e) => {
+    e.target.disabled = true; $("#mke-err", caja).textContent = "Escribiendo…";
+    try {
+      const r = await api("/marketing/estados/redactar", { method: "POST", body: JSON.stringify({ idea: $("#mke-idea", caja).value }) });
+      form.gancho.value = r.gancho; form.subtitulo.value = r.subtitulo; form.texto.value = r.texto;
+      $("#mke-err", caja).textContent = "";
+      ejecutar(form.querySelector("[type=submit]"), "/marketing/estados/imagen", "image/jpeg", "estado.jpg");
+    } catch (err) { $("#mke-err", caja).textContent = err.message; }
+    e.target.disabled = false;
+  });
+  $("#mke-canva", caja).addEventListener("click", () => {
+    const d = datos(), t = [d.gancho, d.subtitulo, d.oferta, form.texto.value].filter(Boolean).join("\n");
+    if (t) navigator.clipboard?.writeText(t).catch(() => {});
+    $("#mke-err", caja).textContent = t ? "Texto copiado: pégalo en Canva." : "";
+    window.open("https://www.canva.com/design?create=true&template=EAHeTzNLyZY", "_blank", "noopener");
+  });
   const pedir = async (ruta) => {
     const r = await fetch(API + ruta, { method: "POST", headers: { Authorization: `Bearer ${localStorage.getItem("pase")}`, "Content-Type": "application/json" }, body: JSON.stringify(datos()) });
     if (!r.ok) { let m = `Error ${r.status}`; try { const j = await r.json(); m = typeof j.detail === "string" ? j.detail : m; } catch {} throw new Error(m); }
