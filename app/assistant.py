@@ -643,8 +643,10 @@ class Asistente:
                 if self.enviar_texto:
                     try:
                         self.enviar_texto(telefono, confirmacion)
+                        log.info("Llamada: confirmación mandada por WhatsApp a %s", telefono)
+                        self._guardar_saliente(telefono, confirmacion)
                     except Exception:  # noqa: BLE001
-                        log.exception("No se pudo mandar por WhatsApp la confirmación de la llamada")
+                        log.exception("No se pudo mandar por WhatsApp la confirmación de la llamada a %s", telefono)
                 resultados[conf_idx]["content"] += (" · Hecho. Dile en una frase el día y la hora y que le llega el "
                                               "detalle por WhatsApp.")
             elif confirmacion:
@@ -657,6 +659,20 @@ class Asistente:
         if voz:
             return "Eso se lo paso a una compañera, que te llama en cuanto pueda."
         return "Le paso tu consulta a una compañera, que te escribirá por aquí en horario del centro."
+
+    def _guardar_saliente(self, telefono: str, texto: str) -> None:
+        """Deja en el Chat de la clienta el WhatsApp que le mandó OlivIA tras la llamada."""
+        try:
+            from .nucleo.comunicacion import registrar_mensaje
+            from .nucleo.nucleo import nucleo_global
+            n = nucleo_global()
+            if n is not None:
+                with n.sesiones() as ses:
+                    registrar_mensaje(ses, canal="whatsapp", contacto=telefono, sentido="saliente",
+                                      autor="asistente", texto=texto)
+                    ses.commit()
+        except Exception:  # noqa: BLE001
+            log.exception("No se pudo guardar en el Chat la confirmación de la llamada")
 
     def _con_opciones(self, mensajes: list[dict], usos: list, entrada: dict) -> Respuesta:
         """Cierra el turno con un mensaje de opciones. En el historial queda como texto normal."""
