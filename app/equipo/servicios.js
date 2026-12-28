@@ -67,7 +67,7 @@ function pintarEditorServicio() {
   if (nueva) nueva.addEventListener("click", () => {
     const libre = edServ.productos.find((p) => !edServ.ficha.escandallo.some((e) => e.producto_id === p.id));
     if (!libre) return;
-    edServ.ficha.escandallo.push({ producto_id: libre.id, cantidad: 1 });
+    edServ.ficha.escandallo.push({ producto_id: libre.id, cantidad: 1, estimado: false });
     pintarEscandallo();
   });
   $("form", caja).addEventListener("submit", guardarServicio);
@@ -106,13 +106,17 @@ function pintarEscandallo() {
       <select data-e="${i}" data-campo="producto_id" ${admin ? "" : "disabled"}>${edServ.productos.map((p) =>
         `<option value="${p.id}" ${p.id === e.producto_id ? "selected" : ""}>${esc(p.nombre)}</option>`).join("")}</select>
       <input data-e="${i}" data-campo="cantidad" type="number" min="0.001" step="0.001" value="${e.cantidad}" ${admin ? "" : "disabled"}> uds
+      ${e.estimado ? `<span class="etiqueta-estimado" title="Cantidad estimada por OlivIA, sin comprobar">estimado</span>
+        ${admin ? `<button type="button" class="secundario" data-revisado-esc="${i}" title="Dar la cantidad por buena">✓ revisado</button>` : ""}` : ""}
       ${admin ? `<button type="button" class="secundario" data-quitar-esc="${i}">×</button>` : ""}
     </div>`).join("") || `<p class="nota">Sin productos apuntados.</p>`;
   $$("#escandallo-servicio [data-e]").forEach((el) => el.addEventListener("change", () => {
     const e = edServ.ficha.escandallo[Number(el.dataset.e)];
     e[el.dataset.campo] = Number(el.value);
-    resumenEscandallo();
+    e.estimado = false;  // tocarla es revisarla
+    if (el.dataset.campo === "producto_id") pintarEscandallo(); else resumenEscandallo();
   }));
+  $$("[data-revisado-esc]").forEach((b) => b.addEventListener("click", () => { edServ.ficha.escandallo[Number(b.dataset.revisadoEsc)].estimado = false; pintarEscandallo(); }));
   $$("[data-quitar-esc]").forEach((b) => b.addEventListener("click", () => { edServ.ficha.escandallo.splice(Number(b.dataset.quitarEsc), 1); pintarEscandallo(); }));
   resumenEscandallo();
 }
@@ -120,18 +124,21 @@ function pintarEscandallo() {
 function resumenEscandallo() {
   const f = edServ.ficha;
   if (!f.escandallo.length) { $("#resumen-escandallo").textContent = ""; return; }
-  const coste = f.escandallo.reduce((t, e) => t + e.cantidad * (edServ.productos.find((p) => p.id === e.producto_id)?.precio_coste || 0), 0);
+  const prod = (e) => edServ.productos.find((p) => p.id === e.producto_id);
+  const coste = f.escandallo.reduce((t, e) => t + e.cantidad * (prod(e)?.coste ?? prod(e)?.precio_coste ?? 0), 0);
+  const aprox = f.escandallo.some((e) => e.estimado || prod(e)?.coste_origen === "estimado" || prod(e)?.coste == null);
   const precio = Number($("form.form-servicio [name=precio]")?.value ?? f.precio) || 0;
-  $("#resumen-escandallo").innerHTML = `Coste de producto: <b>${euros(coste)}</b>` +
+  $("#resumen-escandallo").innerHTML = `Coste de producto: <b>${aprox ? "≈ " : ""}${euros(coste)}</b>` +
     (precio ? ` · margen sobre el precio: <b>${numero((precio - coste) / precio * 100, 1)} %</b>` : "") +
-    ` <small class="nota">(los productos sin precio de coste cuentan 0)</small>`;
+    (aprox ? ` <small class="nota">· incluye estimaciones de OlivIA: revísalas con «✓ revisado» o corrige el coste del producto</small>`
+      : ` <small class="nota">(los productos sin ningún coste cuentan 0)</small>`);
 }
 
 async function guardarServicio(ev) {
   ev.preventDefault();
   const form = ev.target, f = edServ.ficha, err = $(".error", form);
   err.textContent = "";
-  const cuerpo = { texto_web: form.texto_web.value, escandallo: f.escandallo.map((e) => ({ producto_id: e.producto_id, cantidad: e.cantidad })) };
+  const cuerpo = { texto_web: form.texto_web.value, escandallo: f.escandallo.map((e) => ({ producto_id: e.producto_id, cantidad: e.cantidad, estimado: !!e.estimado })) };
   {
     Object.assign(cuerpo, {
       nombre: form.nombre.value, categoria_id: form.categoria_id.value ? Number(form.categoria_id.value) : null,

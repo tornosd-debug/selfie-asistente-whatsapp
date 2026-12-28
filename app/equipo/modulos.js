@@ -60,6 +60,7 @@ function error(caja, err) {
         <button id="nuevo-producto" class="secundario" hidden>Nuevo producto</button>
         <button id="nuevo-servicio" class="secundario" hidden>Nuevo servicio</button>
         <button id="rellenar-textos-web" class="secundario" hidden>Rellenar textos web</button>
+        <button id="rellenar-escandallos" class="secundario" hidden>Rellenar escandallos</button>
       </div>
       <p class="nota">Lo que viene de Koibox se cambia en Koibox mientras lo sigamos usando; aquí se copia cada noche.</p>
       <form id="form-producto" class="tarjeta form-modulo" hidden>
@@ -184,6 +185,7 @@ function enlazar() {
   let espera;
   $("#nuevo-servicio").addEventListener("click", () => abrirEditorServicio(null));
   $("#rellenar-textos-web").addEventListener("click", () => vistaPreviaTextosWeb());
+  $("#rellenar-escandallos").addEventListener("click", () => vistaPreviaEscandallos());
   $("#buscar-catalogo").addEventListener("input", () => { clearTimeout(espera); espera = setTimeout(pintarCatalogo, 200); });
   $("#solo-bajo-minimo").addEventListener("change", pintarCatalogo);
   $("#nuevo-producto").addEventListener("click", () => { $("#form-producto").hidden = false; });
@@ -226,6 +228,7 @@ async function cargarCatalogo() {
   $("#nuevo-producto").hidden = !productos || !puedeCatalogo();
   $("#nuevo-servicio").hidden = mod.pestana !== "servicios" || !puedeCatalogo();
   $("#rellenar-textos-web").hidden = mod.pestana !== "servicios" || !puedeCatalogo();
+  $("#rellenar-escandallos").hidden = !["servicios", "productos"].includes(mod.pestana) || !puedeCatalogo();
   if (mod.pestana !== "servicios") $("#editor-servicio").hidden = true;
   if (!productos) $("#form-producto").hidden = true;
   const caja = $("#catalogo");
@@ -289,7 +292,7 @@ function pintarCatalogo() {
           <tbody>${c.servicios.map((s) => `
             <tr class="editable" data-servicio="${s.id}"><td>${esc(s.nombre)}${s.con_fases ? ` <small class="nota">· con espera</small>` : ""}${s.detalle ? `<br><small class="nota">${esc(s.detalle)}</small>` : ""}</td>
               <td>${duracion(s.duracion_min)}</td><td>${euros(s.precio)}</td>
-              <td>${s.coste == null ? "" : `${euros(s.coste)}${s.margen_pct == null ? "" : ` · ${numero(s.margen_pct, 1)} %`}`}</td>
+              <td>${s.coste == null ? "" : `${s.coste_estimado ? "≈ " : ""}${euros(s.coste)}${s.margen_pct == null ? "" : ` · ${numero(s.margen_pct, 1)} %`}`}</td>
               <td>${esc(s.profesionales.join(", "))}</td><td>${esc(s.recursos.join(", "))}</td>
               <td>${s.online ? `Sí${s.descuento_online ? ` (−${s.descuento_online} %)` : ""}` : ""}</td></tr>`).join("")}
           </tbody>
@@ -320,14 +323,16 @@ function pintarCatalogo() {
         <tr class="${p.bajo_minimo ? "bajo-minimo" : ""}">
           <td>${esc(p.nombre)}${p.uso_interno ? ` <small class="nota">· uso interno</small>` : ""}${p.referencia ? `<br><small class="nota">${esc(p.referencia)}</small>` : ""}</td>
           <td>${esc(p.categoria)}</td><td>${esc(p.proveedor)}</td><td>${euros(p.precio)}</td>
-          <td>${p.precio_coste == null ? "" : euros(p.precio_coste)}</td><td>${p.margen_pct == null ? "" : `${numero(p.margen_pct, 1)} %`}</td>
+          <td>${p.coste == null ? "" : `${p.coste_origen === "estimado" ? "≈ " : ""}${euros(p.coste)}`}</td><td>${p.margen_pct == null ? "" : `${numero(p.margen_pct, 1)} %`}</td>
           <td><b>${p.existencias ?? ""}</b>${p.unidades_por_envase ? `<br><small class="nota">+ ${p.unidades_sueltas} sueltas (${p.unidades_totales} uds.)</small>` : ""}</td><td>${p.stock_minimo ?? ""}</td>
-          <td><button class="secundario" data-stock="${p.id}">Stock</button></td>
+          <td><button class="secundario" data-stock="${p.id}">Stock</button> <button class="secundario" data-escandallo="${p.id}">Escandallo</button></td>
         </tr>
-        <tr class="fila-stock" id="stock-${p.id}" hidden><td colspan="9"></td></tr>`).join("")}
+        <tr class="fila-stock" id="stock-${p.id}" hidden><td colspan="9"></td></tr>
+        <tr class="fila-stock" id="escandallo-${p.id}" hidden><td colspan="9"></td></tr>`).join("")}
       </tbody>
     </table>` : `<p class="vacio">${solo ? "Ningún producto bajo mínimo." : "No hay productos. Llegan con la copia de Koibox, o créalos aquí."}</p>`;
   $$("[data-stock]", caja).forEach((b) => b.addEventListener("click", () => abrirStock(Number(b.dataset.stock))));
+  $$("[data-escandallo]", caja).forEach((b) => b.addEventListener("click", () => abrirEscandalloProducto(Number(b.dataset.escandallo))));
 }
 
 async function abrirStock(id) {
