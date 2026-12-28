@@ -24,7 +24,7 @@
 .bz-bloque > h3 { display: flex; align-items: baseline; gap: .5rem; margin: 0 0 .6rem; }
 .bz-bloque > h3 small { font-weight: 400; color: #7a6a5c; font-size: .8rem; }
 .bz-num { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: #7a5c3e; color: #fff; font-size: .85rem; }
-.bz-tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
+.bz-tres { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .8rem; }
 @media (max-width: 760px) { .bz-tres { grid-template-columns: 1fr; } }
 .bz-tarjeta { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; padding: .9rem; border: 1px solid #e3d6c8; border-radius: 12px; background: #fff; min-width: 0; }
 .bz-tarjeta .nota { margin: 0; }

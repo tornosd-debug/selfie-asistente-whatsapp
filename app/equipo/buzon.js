@@ -91,6 +91,17 @@
     if (bz.compartido) recogerCompartidos();
   }
 
+  function copiaEstado(copia, c) {
+    if (!c.carpeta) return "";
+    const u = copia && copia.ultima;
+    const linea = !u ? "Aún no se ha hecho ninguna copia." : u.ok
+      ? `✓ Última: ${new Date(u.cuando).toLocaleString("es-ES")} · ${Math.round((u.bytes || 0) / 1048576 * 10) / 10} MB`
+      : `✗ Falló (${new Date(u.cuando).toLocaleString("es-ES")}): ${u.error}`;
+    return `<span class="${u && !u.ok ? "bz-aviso" : "bz-ok"}">${esc(linea)}</span>
+      <span class="nota">${copia && copia.activa ? "Automática cada noche." : "Automática APAGADA: falta COPIAS_DROPBOX=si en Railway."}</span>
+      <button type="button" class="secundario" id="bz-copia-ahora">Hacer copia ahora</button>`;
+  }
+
   // Dropbox: una cuenta de ENTRADA (llegan los documentos) y tres carpetas de SALIDA (escaneadas, laboral, otras)
   async function pintarDropbox() {
     const ent = $("#bz-dbx-entrada"), sal = $("#bz-salidas");
@@ -109,17 +120,22 @@
       ${entrada ? `<span class="nota">Lo que llegue aquí se escanea solo cada 15 min.</span>${cuenta(entrada)}`
         : `<span class="nota">Donde ya te llegan los documentos: OlivIA los escanea sola.</span><button type="button" id="bz-dbx-entrada-b" ${ok ? "" : "disabled"}>Conectar Dropbox</button>`}`;
     const base = d.cuentas.find((c) => c.rol === "salida");
-    const SALIDAS = [["escaneadas", "Facturas escaneadas", "Facturas de producto y gastos"], ["laboral", "Laboral", "Nóminas y bajas"], ["otras", "Otras", "Lo que no se reconoce"]];
+    const SALIDAS = [["escaneadas", "Facturas escaneadas", "Facturas de producto y gastos"], ["laboral", "Laboral", "Nóminas y bajas"], ["otras", "Otras", "Lo que no se reconoce"], ["copias", "Copias de seguridad", "Toda la base de datos, cifrada, cada noche"]];
     sal.innerHTML = `<div class="bz-tres">${SALIDAS.map(([k, titulo, sub]) => {
       const c = d.cuentas.find((x) => x.rol === "salida" && x.contenido === k);
       return `<div class="bz-tarjeta"><b>📁 ${titulo}</b><span class="nota">${sub}</span>
-        ${c ? `${cuenta(c)}${c.carpeta ? `<span class="${c.pendientes ? "bz-aviso" : "bz-ok"}">${c.pendientes ? `${c.pendientes} por copiar` : "✓ Al día"}</span>` : ""}`
+        ${c ? `${cuenta(c)}${k === "copias" ? copiaEstado(d.copia, c) : c.carpeta ? `<span class="${c.pendientes ? "bz-aviso" : "bz-ok"}">${c.pendientes ? `${c.pendientes} por copiar` : "✓ Al día"}</span>` : ""}`
           : base ? `<button type="button" data-anadir="${k}">Usar la cuenta de ${esc(base.cuenta || "Dropbox")}</button>`
           : `<button type="button" data-conectar-salida="${k}" ${ok ? "" : "disabled"}>Conectar Dropbox</button>`}</div>`;
     }).join("")}</div>
       <p class="nota">${d.cuentas.length ? `<button type="button" class="secundario" id="bz-dbx-ahora">Revisar ahora</button> ` : ""}<span id="bz-dbx-estado" role="status"></span></p>
       ${!d.configurada ? `<p class="error">Falta poner DROPBOX_APP_KEY y DROPBOX_APP_SECRET en Railway.</p>` : !d.cifrado ? `<p class="error">Falta NUCLEO_CLAVE_CIFRADO en el servidor.</p>` : ""}
       <details class="bz-ajustes"><summary>Cómo funciona</summary><p class="nota">Cada documento se guarda ya renombrado con el número de factura y el proveedor, dentro de su carpeta (2026/T4/…). No se sobrescribe nada y lo de la entrada se aparta en la subcarpeta «Procesados» (nada se borra). Laboral lleva datos de salud y en Dropbox queda sin cifrar. Entrada y salida de una misma cuenta deben ser carpetas distintas. Dirección de retorno de la app: <code>${esc(d.redirect_uri)}</code></p></details>`;
+    const hacer = $("#bz-copia-ahora");
+    if (hacer) hacer.addEventListener("click", async () => {
+      hacer.disabled = true; msg("Haciendo la copia… puede tardar un minuto.");
+      try { const r = await api("/dropbox/copia-ahora", { method: "POST" }); msg(r.ok ? `Copia hecha: ${Math.round((r.bytes || 0) / 1048576 * 10) / 10} MB.` : `No se pudo: ${r.error}`); pintarDropbox(); } catch (err) { msg(err.message); hacer.disabled = false; }
+    });
     const conectar = async (rol, contenido) => {
       try { const r = await api("/dropbox/conectar", { method: "POST", body: JSON.stringify({ rol, contenido }) }); location.href = r.url; } catch (err) { msg(err.message); }
     };
