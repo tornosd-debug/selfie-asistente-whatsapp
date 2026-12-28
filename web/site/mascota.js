@@ -10,7 +10,7 @@
   var DUR = { saludo: 5200, pensando: 5200, bailando: 6200, corriendo: 5000, andando: 5000, asomando: 6500, columpio: 6500 }; // ms de cada clip
   // Tamaño en píxeles de cada vídeo (ancho, alto) con la misma escala que las imágenes fijas (366x640)
   var CABEZA = { corriendo: [0.52, 0.04] }; // dónde está lo alto de la cabeza en el vídeo (fracción del ancho y alto), para colocar el adorno
-  var TAM = { saludo: [366, 640], pensando: [366, 640], bailando: [366, 640], corriendo: [306, 602], andando: [278, 600], asomando: [366, 640], columpio: [172, 624] };
+  var TAM = { saludo: [366, 640], pensando: [366, 640], bailando: [366, 640], corriendo: [306, 602], andando: [278, 600], asomando: [366, 640], columpio: [172, 624], "andando-feria": [352, 586], "andando-navidad": [304, 584], "andando-rocio": [346, 582], "andando-semana-santa": [304, 590], "andando-verano": [296, 564], "asomando-feria": [332, 588], "asomando-navidad": [280, 596], "asomando-rocio": [324, 600], "asomando-semana-santa": [278, 580], "asomando-verano": [366, 640], "corriendo-feria": [340, 554], "corriendo-navidad": [298, 598], "corriendo-rocio": [354, 596], "corriendo-semana-santa": [280, 568], "corriendo-verano": [292, 560] };
   var SAFARI = /iPad|iPhone|iPod/.test(navigator.userAgent) || /^((?!chrome|android|crios|fxios|edg).)*safari/i.test(navigator.userAgent);
   var AHORRO = !!(navigator.connection && navigator.connection.saveData);
   var reducir = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -18,6 +18,9 @@
   function el(t, c) { var e = document.createElement(t); if (c) e.className = c; return e; }
 
   var GORRO = "url(\"data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 32"><path d="M6 27C8 12 17 4 30 3c-5 4-6 9-5 14l8 10z" fill="#d8232a"/><rect x="3" y="24" width="32" height="8" rx="4" fill="#fff"/><circle cx="31" cy="4" r="4" fill="#fff"/></svg>') + "\")";
+  // Traje de la mascota según la temporada (clips «andando-rocio», «corriendo-feria», «asomando-verano»…); el resto del año y los demás movimientos usan la ropa normal
+  var TRAJES = { "rocio": "rocio", "feria": "feria", "semana-santa": "semana-santa", "navidad": "navidad", "verano": "verano" }, CON_TRAJE = { andando: 1, corriendo: 1, asomando: 1 };
+  function nombre(n) { var T = window.OliviaTemporadas && OliviaTemporadas.tema && OliviaTemporadas.tema(), t = T && TRAJES[T.id]; return (t && CON_TRAJE[n] && TAM[n + "-" + t]) ? n + "-" + t : n; }
   var ADORNO = { "navidad": "gorro", "san-valentin": "💖", "semana-santa": "🌸", "feria": "🌺", "rocio": "🌼", "verano": "👒",
     "rebajas-verano": "🏷️", "rebajas-invierno": "🏷️", "otono": "🍂", "blackfriday": "🏷️", "primavera": "🌸" };
   var DICHOS = ["¡Mira cómo corro! 🏃‍♀️", "¿Me echabas de menos?", "¡Tócame y vuelvo a mi sitio!", "¿Hacemos una pausa? ☕", "Yo aquí, dando una vuelta 💃",
@@ -121,6 +124,7 @@
     // Vídeo corto de ella encima de la imagen fija; al acabar vuelve a la imagen
     function clip(n, dur, bucle) {
       if (reducir || AHORRO) return 0;
+      n = nombre(n);
       clearTimeout(tClip);
       var tm = TAM[n] || [366, 640]; vid.style.height = "calc(var(--ms-h,150px) * " + (tm[1] / 640).toFixed(4) + ")";
       var hc = CABEZA[n];
@@ -129,7 +133,7 @@
       else { vid.src = RUTA + n + ".webm"; vid.loop = !!bucle; vid.currentTime = 0; var pr = vid.play(); if (pr && pr.catch) pr.catch(function () { sinClip(); }); }
       var ver = function () { clearTimeout(tVer); vid.onplaying = vid.onload = null; mov.classList.add("ms-hablando"); };
       clearTimeout(tVer); if (SAFARI) vid.onload = ver; else vid.onplaying = ver; tVer = setTimeout(ver, 900); // la imagen fija se oculta cuando el vídeo ya tiene imagen, no antes
-      var d = dur || DUR[n] || 5000;
+      var d = dur || DUR[n] || DUR[n.split("-")[0]] || 5000;
       tClip = setTimeout(sinClip, d);
       return d;
     }
@@ -163,8 +167,9 @@
       a.style.height = h + "px"; a.style[lado === "izq" ? "left" : "right"] = "0";
       var v = el(SAFARI ? "img" : "video");
       if (lado === "der") v.style.transform = "scaleX(-1)";
-      if (SAFARI) v.src = RUTA + "asomando.anim.webp?" + Date.now();
-      else { v.src = RUTA + "asomando.webm"; v.muted = true; v.setAttribute("playsinline", ""); v.autoplay = true; }
+      var na = nombre("asomando");
+      if (SAFARI) v.src = RUTA + na + ".anim.webp?" + Date.now();
+      else { v.src = RUTA + na + ".webm"; v.muted = true; v.setAttribute("playsinline", ""); v.autoplay = true; }
       a.appendChild(v); document.body.appendChild(a);
       if (!SAFARI) { var pr = v.play(); if (pr && pr.catch) pr.catch(function () {}); }
       mov.classList.add("ms-oculta");
