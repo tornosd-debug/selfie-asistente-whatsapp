@@ -196,7 +196,8 @@ async def evento(token: str, request: Request) -> dict:
         return {"ok": True, "vacia": True}
     inicio, fin = call.get("start_timestamp"), call.get("end_timestamp")
     segundos = int((fin - inicio) / 1000) if inicio and fin else 0
-    cabecera = f"Llamada atendida por OlivIA ({segundos} s)"
+    duracion = f"{segundos // 60} min {segundos % 60} s" if segundos >= 60 else f"{segundos} s"
+    cabecera = f"Llamada atendida por OlivIA ({duracion})"
     if call.get("recording_url"):
         cabecera += f" · Audio: {call['recording_url']}"
     from .nucleo.nucleo import nucleo_global
