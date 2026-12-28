@@ -673,13 +673,16 @@ class Asistente:
     def _confirmar_por_whatsapp(self, telefono: str, confirmacion: str) -> None:
         """Manda el detalle de la cita hecha por teléfono. Si ella no escribió en las últimas 24 h, Meta rechaza el
         texto libre y se manda con una plantilla de utilidad (WA_PLANTILLA_CONFIRMACION, docs/plantilla-confirmacion.md)."""
-        try:
-            self.enviar_texto(telefono, confirmacion)
-            log.info("Llamada: confirmación mandada por WhatsApp a %s", telefono)
-            self._guardar_saliente(telefono, confirmacion)
-            return
-        except Exception:  # noqa: BLE001
-            log.exception("WhatsApp no aceptó el texto de la confirmación de la llamada a %s", telefono)
+        # Meta acepta el texto libre fuera de las 24 h y falla después (131047), así que hay que mirar la ventana
+        # antes: si la clienta no ha escrito en las últimas 24 h, va directo con plantilla.
+        if self._ventana_whatsapp_abierta(telefono):
+            try:
+                self.enviar_texto(telefono, confirmacion)
+                log.info("Llamada: confirmación mandada por WhatsApp a %s", telefono)
+                self._guardar_saliente(telefono, confirmacion)
+                return
+            except Exception:  # noqa: BLE001
+                log.exception("WhatsApp no aceptó el texto de la confirmación de la llamada a %s", telefono)
         if not self.enviar_plantilla:
             return
         lineas = [re.sub(r"[*_]", "", ln).strip() for ln in confirmacion.splitlines() if ln.strip()]
@@ -693,6 +696,31 @@ class Asistente:
             self._guardar_saliente(telefono, confirmacion)
         except Exception:  # noqa: BLE001
             log.exception("Tampoco salió con la plantilla %s a %s", plantilla, telefono)
+
+    def _ventana_whatsapp_abierta(self, telefono: str) -> bool:
+        """True si la clienta escribió por WhatsApp hace menos de 23 h (se puede mandar texto libre)."""
+        try:
+            from sqlalchemy import select
+            from .nucleo.comunicacion import conversacion
+            from .nucleo.modelos import Mensaje, ahora
+            from .nucleo.nucleo import nucleo_global
+            n = nucleo_global()
+            if n is None:
+                return False
+            with n.sesiones() as ses:
+                conv = conversacion(ses, "whatsapp", telefono)
+                ultimo = ses.scalar(select(Mensaje.creado).where(
+                    Mensaje.conversacion_id == conv.id, Mensaje.sentido == "entrante", Mensaje.autor == "clienta")
+                    .order_by(Mensaje.creado.desc()).limit(1))
+                ses.commit()
+            if ultimo is None:
+                return False
+            if ultimo.tzinfo is None:
+                ultimo = ultimo.replace(tzinfo=ahora().tzinfo)
+            return ahora() - ultimo < timedelta(hours=23)
+        except Exception:  # noqa: BLE001
+            log.exception("No se pudo mirar la ventana de 24 h de %s", telefono)
+            return False
 
     def _guardar_saliente(self, telefono: str, texto: str) -> None:
         """Deja en el Chat de la clienta el WhatsApp que le mandó OlivIA tras la llamada."""
