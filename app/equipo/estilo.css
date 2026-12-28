@@ -312,3 +312,15 @@ body.logo-oculto .logo-pie, body.logo-oculto .tp-gorro:has(> .logo-pie) { opacit
 .responder-por { display: block; padding: .35rem 1rem 0; font-size: .8rem; color: var(--suave); }
 .mensaje .pie .canal { font-size: .65rem; }
 .tarea-chat { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .5rem 1rem; background: #fff8ec; border-bottom: 1px solid var(--linea); font-size: .85rem; }
+
+/* Cada canal con su color: verdes WhatsApp, azules Instagram, amarillos llamadas (más claro = ella, más fuerte = el centro, el intermedio = OlivIA) */
+.mensaje.v-whatsapp { background: #e6f6ea; border-color: #bfe3c8; }
+.mensaje.saliente.v-whatsapp { background: #c4e8cd; border-color: #8ccd9f; }
+.mensaje.saliente.asistente.v-whatsapp { background: #d6efdc; border-color: #a6d9b5; }
+.mensaje.v-instagram { background: #e6f1fc; border-color: #bcd8f3; }
+.mensaje.saliente.v-instagram { background: #c3dcf6; border-color: #8dbbea; }
+.mensaje.saliente.asistente.v-instagram { background: #d5e7f9; border-color: #a5ccef; }
+.mensaje.v-telefono { background: #fff6d6; border-color: #f1df95; }
+.mensaje.saliente.v-telefono { background: #fbe9a0; border-color: #e9cf5f; }
+.mensaje.saliente.asistente.v-telefono { background: #fdf0bb; border-color: #efd97b; }
+.mensaje.sistema.v-telefono { background: #fff6d6; border: 1px dashed #d9bd45; }
