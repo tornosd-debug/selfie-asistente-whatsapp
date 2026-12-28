@@ -23,6 +23,8 @@ function hoyISO() {
 }
 // Llamada atendida por la IA de voz: «· Audio: <enlace>» se muestra como reproductor, no como enlace
 function textoMensaje(texto) {
+  // Duración de las llamadas de OlivIA: «(84 s)» → «(1 min 24 s)» (también en las ya guardadas)
+  texto = (texto || "").replace(/^(Llamada atendida por OlivIA \()(\d+) s\)/, (_, a, n) => (+n >= 60 ? `${a}${Math.floor(n / 60)} min ${n % 60} s)` : `${a}${n} s)`));
   const r = / · Audio: (https:\/\/\S+)/.exec(texto || "");
   if (!r) return `<span class="texto">${esc(texto)}</span>`;
   return `<span class="texto">${esc(texto.replace(r[0], ""))}</span><audio class="audio-llamada" controls preload="none" src="${esc(r[1])}"></audio>`;
