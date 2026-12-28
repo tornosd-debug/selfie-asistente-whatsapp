@@ -163,6 +163,8 @@ $("#salir").addEventListener("click", salir);
 // --- Bloqueo por inactividad (2 min) ---------------------------------------
 // Tapa la app con una pantalla de bloqueo; se desbloquea volviendo a escribir la clave.
 const MINUTOS_BLOQUEO = 2;
+// La propietaria (perfil admin) no se bloquea nunca por inactividad (decisión de david, 28-dic-2026)
+const sinBloqueo = () => estado.yo?.rol === "admin";
 let ultimaActividad = Date.now();
 
 function bloquear() {
@@ -177,11 +179,11 @@ for (const ev of ["pointerdown", "keydown", "scroll", "touchstart", "wheel"]) {
   document.addEventListener(ev, () => { ultimaActividad = Date.now(); }, { passive: true, capture: true });
 }
 setInterval(() => {
-  if (estado.yo && Date.now() - ultimaActividad >= MINUTOS_BLOQUEO * 60000) bloquear();
+  if (estado.yo && !sinBloqueo() && Date.now() - ultimaActividad >= MINUTOS_BLOQUEO * 60000) bloquear();
 }, 5000);
 // Al volver a la pestaña tras estar en segundo plano (móvil), se comprueba enseguida
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && estado.yo && Date.now() - ultimaActividad >= MINUTOS_BLOQUEO * 60000) bloquear();
+  if (!document.hidden && estado.yo && !sinBloqueo() && Date.now() - ultimaActividad >= MINUTOS_BLOQUEO * 60000) bloquear();
 });
 
 async function mostrarApp() {
