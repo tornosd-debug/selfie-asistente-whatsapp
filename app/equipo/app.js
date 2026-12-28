@@ -331,6 +331,7 @@ async function cargarBandeja(silencioso = false) {
     return;
   }
   estado.conversaciones = datos.conversaciones;
+  estado.tareas = datos.tareas;
   pintarTareas(datos.tareas);
   pintarConversaciones();
   pintarContador(datos.conversaciones);
@@ -458,12 +459,12 @@ async function cargarMensajes(id, silencioso = false) {
   if (silencioso) {
     // El refresco automático repinta todo el chat y cortaría el audio de una llamada que se está oyendo:
     // si no ha cambiado nada, o hay un audio sonando, no se toca.
-    const firma = id + JSON.stringify(mensajes) + JSON.stringify(c);
+    const firma = id + JSON.stringify(mensajes) + JSON.stringify(c) + JSON.stringify(estado.tareas);
     const sonando = [...chat.querySelectorAll("audio")].some((a) => !a.paused && !a.ended);
     if (firma === estado.firmaChat || sonando) return;
     estado.firmaChat = firma;
   } else {
-    estado.firmaChat = id + JSON.stringify(mensajes) + JSON.stringify(c);
+    estado.firmaChat = id + JSON.stringify(mensajes) + JSON.stringify(c) + JSON.stringify(estado.tareas);
   }
   const abajo = silencioso ? $(".mensajes", chat) : null;
   const estabaAbajo = !abajo || abajo.scrollHeight - abajo.scrollTop - abajo.clientHeight < 40;
@@ -498,6 +499,9 @@ async function cargarMensajes(id, silencioso = false) {
       <textarea id="texto-respuesta" rows="1" placeholder="Escribe la respuesta…" required></textarea>
       <button type="submit">Enviar</button></form>
       <p class="error" id="error-respuesta" role="alert" style="padding:0 1rem"></p>`;
+  const idsChat = new Set((c.hermanas || [{ id: c.id }]).map((h) => h.id));
+  const tareasDelChat = (estado.tareas || []).filter((x) => idsChat.has(x.conversacion_id)).map((x) =>
+    `<div class="tarea-chat"><span>📞 ${esc(x.titulo)}</span><button class="secundario" data-tarea-chat="${x.id}">Hecha</button></div>`).join("");
   chat.innerHTML = `
     <div class="chat-cabecera">
       <button class="enlace volver" id="volver" aria-label="Volver">‹</button>
@@ -506,7 +510,7 @@ async function cargarMensajes(id, silencioso = false) {
       <button class="secundario" id="cerrar-conv">${c.estado === "cerrada" ? "Cerrada" : "Cerrar"}</button>
       ${estado.yo.rol === "admin" ? `<button class="secundario peligro" id="borrar-conv" title="Solo administración">Borrar</button>` : ""}
     </div>
-    <div class="olivia-estado" id="olivia-estado" hidden></div>
+    <div class="olivia-estado" id="olivia-estado" hidden></div>${tareasDelChat}
     <div class="mensajes">${burbujas || `<p class="vacio">${c.canal === "telefono" ? "Las llamadas de este número están en su ficha." : "Sin mensajes."}</p>`}</div>${pie}`;
   const lista = $(".mensajes", chat);
   if (estabaAbajo) lista.scrollTop = lista.scrollHeight;
@@ -519,6 +523,11 @@ async function cargarMensajes(id, silencioso = false) {
     });
     $("#form-respuesta").addEventListener("submit", (e) => { e.preventDefault(); enviarRespuesta(id, idDestino); });
   }
+  $$("[data-tarea-chat]", chat).forEach((b) => b.addEventListener("click", async () => {
+    b.disabled = true;
+    await api(`/tareas/${b.dataset.tareaChat}/hecha`, { method: "POST" });
+    cargarBandeja();
+  }));
   $("#canal-respuesta")?.addEventListener("change", (e) => {
     (estado.canalRespuesta ||= {})[c.id] = Number(e.target.value);
     estado.firmaChat = "";

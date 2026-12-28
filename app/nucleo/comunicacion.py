@@ -79,14 +79,16 @@ PRIORIDAD_CANAL = {"whatsapp": 0, "instagram": 1, "telefono": 2, "web": 3}
 def hermanas(sesion: Session, conv: Conversacion) -> list[Conversacion]:
     """Todas las conversaciones de la misma persona (WhatsApp, Instagram, llamadas, web), la propia incluida.
     Con ficha, son las de esa ficha; sin ficha, solo WhatsApp y llamadas del mismo número."""
-    if conv.clienta_id:
-        filas = list(sesion.scalars(select(Conversacion).where(Conversacion.clienta_id == conv.clienta_id)))
-    elif conv.canal in ("whatsapp", "telefono"):
-        filas = list(sesion.scalars(select(Conversacion).where(Conversacion.canal.in_(("whatsapp", "telefono")),
-                                                               Conversacion.contacto == conv.contacto,
-                                                               Conversacion.clienta_id.is_(None))))
-    else:
-        filas = []
+    filas: dict[int, Conversacion] = {}
+    compartida = bool(conv.clienta and (conv.clienta.es_anonima or conv.clienta.unida_a_id))
+    if conv.clienta_id and not compartida:
+        for f in sesion.scalars(select(Conversacion).where(Conversacion.clienta_id == conv.clienta_id)):
+            filas[f.id] = f
+    if conv.canal in ("whatsapp", "telefono"):  # el mismo número, tenga o no ficha
+        for f in sesion.scalars(select(Conversacion).where(Conversacion.canal.in_(("whatsapp", "telefono")),
+                                                           Conversacion.contacto == conv.contacto)):
+            filas[f.id] = f
+    filas = list(filas.values())
     if all(f.id != conv.id for f in filas):
         filas.append(conv)
     return filas
