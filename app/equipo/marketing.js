@@ -800,6 +800,7 @@ async function mkEstados(caja) {
         <label class="mk-ancho">Subtítulo <input name="subtitulo" maxlength="200"></label>
         <label class="mk-ancho">Oferta (la decides tú) <input name="oferta" maxlength="120" placeholder="p. ej. 2.ª sesión −20 %"></label>
         <label class="mk-ancho">Texto del estado (pie, para copiar) <textarea name="texto" rows="3" maxlength="600"></textarea></label>
+        <label class="mk-ancho">Pie (reserva y teléfono) <input name="pie" maxlength="120" value="Reserva en Selfie Beauty  ·  954 424 813"></label>
         <div class="mk-ancho mkc-botones"><b>Mostrar:</b>${MKE_ELEM.map(([k, n]) => `<label><input type="checkbox" data-el="${k}" checked> ${n}</label>`).join(" ")}</div>
         <label>Logo <select name="logo">${logos.map((l) => `<option value="${l.clave}">${esc(l.nombre)}</option>`).join("")}</select></label>
         <label>Tamaño del logo <input type="range" name="escala_logo" min="0.4" max="2" step="0.1" value="1"></label>
@@ -820,7 +821,7 @@ async function mkEstados(caja) {
     const f = Object.fromEntries(new FormData(form));
     const elementos = {};
     $$("[data-el]", form).forEach((c) => { elementos[c.dataset.el] = { oculto: !c.checked, ...(mke.pos[c.dataset.el] || {}) }; });
-    return { gancho: f.gancho, subtitulo: f.subtitulo, oferta: f.oferta, foto: f.foto, logo: f.logo, escala_logo: Number(f.escala_logo),
+    return { gancho: f.gancho, subtitulo: f.subtitulo, oferta: f.oferta, foto: f.foto, pie: f.pie, logo: f.logo, escala_logo: Number(f.escala_logo),
       escala_texto: Number(f.escala_texto), elementos, foto_b64: mke.foto_b64 };
   };
   const pedir = async (ruta) => {
@@ -877,7 +878,7 @@ async function mkEstados(caja) {
     try { mke.foto_b64 = e.target.files[0] ? await mkLeerFoto(e.target.files[0]) : null; } catch (x) { err(x.message); }
   });
   form.addEventListener("submit", (e) => { e.preventDefault(); ver(); });
-  form.addEventListener("change", (e) => { if (e.target.matches("[data-el], [name=logo], [name=escala_logo], [name=escala_texto], [name=foto]") && mke.cajas) ver(); });
+  form.addEventListener("change", (e) => { if (e.target.matches("[data-el], [name=pie], [name=logo], [name=escala_logo], [name=escala_texto], [name=foto]") && mke.cajas) ver(); });
   $("#mke-reset", caja).addEventListener("click", () => { mke.pos = {}; ver(); });
   $("#mke-ia", caja).addEventListener("click", async (e) => {
     e.target.disabled = true; err("Escribiendo…");

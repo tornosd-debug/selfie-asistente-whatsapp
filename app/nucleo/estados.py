@@ -37,6 +37,7 @@ class Elemento(BaseModel):
 
 
 class EstadoDatos(BaseModel):
+    pie: str = Field(default="Reserva en Selfie Beauty  ·  954 424 813", max_length=120)
     logo: str = Field(default="web", max_length=30)
     escala_logo: float = Field(default=1.0, ge=0.3, le=2.5)
     escala_texto: float = Field(default=1.0, ge=0.4, le=1.8)
@@ -93,8 +94,8 @@ def componer(d: EstadoDatos) -> tuple[Image.Image, dict]:
         return max(240, int(w - (x * w if x is not None else m) - m))
 
     # 1) medir cada elemento visible
-    if not e["pie"].oculto:
-        f, l = anuncios._bloque(dib, f"Reserva en {anuncios.WEB_URL}  ·  {anuncios.TELEFONO}", True, int(w * 0.036 * et), ancho_en("pie"), 1)
+    if not e["pie"].oculto and d.pie.strip():
+        f, l = anuncios._bloque(dib, d.pie.strip(), True, int(w * 0.036 * et), ancho_en("pie"), 1)
         piezas["pie"] = {"f": f, "l": l, "alto": int(f.size * 1.3)}
     if not e["oferta"].oculto and c["oferta"]:
         tam = int(w * 0.048 * et)
