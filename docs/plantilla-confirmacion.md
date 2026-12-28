@@ -6,5 +6,5 @@ Meta solo deja mandarlo con una plantilla. Crear en Meta (WhatsApp Manager › P
 - Nombre: `confirmacion_llamada` (otro nombre → variable `WA_PLANTILLA_CONFIRMACION` en Railway)
 - Categoría: **Utilidad**
 - Idioma: Spanish (`es`)
-- Cuerpo: `{{1}} Esto es lo que hemos acordado por teléfono: {{2}}. Cualquier cambio, escríbenos por aquí.`
-- Ejemplos: {{1}} = `Hola Lucía.`  {{2}} = `✅ Cita reservada · 📅 Fecha: martes 29 de diciembre, 10:30 · 👤 Profesional: Marga · ✂ Servicios: Corte`
+- Cuerpo: `Hola {{1}}, esto es lo que hemos acordado por teléfono: {{2}}. Cualquier cambio, escríbenos por aquí.`
+- Ejemplos: {{1}} = `Marta` (sin nombre: `de nuevo`)  {{2}} = `✅ Cita reservada · 📅 Fecha: martes 29 de diciembre, 10:30 · 👤 Profesional: Marga · ✂ Servicios: Corte`

@@ -675,7 +675,7 @@ class Asistente:
         pila = self._pila_de_ficha(telefono)
         plantilla = os.environ.get("WA_PLANTILLA_CONFIRMACION", "confirmacion_llamada").strip() or "confirmacion_llamada"
         try:
-            self.enviar_plantilla(telefono, plantilla, [f"Hola {pila}." if pila else "Hola.", detalle])
+            self.enviar_plantilla(telefono, plantilla, [pila or "de nuevo", detalle])
             log.info("Llamada: confirmación mandada por WhatsApp con plantilla a %s", telefono)
             self._guardar_saliente(telefono, confirmacion)
         except Exception:  # noqa: BLE001
