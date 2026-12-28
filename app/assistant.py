@@ -426,6 +426,8 @@ NOTA_VOZ = (
     "antes de reservar resume en una frase servicio, día, hora, profesional y precio y espera su sí. Si no tiene "
     "ficha, pídele solo su nombre y reserva con sin_ficha en true: por teléfono NUNCA pidas apellidos, correo ni "
     "fecha de nacimiento, eso se le pide después por WhatsApp. Cambiar o anular se rige por las mismas normas de arriba. "
+    "Si no tiene ficha, dile una sola vez, en una frase, «te mando un WhatsApp para que me dejes tus datos» "
+    "(se manda solo al colgar; no lo envíes tú ni pidas los datos por teléfono). "
     "Cuando hayas resuelto lo que pedía (cita hecha, duda contestada o recado pasado), pregúntale «¿Algo más?». "
     "Si dice que no, que eso es todo o se despide, contesta solo con una despedida de media frase («Perfecto, "
     "hasta luego») seguida de la marca [FIN]; esa marca cuelga la llamada, así que no la pongas si aún queda algo.]"
@@ -488,6 +490,7 @@ class Asistente:
         self.herramientas = list(HERRAMIENTAS)
         # Llamadas de voz: historial de cada una (solo en memoria, hasta que cuelga) y teléfonos pasados a persona
         self._voz: dict[str, list[dict]] = {}
+        self._ficha_pedida: set[str] = set()
         self._pasadas: set[str] = set()
         self._voz_activa = False
         # Opcional: función (telefono, texto) -> None para mandar por WhatsApp el detalle de la cita hecha por teléfono
@@ -564,8 +567,33 @@ class Asistente:
         self._voz[llamada] = _sin_razonamiento(mensajes)
         return _para_voz(str(respuesta)), telefono in self._pasadas
 
-    def cerrar_voz(self, llamada: str) -> None:
-        self._voz.pop(llamada, None)
+    def cerrar_voz(self, llamada: str, telefono: str = "") -> None:
+        """Suelta la llamada. Si quien llamó no tiene ficha y no se le ha pedido ya, le manda por WhatsApp
+        el aviso para dejar sus datos (con la plantilla de reapertura si lleva más de 24 h sin escribir)."""
+        hablo = self._voz.pop(llamada, None)
+        if not telefono or not hablo or telefono in self._ficha_pedida:
+            return
+        try:
+            if self.fichas is None or self.fichas.fichas_de_telefono(telefono).get("fichas"):
+                return
+        except Exception:  # noqa: BLE001
+            return
+        self._ficha_pedida.add(telefono)
+        texto = "Hola 👋 Soy OlivIA, de Selfie Beauty." + FICHA_POR_WHATSAPP.replace("contéstanos por aquí", "contéstame por aquí")
+        if self._ventana_whatsapp_abierta(telefono):
+            try:
+                self.enviar_texto(telefono, texto)
+                self._guardar_saliente(telefono, texto)
+                return
+            except Exception:  # noqa: BLE001
+                log.exception("WhatsApp no aceptó el aviso de ficha a %s", telefono)
+        if self.enviar_plantilla:
+            try:
+                plantilla = os.environ.get("WA_PLANTILLA_REABRIR", "reabrir_conversacion").strip() or "reabrir_conversacion"
+                self.enviar_plantilla(telefono, plantilla, ["de nuevo"])
+                self._guardar_saliente(telefono, texto)
+            except Exception:  # noqa: BLE001
+                log.exception("Tampoco salió la plantilla de reapertura a %s", telefono)
 
     # --- Bucle con Claude -----------------------------------------------
     def _prompt_negocio(self) -> str:
@@ -646,6 +674,7 @@ class Asistente:
                         conf_idx = len(resultados)
                         if contenido.pop("ficha_pendiente", False) and voz:
                             confirmacion += FICHA_POR_WHATSAPP
+                            self._ficha_pedida.add(telefono)
                     resultados.append({"type": "tool_result", "tool_use_id": uso.id,
                                        "content": json.dumps(contenido, ensure_ascii=False)})
                 except (KoiboxError, ValueError) as e:
