@@ -563,12 +563,12 @@ async function enviarRespuesta(id) {
     if (/24 h/.test(err.message) && /plantilla/.test(err.message)) {
       const b = document.createElement("button");
       b.type = "button";
-      b.textContent = "Reabrir con «Buenas»";
+      b.textContent = "Reabrir conversación";
       b.addEventListener("click", async () => {
         b.disabled = true;
         try {
           await api(`/conversaciones/${id}/reabrir`, { method: "POST" });
-          msg.textContent = "Enviado «Buenas». Cuando conteste podrás escribirle.";
+          msg.textContent = "Mensaje de reapertura enviado. Cuando conteste podrás escribirle.";
           await cargarMensajes(id);
         } catch (e2) {
           msg.textContent = e2.message;

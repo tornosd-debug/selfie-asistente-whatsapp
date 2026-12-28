@@ -289,10 +289,10 @@ def conectar_whatsapp_a_bandeja(n) -> None:
 
     n.enviar_whatsapp = enviar
 
-    def reabrir(telefono: str) -> str | None:
-        """Reabre el chat fuera de las 24 h con la plantilla «Buenas» (sin variables)."""
-        nombre = os.environ.get("WA_PLANTILLA_REABRIR", "reabrir_conversacion").strip() or "reabrir_conversacion"
-        respuesta = componentes()[2].enviar_plantilla(telefono, nombre, [])
+    def reabrir(telefono: str, nombre: str) -> str | None:
+        """Reabre el chat fuera de las 24 h con la plantilla de reapertura ({{1}} = nombre de pila)."""
+        plantilla = os.environ.get("WA_PLANTILLA_REABRIR", "reabrir_conversacion").strip() or "reabrir_conversacion"
+        respuesta = componentes()[2].enviar_plantilla(telefono, plantilla, [nombre])
         return (respuesta.get("messages") or [{}])[0].get("id")
 
     n.reabrir_whatsapp = reabrir
