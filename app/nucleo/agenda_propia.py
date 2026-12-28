@@ -33,6 +33,7 @@ log = logging.getLogger("selfie.agenda_propia")
 
 ORIGEN = "olivia"
 PASO_MIN = 15
+CORTO_MIN = 10  # un servicio de hasta 10 min (lavado) puede encajarse alargando la cita que pisa
 CATEGORIA_COMBINADOS = "Servicios combinados"
 NO_OCUPA = re.compile(r"anulad|perdid|eliminad", re.I)
 
@@ -210,7 +211,11 @@ class AgendaOlivia:
         ocupada: dict[int, list[tuple[int, int]]] = {}
         por_recurso: dict[int, list[tuple[int, int]]] = {}
         movibles: dict[int, list[Cita]] = {}
+        cortos: dict[int, list[tuple[int, int]]] = {}  # tramos de trabajo de ≤10 min tras una espera (lavados)
         for c in vivas:
+            if c.profesional_id and c.esperas:
+                cortos.setdefault(c.profesional_id, []).extend(
+                    iv for iv in intervalos_ocupada(c)[1:] if iv[1] - iv[0] <= CORTO_MIN)
             if (c.profesional_id and c.origen == ORIGEN and c.koibox_id is None and not c.esperas
                     and c.hora_fin and c.hora_inicio):
                 movibles.setdefault(c.profesional_id, []).append(c)
@@ -245,9 +250,10 @@ class AgendaOlivia:
                     continue
                 plan = None
                 if any(_se_pisan(t0 + x, t0 + y, a, b) for x, y in trabajo for a, b in libres_no):
-                    plan = self._ajuste_siguiente(t0, trabajo, total, p.id, movibles.get(p.id, []), ocupada.get(p.id, []),
-                                                  bloqueos.get(p.id, []) + bloqueos.get(None, []), tramos,
-                                                  grupos, por_recurso)
+                    args = (t0, trabajo, total, p.id, movibles.get(p.id, []), ocupada.get(p.id, []),
+                            bloqueos.get(p.id, []) + bloqueos.get(None, []), tramos, grupos, por_recurso)
+                    plan = (self._ajuste_corto(*args) or self._alarga_nueva(*args, cortos.get(p.id, []))
+                            or self._ajuste_siguiente(*args))
                     if plan is None:
                         continue
                 elif not self._recursos_libres(grupos, por_recurso, t0, t0 + total):
@@ -284,8 +290,106 @@ class AgendaOlivia:
             if any(sum(1 for a, b in pr.get(r.id, []) if _se_pisan(nini, nfin, a, b) and (a, b) != (nini, nfin)) >= r.capacidad
                    for r in m.recursos):
                 continue
-            return {"cita": m.id, "ini": nini, "fin": nfin}
+            return {"mover": [{"cita": m.id, "ini": nini, "fin": nfin}], "alargar": 0}
         return None
+
+    def _empujar(self, a, b, propios, movibles, ocupada, bloqueos, tramos, por_recurso):
+        """Una cita pasa a ocupar también [a, b). Lista de citas de debajo que hay que bajar (o acortar si es
+        larga, regla de david), [] si no estorba nada, o None si no se puede."""
+        otros = [iv for iv in ocupada if iv not in propios]
+        if any(_se_pisan(a, b, x, y) for x, y in bloqueos):
+            return None
+        tocadas = [m for m in movibles if any(_se_pisan(a, b, x, y) for x, y in intervalos_ocupada(m))]
+        propias_de_m = {iv for m in tocadas for iv in intervalos_ocupada(m)}
+        if any(_se_pisan(a, b, x, y) for x, y in otros if (x, y) not in propias_de_m):
+            return None
+        if not tocadas:
+            return []
+        if len(tocadas) > 1:
+            return None
+        m = tocadas[0]
+        mi, mf = _min_t(m.hora_inicio), _min_t(m.hora_fin)
+        exceso = b - mi
+        if not 0 < exceso <= 10 or mi < a:
+            return None
+        dur = mf - mi
+        achica = min(exceso, 0 if dur <= 40 else 5 if dur <= 60 else 10)
+        nini, nfin = mi + exceso, mf + exceso - achica
+        if nfin <= nini or not any(x <= nini and nfin <= y for x, y in tramos):
+            return None
+        resto = [iv for iv in otros if iv not in intervalos_ocupada(m)] + bloqueos
+        if any(_se_pisan(nini, nfin, x, y) for x, y in resto):
+            return None
+        for r in m.recursos:
+            if sum(1 for x, y in por_recurso.get(r.id, []) if (x, y) != (mi, max(mf, mi + 1))
+                   and _se_pisan(nini, nfin, x, y)) >= r.capacidad:
+                return None
+        return [{"cita": m.id, "ini": nini, "fin": nfin}]
+
+    def _ajuste_corto(self, t0, trabajo, total, pid, movibles, ocupada, bloqueos, tramos, grupos, por_recurso):
+        """Regla de david (2026-12-28): un servicio corto (lavado de 5-10 min) de la reserva que cae sobre otra
+        cita de OlivIA entra igualmente y esa cita se alarga lo que dura; si debajo hay otra, se baja o se acorta."""
+        cortas = [(x, y) for x, y in trabajo if y - x <= CORTO_MIN]
+        otras = [(x, y) for x, y in trabajo if y - x > CORTO_MIN]
+        if not cortas or any(_se_pisan(t0 + x, t0 + y, a, b) for x, y in otras for a, b in ocupada + bloqueos):
+            return None
+        afectadas: dict[int, tuple[Cita, int]] = {}
+        for x, y in cortas:
+            a, b = t0 + x, t0 + y
+            if any(_se_pisan(a, b, i, f) for i, f in bloqueos):
+                return None
+            hits = [m for m in movibles if any(_se_pisan(a, b, i, f) for i, f in intervalos_ocupada(m))]
+            suyas = {iv for m in hits for iv in intervalos_ocupada(m)}
+            if len(hits) > 1 or any(_se_pisan(a, b, i, f) for i, f in ocupada if (i, f) not in suyas):
+                return None
+            if hits:
+                m, d = afectadas.get(hits[0].id, (hits[0], 0))
+                afectadas[m.id] = (m, d + y - x)
+        if len(afectadas) != 1:
+            return None
+        m, d = next(iter(afectadas.values()))
+        mi, mf = _min_t(m.hora_inicio), _min_t(m.hora_fin)
+        nfin = mf + d
+        if not any(a <= mi and nfin <= b for a, b in tramos):
+            return None
+        pro = intervalos_ocupada(m)
+        mover = self._empujar(mf, nfin, pro, [x for x in movibles if x.id != m.id], ocupada, bloqueos, tramos,
+                              por_recurso)
+        if mover is None:
+            return None
+        pr = {k: [iv for iv in v if iv != (mi, max(mf, mi + 1))] for k, v in por_recurso.items()}
+        for r in m.recursos:
+            pr.setdefault(r.id, []).append((mi, nfin))
+        if not self._recursos_libres(grupos, pr, t0, t0 + total):
+            return None
+        return {"mover": [{"cita": m.id, "ini": mi, "fin": nfin}] + mover, "alargar": 0}
+
+    def _alarga_nueva(self, t0, trabajo, total, pid, movibles, ocupada, bloqueos, tramos, grupos, por_recurso,
+                      cortos):
+        """Al revés: la reserva nueva cae sobre el lavado (≤10 min) de otra cita con espera. Se acepta y la
+        reserva nueva se alarga lo que dura ese lavado; si debajo hay otra cita, se baja o se acorta."""
+        if not cortos:
+            return None
+        tocados: set[tuple[int, int]] = set()
+        for x, y in trabajo:
+            a, b = t0 + x, t0 + y
+            if any(_se_pisan(a, b, i, f) for i, f in bloqueos):
+                return None
+            for i, f in ocupada:
+                if _se_pisan(a, b, i, f):
+                    if (i, f) not in cortos:
+                        return None
+                    tocados.add((i, f))
+        if not tocados:
+            return None
+        d = sum(f - i for i, f in tocados)
+        fin = t0 + total
+        if not any(a <= t0 and fin + d <= b for a, b in tramos):
+            return None
+        mover = self._empujar(fin, fin + d, list(tocados), movibles, ocupada, bloqueos, tramos, por_recurso)
+        if mover is None or not self._recursos_libres(grupos, por_recurso, t0, fin + d):
+            return None
+        return {"mover": mover, "alargar": d}
 
     @staticmethod
     def _grupos_de_recursos(servicios: list[Servicio]) -> list[list[Recurso]]:
@@ -327,9 +431,12 @@ class AgendaOlivia:
                          if h["hora"] == hora_inicio[:5] and h["user"] == empleada_id), False)
             if plan is False:
                 raise KoiboxError("Ese hueco ya está ocupado")
-            if plan:  # bajar la cita de debajo (o achicarla) para que entre la nueva
-                m = s.get(Cita, plan["cita"])
-                m.hora_inicio, m.hora_fin = _hora(plan["ini"]), _hora(min(plan["fin"], 24 * 60 - 1))
+            alargar = 0
+            if plan:  # alargar / bajar (o achicar) las citas afectadas para que entre la nueva
+                for mv in plan["mover"]:
+                    m = s.get(Cita, mv["cita"])
+                    m.hora_inicio, m.hora_fin = _hora(mv["ini"]), _hora(min(mv["fin"], 24 * 60 - 1))
+                alargar = plan["alargar"]
                 s.flush()
             _, total = fases_de(servicios)
             ini = _min(hora_inicio)
@@ -343,7 +450,7 @@ class AgendaOlivia:
                         ocupacion.setdefault(r.id, []).append((_min_t(c.hora_inicio), fin_c))
             recursos = self._elegir_recursos(self._grupos_de_recursos(servicios), ocupacion, ini, ini + total) or []
             pendiente = s.scalar(select(EstadoCita).where(func.lower(EstadoCita.nombre) == "pendiente"))
-            cita = Cita(origen=ORIGEN, fecha=dia, hora_inicio=_hora(ini), hora_fin=_hora(min(ini + total, 24 * 60 - 1)),
+            cita = Cita(origen=ORIGEN, fecha=dia, hora_inicio=_hora(ini), hora_fin=_hora(min(ini + total + alargar, 24 * 60 - 1)),
                         profesional_id=empleada_id, clienta_id=cliente_id, estado_id=pendiente.id if pendiente else None,
                         titulo=titulo[:300], observaciones=observaciones, notas="Reservada por OlivIA (asistente)",
                         precio=sum((x.precio or Decimal(0) for x in servicios), Decimal(0)))
