@@ -19,7 +19,7 @@
 
   var GORRO = "url(\"data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 32"><path d="M6 27C8 12 17 4 30 3c-5 4-6 9-5 14l8 10z" fill="#d8232a"/><rect x="3" y="24" width="32" height="8" rx="4" fill="#fff"/><circle cx="31" cy="4" r="4" fill="#fff"/></svg>') + "\")";
   // Traje de la mascota según la temporada (clips «andando-rocio», «corriendo-feria», «asomando-verano»…); el resto del año y los demás movimientos usan la ropa normal
-  var TRAJES = { "rocio": "rocio", "feria": "feria", "semana-santa": "semana-santa", "navidad": "navidad", "verano": "verano" }, CON_TRAJE = { andando: 1, corriendo: 1, asomando: 1 };
+  var TRAJES = { "rocio": "rocio", "feria": "feria", "semana-santa": "semana-santa", "navidad": "navidad", "verano": "verano" }, CON_TRAJE = { andando: 1, corriendo: 1 }; // «asomando» con traje: pendiente (los clips actuales salen de frente y el de verano sin transparencia)
   function nombre(n) { var T = window.OliviaTemporadas && OliviaTemporadas.tema && OliviaTemporadas.tema(), t = T && TRAJES[T.id]; return (t && CON_TRAJE[n] && TAM[n + "-" + t]) ? n + "-" + t : n; }
   var ADORNO = { "navidad": "gorro", "san-valentin": "💖", "semana-santa": "🌸", "feria": "🌺", "rocio": "🌼", "verano": "👒",
     "rebajas-verano": "🏷️", "rebajas-invierno": "🏷️", "otono": "🍂", "blackfriday": "🏷️", "primavera": "🌸" };
