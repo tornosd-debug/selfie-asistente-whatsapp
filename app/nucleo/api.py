@@ -374,11 +374,16 @@ def marcar_leida(conversacion_id: int, cerrar: bool = False, s: Session = Depend
 
 
 @router.post("/tareas/{tarea_id}/hecha", dependencies=[Depends(permiso("bandeja"))])
-def tarea_hecha(tarea_id: int, s: Session = Depends(sesion)) -> dict:
+def tarea_hecha(tarea_id: int, q: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
     t = s.get(Tarea, tarea_id)
     if t is None:
         raise HTTPException(404, "No existe")
-    t.hecha_en = t.hecha_en or ahora()
+    if t.hecha_en is None:
+        t.hecha_en = ahora()
+        t.responsable = q.nombre
+        if t.conversacion_id:  # queda escrito en el chat quién la atendió
+            s.add(Mensaje(conversacion_id=t.conversacion_id, sentido="saliente", autor="sistema", usuaria=q.nombre,
+                          texto=f"✔ {t.titulo}: lo ha atendido {q.nombre}", creado=t.hecha_en))
     s.commit()
     return {"ok": True}
 
