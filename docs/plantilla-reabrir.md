@@ -1,13 +1,12 @@
-# Plantilla de WhatsApp: reabrir una conversación («Buenas»)
+# Plantilla de WhatsApp: reabrir una conversación
 
-Crear en Meta (WhatsApp Manager › Plantillas) con estos datos:
+Crear en Meta (WhatsApp Manager › Plantillas):
 
 - Nombre: `reabrir_conversacion` (otro nombre → variable `WA_PLANTILLA_REABRIR` en Railway)
-- Categoría: **Utilidad** (si Meta la reclasifica a Marketing, funciona igual pero cobra más)
-- Idioma: Spanish (`es`)
-- Cuerpo: `Buenas`  (sin variables)
+- Categoría: **Utilidad**, idioma Spanish (`es`)
+- Cuerpo (una variable, el nombre de pila; ejemplo para Meta: `Ana`):
 
-Si Meta rechaza un cuerpo de una sola palabra, usar `Buenas 👋` o `Buenas, soy OlivIA de Selfie Beauty`.
+      Hola {{1}}, te escribimos de Selfie Beauty sobre tu cita o consulta. Contéstanos por aquí y seguimos.
 
-En la bandeja, cuando han pasado más de 24 h, aparece el botón «Reabrir con «Buenas»». Al contestar la clienta,
-se abre la ventana de 24 h y el equipo puede escribir libremente.
+Meta rechaza cuerpos de una palabra («Buenas») y textos de aire promocional; este es neutro y pide respuesta.
+En la bandeja, pasadas 24 h, sale el botón «Reabrir conversación». Al contestar la clienta se abre la ventana de 24 h.
