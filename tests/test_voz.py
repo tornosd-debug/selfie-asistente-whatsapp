@@ -34,6 +34,7 @@ def test_voz_reserva_detalle_por_whatsapp_y_frase_corta(entorno):
     enviados = []
     a = Asistente(settings, koibox, store, claude=claude)
     a.enviar_texto = lambda tel, t: enviados.append((tel, t))
+    a._ventana_whatsapp_abierta = lambda tel: True
     dicho, pasada = a.responder_voz("c1", "34600111222", "Quiero láser de piernas mañana")
     assert dicho == "Tengo a las diez o a las once y media. ¿Cuál?" and not pasada
     dicho, pasada = a.responder_voz("c1", "34600111222", "A las once y media")
@@ -229,6 +230,7 @@ def test_confirmacion_de_llamada_usa_plantilla_si_el_texto_libre_falla(entorno):
         raise RuntimeError("131047 fuera de la ventana de 24 h")
 
     a.enviar_texto = rechaza
+    a._ventana_whatsapp_abierta = lambda tel: True  # ventana abierta pero Meta rechaza: plantilla igualmente
     a.enviar_plantilla = lambda tel, nombre, params: plantillas.append((tel, nombre, params))
     a._confirmar_por_whatsapp("34600111222", "✅ *Cita reservada*\n\n📅 *Fecha*: martes, *11:30*\n✂ *Servicios*: Láser\n\n¡Te esperamos! 😊")
     assert len(plantillas) == 1
@@ -247,3 +249,14 @@ def test_despedida_con_marca_fin_cuelga(ws, monkeypatch):
                      "transcript": [{"role": "user", "content": "No, nada más"}]})
         r = s.receive_json()
         assert r["content"] == "Perfecto, hasta luego." and r["end_call"] is True
+
+
+def test_confirmacion_de_llamada_va_directa_con_plantilla_si_ventana_cerrada(entorno):
+    _, koibox, settings, store = entorno
+    a = Asistente(settings, koibox, store, claude=FakeClaude([]))
+    textos, plantillas = [], []
+    a.enviar_texto = lambda tel, t: textos.append(t)
+    a._ventana_whatsapp_abierta = lambda tel: False
+    a.enviar_plantilla = lambda tel, nombre, params: plantillas.append(nombre)
+    a._confirmar_por_whatsapp("34600111222", "✅ *Cita reservada*\n\n📅 *Fecha*: martes\n\n¡Te esperamos! 😊")
+    assert textos == [] and plantillas == ["confirmacion_llamada"]
