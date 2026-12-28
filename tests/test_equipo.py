@@ -110,6 +110,15 @@ def test_responder_por_whatsapp(cliente_api):
     assert c.post(url, headers=h, json={"texto": "¿Sigues ahí?"}).status_code == 409
     assert len(enviados) == 1
 
+    # La plantilla «Buenas» sí puede reabrir el chat
+    url_r = f"/api/v1/conversaciones/{conv['id']}/reabrir"
+    assert c.post(url_r, headers=h).status_code == 503
+    reabiertos = []
+    n.reabrir_whatsapp = lambda tel: reabiertos.append(tel) or "wamid.buenas"
+    assert c.post(url_r, headers=h).status_code == 200
+    assert reabiertos == ["34600111222"]
+    assert c.get(f"/api/v1/conversaciones/{conv['id']}/mensajes", headers=h).json()[-1]["texto"] == "Buenas"
+
 
 def test_fallo_de_whatsapp_no_guarda_el_mensaje(cliente_api):
     _, n, c = cliente_api
