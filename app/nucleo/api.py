@@ -18,7 +18,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .acceso import leer_pase
-from .comunicacion import pide_atencion
+from .comunicacion import PRIORIDAD_CANAL, hermanas, pide_atencion, principal
 from .modelos import (Cita, Clienta, Conversacion, Llamada, Mensaje, Profesional, Servicio, ServicioCombinado,
                       Sincronizacion, Tarea, Usuaria, Venta, ahora)
 from .nucleo import Nucleo, clave_de, nucleo_global
@@ -298,32 +298,62 @@ def bandeja(estado: str = "abierta", canal: str | None = None, s: Session = Depe
     elif canal:
         q = q.where(Conversacion.canal == canal)
     salida = []
-    for v in s.scalars(q):
-        ultimo = s.scalar(select(Mensaje).where(Mensaje.conversacion_id == v.id).order_by(Mensaje.id.desc()).limit(1))
+    vistas: set[int] = set()
+    for v in list(s.scalars(q)):
+        if v.id in vistas:
+            continue
+        grupo = hermanas(s, v)
+        vistas.update(g.id for g in grupo)
+        v = principal(grupo)
+        ultimo = None
+        for g in grupo:
+            m = s.scalar(select(Mensaje).where(Mensaje.conversacion_id == g.id).order_by(Mensaje.id.desc()).limit(1))
+            if m is not None and (ultimo is None or m.creado > ultimo.creado):
+                ultimo = m
         pausa = pausa_de_olivia(n, v)
         atiende = pausa is None
         # Rojo: OlivIA la pasó a recepción, se ha apartado y nadie del equipo ha contestado todavía
-        pendiente = v.pasada_al_equipo_en is not None and pausa in ("asistente", "?")
+        pasadas = [g for g in grupo if g.pasada_al_equipo_en is not None and pausa_de_olivia(n, g) in ("asistente", "?")]
+        no_leidos = sum(0 if pausa_de_olivia(n, g) is None else g.no_leidos for g in grupo)
         salida.append({
             "id": v.id, "canal": v.canal, "contacto": v.contacto,
-            "nombre": v.clienta.etiqueta if v.clienta else v.nombre_contacto,
-            "clienta_id": v.clienta_id, "clienta_confirmada": v.clienta_confirmada, "estado": v.estado,
+            "hermanas": [{"id": g.id, "canal": g.canal, "contacto": g.contacto}
+                         for g in sorted(grupo, key=lambda g: (PRIORIDAD_CANAL.get(g.canal, 9), g.id))],
+            "nombre": v.clienta.etiqueta if v.clienta else (v.nombre_contacto or next((g.nombre_contacto for g in grupo if g.nombre_contacto), "")),
+            "clienta_id": v.clienta_id, "clienta_confirmada": v.clienta_confirmada,
+            "estado": "abierta" if any(g.estado == "abierta" for g in grupo) else "cerrada",
             "olivia_atiende": atiende,
-            "pasada_al_equipo": pendiente, "parpadea": pendiente and pide_atencion(v), "asignada_a": v.asignada_a,
-            "no_leidos": 0 if atiende else v.no_leidos,
-            "ultimo_mensaje_en": v.ultimo_mensaje_en.isoformat(),
+            "pasada_al_equipo": bool(pasadas), "parpadea": any(pide_atencion(g) for g in pasadas),
+            "asignada_a": v.asignada_a, "no_leidos": no_leidos,
+            "ultimo_mensaje_en": max(g.ultimo_mensaje_en for g in grupo).isoformat(),
             "ultimo_mensaje": _mensaje(ultimo) if ultimo else None,
         })
+    salida.sort(key=lambda x: x["ultimo_mensaje_en"], reverse=True)
     tareas = s.scalars(select(Tarea).where(Tarea.hecha_en.is_(None)).order_by(Tarea.creada))
     return {"conversaciones": salida, "tareas": [_tarea(t) for t in tareas]}
 
 
 @router.get("/conversaciones/{conversacion_id}/mensajes", dependencies=[Depends(permiso("bandeja"))])
-def mensajes(conversacion_id: int, s: Session = Depends(sesion)) -> list[dict]:
-    if s.get(Conversacion, conversacion_id) is None:
+def mensajes(conversacion_id: int, junto: bool = False, s: Session = Depends(sesion)) -> list[dict]:
+    """Mensajes del chat. Con `junto`, los de todos los canales de la misma persona mezclados por hora."""
+    v = s.get(Conversacion, conversacion_id)
+    if v is None:
         raise HTTPException(404, "No existe")
-    filas = s.scalars(select(Mensaje).where(Mensaje.conversacion_id == conversacion_id).order_by(Mensaje.id))
-    return [_mensaje(m) for m in filas]
+    if not junto:
+        filas = s.scalars(select(Mensaje).where(Mensaje.conversacion_id == conversacion_id).order_by(Mensaje.id))
+        return [_mensaje(m) for m in filas]
+    canales = {g.id: g.canal for g in hermanas(s, v)}
+    filas = s.scalars(select(Mensaje).where(Mensaje.conversacion_id.in_(canales)).order_by(Mensaje.creado, Mensaje.id))
+    salida, vistos = [], set()
+    for m in filas:
+        # El resumen de una llamada se guarda en el chat del teléfono y en el de WhatsApp: se enseña una vez
+        clave = (m.texto, m.sentido, m.creado.replace(microsecond=0)) if m.texto.startswith("📞") else None
+        if clave in vistos:
+            continue
+        if clave:
+            vistos.add(clave)
+        salida.append({**_mensaje(m), "canal": canales[m.conversacion_id], "conversacion_id": m.conversacion_id})
+    return salida
 
 
 @router.post("/conversaciones/{conversacion_id}/leida", dependencies=[Depends(permiso("bandeja"))])
@@ -331,13 +361,14 @@ def marcar_leida(conversacion_id: int, cerrar: bool = False, s: Session = Depend
     v = s.get(Conversacion, conversacion_id)
     if v is None:
         raise HTTPException(404, "No existe")
-    v.no_leidos = 0
-    if v.pasada_al_equipo_en is not None:
-        # La ha visto una compañera: deja de parpadear; si en 30 min nadie contesta, vuelve
-        v.pasada_vista_en = ahora()
-    if cerrar:
-        v.estado = "cerrada"
-        v.pasada_al_equipo_en = v.pasada_vista_en = None
+    for g in hermanas(s, v):
+        g.no_leidos = 0
+        if g.pasada_al_equipo_en is not None:
+            # La ha visto una compañera: deja de parpadear; si en 30 min nadie contesta, vuelve
+            g.pasada_vista_en = ahora()
+        if cerrar:
+            g.estado = "cerrada"
+            g.pasada_al_equipo_en = g.pasada_vista_en = None
     s.commit()
     return {"ok": True}
 

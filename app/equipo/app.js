@@ -371,7 +371,7 @@ function pintarConversaciones() {
           title="${c.clienta_id ? "Cliente del centro" : "No es cliente (o no se sabe cuál de la ficha)"}">*</span> ${esc(c.nombre || "+" + c.contacto)}</span>
         <span class="hora">${hora(c.ultimo_mensaje_en)}</span></div>
       <div class="fila"><span class="extracto">${c.ultimo_mensaje ? esc((c.ultimo_mensaje.sentido === "saliente" ? "Tú: " : "") + c.ultimo_mensaje.texto) : ""}</span>
-        <span><span class="canal ${c.canal}">${NOMBRE_CANAL[c.canal] || c.canal}</span>${c.no_leidos ? ` <span class="contador">${c.no_leidos}</span>` : ""}</span></div>
+        <span>${(c.hermanas || [{ canal: c.canal }]).map((h) => `<span class="canal ${h.canal}">${NOMBRE_CANAL[h.canal] || h.canal}</span>`).join(" ")}${c.no_leidos ? ` <span class="contador">${c.no_leidos}</span>` : ""}</span></div>
     </li>`).join("");
   $$("#conversaciones li[data-id]").forEach((li) => li.addEventListener("click", () => abrirConversacion(Number(li.dataset.id))));
 }
@@ -453,7 +453,7 @@ async function pintarFichaChat(c) {
 async function cargarMensajes(id, silencioso = false) {
   const c = estado.conversaciones.find((x) => x.id === id);
   if (!c) return;
-  const mensajes = await api(`/conversaciones/${id}/mensajes`);
+  const mensajes = await api(`/conversaciones/${id}/mensajes?junto=true`);
   const chat = $("#chat");
   if (silencioso) {
     // El refresco automático repinta todo el chat y cortaría el audio de una llamada que se está oyendo:
@@ -469,28 +469,39 @@ async function cargarMensajes(id, silencioso = false) {
   const estabaAbajo = !abajo || abajo.scrollHeight - abajo.scrollTop - abajo.clientHeight < 40;
   const borrador = $("#texto-respuesta")?.value || "";
   let dia = "";
+  const varios = (c.hermanas || []).length > 1;
   const burbujas = mensajes.map((m) => {
     const d = m.creado.slice(0, 10);
     const separador = d !== dia ? `<div class="dia-separador">${fechaLarga(d)}</div>` : "";
     dia = d;
     const autor = m.sentido === "entrante" ? "" : m.autor === "asistente" ? "OlivIA" : m.autor === "sistema" ? "Aviso" : (m.usuaria || "Equipo");
-    return `${separador}<div class="mensaje ${m.sentido} ${m.autor}">${textoMensaje(m.texto)}<span class="pie">${autor ? esc(autor) + " · " : ""}${new Date(m.creado).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}${ticks(m)}</span></div>`;
+    const canalMsg = varios && m.canal ? `<span class="canal ${m.canal}">${NOMBRE_CANAL[m.canal] || m.canal}</span> ` : "";
+    return `${separador}<div class="mensaje ${m.sentido} ${m.autor}">${textoMensaje(m.texto)}<span class="pie">${canalMsg}${autor ? esc(autor) + " · " : ""}${new Date(m.creado).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}${ticks(m)}</span></div>`;
   }).join("");
-  const ultimaEntrante = [...mensajes].reverse().find((m) => m.sentido === "entrante");
-  const dentro24h = ultimaEntrante && Date.now() - new Date(ultimaEntrante.creado).getTime() < 24 * 3600 * 1000;
+  // Se contesta por el canal en que ella escribió por última vez (WhatsApp o Instagram); si hay varios, se puede elegir
+  const contestables = (c.hermanas || [{ id: c.id, canal: c.canal }]).filter((h) => h.canal === "whatsapp" || h.canal === "instagram");
+  const ultimaEntrante = [...mensajes].reverse().find((m) => m.sentido === "entrante" && contestables.some((h) => h.id === (m.conversacion_id || c.id)));
+  const elegido = estado.canalRespuesta?.[c.id];
+  const destino = contestables.find((h) => h.id === elegido) || contestables.find((h) => h.id === (ultimaEntrante?.conversacion_id || c.id)) || contestables[0];
+  const idDestino = destino ? destino.id : c.id;
+  const ig = destino?.canal === "instagram";
+  const mensajesDestino = mensajes.filter((m) => (m.conversacion_id || c.id) === idDestino);
+  const ultimaDestino = [...mensajesDestino].reverse().find((m) => m.sentido === "entrante");
+  const dentro24h = ultimaDestino && Date.now() - new Date(ultimaDestino.creado).getTime() < 24 * 3600 * 1000;
+  const selector = contestables.length > 1
+    ? `<label class="responder-por">Contestar por <select id="canal-respuesta">${contestables.map((h) => `<option value="${h.id}" ${h.id === idDestino ? "selected" : ""}>${NOMBRE_CANAL[h.canal]}</option>`).join("")}</select></label>` : "";
   let pie;
-  const ig = c.canal === "instagram";
-  if (c.canal !== "whatsapp" && !ig) pie = `<div class="responder-aviso">Desde la app todavía solo se contesta por WhatsApp e Instagram.</div>`;
+  if (!destino) pie = `<div class="responder-aviso">Desde la app todavía solo se contesta por WhatsApp e Instagram.</div>`;
   else if (!(ig ? estado.yo.instagram_listo : estado.yo.whatsapp_listo)) pie = `<div class="responder-aviso">Contestar desde aquí se activa cuando ${ig ? "Instagram" : "WhatsApp"} esté conectado. Mientras, contesta desde el móvil del salón: se verá aquí.</div>`;
-  else if (!dentro24h) pie = `<div class="responder-aviso">Han pasado más de 24 h desde su último mensaje. ${ig ? "Instagram solo deja contestar dentro de ese plazo." : "WhatsApp solo deja escribirle con una plantilla aprobada."}</div>`;
-  else pie = `<form class="responder" id="form-respuesta">
+  else if (!dentro24h) pie = `${selector}<div class="responder-aviso">Han pasado más de 24 h desde su último mensaje. ${ig ? "Instagram solo deja contestar dentro de ese plazo." : "WhatsApp solo deja escribirle con una plantilla aprobada."}</div>`;
+  else pie = `${selector}<form class="responder" id="form-respuesta">
       <textarea id="texto-respuesta" rows="1" placeholder="Escribe la respuesta…" required></textarea>
       <button type="submit">Enviar</button></form>
       <p class="error" id="error-respuesta" role="alert" style="padding:0 1rem"></p>`;
   chat.innerHTML = `
     <div class="chat-cabecera">
       <button class="enlace volver" id="volver" aria-label="Volver">‹</button>
-      <h2>${esc(c.nombre || "+" + c.contacto)} <span class="canal ${c.canal}">${NOMBRE_CANAL[c.canal] || c.canal}</span></h2>
+      <h2>${esc(c.nombre || "+" + c.contacto)} ${(c.hermanas || [{ canal: c.canal }]).map((h) => `<span class="canal ${h.canal}">${NOMBRE_CANAL[h.canal] || h.canal}</span>`).join(" ")}</h2>
       <button class="enlace" id="ver-ficha">Ficha</button>
       <button class="secundario" id="cerrar-conv">${c.estado === "cerrada" ? "Cerrada" : "Cerrar"}</button>
       ${estado.yo.rol === "admin" ? `<button class="secundario peligro" id="borrar-conv" title="Solo administración">Borrar</button>` : ""}
@@ -506,15 +517,20 @@ async function cargarMensajes(id, silencioso = false) {
     texto.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#form-respuesta").requestSubmit(); }
     });
-    $("#form-respuesta").addEventListener("submit", (e) => { e.preventDefault(); enviarRespuesta(id); });
+    $("#form-respuesta").addEventListener("submit", (e) => { e.preventDefault(); enviarRespuesta(id, idDestino); });
   }
+  $("#canal-respuesta")?.addEventListener("change", (e) => {
+    (estado.canalRespuesta ||= {})[c.id] = Number(e.target.value);
+    estado.firmaChat = "";
+    cargarMensajes(id);
+  });
   $("#volver").addEventListener("click", () => {
     $("#vista-bandeja").classList.remove("con-chat", "con-ficha");
     estado.conversacion = null;
     pintarConversaciones();
   });
   $("#ver-ficha").addEventListener("click", () => $("#vista-bandeja").classList.toggle("con-ficha"));
-  if (c.canal === "whatsapp" || c.canal === "instagram") pintarOlivia(id);
+  if (destino) pintarOlivia(idDestino, null, true, id);
   const borrar = $("#borrar-conv");
   if (borrar) borrar.addEventListener("click", async () => {
     const nombre = c.nombre || "+" + c.contacto;
@@ -540,13 +556,13 @@ async function cargarMensajes(id, silencioso = false) {
 }
 
 // OlivIA en este chat: si está contestando o en pausa, y el botón para cambiarlo
-async function pintarOlivia(id, datos = null, _ = true) {
+async function pintarOlivia(id, datos = null, _ = true, chat = id) {
   const caja = $("#olivia-estado");
   if (!caja) return;
-  if (!datos && estado.olivia?.id === id) pintarOlivia(id, estado.olivia.datos, false); // sin parpadeo al refrescar
+  if (!datos && estado.olivia?.id === id) pintarOlivia(id, estado.olivia.datos, false, chat); // sin parpadeo al refrescar
   if (!datos) { try { datos = await api(`/conversaciones/${id}/asistente`); } catch { return; } }
   estado.olivia = { id, datos };
-  if (estado.conversacion !== id || !datos.disponible) { caja.hidden = true; return; }
+  if (estado.conversacion !== chat || !datos.disponible) { caja.hidden = true; return; }
   const hasta = datos.hasta ? new Date(datos.hasta) : null;
   const cuando = hasta ? (hasta.toDateString() === new Date().toDateString() ? "hasta las " : "hasta mañana a las ")
     + hasta.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) : "";
@@ -561,7 +577,7 @@ async function pintarOlivia(id, datos = null, _ = true) {
     e.target.disabled = true;
     try {
       const r = await api(`/conversaciones/${id}/asistente`, { method: "POST", body: JSON.stringify({ activo: !!datos.pausa }) });
-      pintarOlivia(id, r);
+      pintarOlivia(id, r, true, chat);
     } catch (err) {
       alert(err.message);
       e.target.disabled = false;
@@ -569,13 +585,13 @@ async function pintarOlivia(id, datos = null, _ = true) {
   });
 }
 
-async function enviarRespuesta(id) {
+async function enviarRespuesta(id, idDestino = id) {
   const texto = $("#texto-respuesta");
   const boton = $("#form-respuesta button");
   if (!texto.value.trim()) return;
   boton.disabled = true;
   try {
-    await api(`/conversaciones/${id}/responder`, { method: "POST", body: JSON.stringify({ texto: texto.value }) });
+    await api(`/conversaciones/${idDestino}/responder`, { method: "POST", body: JSON.stringify({ texto: texto.value }) });
     texto.value = "";
     await cargarMensajes(id);
   } catch (err) {
@@ -588,7 +604,7 @@ async function enviarRespuesta(id) {
       b.addEventListener("click", async () => {
         b.disabled = true;
         try {
-          await api(`/conversaciones/${id}/reabrir`, { method: "POST" });
+          await api(`/conversaciones/${idDestino}/reabrir`, { method: "POST" });
           msg.textContent = "Mensaje de reapertura enviado. Cuando conteste podrás escribirle.";
           await cargarMensajes(id);
         } catch (e2) {
