@@ -713,3 +713,17 @@ def test_estado_de_entrega_solo_sube(cliente_api):
     for st, esperado in (("sent", "enviado"), ("read", "leido"), ("delivered", "leido")):
         n.actualizar_estado_mensaje("wamid.s", st)
         assert c.get(url, headers=h).json()[0]["estado"] == esperado
+
+
+def test_repetir_tareas_por_semanas():
+    """Repetir como en Horarios: N semanas desde la de «desde», o solo las semanas nº elegidas."""
+    from datetime import date, timedelta
+    from app.nucleo.avisos_empleada import aplica
+    from app.nucleo.modelos import AvisoEmpleada
+    lunes = date(2027, 1, 4)  # semana ISO 1
+    a = AvisoEmpleada(activo=True, profesionales=[], dias_semana=[], desde=date(2027, 1, 6), semanas=2, numeros_semana=[])
+    assert aplica(a, 1, date(2027, 1, 6)) and aplica(a, 1, date(2027, 1, 17)) and not aplica(a, 1, date(2027, 1, 18))
+    assert not aplica(a, 1, date(2027, 1, 5))  # antes de «desde»
+    b = AvisoEmpleada(activo=True, profesionales=[], dias_semana=[], desde=lunes, semanas=None, numeros_semana=[3, 5])
+    assert [aplica(b, 1, lunes + timedelta(weeks=i)) for i in range(6)] == [True, False, True, False, True, False]
+    assert aplica(AvisoEmpleada(activo=True, profesionales=[], dias_semana=[], desde=lunes, semanas=None, numeros_semana=[]), 1, date(2028, 1, 1))

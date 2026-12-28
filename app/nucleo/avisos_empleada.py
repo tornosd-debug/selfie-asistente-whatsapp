@@ -7,7 +7,7 @@ la app con su cuenta, a cada empleada le salta el aviso con lo que le toca ese d
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -34,19 +34,52 @@ class DatosAviso(BaseModel):
     dias_semana: list[int] = Field(default_factory=list)  # 0 = lunes ... 6 = domingo; vacío = todos
     desde: date | None = None
     hasta: date | None = None
+    # Repetir como en Horarios: N semanas seguidas desde la semana de «desde» (1-52), o solo las semanas nº elegidas
+    # (1-53; cada una, la primera que llega desde esa semana). Sin ninguna de las dos, sigue hasta «hasta» o sin fin.
+    semanas: int | None = Field(default=None, ge=1, le=52)
+    numeros_semana: list[int] = Field(default_factory=list)
     activo: bool = True
 
 
+def _lunes(d: date) -> date:
+    return d - timedelta(days=d.weekday())
+
+
+def lunes_concretos(desde: date, numeros: list[int]) -> set[date]:
+    """Los lunes de las semanas nº elegidas (la primera que llega desde `desde`), más la semana de `desde`."""
+    base = _lunes(desde)
+    sal = {base}
+    for n in numeros:
+        for anio in (base.isocalendar()[0], base.isocalendar()[0] + 1):
+            try:
+                cand = date.fromisocalendar(anio, n, 1)
+            except ValueError:
+                continue
+            if cand >= base:
+                sal.add(cand)
+                break
+        else:
+            raise HTTPException(400, f"La semana {n} no existe (usa de 1 a 53)")
+    return sal
+
+
 def aplica(a: AvisoEmpleada, profesional_id: int, dia: date) -> bool:
-    return (a.activo and (not a.profesionales or profesional_id in a.profesionales)
+    if not (a.activo and (not a.profesionales or profesional_id in a.profesionales)
             and (not a.dias_semana or dia.weekday() in a.dias_semana)
-            and (a.desde is None or a.desde <= dia) and (a.hasta is None or dia <= a.hasta))
+            and (a.desde is None or a.desde <= dia) and (a.hasta is None or dia <= a.hasta)):
+        return False
+    if a.desde and a.numeros_semana:
+        return _lunes(dia) in lunes_concretos(a.desde, a.numeros_semana)
+    if a.desde and a.semanas:
+        return _lunes(a.desde) <= dia < _lunes(a.desde) + timedelta(weeks=a.semanas)
+    return True
 
 
 def _aviso(a: AvisoEmpleada) -> dict:
     return {"id": a.id, "tipo": a.tipo, "titulo": a.titulo, "detalle": a.detalle, "profesionales": list(a.profesionales or []),
             "dias_semana": list(a.dias_semana or []), "desde": a.desde.isoformat() if a.desde else None,
-            "hasta": a.hasta.isoformat() if a.hasta else None, "activo": a.activo}
+            "hasta": a.hasta.isoformat() if a.hasta else None, "semanas": a.semanas,
+            "numeros_semana": list(a.numeros_semana or []), "activo": a.activo}
 
 
 def _rellenar(a: AvisoEmpleada, d: DatosAviso) -> None:
@@ -56,7 +89,15 @@ def _rellenar(a: AvisoEmpleada, d: DatosAviso) -> None:
         raise HTTPException(400, "La fecha final es anterior a la inicial")
     a.tipo, a.titulo, a.detalle = d.tipo, d.titulo.strip(), d.detalle.strip()
     a.profesionales, a.dias_semana = sorted(set(d.profesionales)), sorted(set(d.dias_semana))
+    if (d.semanas or d.numeros_semana) and d.desde is None:
+        raise HTTPException(400, "Para repetir por semanas pon la fecha de inicio")
+    if d.numeros_semana:
+        if any(not 1 <= x <= 53 for x in d.numeros_semana):
+            raise HTTPException(400, "Semana no válida (usa de 1 a 53)")
+        lunes_concretos(d.desde, d.numeros_semana)
     a.desde, a.hasta, a.activo = d.desde, d.hasta, d.activo
+    a.semanas = None if d.numeros_semana else d.semanas
+    a.numeros_semana = sorted(set(d.numeros_semana))
 
 
 @router.get("/avisos-equipo", dependencies=[Depends(solo_admin)])
