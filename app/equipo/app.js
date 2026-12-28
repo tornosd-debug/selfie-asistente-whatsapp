@@ -451,6 +451,16 @@ async function cargarMensajes(id, silencioso = false) {
   if (!c) return;
   const mensajes = await api(`/conversaciones/${id}/mensajes`);
   const chat = $("#chat");
+  if (silencioso) {
+    // El refresco automático repinta todo el chat y cortaría el audio de una llamada que se está oyendo:
+    // si no ha cambiado nada, o hay un audio sonando, no se toca.
+    const firma = id + JSON.stringify(mensajes) + JSON.stringify(c);
+    const sonando = [...chat.querySelectorAll("audio")].some((a) => !a.paused && !a.ended);
+    if (firma === estado.firmaChat || sonando) return;
+    estado.firmaChat = firma;
+  } else {
+    estado.firmaChat = id + JSON.stringify(mensajes) + JSON.stringify(c);
+  }
   const abajo = silencioso ? $(".mensajes", chat) : null;
   const estabaAbajo = !abajo || abajo.scrollHeight - abajo.scrollTop - abajo.clientHeight < 40;
   const borrador = $("#texto-respuesta")?.value || "";
