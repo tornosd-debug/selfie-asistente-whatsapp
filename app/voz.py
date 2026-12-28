@@ -29,6 +29,8 @@ log = logging.getLogger("selfie.voz")
 router = APIRouter(prefix="/api/v1", tags=["voz"])
 
 SALUDO = "Selfie Beauty, dime."
+MOMENTITO = "Un momentito."
+ESPERA_MOMENTITO = 1.3  # segundos sin respuesta antes de decir «un momentito»
 REMINDER = "¿Hola? ¿Sigues ahí?"
 OCULTO = "oculto"
 SIN_NUMERO = "No me sale tu número. Dime tu nombre y qué necesitas, y una compañera te llama en cuanto pueda."
@@ -69,7 +71,7 @@ def saludo_para(telefono: str) -> str:
     except Exception:  # noqa: BLE001
         log.exception("No se pudo buscar el nombre de quien llama")
         return SALUDO
-    return f"Hola, {pila}. Dime." if pila else SALUDO
+    return f"Selfie Beauty. Hola, {pila}, dime." if pila else SALUDO
 
 
 def _asistente():
@@ -94,16 +96,20 @@ async def llm(ws: WebSocket, token: str, call_id: str) -> None:
     tareas: set[asyncio.Task] = set()
     ultimo = {"id": -1}
 
-    async def enviar(response_id: int, texto: str) -> None:
+    async def enviar(response_id: int, texto: str, completa: bool = True) -> None:
         await ws.send_json({"response_type": "response", "response_id": response_id,
-                            "content": texto, "content_complete": True})
+                            "content": texto, "content_complete": completa})
 
     async def turno(response_id: int, texto: str) -> None:
         async with candado:
             if response_id != ultimo["id"]:  # la clienta siguió hablando: este turno ya no vale
                 return
             try:
-                dicho, pasada = await asyncio.to_thread(_responder, call_id, estado["telefono"], texto)
+                trabajo = asyncio.ensure_future(asyncio.to_thread(_responder, call_id, estado["telefono"], texto))
+                hecho, _ = await asyncio.wait([trabajo], timeout=ESPERA_MOMENTITO)
+                if not hecho and response_id == ultimo["id"]:
+                    await enviar(response_id, MOMENTITO + " ", completa=False)  # que no se quede en silencio
+                dicho, pasada = await trabajo
             except Exception:  # noqa: BLE001
                 log.exception("Fallo del asistente en la llamada %s", call_id)
                 dicho, pasada = "Perdona, no te he entendido. ¿Me lo repites?", False

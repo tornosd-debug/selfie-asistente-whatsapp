@@ -124,9 +124,9 @@ def test_websocket_turno_completo(ws):
         assert s.receive_json()["response_type"] == "config"
         s.send_json({"interaction_type": "call_details", "call": {"from_number": "+34600111222"}})
         saludo = s.receive_json()
-        assert saludo["content"] == "Hola, Lucía. Dime." and saludo["response_id"] == 0
+        assert saludo["content"] == "Selfie Beauty. Hola, Lucía, dime." and saludo["response_id"] == 0
         s.send_json({"interaction_type": "response_required", "response_id": 1,
-                     "transcript": [{"role": "agent", "content": "Hola, Lucía. Dime."},
+                     "transcript": [{"role": "agent", "content": "Selfie Beauty. Hola, Lucía, dime."},
                                     {"role": "user", "content": "Quiero una cita"}]})
         r = s.receive_json()
         assert r == {"response_type": "response", "response_id": 1, "content": "Tengo a las diez.",
@@ -134,6 +134,26 @@ def test_websocket_turno_completo(ws):
         s.send_json({"interaction_type": "reminder_required", "response_id": 2, "transcript": []})
         assert s.receive_json()["content"] == voz.REMINDER
     assert ws == [("abc", "34600111222", "Quiero una cita")]
+
+
+def test_momentito_si_tarda(ws, monkeypatch):
+    import time as _t
+
+    def lento(call_id, telefono, texto_):
+        _t.sleep(0.4)
+        return ("Tengo a las diez.", False)
+
+    monkeypatch.setattr(voz, "_responder", lento)
+    monkeypatch.setattr(voz, "ESPERA_MOMENTITO", 0.1)
+    with TestClient(app) as c, c.websocket_connect("/api/v1/voz/llm/secreto-largo/lento") as s:
+        s.receive_json()
+        s.send_json({"interaction_type": "call_details", "call": {"from_number": "anonymous"}})
+        s.receive_json()
+        s.send_json({"interaction_type": "response_required", "response_id": 1,
+                     "transcript": [{"role": "user", "content": "Una cita"}]})
+        a, b = s.receive_json(), s.receive_json()
+        assert a["content"].startswith("Un momentito") and a["content_complete"] is False
+        assert b["content"] == "Tengo a las diez." and b["content_complete"] is True and b["response_id"] == 1
 
 
 def test_saludo_corto_si_no_se_sabe_quien_es(ws):
