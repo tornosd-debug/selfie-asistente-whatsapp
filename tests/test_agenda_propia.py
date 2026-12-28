@@ -322,3 +322,56 @@ def test_no_baja_mas_de_10_min_ni_citas_de_koibox(ag):
         s.commit()
     # 09:30-10:00 ocupado por la de OlivIA; cejas a 09:30 no; la de Koibox a las 10:00 no se mueve
     assert "09:35" not in horas(a, ids, ["cejas"], ids["p"])
+
+
+def _color_con_lavado(n):
+    """Trabajo 30, espera 20, lavado 10 (David, 2026-12-28: el lavado corto se encaja alargando la cita que pisa)."""
+    with n.sesiones() as s:
+        sv = Servicio(nombre="Color lavado", precio=Decimal("40"), duracion_min=60, online=True)
+        sv.fases = [FaseServicio(orden=0, tipo="trabajo", duracion_min=30),
+                    FaseServicio(orden=1, tipo="espera", duracion_min=20),
+                    FaseServicio(orden=2, tipo="trabajo", duracion_min=10)]
+        s.add(sv)
+        s.commit()
+        return sv.id
+
+
+def test_lavado_corto_entra_y_alarga_la_cita_que_pisa(ag):
+    a, n, ids = ag
+    color = _color_con_lavado(n)
+    ids["color"] = color
+    otra = _siguiente(a, ids, "09:45", ids["corte"])  # 09:45-10:15, pisa el lavado 09:50-10:00
+    debajo = a.crear_cita(fecha=F, hora_inicio="10:15", servicio_ids=[ids["corte"]], empleada_id=ids["p"],
+                          cliente_id=a.crear_cliente(telefono="600222333", nombre="Cris")["id"], titulo="Debajo")
+    assert "09:00" in horas(a, ids, ["color"], ids["p"])
+    cli = a.crear_cliente(telefono="600111000", nombre="Petra")
+    nueva = a.crear_cita(fecha=F, hora_inicio="09:00", servicio_ids=[color], empleada_id=ids["p"],
+                         cliente_id=cli["id"], titulo="Color")
+    with n.sesiones() as s:
+        assert s.get(Cita, nueva["id"]).hora_fin == time(10, 0)
+        m = s.get(Cita, otra["id"])
+        assert m.hora_inicio == time(9, 45) and m.hora_fin == time(10, 25)  # alargada 10 min
+        d = s.get(Cita, debajo["id"])
+        assert d.hora_inicio == time(10, 25) and d.hora_fin == time(10, 55)  # la de debajo se baja
+
+
+def test_lavado_corto_no_pisa_citas_de_koibox(ag):
+    a, n, ids = ag
+    ids["color"] = _color_con_lavado(n)
+    with n.sesiones() as s:
+        s.add(Cita(koibox_id=9, fecha=DIA, hora_inicio=time(9, 45), hora_fin=time(10, 15), profesional_id=ids["p"]))
+        s.commit()
+    assert "09:00" not in horas(a, ids, ["color"], ids["p"])
+
+
+def test_cita_nueva_sobre_el_lavado_de_otra_se_alarga(ag):
+    a, n, ids = ag
+    color = _color_con_lavado(n)
+    cli = a.crear_cliente(telefono="600111000", nombre="Petra")
+    a.crear_cita(fecha=F, hora_inicio="09:00", servicio_ids=[color], empleada_id=ids["p"],
+                 cliente_id=cli["id"], titulo="Color")  # lavado 09:50-10:00
+    assert "09:45" in horas(a, ids, ["corte"], ids["p"])
+    nueva = a.crear_cita(fecha=F, hora_inicio="09:45", servicio_ids=[ids["corte"]], empleada_id=ids["p"],
+                         cliente_id=a.crear_cliente(telefono="600222333", nombre="Cris")["id"], titulo="Corte")
+    with n.sesiones() as s:
+        assert s.get(Cita, nueva["id"]).hora_fin == time(10, 25)  # 30 min + 10 del lavado
