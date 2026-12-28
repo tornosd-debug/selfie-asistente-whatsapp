@@ -26,6 +26,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from .cifrado import Cifrador
+from .fichas_producto import poner_ficha
 from .unificar import unificar_combinados
 from .uva import UVA, aplicar_uva, nombre_interno
 from .modelos import (Bloqueo, Categoria, color_de_familia, Cita, Clienta, CorreoQuitado, EstadoCita, Horario, FaseServicio, PasoCombinado, Producto,
@@ -456,6 +457,7 @@ class Sincronizador:
                 fila.existencias = int(stock["existencias"])
             if stock.get("stock_minimo") is not None:
                 fila.stock_minimo = int(stock["stock_minimo"])
+        poner_ficha(fila)  # ficha de venta del equipo, solo si aún no tiene
         return fila
 
     def _guardar_combinado(self, sesion: Session, c: dict) -> None:
