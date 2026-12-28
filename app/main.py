@@ -67,6 +67,7 @@ from .nucleo.planificador import bucle as bucle_nucleo, bucle_google_contactos
 from .instagram import InstagramClient, clave as clave_ig, es_clave as es_ig, extraer_comentarios, extraer_directos, sin_prefijo
 from .store import Store
 from .web_chat import router as router_web_chat
+from .nucleo.ajustes_llamadas import router as router_ajustes_llamadas
 from .voz import router as router_voz
 from .whatsapp import WhatsAppClient, extraer_mensajes, firma_valida
 
@@ -83,6 +84,7 @@ app.include_router(router_mis_citas)
 app.include_router(router_cuenta_clienta)
 app.include_router(router_equipo)
 app.include_router(router_centralita)
+app.include_router(router_ajustes_llamadas)
 app.include_router(router_salud)
 app.include_router(router_recursos)
 app.include_router(router_buscador)

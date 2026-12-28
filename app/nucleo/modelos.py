@@ -504,6 +504,24 @@ class Llamada(Base):
     intentos: Mapped[int] = mapped_column(Integer, default=0)
     transcripcion: Mapped[str] = mapped_column(Text, default="")
     resumen: Mapped[str] = mapped_column(Text, default="")
+    clienta: Mapped[Clienta | None] = relationship()
+
+
+class AjustesLlamadas(Base):
+    """Una sola fila (id 1): cómo se atienden las llamadas (Configuración › Llamadas)."""
+    __tablename__ = "ajustes_llamadas"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ia_activa: Mapped[bool] = mapped_column(Boolean, default=True)  # la voz de OlivIA contesta si el centro no lo hace
+    tonos_antes_ia: Mapped[int] = mapped_column(Integer, default=4)  # señales que suenan en el centro antes de pasar a OlivIA
+
+
+class LlamadaVip(Base):
+    """Teléfonos que suenan siempre en el centro y nunca los atiende la voz de OlivIA (proveedores, familia...)."""
+    __tablename__ = "llamadas_vip"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    telefono: Mapped[str] = mapped_column(String(30), unique=True)
+    nombre: Mapped[str] = mapped_column(String(120), default="")
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
 
 
 class Tarea(Base):
