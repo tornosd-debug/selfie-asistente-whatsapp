@@ -80,6 +80,10 @@ async def bucle(nucleo: Nucleo, zona: str = "Europe/Madrid") -> None:
                 noche = proxima_noche(datetime.now(tz))
             elif nucleo.sync_activo and nucleo.sync:
                 await asyncio.to_thread(nucleo.sync.repaso_corto)
+            from .copias import hacer_copia, toca_copia  # copia diaria cifrada a Dropbox (COPIAS_DROPBOX=si)
+            if datetime.now(tz).hour >= 2 and await asyncio.to_thread(toca_copia, nucleo):
+                # Tras las 2 de la mañana y sin copia buena en 25 h (también recupera una noche con el servidor caído)
+                await asyncio.to_thread(hacer_copia, nucleo)
             from .dropbox import ciclo_en_segundo_plano  # carpetas de Dropbox: entrada → Buzón y Buzón → salida
             await asyncio.to_thread(ciclo_en_segundo_plano, nucleo)
             from .hoja_facturas import ciclo_en_segundo_plano as hoja_facturas  # hoja de la gestoría: facturas confirmadas

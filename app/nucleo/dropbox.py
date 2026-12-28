@@ -109,7 +109,7 @@ def _subir_archivo(token: str, ruta: str, contenido: bytes) -> None:
 
 # --- Salida: lo archivado en el Buzón → Dropbox -----------------------------------------------
 
-CONTENIDOS = {"escaneadas": ("Productos", "Gastos"), "laboral": ("Laboral",), "otras": ("Otros",)}
+CONTENIDOS = {"escaneadas": ("Productos", "Gastos"), "laboral": ("Laboral",), "otras": ("Otros",), "copias": ()}  # «copias»: solo copias de seguridad (copias.py), ningún documento
 
 
 def _subible(d: DocumentoBuzon, c: DropboxConexion) -> bool:
@@ -241,7 +241,7 @@ def conectar(d: Conectar, _: Quien = Depends(solo_admin), s: Session = Depends(s
     if d.rol not in ROLES:
         raise HTTPException(400, "El rol es «entrada» o «salida»")
     if d.contenido not in CONTENIDOS:
-        raise HTTPException(400, "El contenido es «escaneadas», «laboral» u «otras»")
+        raise HTTPException(400, "El contenido es «escaneadas», «laboral», «otras» o «copias»")
     clave, secreto = _claves()
     if not (clave and secreto):
         raise HTTPException(409, "Faltan DROPBOX_APP_KEY y DROPBOX_APP_SECRET en Railway")
@@ -310,7 +310,7 @@ def otra_salida(conexion_id: int, d: OtraCarpeta, _: Quien = Depends(solo_admin)
     if base is None or not base.refresh_token:
         raise HTTPException(404, "Esa cuenta no está conectada")
     if d.contenido not in CONTENIDOS:
-        raise HTTPException(400, "El contenido es «escaneadas», «laboral» u «otras»")
+        raise HTTPException(400, "El contenido es «escaneadas», «laboral», «otras» o «copias»")
     c = DropboxConexion(rol="salida", contenido=d.contenido, refresh_token=base.refresh_token, cuenta=base.cuenta,
                         conectada_en=ahora())
     s.add(c)

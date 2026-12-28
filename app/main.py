@@ -518,6 +518,9 @@ def diagnostico_nucleo(_q: Quien = Depends(solo_admin)) -> dict:
     if n is None:
         return {"activo": False}
     with n.sesiones() as s:
+        ultima_copia = s.scalar(select(Sincronizacion).where(Sincronizacion.tipo == "copia_seguridad").order_by(Sincronizacion.id.desc()).limit(1))
+        copia = ({"cuando": ultima_copia.inicio.isoformat(), "ok": ultima_copia.ok, "error": ultima_copia.error,
+                  "bytes": (ultima_copia.resumen or {}).get("bytes")} if ultima_copia else None)
         cuentas = {nombre: s.scalar(select(func.count()).select_from(modelo)) for nombre, modelo in (
             ("profesionales", Profesional), ("servicios", Servicio), ("clientas", Clienta), ("citas", Cita),
             ("conversaciones", Conversacion), ("mensajes", Mensaje), ("recursos", Recurso), ("ventas", Venta),
@@ -551,7 +554,7 @@ def diagnostico_nucleo(_q: Quien = Depends(solo_admin)) -> dict:
     return {"activo": True, "base_de_datos": n.engine.dialect.name, "copia_koibox_activa": n.sync_activo,
             "token_api_puesto": bool(n.api_token), "secreto_avisos_puesto": bool(n.webhook_secreto),
             "cifrado_activo": bool(n.cifrador), "fichas_con_datos_privados": privados,
-            "cuentas": cuentas, "ultimas_copias": copias,
+            "cuentas": cuentas, "copia_seguridad": copia, "ultimas_copias": copias,
             "revision_notas": ({"fecha": revision.inicio.isoformat(), **(revision.resumen or {})}
                                if revision else None)}
 

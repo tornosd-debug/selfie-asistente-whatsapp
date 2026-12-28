@@ -72,3 +72,6 @@ Una sola vez, al arrancar con `SYNC_KOIBOX=si`, el núcleo vuelve a leer las fic
 ## Información clínica y DNI (cifrados)
 
 Con `NUCLEO_CLAVE_CIFRADO` puesta (en Railway, valor `${{secret(48)}}`), cada ficha se guarda con la información clínica y el DNI **cifrados**. La clave no está en la base de datos. Al arrancar, las fichas copiadas antes se vuelven a leer una vez para completar esos datos. No salen por la API general ni se mandan a la IA; la app del equipo los mostrará solo a quien tenga permiso (fase 2). Si se cambia o se pierde la clave, lo cifrado deja de poder leerse.
+
+## Copia de seguridad diaria a Dropbox (app/nucleo/copias.py)
+Apagada por defecto. Para activarla: (1) en Dropbox, conectar una carpeta de salida con contenido «copias» (API `otra-salida` con `{"contenido":"copias"}` sobre una cuenta ya conectada, y elegir su carpeta); (2) poner `COPIAS_DROPBOX=si` en Railway. Usa `NUCLEO_CLAVE_CIFRADO`: no la cambies y guárdala fuera de Railway, o las copias no se abren. Cada noche (tras las 2:00, o si pasan 25 h sin copia buena) vuelca toda la base, la cifra y la sube; conserva 7 diarias, 5 domingos y 6 días 1. El resultado sale en `/diagnostico/nucleo` → `copia_seguridad`. Restaurar: `copias.restaurar(datos, engine_nuevo, cifrador)` en una base nueva y vacía.
