@@ -186,6 +186,7 @@ def componentes() -> tuple[Settings, Store, WhatsAppClient, Asistente]:
             wa.enviar_texto(destino, f"Atender {quien}: {motivo}")
 
     asistente = Asistente(s, koibox, store, avisar_equipo=avisar_equipo, fichas=nucleo_global())
+    asistente.enviar_plantilla = wa.enviar_plantilla
     asistente.enviar_texto = wa.enviar_texto  # el detalle de las citas hechas por teléfono va al WhatsApp
     return s, store, wa, asistente
 

@@ -218,3 +218,20 @@ def test_purgar_audios_llamadas_quita_enlace_viejo():
         s.commit()
         assert "https://" not in s.get(Mensaje, viejo.id).texto and "hola" in s.get(Mensaje, viejo.id).texto
         assert "https://x.test/b.wav" in s.get(Mensaje, nuevo.id).texto
+
+
+def test_confirmacion_de_llamada_usa_plantilla_si_el_texto_libre_falla(entorno):
+    _, koibox, settings, store = entorno
+    a = Asistente(settings, koibox, store, claude=FakeClaude([]))
+    plantillas = []
+
+    def rechaza(tel, t):
+        raise RuntimeError("131047 fuera de la ventana de 24 h")
+
+    a.enviar_texto = rechaza
+    a.enviar_plantilla = lambda tel, nombre, params: plantillas.append((tel, nombre, params))
+    a._confirmar_por_whatsapp("34600111222", "✅ *Cita reservada*\n\n📅 *Fecha*: martes, *11:30*\n✂ *Servicios*: Láser\n\n¡Te esperamos! 😊")
+    assert len(plantillas) == 1
+    tel, nombre, params = plantillas[0]
+    assert nombre == "confirmacion_llamada" and "\n" not in params[1]
+    assert "Cita reservada" in params[1] and "11:30" in params[1] and "Te esperamos" not in params[1]

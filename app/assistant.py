@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import logging
 import re
 import unicodedata
@@ -480,6 +481,7 @@ class Asistente:
         self._voz_activa = False
         # Opcional: función (telefono, texto) -> None para mandar por WhatsApp el detalle de la cita hecha por teléfono
         self.enviar_texto = None
+        self.enviar_plantilla = None  # (telefono, plantilla, parametros): fuera de las 24 h de WhatsApp
         if settings.cambios_citas:
             self.herramientas.append(HERRAMIENTA_CAMBIAR)
             if settings.estado_anulada_id:
@@ -641,12 +643,7 @@ class Asistente:
             if confirmacion and voz:
                 # Por teléfono no se lee el mensaje entero: va por escrito a su WhatsApp y se dice solo día y hora.
                 if self.enviar_texto:
-                    try:
-                        self.enviar_texto(telefono, confirmacion)
-                        log.info("Llamada: confirmación mandada por WhatsApp a %s", telefono)
-                        self._guardar_saliente(telefono, confirmacion)
-                    except Exception:  # noqa: BLE001
-                        log.exception("No se pudo mandar por WhatsApp la confirmación de la llamada a %s", telefono)
+                    self._confirmar_por_whatsapp(telefono, confirmacion)
                 resultados[conf_idx]["content"] += (" · Hecho. Dile en una frase el día y la hora y que le llega el "
                                               "detalle por WhatsApp.")
             elif confirmacion:
@@ -659,6 +656,30 @@ class Asistente:
         if voz:
             return "Eso se lo paso a una compañera, que te llama en cuanto pueda."
         return "Le paso tu consulta a una compañera, que te escribirá por aquí en horario del centro."
+
+    def _confirmar_por_whatsapp(self, telefono: str, confirmacion: str) -> None:
+        """Manda el detalle de la cita hecha por teléfono. Si ella no escribió en las últimas 24 h, Meta rechaza el
+        texto libre y se manda con una plantilla de utilidad (WA_PLANTILLA_CONFIRMACION, docs/plantilla-confirmacion.md)."""
+        try:
+            self.enviar_texto(telefono, confirmacion)
+            log.info("Llamada: confirmación mandada por WhatsApp a %s", telefono)
+            self._guardar_saliente(telefono, confirmacion)
+            return
+        except Exception:  # noqa: BLE001
+            log.exception("WhatsApp no aceptó el texto de la confirmación de la llamada a %s", telefono)
+        if not self.enviar_plantilla:
+            return
+        lineas = [re.sub(r"[*_]", "", ln).strip() for ln in confirmacion.splitlines() if ln.strip()]
+        detalle = " · ".join(lineas[:-1]) if len(lineas) > 1 else (lineas[0] if lineas else "")
+        detalle = " ".join(detalle.split())
+        pila = self._pila_de_ficha(telefono)
+        plantilla = os.environ.get("WA_PLANTILLA_CONFIRMACION", "confirmacion_llamada").strip() or "confirmacion_llamada"
+        try:
+            self.enviar_plantilla(telefono, plantilla, [f"Hola {pila}." if pila else "Hola.", detalle])
+            log.info("Llamada: confirmación mandada por WhatsApp con plantilla a %s", telefono)
+            self._guardar_saliente(telefono, confirmacion)
+        except Exception:  # noqa: BLE001
+            log.exception("Tampoco salió con la plantilla %s a %s", plantilla, telefono)
 
     def _guardar_saliente(self, telefono: str, texto: str) -> None:
         """Deja en el Chat de la clienta el WhatsApp que le mandó OlivIA tras la llamada."""
