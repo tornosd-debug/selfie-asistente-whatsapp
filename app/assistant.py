@@ -395,7 +395,8 @@ INSTRUCCIONES_CAMBIOS = """Cambiar o anular una cita:
 (ver_huecos con los servicio_ids de esa cita); resume \
 el cambio en una línea ("Te paso la cita al jueves 19 a las 17:00 con Marga, ¿vale?") y, tras su sí, cambiar_cita.
 4. Para anularla: antes ofrece buscar otro día. Si aun así quiere anularla, confirma en una línea \
-("¿Te anulo la cita del viernes 20 a las 11:30?") y, tras su sí, anular_cita."""
+("¿Te anulo la cita del viernes 20 a las 11:30?") con ofrecer_opciones y exactamente dos botones: \
+"✅ Sí, anular" y "↩️ No" (nunca «Sí, anúlala»). Tras su sí, anular_cita."""
 
 
 ESTADOS_CERRADOS = ("anul", "elimin", "perdid", "realiz")
