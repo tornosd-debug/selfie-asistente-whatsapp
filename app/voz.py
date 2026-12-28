@@ -24,6 +24,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 
 from .nucleo.sync import normalizar_movil
+from .assistant import MARCA_FIN
 
 log = logging.getLogger("selfie.voz")
 router = APIRouter(prefix="/api/v1", tags=["voz"])
@@ -96,9 +97,12 @@ async def llm(ws: WebSocket, token: str, call_id: str) -> None:
     tareas: set[asyncio.Task] = set()
     ultimo = {"id": -1}
 
-    async def enviar(response_id: int, texto: str, completa: bool = True) -> None:
-        await ws.send_json({"response_type": "response", "response_id": response_id,
-                            "content": texto, "content_complete": completa})
+    async def enviar(response_id: int, texto: str, completa: bool = True, colgar: bool = False) -> None:
+        msg = {"response_type": "response", "response_id": response_id,
+               "content": texto, "content_complete": completa}
+        if colgar:
+            msg["end_call"] = True  # Retell cuelga cuando acaba de decir la despedida
+        await ws.send_json(msg)
 
     async def turno(response_id: int, texto: str) -> None:
         async with candado:
@@ -117,8 +121,10 @@ async def llm(ws: WebSocket, token: str, call_id: str) -> None:
                 estado["pasada"] = True
                 if not estado["telefono"]:
                     estado["recado"] = True
+            colgar = MARCA_FIN in dicho
+            dicho = dicho.replace(MARCA_FIN, "").strip()
             if response_id == ultimo["id"]:
-                await enviar(response_id, dicho)
+                await enviar(response_id, dicho or "Hasta luego.", colgar=colgar)
 
     try:
         await ws.send_json({"response_type": "config", "config": {"auto_reconnect": False, "call_details": True}})
