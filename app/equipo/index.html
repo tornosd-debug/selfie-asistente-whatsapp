@@ -345,7 +345,15 @@
     <section id="vista-tareas" class="vista equipo" hidden>
       <h2>Tareas y producto estrella</h2>
       <p class="nota">Lo que pongas aquí le sale como aviso a cada empleada al abrir la app con su cuenta, el día que le toque. Las tareas las marca ella como hechas; el producto estrella es el que tiene que ofrecer ese día.</p>
-      <div id="ta-lista"></div>
+      <div class="pestanas"><button type="button" class="secundario activa" data-ta-vista="semana">Semana por personas</button>
+        <button type="button" class="secundario" data-ta-vista="lista">Todas las tareas</button></div>
+      <div id="ta-semana">
+        <div class="barra-acciones"><button type="button" class="secundario" id="ta-ant">‹ Semana anterior</button>
+          <b id="ta-rango"></b><button type="button" class="secundario" id="ta-sig">Semana siguiente ›</button>
+          <button type="button" class="secundario" id="ta-hoy">Esta semana</button></div>
+        <div id="ta-cuadricula" class="tabla-ancha"></div>
+      </div>
+      <div id="ta-lista" hidden></div>
       <button type="button" id="ta-nueva" class="secundario">Añadir tarea o producto estrella</button>
       <form id="ta-form" class="tarjeta form-plantilla" hidden>
         <h3 id="ta-titulo-form">Nuevo</h3>

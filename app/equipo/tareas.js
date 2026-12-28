@@ -44,9 +44,36 @@
     }).join("") || `<p class="nota">Todavía no hay tareas ni producto estrella.</p>`;
   }
 
+  let lunes = "", vistaTa = "semana";
+  const suma = (iso, d) => { const x = new Date(iso + "T12:00:00"); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); };
+
+  async function pintarSemana() {
+    const s = await api(`/avisos-equipo/semana${lunes ? `?fecha=${lunes}` : ""}`);
+    lunes = s.lunes;
+    const hoyIso = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
+    $("#ta-rango").textContent = `${fecha(s.dias[0])} – ${fecha(s.dias[6])}`;
+    $("#ta-cuadricula").innerHTML = `<table class="tabla ta-semana"><thead><tr><th>Persona</th>${s.dias.map((d, i) =>
+      `<th${d === hoyIso ? ' class="ta-hoy"' : ""}>${DIAS[i].slice(0, 3)} ${new Date(d + "T12:00:00").getDate()}</th>`).join("")}</tr></thead><tbody>${s.personas.map((p) =>
+      `<tr><th>${esc(p.nombre)}</th>${p.dias.map((lista, i) => `<td${s.dias[i] === hoyIso ? ' class="ta-hoy"' : ""}>${lista.map((a) =>
+        `<div class="ta-chip ${a.tipo}${a.hecha ? " hecha" : ""}">${a.tipo === "estrella" ? "⭐ " : a.hecha ? "✓ " : ""}${esc(a.titulo)}</div>`).join("")}</td>`).join("")}</tr>`).join("")
+      || `<tr><td colspan="8" class="nota">No hay empleadas activas.</td></tr>`}</tbody></table>`;
+  }
+
+  function mostrar(v) {
+    vistaTa = v;
+    $$("[data-ta-vista]").forEach((b) => b.classList.toggle("activa", b.dataset.taVista === v));
+    $("#ta-semana").hidden = v !== "semana";
+    $("#ta-lista").hidden = v !== "lista";
+  }
+  $$("[data-ta-vista]").forEach((b) => b.addEventListener("click", () => { mostrar(b.dataset.taVista); cargar(); }));
+  $("#ta-ant").addEventListener("click", () => { lunes = suma(lunes, -7); cargar(); });
+  $("#ta-sig").addEventListener("click", () => { lunes = suma(lunes, 7); cargar(); });
+  $("#ta-hoy").addEventListener("click", () => { lunes = ""; cargar(); });
+
   async function cargar() {
     [avisos, hechas] = await Promise.all([api("/avisos-equipo"), api("/avisos-equipo/hechas")]);
     pintar();
+    if (vistaTa === "semana") await pintarSemana();
   }
 
   function abrirForm(a) {

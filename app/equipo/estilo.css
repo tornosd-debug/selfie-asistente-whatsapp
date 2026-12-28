@@ -324,3 +324,11 @@ body.logo-oculto .logo-pie, body.logo-oculto .tp-gorro:has(> .logo-pie) { opacit
 .mensaje.saliente.v-telefono { background: #fbe9a0; border-color: #e9cf5f; }
 .mensaje.saliente.asistente.v-telefono { background: #fdf0bb; border-color: #efd97b; }
 .mensaje.sistema.v-telefono { background: #fff6d6; border: 1px dashed #d9bd45; }
+
+/* Configuración › Tareas: semana por personas */
+.tabla-ancha { overflow-x: auto; }
+.ta-semana td, .ta-semana th { vertical-align: top; min-width: 110px; }
+.ta-semana .ta-hoy { background: #fff7e0; }
+.ta-chip { font-size: .85em; padding: 2px 6px; margin: 2px 0; border-radius: 6px; background: #eef2f7; }
+.ta-chip.estrella { background: #ffe9a8; }
+.ta-chip.hecha { opacity: .55; text-decoration: line-through; }
