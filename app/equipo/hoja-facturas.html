@@ -16,14 +16,14 @@
 <h1>Hoja de facturas para la gestoría</h1>
 <div class="caja" id="estado">Cargando…</div>
 <div class="caja">
-  <p><b>Subir la clave de Google</b><br><small>El archivo .json que descargó Google Cloud (nombre tipo selfieresview-….json). Se guarda cifrado.</small></p>
-  <input type="file" id="archivo" accept=".json,application/json">
-  <p><button id="subir">Subir y rellenar la hoja</button></p>
-  <p id="resultado"></p>
-  <hr>
-  <p>Facturas escaneadas sin CIF: la IA vuelve a leer los originales y rellena el CIF.</p>
-  <p><button id="cif">Completar el CIF de las facturas sin él</button></p>
-  <p id="resultado-cif"></p>
+  <p id="clave-ok" class="ok" hidden>Clave subida ✓</p>
+  <details id="avanzado">
+    <summary>Avanzado</summary>
+    <p><b>Subir la clave de Google</b><br><small>El archivo .json que descargó Google Cloud (nombre tipo selfieresview-….json). Se guarda cifrado. Solo hace falta si cambias o renuevas la clave.</small></p>
+    <input type="file" id="archivo" accept=".json,application/json">
+    <p><button id="subir">Subir y rellenar la hoja</button></p>
+    <p id="resultado"></p>
+  </details>
 </div>
 <script>
 const pase = localStorage.getItem("pase");
@@ -36,6 +36,8 @@ async function estado() {
   if (!r.ok) { texto($("estado"), `No se pudo leer el estado (${r.status}). ¿Eres la propietaria?`, "mal"); return; }
   const d = await r.json();
   const el = $("estado");
+  $("clave-ok").hidden = !d.activa;
+  if (!d.activa) $("avanzado").open = true;
   el.textContent = "";
   const l1 = document.createElement("div");
   texto(l1, d.activa ? `Conectada con ${d.correo_cuenta}` : "Sin clave de Google todavía", d.activa ? "ok" : "mal");
@@ -55,15 +57,6 @@ $("subir").addEventListener("click", async () => {
   const d = await r.json().catch(() => ({}));
   if (!r.ok) { texto($("resultado"), typeof d.detail === "string" ? d.detail : `Error ${r.status}`, "mal"); return; }
   texto($("resultado"), d.error ? `Guardada, pero Google dice: ${d.error}` : `Hecho: ${d.filas} facturas escritas en la hoja.`, d.error ? "mal" : "ok");
-  estado();
-});
-$("cif").addEventListener("click", async () => {
-  texto($("resultado-cif"), "Leyendo facturas… puede tardar un minuto");
-  const r = await fetch("/api/v1/facturas-proveedor/completar-cif", { method: "POST", headers: cab });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) { texto($("resultado-cif"), typeof d.detail === "string" ? d.detail : `Error ${r.status}`, "mal"); return; }
-  const f = d.sin_cif.length ? ` · ${d.sin_cif.length} siguen sin CIF (no sale en el documento): escríbelo en Facturas.` : "";
-  texto($("resultado-cif"), `CIF rellenado en ${d.rellenadas} facturas${f}`, d.sin_cif.length ? "mal" : "ok");
   estado();
 });
 estado();
