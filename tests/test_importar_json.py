@@ -104,7 +104,9 @@ def test_clientas_citas_y_ventas(n):
     with n.sesiones() as s:
         assert s.scalar(select(Cita).where(Cita.koibox_id == 100)).titulo == "Más reciente"
     # La última visita ya sale del historial importado (la anulada no cuenta)
-    assert n.ultimos_servicios(7) == {"fecha": "2025-03-01", "servicios": [{"id": 901, "nombre": "Láser piernas"}]}
+    ultima = n.ultimos_servicios(7)
+    assert ultima["fecha"] == "2025-03-01" and ultima["servicios"] == [{"id": 901, "nombre": "Láser piernas"}]
+    assert ultima["profesional"]["nombre"] == "Marga"
 
     # Ventas: el ticket que ya entró por Excel se respeta; el total se reparte por precio de catálogo
     with n.sesiones() as s:
