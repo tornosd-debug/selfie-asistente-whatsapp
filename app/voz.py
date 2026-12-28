@@ -186,11 +186,11 @@ async def evento(token: str, request: Request) -> dict:
     call = cuerpo.get("call") or {}
     call_id = call.get("call_id") or ""
     estado = _llamadas.pop(call_id, {})
+    telefono = estado.get("telefono") or telefono_de(call.get("from_number")) or OCULTO
     try:
-        _asistente().cerrar_voz(call_id)
+        _asistente().cerrar_voz(call_id, "" if telefono == OCULTO else telefono)
     except Exception:  # noqa: BLE001
         log.exception("No se pudo cerrar la llamada %s", call_id)
-    telefono = estado.get("telefono") or telefono_de(call.get("from_number")) or OCULTO
     texto = transcripcion_texto(call)
     if not texto:
         return {"ok": True, "vacia": True}

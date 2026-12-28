@@ -103,7 +103,7 @@ def ws(monkeypatch):
     monkeypatch.setattr(voz, "_responder", falso)
 
     class Cerrable:
-        def cerrar_voz(self, _):
+        def cerrar_voz(self, _, __=""):
             pass
 
         def pila_de(self, telefono):
@@ -260,3 +260,39 @@ def test_confirmacion_de_llamada_va_directa_con_plantilla_si_ventana_cerrada(ent
     a.enviar_plantilla = lambda tel, nombre, params: plantillas.append(nombre)
     a._confirmar_por_whatsapp("34600111222", "✅ *Cita reservada*\n\n📅 *Fecha*: martes\n\n¡Te esperamos! 😊")
     assert textos == [] and plantillas == ["confirmacion_llamada"]
+
+
+def test_al_colgar_sin_ficha_manda_whatsapp_para_dejar_datos(entorno):
+    _, koibox, settings, store = entorno
+
+    class SinFicha:
+        def fichas_de_telefono(self, tel):
+            return {"elegida": None, "fichas": []}
+
+    class ConFicha:
+        def fichas_de_telefono(self, tel):
+            return {"elegida": None, "fichas": [{"koibox_id": 7, "nombre": "Lucía"}]}
+
+    enviados, plantillas = [], []
+    a = Asistente(settings, koibox, store, claude=FakeClaude([]), fichas=SinFicha())
+    a.enviar_texto = lambda tel, t: enviados.append((tel, t))
+    a.enviar_plantilla = lambda tel, p, ps: plantillas.append((tel, p, ps))
+    a._guardar_saliente = lambda *x: None
+    a._ventana_whatsapp_abierta = lambda tel: True
+    a._voz["c1"] = [{"role": "user", "content": "hola"}]
+    a.cerrar_voz("c1", "34600111222")
+    assert len(enviados) == 1 and "contéstame por aquí" in enviados[0][1]
+    # una sola vez por número, y sin ventana abierta va con la plantilla de reapertura
+    a._voz["c2"] = [{"role": "user", "content": "hola"}]
+    a.cerrar_voz("c2", "34600111222")
+    assert len(enviados) == 1
+    a._ventana_whatsapp_abierta = lambda tel: False
+    a._voz["c3"] = [{"role": "user", "content": "hola"}]
+    a.cerrar_voz("c3", "34600333444")
+    assert plantillas == [("34600333444", "reabrir_conversacion", ["de nuevo"])]
+    # con ficha, no manda nada
+    b = Asistente(settings, koibox, store, claude=FakeClaude([]), fichas=ConFicha())
+    b.enviar_texto = lambda tel, t: enviados.append((tel, t))
+    b._voz["c4"] = [{"role": "user", "content": "hola"}]
+    b.cerrar_voz("c4", "34600555666")
+    assert len(enviados) == 1
