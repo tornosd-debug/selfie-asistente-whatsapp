@@ -130,9 +130,13 @@ def _clienta(c: Clienta) -> dict:
     }
 
 
-def _mensaje(m: Mensaje) -> dict:
+def _mensaje(m: Mensaje, citado: Mensaje | None = None) -> dict:
     return {"id": m.id, "sentido": m.sentido, "autor": m.autor, "usuaria": m.usuaria, "texto": m.texto,
-            "creado": m.creado.isoformat(), "estado": m.estado or ""}
+            "creado": m.creado.isoformat(), "estado": m.estado or "",
+            "reaccion": m.reaccion or "", "destacado": bool(m.destacado), "editado": bool(m.editado),
+            "con_wamid": bool(m.id_externo and m.id_externo.startswith("wamid.")),
+            "citado": ({"id": citado.id, "texto": citado.texto[:300], "sentido": citado.sentido, "autor": citado.autor,
+                        "usuaria": citado.usuaria} if citado is not None else None)}
 
 
 def _tarea(t: Tarea) -> dict:
@@ -307,7 +311,8 @@ def bandeja(estado: str = "abierta", canal: str | None = None, s: Session = Depe
         v = principal(grupo)
         ultimo = None
         for g in grupo:
-            m = s.scalar(select(Mensaje).where(Mensaje.conversacion_id == g.id).order_by(Mensaje.id.desc()).limit(1))
+            m = s.scalar(select(Mensaje).where(Mensaje.conversacion_id == g.id, Mensaje.borrado.is_(False))
+                          .order_by(Mensaje.id.desc()).limit(1))
             if m is not None and (ultimo is None or m.creado > ultimo.creado):
                 ultimo = m
         pausa = pausa_de_olivia(n, v)
@@ -333,6 +338,14 @@ def bandeja(estado: str = "abierta", canal: str | None = None, s: Session = Depe
     return {"conversaciones": salida, "tareas": [_tarea(t) for t in tareas]}
 
 
+def _citados(s: Session, filas: list[Mensaje]) -> dict[int, Mensaje]:
+    """Los mensajes a los que responden otros (la cita que se ve encima de la burbuja)."""
+    ids = {m.citado_id for m in filas if m.citado_id}
+    if not ids:
+        return {}
+    return {c.id: c for c in s.scalars(select(Mensaje).where(Mensaje.id.in_(ids)))}
+
+
 @router.get("/conversaciones/{conversacion_id}/mensajes", dependencies=[Depends(permiso("bandeja"))])
 def mensajes(conversacion_id: int, junto: bool = False, s: Session = Depends(sesion)) -> list[dict]:
     """Mensajes del chat. Con `junto`, los de todos los canales de la misma persona mezclados por hora."""
@@ -340,10 +353,14 @@ def mensajes(conversacion_id: int, junto: bool = False, s: Session = Depends(ses
     if v is None:
         raise HTTPException(404, "No existe")
     if not junto:
-        filas = s.scalars(select(Mensaje).where(Mensaje.conversacion_id == conversacion_id).order_by(Mensaje.id))
-        return [_mensaje(m) for m in filas]
+        filas = list(s.scalars(select(Mensaje).where(Mensaje.conversacion_id == conversacion_id,
+                                                     Mensaje.borrado.is_(False)).order_by(Mensaje.id)))
+        citados = _citados(s, filas)
+        return [_mensaje(m, citados.get(m.citado_id)) for m in filas]
     canales = {g.id: g.canal for g in hermanas(s, v)}
-    filas = s.scalars(select(Mensaje).where(Mensaje.conversacion_id.in_(canales)).order_by(Mensaje.creado, Mensaje.id))
+    filas = list(s.scalars(select(Mensaje).where(Mensaje.conversacion_id.in_(canales), Mensaje.borrado.is_(False))
+                           .order_by(Mensaje.creado, Mensaje.id)))
+    citados = _citados(s, filas)
     salida, vistos = [], set()
     for m in filas:
         # El resumen de una llamada se guarda en el chat del teléfono y en el de WhatsApp: se enseña una vez
@@ -352,7 +369,8 @@ def mensajes(conversacion_id: int, junto: bool = False, s: Session = Depends(ses
             continue
         if clave:
             vistos.add(clave)
-        salida.append({**_mensaje(m), "canal": canales[m.conversacion_id], "conversacion_id": m.conversacion_id})
+        salida.append({**_mensaje(m, citados.get(m.citado_id)), "canal": canales[m.conversacion_id],
+                       "conversacion_id": m.conversacion_id})
     return salida
 
 

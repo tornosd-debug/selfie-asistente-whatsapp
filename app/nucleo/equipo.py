@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from ..sms import enviar_sms, sms_configurado
 from .acceso import cifrar_clave, clave_correcta, emitir_pase
 from .api import Quien, nucleo_actual, quien, sesion, solo_admin, permiso
-from .comunicacion import clientas_por_telefono, confirmar_clienta, enlazar_clienta, registrar_mensaje
+from .comunicacion import clientas_por_telefono, confirmar_clienta, enlazar_clienta, hermanas, registrar_mensaje
 from .permisos import AREAS, PERFILES, areas_de
 from .modelos import (ROLES, AccesoDatos, Clienta, Conversacion, Llamada, Mensaje, Profesional, Tarea, Usuaria,
                       ahora)
@@ -61,6 +61,7 @@ class CambioUsuaria(BaseModel):
 
 class Respuesta(BaseModel):
     texto: str = Field(min_length=1, max_length=4000)
+    citado_id: int | None = None  # mensaje al que se responde (cita, como en WhatsApp)
 
 
 def _usuaria(u: Usuaria) -> dict:
@@ -445,8 +446,15 @@ def responder(conversacion_id: int, datos: Respuesta, q: Quien = Depends(quien),
             "Instagram solo deja contestar dentro de ese plazo." if ig else
             "WhatsApp solo deja escribir con una plantilla aprobada."))
     texto = datos.texto.strip()
+    citado = s.get(Mensaje, datos.citado_id) if datos.citado_id else None
+    if citado is not None and citado.conversacion_id not in {g.id for g in hermanas(s, v)}:
+        citado = None  # solo se cita un mensaje de este mismo chat
     try:
-        wamid = enviar(v.contacto, texto)
+        # En WhatsApp la respuesta sale citando el mensaje original; en Instagram la cita solo se ve en OlivIA
+        if citado is not None and not ig and (citado.id_externo or "").startswith("wamid."):
+            wamid = enviar(v.contacto, texto, citado.id_externo)
+        else:
+            wamid = enviar(v.contacto, texto)
     except Exception as e:  # noqa: BLE001
         log.exception("No se pudo mandar el mensaje de %s desde la bandeja", nombre_canal)
         raise HTTPException(502, f"{nombre_canal} no aceptó el mensaje. Prueba otra vez o contesta desde el móvil.") from e
@@ -454,6 +462,8 @@ def responder(conversacion_id: int, datos: Respuesta, q: Quien = Depends(quien),
                           texto=texto, id_externo=wamid or None)
     if m is not None:
         m.usuaria = q.nombre
+        if citado is not None:
+            m.citado_id = citado.id
     if n.pausar_asistente:
         try:
             n.pausar_asistente(clave_de(v.canal, v.contacto))
@@ -461,6 +471,79 @@ def responder(conversacion_id: int, datos: Respuesta, q: Quien = Depends(quien),
             log.exception("No se pudo pausar el asistente")
     s.commit()
     return {"ok": True, "mensaje_id": m.id if m else None}
+
+
+# --- Menú de cada mensaje del Chat (botón derecho / pulsación larga) ---
+# Meta (Cloud API) permite reaccionar y citar; NO permite borrar ni editar un mensaje ya enviado a la clienta:
+# borrar y editar solo cambian lo que se ve en OlivIA.
+
+class CambioMensaje(BaseModel):
+    destacado: bool | None = None
+    texto: str | None = Field(default=None, min_length=1, max_length=4000)
+
+
+class Reaccion(BaseModel):
+    emoji: str = Field(default="", max_length=16)  # vacío = quitar la reacción
+
+
+def _mensaje_de(s: Session, mensaje_id: int) -> tuple[Mensaje, Conversacion]:
+    m = s.get(Mensaje, mensaje_id)
+    if m is None or m.borrado:
+        raise HTTPException(404, "No existe")
+    return m, s.get(Conversacion, m.conversacion_id)
+
+
+@router.patch("/mensajes/{mensaje_id}", dependencies=[Depends(permiso("bandeja"))])
+def cambiar_mensaje(mensaje_id: int, datos: CambioMensaje, s: Session = Depends(sesion)) -> dict:
+    """Destacar o quitar la estrella; o corregir el texto de un mensaje del equipo/OlivIA (solo en OlivIA)."""
+    m, _ = _mensaje_de(s, mensaje_id)
+    if datos.destacado is not None:
+        m.destacado = datos.destacado
+    if datos.texto is not None:
+        if m.sentido != "saliente" or m.autor not in ("equipo", "asistente"):
+            raise HTTPException(400, "Solo se pueden editar los mensajes que ha escrito el equipo o OlivIA")
+        nuevo = datos.texto.strip()
+        if not nuevo:
+            raise HTTPException(400, "El mensaje no puede quedar vacío")
+        if nuevo != m.texto:
+            m.texto = nuevo
+            m.editado = True
+    s.commit()
+    return {"ok": True}
+
+
+@router.delete("/mensajes/{mensaje_id}")
+def borrar_mensaje(mensaje_id: int, s: Session = Depends(sesion), _: Quien = Depends(solo_admin)) -> dict:
+    """Quita el mensaje de OlivIA (administración). Se conserva la fila sin texto para que un reenvío de Meta no lo
+    vuelva a crear. En el móvil de la clienta sigue estando."""
+    m, v = _mensaje_de(s, mensaje_id)
+    m.borrado, m.texto, m.destacado, m.reaccion = True, "", False, ""
+    s.commit()
+    return {"ok": True}
+
+
+@router.post("/mensajes/{mensaje_id}/reaccion", dependencies=[Depends(permiso("bandeja"))])
+def reaccionar(mensaje_id: int, datos: Reaccion, n: Nucleo = Depends(nucleo_actual),
+               s: Session = Depends(sesion)) -> dict:
+    """Reacciona con un emoji. En WhatsApp la clienta lo ve (Meta: mensaje de menos de 30 días); si no se puede
+    mandar, queda anotado solo en OlivIA y se dice."""
+    m, v = _mensaje_de(s, mensaje_id)
+    emoji = datos.emoji.strip()
+    enviada, motivo = False, ""
+    if v.canal != "whatsapp" or not (m.id_externo or "").startswith("wamid."):
+        motivo = "Solo se ve en OlivIA: este mensaje no tiene identificador de WhatsApp."
+    elif n.reaccionar_whatsapp is None:
+        motivo = "Solo se ve en OlivIA: WhatsApp no está conectado."
+    else:
+        try:
+            n.reaccionar_whatsapp(v.contacto, m.id_externo, emoji)
+            enviada = True
+        except Exception:  # noqa: BLE001
+            log.exception("WhatsApp no aceptó la reacción")
+            motivo = "Solo se ve en OlivIA: WhatsApp no aceptó la reacción (pasan de 30 días o el mensaje ya no existe allí)."
+    m.reaccion = emoji
+    s.commit()
+    return {"ok": True, "enviada": enviada, "aviso": motivo}
 
 
 @router.post("/conversaciones/{conversacion_id}/reabrir", dependencies=[Depends(permiso("bandeja"))])

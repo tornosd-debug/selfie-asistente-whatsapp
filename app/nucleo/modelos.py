@@ -490,6 +490,13 @@ class Mensaje(Base):
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, index=True)
     # Estado de entrega que avisa WhatsApp en los salientes: enviado | entregado | leido | fallido (vacío si no consta)
     estado: Mapped[str] = mapped_column(String(12), default="", server_default="")
+    # Menú de cada mensaje en el Chat (mig. 0088): reacción del equipo, destacado, editado y borrado solo en OlivIA,
+    # y el mensaje al que responde (id de OlivIA; el wamid va por id_externo)
+    reaccion: Mapped[str] = mapped_column(String(16), default="", server_default="")
+    destacado: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    editado: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    borrado: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    citado_id: Mapped[int | None] = mapped_column(Integer)
 
 
 class Llamada(Base):

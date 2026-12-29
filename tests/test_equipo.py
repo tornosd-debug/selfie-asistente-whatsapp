@@ -732,3 +732,50 @@ def test_repetir_tareas_por_semanas():
     b = AvisoEmpleada(activo=True, profesionales=[], dias_semana=[], desde=lunes, semanas=None, numeros_semana=[3, 5])
     assert [aplica(b, 1, lunes + timedelta(weeks=i)) for i in range(6)] == [True, False, True, False, True, False]
     assert aplica(AvisoEmpleada(activo=True, profesionales=[], dias_semana=[], desde=lunes, semanas=None, numeros_semana=[]), 1, date(2028, 1, 1))
+
+
+def test_menu_de_mensaje(cliente_api):
+    """Menú de botón derecho: citar, reaccionar, destacar, editar y borrar (editar/borrar solo en OlivIA)."""
+    _, n, c = cliente_api
+    crear(c, rol="recepcion")
+    h = entrar(c)
+    n.registrar_whatsapp(telefono="34600111222", sentido="entrante", autor="clienta", texto="¿Hay hueco?",
+                         id_externo="wamid.entrante")
+    conv = c.get("/api/v1/bandeja", headers=h).json()["conversaciones"][0]
+    lista = f"/api/v1/conversaciones/{conv['id']}/mensajes"
+    entrante = c.get(lista, headers=h).json()[0]
+    assert entrante["con_wamid"] is True
+
+    enviados, reacciones = [], []
+    n.enviar_whatsapp = lambda tel, txt, responde_a=None: enviados.append((tel, txt, responde_a)) or "wamid.salida"
+    n.reaccionar_whatsapp = lambda tel, wamid, emoji: reacciones.append((tel, wamid, emoji))
+    # Responder citando: sale con el wamid del mensaje citado y la burbuja enseña la cita
+    r = c.post(f"/api/v1/conversaciones/{conv['id']}/responder", headers=h,
+               json={"texto": "Sí, a las 17:00", "citado_id": entrante["id"]})
+    assert r.status_code == 200
+    assert enviados == [("34600111222", "Sí, a las 17:00", "wamid.entrante")]
+    salida = c.get(lista, headers=h).json()[-1]
+    assert salida["citado"]["texto"] == "¿Hay hueco?"
+
+    # Reaccionar (se manda a WhatsApp) y quitar
+    r = c.post(f"/api/v1/mensajes/{entrante['id']}/reaccion", headers=h, json={"emoji": "👍"}).json()
+    assert r["enviada"] is True and reacciones == [("34600111222", "wamid.entrante", "👍")]
+    assert c.get(lista, headers=h).json()[0]["reaccion"] == "👍"
+    n.reaccionar_whatsapp = lambda *a: (_ for _ in ()).throw(RuntimeError("Meta"))
+    r = c.post(f"/api/v1/mensajes/{entrante['id']}/reaccion", headers=h, json={"emoji": ""}).json()
+    assert r["enviada"] is False and "OlivIA" in r["aviso"]
+
+    # Destacar y editar (solo mensajes del equipo/OlivIA)
+    assert c.patch(f"/api/v1/mensajes/{entrante['id']}", headers=h, json={"destacado": True}).status_code == 200
+    assert c.patch(f"/api/v1/mensajes/{entrante['id']}", headers=h, json={"texto": "x"}).status_code == 400
+    assert c.patch(f"/api/v1/mensajes/{salida['id']}", headers=h, json={"texto": "A las 17:30"}).status_code == 200
+    m = c.get(lista, headers=h).json()
+    assert m[0]["destacado"] is True and m[-1]["texto"] == "A las 17:30" and m[-1]["editado"] is True
+
+    # Borrar: solo administración; desaparece del chat y no vuelve con un reenvío de Meta
+    assert c.delete(f"/api/v1/mensajes/{entrante['id']}", headers=h).status_code == 403
+    assert c.delete(f"/api/v1/mensajes/{entrante['id']}", headers=ADMIN).status_code == 200
+    assert [x["id"] for x in c.get(lista, headers=h).json()] == [salida["id"]]
+    n.registrar_whatsapp(telefono="34600111222", sentido="entrante", autor="clienta", texto="¿Hay hueco?",
+                         id_externo="wamid.entrante")
+    assert len(c.get(lista, headers=h).json()) == 1
