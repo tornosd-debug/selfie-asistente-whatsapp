@@ -60,6 +60,7 @@ from .nucleo.caja2 import router as router_caja2
 from .nucleo.marketing import router as router_marketing
 from .nucleo.fidelidad import router as router_fidelidad
 from .nucleo.temporadas import publico as router_publico_temporadas, router as router_temporadas
+from .nucleo.traducciones import publico as router_publico_traducciones, router as router_traducciones
 from .nucleo.campanas import publico as router_publico_promo, router as router_campanas
 from .nucleo.estados import router as router_estados
 from .nucleo.instagram_marketing import atender_comentario, router as router_instagram_mk
@@ -102,7 +103,7 @@ app.include_router(router_buscador)
 app.include_router(router_consultas)
 # Módulos copiados de Koibox (catálogo y stock, bonos, horarios, estadísticas)
 for _r in (router_catalogo, router_escandallos, router_facturas, router_bonos, router_horarios, router_estadisticas, router_agenda, router_clientas_lista,
-           router_nuevas, router_bienvenida, router_tickets, router_caja, router_caja2, router_beneficio, router_marketing, router_fidelidad, router_campanas, router_estados, router_publico_promo, router_temporadas, router_publico_temporadas, router_instagram_mk, router_duplicados,
+           router_nuevas, router_bienvenida, router_tickets, router_caja, router_caja2, router_beneficio, router_marketing, router_fidelidad, router_campanas, router_estados, router_publico_promo, router_temporadas, router_publico_temporadas, router_traducciones, router_publico_traducciones, router_instagram_mk, router_duplicados,
            router_flowww, router_personal, router_asistencia, router_banco, router_buzon, router_redsys, router_proveedores, router_dropbox, router_hoja_facturas, router_google_contactos, router_control, router_caja_panel, router_claves_api, router_api_externa):
     app.include_router(_r)
 
@@ -233,6 +234,9 @@ async def arrancar_nucleo() -> None:
     app.state.tarea_nucleo = asyncio.create_task(bucle_nucleo(n, os.environ.get("TZ_NEGOCIO", "Europe/Madrid")))
     app.state.tarea_google_contactos = asyncio.create_task(bucle_google_contactos(n))
     app.state.tarea_avisos_cita = asyncio.create_task(bucle_avisos_cita(n))
+    # Traducciones al inglés y francés de lo que falte (web y reservas), en un hilo y sin frenar el arranque
+    from .nucleo.traducciones import generar_en_segundo_plano
+    generar_en_segundo_plano(n.sesiones)
 
 
 @lru_cache

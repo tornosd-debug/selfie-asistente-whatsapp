@@ -45,7 +45,7 @@ function entrar(aviso = "") {
       const r = await llamar("/api/clienta", "/codigo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ telefono: tel.value }) });
       campoCod.hidden = false; ir.hidden = false; cod.focus();
       pedir.textContent = "Enviar otro código";
-      msg.textContent = "Si ese móvil está en nuestra agenda, " + textoEnviado(r && r.canal).replace("Te lo hemos enviado", "te llega ahora un código");
+      msg.textContent = T("Si ese móvil está en nuestra agenda, te llega ahora un código por #. Vale # minutos.", r && r.canal === "whatsapp" ? "WhatsApp" : "SMS", 10);
     } catch (e) { msg.className = "error"; msg.textContent = e.message; }
     setTimeout(() => { pedir.disabled = false; }, 45000);
   };
@@ -89,7 +89,7 @@ function lista(aviso = "") {
   const tarjetas = S.citas.map((c) => el("div", { class: "tarjeta cita" },
     el("div", { class: "cuando" }, `${fechaLarga(c.fecha)}, ${c.hora}`),
     el("h3", {}, c.titulo),
-    el("div", { class: "nota" }, [c.profesional && `Con ${c.profesional}`, c.duracion_min && duracion(c.duracion_min)].filter(Boolean).join(" · ")),
+    el("div", { class: "nota" }, [c.profesional && T("Con #", c.profesional), c.duracion_min && duracion(c.duracion_min)].filter(Boolean).join(" · ")),
     c.se_puede_cambiar
       ? el("div", { class: "acciones" },
           el("button", { class: "boton sec", type: "button", onclick: () => cambiar(c) }, "Cambiar"),
@@ -116,21 +116,21 @@ async function cargarExtras() {
     trozos.push(el("h2", {}, "Consentimientos"),
       cons.value.por_firmar.length ? el("p", { class: "nota" }, "Para tus próximas citas necesitamos que firmes esto antes de venir:") : null,
       ...cons.value.por_firmar.map((c) => el("div", { class: "tarjeta" }, el("b", {}, c.nombre), el("br"),
-        el("span", { class: "nota" }, "Para tu cita del " + c.citas.map(fechaLarga).join(", ")), el("div", { class: "acciones" },
+        el("span", { class: "nota" }, T("Para tu cita del #", c.citas.map(fechaLarga).join(", "))), el("div", { class: "acciones" },
           el("button", { class: "boton", type: "button", onclick: async (ev) => {
             ev.currentTarget.disabled = true;
             try { location.href = (await post(`/consentimientos/${c.plantilla_id}/firmar`, { ficha: S.ficha })).url; }
             catch (e) { error.textContent = e.message; ev.currentTarget.disabled = false; }
           } }, "Leer y firmar")))),
       ...cons.value.firmados.map((c) => el("div", { class: "tarjeta" }, el("b", {}, c.nombre), el("br"),
-        el("span", { class: "nota", style: "color:var(--ok)" }, "✓ Firmado el " + new Date(c.firmada + "T12:00:00").toLocaleDateString("es-ES")))), error);
+        el("span", { class: "nota", style: "color:var(--ok)" }, T("✓ Firmado el #", new Date(c.firmada + "T12:00:00").toLocaleDateString(window.LOCALE || "es-ES"))))), error);
   }
   if (bonos.status === "fulfilled" && bonos.value.bonos.length) {
     trozos.push(el("h2", {}, "Mis bonos"), ...bonos.value.bonos.map((b) => el("div", { class: "tarjeta" }, el("b", {}, b.nombre), el("br"),
-      el("span", {}, `Te quedan ${b.sesiones_restantes} sesion${b.sesiones_restantes === 1 ? "" : "es"}`),
+      el("span", {}, T(b.sesiones_restantes === 1 ? "Te quedan # sesión" : "Te quedan # sesiones", b.sesiones_restantes)),
       b.servicios.length > 1 || b.servicios.some((x) => x.restantes != null)
         ? el("ul", { class: "nota" }, b.servicios.map((x) => el("li", {}, `${x.servicio}${x.restantes != null ? ": " + x.restantes : ""}`))) : null,
-      b.caducidad ? el("div", { class: "nota" }, "Caduca el " + new Date(b.caducidad + "T12:00:00").toLocaleDateString("es-ES")) : null)),
+      b.caducidad ? el("div", { class: "nota" }, T("Caduca el #", new Date(b.caducidad + "T12:00:00").toLocaleDateString(window.LOCALE || "es-ES"))) : null)),
       el("p", { class: "nota" }, "Si algo no cuadra, díselo a tu profesional."));
   }
   if (pts.status === "fulfilled" && pts.value.activa) {
@@ -138,8 +138,8 @@ async function cargarExtras() {
     trozos.unshift(el("h2", {}, "Mis puntos"), el("div", { class: "tarjeta" }, el("b", {}, `${p.saldo} puntos`), el("br"),
       el("span", {}, p.saldo >= p.puntos_premio ? `¡Tienes un premio de ${p.premio_euros} € para tu próxima visita! Díselo a tu profesional.`
         : `Te faltan ${p.faltan} para un descuento de ${p.premio_euros} €.`),
-      el("div", { class: "nota" }, `Ganas ${p.puntos_por_euro} punto${p.puntos_por_euro === 1 ? "" : "s"} por cada euro que pagas.`),
-      p.puntos_amiga ? el("div", { class: "nota" }, `Trae a una amiga: cuando venga, las dos ganáis ${p.puntos_amiga} puntos. Que nos diga que va de tu parte${p.codigo ? ` (tu número de clienta es el ${p.codigo})` : ""}.`) : null));
+      el("div", { class: "nota" }, T(p.puntos_por_euro === 1 ? "Ganas # punto por cada euro que pagas." : "Ganas # puntos por cada euro que pagas.", p.puntos_por_euro)),
+      p.puntos_amiga ? el("div", { class: "nota" }, T("Trae a una amiga: cuando venga, las dos ganáis # puntos. Que nos diga que va de tu parte.", p.puntos_amiga), p.codigo ? " " + T("Tu número de clienta es el #.", p.codigo) : null) : null));
   }
   S.extras.replaceChildren(...trozos.filter(Boolean));
 }
@@ -165,13 +165,13 @@ async function cambiar(c) {
   const ok = el("button", { class: "boton", type: "button", disabled: true }, "Confirmar el cambio");
   app.replaceChildren(el("button", { class: "atras", type: "button", onclick: () => lista() }, "‹ Volver"),
     el("h1", {}, "Cambiar cita"),
-    el("div", { class: "tarjeta" }, el("b", {}, c.titulo), el("br"), `Ahora: ${fechaLarga(c.fecha)}, ${c.hora}`),
+    el("div", { class: "tarjeta" }, el("b", {}, c.titulo), el("br"), T("Ahora: #, #", fechaLarga(c.fecha), c.hora)),
     dias, mas, el("h2", {}, "Horas libres"), aviso, horas, el("div", { style: "height:1rem" }), ok);
   const pintarDias = () => dias.replaceChildren(...st.dias.map((d) => {
     const f = new Date(d + "T12:00:00");
     return el("button", { class: "dia", type: "button", "aria-pressed": st.dia === d, onclick: () => elegirDia(d) },
-      el("small", {}, f.toLocaleDateString("es-ES", { weekday: "short" })), el("b", {}, String(f.getDate())),
-      el("small", {}, f.toLocaleDateString("es-ES", { month: "short" })));
+      el("small", {}, f.toLocaleDateString(window.LOCALE || "es-ES", { weekday: "short" })), el("b", {}, String(f.getDate())),
+      el("small", {}, f.toLocaleDateString(window.LOCALE || "es-ES", { month: "short" })));
   }));
   const cargarDias = async () => {
     try {
@@ -200,7 +200,7 @@ async function cambiar(c) {
     ok.disabled = true; ok.textContent = "Cambiando…";
     try {
       const r = await post(`/citas/${c.id}/cambiar`, { ficha: S.ficha, fecha: st.dia, hora: st.hora, empleada_id: st.profesionales[0] });
-      await cargar(`Cita cambiada al ${fechaLarga(r.fecha)}, ${r.hora}.`);
+      await cargar(T("Cita cambiada al #, #.", fechaLarga(r.fecha), r.hora));
     } catch (e) { aviso.className = "error"; aviso.textContent = e.message; ok.disabled = false; ok.textContent = "Confirmar el cambio"; }
   };
   cargarDias();

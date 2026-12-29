@@ -1,6 +1,6 @@
 // Carcasa guardada para abrir rápido y poder instalarla en la pantalla de inicio; la API va siempre a la red.
-const CACHE = "reservar-v17";
-const CARCASA = ["./", "index.html", "reservar.css", "comun.js", "reservar.js", "mis-citas.html", "mis-citas.js", "manifest.webmanifest", "icono-192.png"];
+const CACHE = "reservar-v18";
+const CARCASA = ["./", "index.html", "reservar.css", "i18n.js", "comun.js", "reservar.js", "mis-citas.html", "mis-citas.js", "manifest.webmanifest", "icono-192.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CARCASA)).then(() => self.skipWaiting()));
 });
