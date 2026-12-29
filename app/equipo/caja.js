@@ -332,7 +332,7 @@ async function abrirCierreCaja(fecha) {
         siguiente_jornada: Number(f.get("siguiente_jornada")), recuento,
         caja_inicial: form.caja_inicial && (a.caja_inicial_origen === "a mano" || Number(form.caja_inicial.value || 0) !== a.caja_inicial)
           ? Number(form.caja_inicial.value || 0) : null, observaciones: f.get("observaciones") || "" }) });
-      try { imprimirCierre(fecha, r.caja_del_dia, sumas().re); } catch { /* la impresión no debe impedir el cierre */ }
+      try { imprimirCierre(fecha, r, sumas().re, Number(f.get("siguiente_jornada"))); } catch { /* la impresión no debe impedir el cierre */ }
       cerrarNueva();
       if (estado.vista === "caja") cargarDiasCaja();
     } catch (err) { $(".error", form).textContent = err.message; }
@@ -340,20 +340,28 @@ async function abrirCierreCaja(fecha) {
 }
 
 // Ticket del cierre: fecha (lunes 4/01/27), facturación del día y la retirada en doble altura (rollo de 80 mm).
-function imprimirCierre(fecha, facturacion, retirada) {
+function imprimirCierre(fecha, r, retirada, siguiente) {
   const [y, m, d] = fecha.split("-").map(Number);
   const dia = new Date(y, m - 1, d).toLocaleDateString("es-ES", { weekday: "long" });
-  const txt = `${dia} ${d}/${String(m).padStart(2, "0")}/${String(y).slice(2)}`;
+  const txt = `${dia.charAt(0).toUpperCase()}${dia.slice(1)} ${d}/${String(m).padStart(2, "0")}/${String(y).slice(2)}`;
+  const hora = new Date().toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+  const ef = r.ventas_por_forma?.Efectivo || 0, ta = r.ventas_por_forma?.Tarjeta || 0;
+  const otros = Math.round((r.caja_del_dia - ef - ta) * 100) / 100;
+  const fila = (n, v) => `<tr><td>${n}</td><td class="n">${euros(v)}</td></tr>`;
   const marco = document.createElement("iframe");
   marco.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
   document.body.appendChild(marco);
   marco.onload = () => { marco.contentWindow.focus(); marco.contentWindow.print(); setTimeout(() => marco.remove(), 60000); };
   marco.srcdoc = `<!doctype html><html lang="es"><meta charset="utf-8"><title>Cierre de caja</title>
-<style>@page{size:80mm auto;margin:3mm}body{font:14px/1.4 monospace;width:74mm;margin:0 auto;color:#000;text-align:center}
-.f{font-size:16px;font-weight:bold;margin:6px 0}
-.dob2{display:block;font-size:30px;font-weight:bold;line-height:1.1;margin:4px 0}hr{border:0;border-top:1px dashed #000}</style>
-<p class="f">${esc(txt)}</p><hr><p>Facturación del día<br><b style="font-size:18px">${euros(facturacion)}</b></p><hr>
-<p>Retirada<span class="dob2">${euros(retirada)}</span></p><hr></html>`;
+<style>@page{size:80mm auto;margin:3mm}body{font:13px/1.4 monospace;width:74mm;margin:0 auto;color:#000}
+.c{text-align:center}table{width:100%;border-collapse:collapse}.n{text-align:right;white-space:nowrap}
+.dob{display:block;font-size:30px;font-weight:bold;line-height:1.1;margin:4px 0}hr{border:0;border-top:1px dashed #000}</style>
+<p class="c"><b style="font-size:15px">SELFIE BEAUTY</b><br>CIERRE DE CAJA<br>${esc(txt)}  ${hora}</p><hr>
+<table><tr><td><b>Facturación del día</b></td><td class="n"><b>${euros(r.caja_del_dia)}</b></td></tr>
+${fila("&nbsp;&nbsp;Efectivo", ef)}${fila("&nbsp;&nbsp;Tarjeta", ta)}${otros ? fila("&nbsp;&nbsp;Otros", otros) : ""}</table><hr>
+<p class="c">RETIRADA<span class="dob">${euros(retirada)}</span></p><hr>
+<table>${fila("Caja siguiente jornada", siguiente)}</table>
+<p>Cerrado por: ${esc(estado.yo?.nombre || "")}</p></html>`;
 }
 
 // --- Caja 2: cambio y sobres ---------------------------------------------------------
