@@ -9,7 +9,7 @@ Variables de entorno (las pone david en Railway; este código nunca las muestra 
   REDSYS_TERMINAL   número de terminal (por defecto 1)
   REDSYS_CLAVE      clave SHA-256 del comercio (base64)
   REDSYS_ENTORNO    «pruebas» (por defecto) o «real»
-  REDSYS_URL_PUBLICA  dirección pública del servidor (por defecto, la de Railway)
+  REDSYS_URL_PUBLICA  dirección pública del servidor (por defecto, URL_PUBLICA o la de Railway)
 """
 
 from __future__ import annotations
@@ -30,6 +30,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import condiciones_pago
+from ..url_publica import url_publica
 from .api import Quien, nucleo_actual, quien, sesion, solo_admin, permiso
 from .modelos import Clienta, PagoRedsys, Servicio
 
@@ -42,7 +43,6 @@ from cryptography.hazmat.primitives.ciphers import Cipher, modes
 router = APIRouter(tags=["pagos"])
 
 URLS = {"pruebas": "https://sis-t.redsys.es:25443/sis/realizarPago", "real": "https://sis.redsys.es/sis/realizarPago"}
-URL_PUBLICA = "https://selfie-asistente-whatsapp-production.up.railway.app"
 TIPOS = ("senal", "bono", "tarjeta_regalo", "otro")
 MAX_CENT = 200_000
 
@@ -54,7 +54,7 @@ class Config:
         self.terminal = e.get("REDSYS_TERMINAL", "1").strip() or "1"
         self.clave = e.get("REDSYS_CLAVE", "").strip()
         self.entorno = "real" if e.get("REDSYS_ENTORNO", "pruebas").strip().lower() == "real" else "pruebas"
-        self.url_publica = (e.get("REDSYS_URL_PUBLICA", "").strip() or URL_PUBLICA).rstrip("/")
+        self.url_publica = (e.get("REDSYS_URL_PUBLICA", "").strip() or url_publica()).rstrip("/")
 
     @property
     def lista(self) -> bool:

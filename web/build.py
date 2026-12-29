@@ -16,7 +16,7 @@ from urllib.parse import quote
 AQUI = Path(__file__).parent
 SALIDA = AQUI / "site"
 DOMINIO = "https://selfie-beauty.com"
-APP = "https://selfie-asistente-whatsapp-production.up.railway.app"   # la app (reservas, traducciones, chat); cambiar al dominio propio cuando exista
+APP = "https://selfie-asistente-whatsapp-production.up.railway.app"   # la app (reservas, traducciones, chat); cambiar al dominio propio (app.selfie-beauty.com) cuando exista
 RESERVAR = APP + "/reservar/"
 MIS_CITAS = RESERVAR + "mis-citas.html"
 TEL, TEL_HUMANO, WA = "+34954424813", "954 424 813", "https://wa.me/34954424813"
