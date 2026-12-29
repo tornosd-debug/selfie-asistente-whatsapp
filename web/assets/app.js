@@ -70,11 +70,11 @@
     $("gform").onsubmit = (e) => {
       e.preventDefault();
       const f = e.target;
-      if (!f.para.value.trim() || !f.de.value.trim() || !f.comprador.value.trim() || f.movil.value.replace(/\D/g, "").length < 9) { msg.textContent = "Rellena para quién es, de parte de quién, tu nombre y tu móvil."; return; }
+      if (!f.para.value.trim() || !f.de.value.trim() || f.movil.value.replace(/\D/g, "").length < 9) { msg.textContent = "Rellena para quién es, de parte de quién y tu móvil."; return; }
       const btn = $("gpay"); btn.disabled = true; msg.textContent = "Enviando…";
       fetch(API_G + "/api/v1/publico/tarjeta-regalo/pedido", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
         importe: +montos.querySelector('[aria-pressed="true"]').dataset.g, servicios_ids: elegidos().map((x) => +x.value),
-        para: f.para.value, de: f.de.value, comprador: f.comprador.value, movil: f.movil.value, campo_trampa: f.campo_trampa.value }) })
+        para: f.para.value, de: f.de.value, movil: f.movil.value, campo_trampa: f.campo_trampa.value }) })
         .then((r) => r.json().then((j) => ({ ok: r.ok, j })))
         .then(({ ok, j }) => {
           if (!ok) throw new Error(typeof j.detail === "string" ? j.detail : "Revisa los datos");

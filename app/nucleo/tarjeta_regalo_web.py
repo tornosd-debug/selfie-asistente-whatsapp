@@ -96,7 +96,7 @@ class Pedido(BaseModel):
     servicios_ids: list[int] = Field(default_factory=list, max_length=MAX_SERVICIOS)
     para: str = Field(min_length=2, max_length=120)
     de: str = Field(min_length=2, max_length=120)
-    comprador: str = Field(min_length=2, max_length=120)
+    comprador: str = Field(default="", max_length=120)
     movil: str = Field(min_length=9, max_length=20)
     email: str = Field(default="", max_length=200)
     movil_para: str = Field(default="", max_length=20)
