@@ -71,7 +71,7 @@
         <button data-vista="bandeja" class="activa">Chat <span id="contador" class="contador" hidden></span></button>
         <button data-vista="agenda">Agenda</button>
         <button data-vista="clientas">Clientes</button>
-        <button data-vista="equipo" data-tambien="importacion consentimientos gestoria sincro catalogo bonos horarios tickets control asistencia cuentas llamadas tareas" id="nav-equipo" hidden>Configuración</button>
+        <button data-vista="equipo" data-tambien="importacion consentimientos gestoria sincro claves catalogo bonos horarios tickets control asistencia cuentas llamadas tareas" id="nav-equipo" hidden>Configuración</button>
       </nav>
       <label id="partir" class="partir" hidden title="Ver dos apartados a la vez">Al lado
         <select id="vista2"><option value="">— nada —</option></select>
@@ -334,6 +334,39 @@
       </div>
     </section>
 
+    <!-- Configuración › Claves API -->
+    <section id="vista-claves" class="vista equipo" hidden>
+      <h2>Claves API</h2>
+      <p class="nota">Una sola clave para que otro programa se conecte a OlivIA desde fuera, como hacía Koibox. Con ella puede ver los servicios y los huecos libres, reservar y anular citas y buscar o dar de alta clientas (nombre, móvil y correo). Nunca ve datos de salud, DNI, notas, consentimientos, documentos de las empleadas ni claves de Meta o Google.</p>
+      <div class="tarjeta" id="claves-estado">Cargando…</div>
+      <div class="tarjeta">
+        <p><button id="claves-regenerar">Crear o regenerar la clave</button> <button id="claves-revocar" class="secundario">Revocar</button></p>
+        <p class="nota">Al regenerar, la clave anterior deja de valer al instante. Solo se enseña una vez: cópiala y guárdala.</p>
+        <div id="claves-nueva" hidden>
+          <p><b>Tu clave (cópiala ahora):</b></p>
+          <p><code id="claves-valor"></code> <button id="claves-copiar" class="secundario">Copiar</button></p>
+        </div>
+      </div>
+      <div class="tarjeta">
+        <p><b>Enlace de conexión</b></p>
+        <p>Dirección base: <code id="claves-base"></code> <button id="claves-copiar-base" class="secundario">Copiar</button></p>
+        <p>Cabecera en cada petición: <code>X-Olivia-Key: tu clave</code></p>
+        <ul class="nota">
+          <li><code>GET /api/externo/servicios/</code></li>
+          <li><code>GET /api/externo/agenda/horas-disponibles/?fecha=AAAA-MM-DD&amp;servicios=1&amp;user=5</code></li>
+          <li><code>GET /api/externo/agenda/?fecha__gte=…&amp;fecha__lte=…</code> (máx. 62 días)</li>
+          <li><code>POST /api/externo/agenda/</code>: fecha, hora_inicio, servicios, user, cliente</li>
+          <li><code>PATCH /api/externo/agenda/{id}/</code>: {"estado": "anulada"}</li>
+          <li><code>GET /api/externo/clientes/?movil=…</code></li>
+          <li><code>POST /api/externo/clientes/</code>: movil, nombre, apellido1, email, fecha_nacimiento</li>
+          <li><code>PATCH /api/externo/clientes/{id}/</code></li>
+        </ul>
+        <p class="nota">Máximo 120 peticiones por minuto.</p>
+      </div>
+      <h3>Últimos usos</h3>
+      <table class="tabla"><thead><tr><th>Cuándo</th><th>Petición</th><th>Resultado</th><th>Desde</th></tr></thead><tbody id="claves-registro"></tbody></table>
+    </section>
+
     <!-- Configuración › Consentimientos -->
     <section id="vista-consentimientos" class="vista equipo" hidden>
       <h2>Consentimientos</h2>
@@ -471,6 +504,7 @@
   <script src="configtabs.js"></script>
   <script src="gestoria.js"></script>
   <script src="sincro.js"></script>
+  <script src="claves.js"></script>
   <script src="resumen.js"></script>
   <script src="temporada.js" defer></script>
 </body>

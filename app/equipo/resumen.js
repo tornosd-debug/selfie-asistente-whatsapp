@@ -16,6 +16,7 @@
     importacion: ["Importación", "Traer clientes de Koibox.", "campanas"],
     consentimientos: ["Consentimientos", "Textos que firman las clientas.", "resenas"],
     gestoria: ["Gestoría", "Hoja de facturas para la gestoría y su clave de Google.", "tarjetas"],
+    claves: ["Claves API", "Clave para conectar otros programas desde fuera.", "instagram"],
     sincro: ["Sincro contactos", "Clientas en los contactos de Google.", "web"],
   };
   function pintarResumen() {
