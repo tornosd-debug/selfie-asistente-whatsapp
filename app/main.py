@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .assistant import Asistente
 from .config import Settings
+from .url_publica import url_publica
 from .koibox import KoiboxClient
 from .cuenta_clienta import router as router_cuenta_clienta
 from .mis_citas import router as router_mis_citas
@@ -145,6 +146,12 @@ app.mount("/reservar", StaticFiles(directory=os.path.join(os.path.dirname(__file
 async def equipo_sin_cache_vieja(request: Request, call_next):
     """La app del equipo se revalida en cada carga: tras un despliegue se ve la versión nueva sin
     tener que forzar la recarga (el navegador solo baja lo que ha cambiado)."""
+    # Enlaces antiguos con la dirección de Railway que las clientas ya tienen: a la dirección propia
+    destino = url_publica()
+    if (request.method == "GET" and request.url.hostname and request.url.hostname.endswith(".railway.app")
+            and not destino.endswith(".railway.app")
+            and request.url.path.startswith(("/reservar", "/pagar/", "/firmar/", "/condiciones-pago"))):
+        return RedirectResponse(destino + request.url.path + (f"?{request.url.query}" if request.url.query else ""), 307)
     respuesta = await call_next(request)
     # Cabeceras de endurecimiento (no hay CSP: las páginas llevan scripts y estilos en línea)
     respuesta.headers.setdefault("X-Content-Type-Options", "nosniff")

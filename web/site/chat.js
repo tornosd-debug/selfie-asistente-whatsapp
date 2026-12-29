@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   if (document.getElementById("oc")) return;
-  var API = (/(^|\.)selfie-beauty\.com$/.test(location.hostname) ? "https://selfie-asistente-whatsapp-production.up.railway.app" : "") + "/api/web-chat", POS = "olivia-chat-pos", MAXC = 300;
+  var API = (/(^|\.)selfie-beauty\.com$/.test(location.hostname) ? "https://app.selfie-beauty.com" : "") + "/api/web-chat", POS = "olivia-chat-pos", MAXC = 300;
   var msgs = [], ocupado = false, abierto = false;
   var reducir = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 

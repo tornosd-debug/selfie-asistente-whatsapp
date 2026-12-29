@@ -356,7 +356,7 @@
   // ---------- Cambios del equipo (servidor) ----------
   function traer() {
     if (!window.fetch) return;
-    var API = /(^|\.)selfie-beauty\.com$/.test(location.hostname) ? "https://selfie-asistente-whatsapp-production.up.railway.app" : "";
+    var API = /(^|\.)selfie-beauty\.com$/.test(location.hostname) ? "https://app.selfie-beauty.com" : "";
     fetch(API + "/api/v1/publico/temporadas", { headers: { Accept: "application/json" } })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
