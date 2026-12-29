@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import hashlib
+import contextlib
+import contextvars
 import hmac
 import logging
+import os
 
 import httpx
 
@@ -44,6 +47,35 @@ def extraer_mensajes(payload: dict) -> list[dict]:
 
 log = logging.getLogger("selfie.whatsapp")
 
+# Interruptor general: ENVIOS_AUTOMATICOS=no corta todo lo que sale a clientas sin que una persona lo pida
+# (respuestas de OlivIA, avisos, recordatorios, confirmaciones). Siguen saliendo los envíos que hace una persona
+# desde la app (contestar en el Chat, reabrir, enlace de firma) y los códigos que la propia clienta pide.
+_MANUAL = contextvars.ContextVar("envio_manual", default=False)
+
+
+class EnviosPausados(RuntimeError):
+    """El interruptor general de envíos automáticos está apagado."""
+
+
+def envios_automaticos() -> bool:
+    return os.environ.get("ENVIOS_AUTOMATICOS", "si").strip().lower() != "no"
+
+
+@contextlib.contextmanager
+def envio_manual():
+    """Marca el envío como pedido por una persona: pasa aunque los automáticos estén apagados."""
+    token = _MANUAL.set(True)
+    try:
+        yield
+    finally:
+        _MANUAL.reset(token)
+
+
+def comprobar_envio() -> None:
+    if not envios_automaticos() and not _MANUAL.get():
+        log.warning("Envío automático bloqueado (ENVIOS_AUTOMATICOS=no)")
+        raise EnviosPausados("Envíos automáticos apagados")
+
 
 class WhatsAppClient:
     def __init__(self, token: str, phone_number_id: str, version: str = "v25.0",
@@ -62,6 +94,7 @@ class WhatsAppClient:
 
     def enviar_texto(self, telefono: str, texto: str, responde_a: str | None = None) -> dict:
         cuerpo = {
+        comprobar_envio()
             "messaging_product": "whatsapp", "to": telefono, "type": "text",
             "text": {"body": texto[:4096], "preview_url": False},
         }
@@ -71,12 +104,14 @@ class WhatsAppClient:
 
     def enviar_reaccion(self, telefono: str, wamid: str, emoji: str) -> dict:
         """Reacciona a un mensaje (de menos de 30 días); con emoji vacío quita la reacción."""
+        comprobar_envio()
         return self._post({"messaging_product": "whatsapp", "to": telefono, "type": "reaction",
                            "reaction": {"message_id": wamid, "emoji": emoji}})
 
     def enviar_opciones(self, telefono: str, texto: str, opciones: list[str]) -> dict:
         """Mensaje con opciones que la clienta toca en vez de escribir. Hasta 3 cortas (≤ 20 letras):
         botones; si no, lista desplegable (hasta 10, ≤ 24 letras). Lo que toca llega como texto normal."""
+        comprobar_envio()
         opciones = [o.strip() for o in opciones if o and o.strip()][:10]
         cuerpo = {"text": texto[:1024] or "Elige una opción"}
         if len(opciones) <= 3 and all(len(o) <= 20 for o in opciones):
@@ -91,6 +126,7 @@ class WhatsAppClient:
     def enviar_plantilla(self, telefono: str, plantilla: str, parametros: list[str],
                          idioma: str = "es") -> dict:
         """Mensajes que inicia el negocio (p. ej. recordatorios): necesitan plantilla aprobada por Meta."""
+        comprobar_envio()
         plantilla_meta: dict = {"name": plantilla, "language": {"code": idioma}}
         if parametros:  # una plantilla sin variables (p. ej. «Buenas») no lleva componentes
             plantilla_meta["components"] = [{

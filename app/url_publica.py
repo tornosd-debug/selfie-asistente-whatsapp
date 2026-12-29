@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 
 RAILWAY = "https://selfie-asistente-whatsapp-production.up.railway.app"
-DEFECTO = RAILWAY
+DEFECTO = "https://app.selfie-beauty.com"
 
 
 def url_publica() -> str:

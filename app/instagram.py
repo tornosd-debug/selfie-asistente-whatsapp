@@ -123,6 +123,8 @@ class InstagramClient:
 
     def enviar_texto(self, igsid: str, texto: str) -> dict:
         """Solo se puede contestar a quien escribió en las últimas 24 h (regla de Instagram)."""
+        from .whatsapp import comprobar_envio
+        comprobar_envio()
         resp = self._http.post(f"{self._base}/{self._envio}/messages", headers=self._headers, params=self._p(), json={
             "recipient": {"id": igsid}, "message": {"text": texto[:1000]}, "messaging_type": "RESPONSE"})
         if resp.is_error:

@@ -128,6 +128,9 @@ def _dentro_de_24h(sesion, telefono: str) -> bool:
 
 def ciclo(n, store, wa) -> int:
     """Manda los avisos que toquen. Devuelve cuántos. Nunca lanza."""
+    from .whatsapp import envios_automaticos
+    if not envios_automaticos():
+        return 0
     if os.environ.get("AVISOS_CITA_ACTIVO", "si").strip().lower() == "no":
         return 0
     enviados = 0
