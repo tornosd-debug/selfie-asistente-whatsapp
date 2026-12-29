@@ -270,3 +270,5 @@ details.testi figcaption{margin-top:8px}
 .cond:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .cond-globo{position:absolute;z-index:60;max-width:min(320px,calc(100vw - 24px));background:#2d1a24;color:#fff;font-size:14px;line-height:1.45;padding:12px 14px;border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.28);text-align:left;font-weight:400}
 .cond-globo[hidden]{display:none}
+
+.redes-hero{display:flex;gap:10px;margin:14px 0 4px}.redes-hero a{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;color:#fff;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);transition:background .2s}.redes-hero a:hover{background:rgba(255,255,255,.22)}
