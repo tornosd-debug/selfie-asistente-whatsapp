@@ -343,7 +343,7 @@ def legales():
 <p class="note">Última actualización: diciembre de 2026.</p>""")
     legal("/aviso-legal/", "Aviso legal", "Aviso legal de la web de Selfie Beauty: datos del titular, Espacios Nervión S.L., condiciones de uso y contacto.", f"""
 <p>Esta web es titularidad de Espacios Nervión S.L., NIF B90429291, con domicilio en la calle Luis Montoto 24, 41018 Sevilla. Contacto: correo@selfie-beauty.com · {TEL_HUMANO}.</p>
-<p>Inscrita en el Registro Mercantil de Sevilla, tomo 6703, libro de la sección general de Sociedades, folio 75, sección 8, hoja SE-121525.</p>
+<p>Inscrita en el Registro Mercantil de Sevilla, tomo 6703, libro de la sección general de Sociedades, folio 75, sección 8, hoja SE-121525, inscripción 1.ª.</p>
 <p>Los contenidos de la web (textos, imágenes y marcas) son de su titular o se usan con permiso. Los precios son con IVA incluido y pueden cambiar; vale el que se confirme al reservar.</p>
 <p>Los enlaces a webs de terceros se ofrecen como ayuda y no nos hacemos responsables de su contenido.</p>
 <p>Este aviso legal se rige por la legislación española. Para cualquier controversia serán competentes los juzgados y tribunales de Sevilla, salvo que la ley atribuya otro fuero a las personas consumidoras.</p>""")
