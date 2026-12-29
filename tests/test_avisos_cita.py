@@ -140,6 +140,13 @@ def test_reincidente_tras_un_aviso_y_umbral_configurable(monkeypatch):
     assert not pr.es_reincidente(store, "34611000000")
 
 
+def test_importe_adelanto_es_el_50_por_ciento(monkeypatch):
+    from app import pago_reincidentes as pr
+    assert pr.importe_adelanto(35) == 17.5
+    monkeypatch.setenv("REINCIDENCIA_PORCENTAJE", "100")
+    assert pr.importe_adelanto(35) == 35.0
+
+
 def test_enlace_de_pago_crea_el_pago_completo(tmp_path, monkeypatch):
     from app import pago_reincidentes as pr
     from app.nucleo import nucleo as modulo_nucleo

@@ -251,7 +251,7 @@ def test_reserva_de_reincidente_devuelve_enlace_de_pago(entorno, monkeypatch):
     llamadas = []
     monkeypatch.setattr(assistant, "enlace_de_pago", lambda tel, importe, concepto: llamadas.append((tel, importe)) or "https://pago/x")
     r = c.post("/api/reservas/reservar", json=_datos(_con_codigo(c)))
-    assert r.status_code == 201 and r.json()["pago_enlace"] == "https://pago/x" and llamadas == [("34600112233", 20.0)]
+    assert r.status_code == 201 and r.json()["pago_enlace"] == "https://pago/x" and llamadas == [("34600112233", 10.0)]
     # clienta sin avisos previos: sin enlace
     ag.creadas.clear()
     a.store = Store(":memory:")

@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 import anthropic
 
-from .pago_reincidentes import enlace_de_pago, es_reincidente, texto_pago
+from .pago_reincidentes import enlace_de_pago, es_reincidente, importe_adelanto, texto_pago
 from .config import Settings
 from .agenda import Agenda
 from .koibox import KoiboxError
@@ -1012,7 +1012,7 @@ class Asistente:
         try:
             if not es_reincidente(self.store, telefono):
                 return None
-            return enlace_de_pago(telefono, float(precio or 0), concepto)
+            return enlace_de_pago(telefono, importe_adelanto(precio), concepto)
         except Exception:  # noqa: BLE001 - nunca debe estropear una reserva ya hecha
             log.exception("No se pudo comprobar si %s es reincidente", telefono)
             return None
