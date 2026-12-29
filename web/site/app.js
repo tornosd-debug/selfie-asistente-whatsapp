@@ -55,14 +55,16 @@
   }
 
   // Promoción vigente (campañas de OlivIA aprobadas con «mostrar en la web»): una franja encima de la página
-  fetch("/api/v1/publico/promocion").then((r) => (r.ok ? r.json() : null)).then((p) => {
+  // En selfie-beauty.com (hosting estático) la API de OlivIA está en Railway
+  const API = /(^|\.)selfie-beauty\.com$/.test(location.hostname) ? "https://selfie-asistente-whatsapp-production.up.railway.app" : "";
+  fetch(API + "/api/v1/publico/promocion").then((r) => (r.ok ? r.json() : null)).then((p) => {
     if (!p || !p.activa) return;
     const a = document.createElement("a");
     a.className = "promo";
     a.href = "/reservar/";
     a.setAttribute("aria-label", p.titulo + (p.oferta ? ". " + p.oferta : ""));
     const img = document.createElement("img");
-    img.src = "/api/v1/publico/promocion/banner?id=" + p.id;
+    img.src = API + "/api/v1/publico/promocion/banner?id=" + p.id;
     img.alt = p.titulo + (p.oferta ? ". " + p.oferta : "");
     img.width = 1600; img.height = 520;
     a.appendChild(img);
