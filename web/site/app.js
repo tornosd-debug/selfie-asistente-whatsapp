@@ -86,6 +86,8 @@
           if (j.pago_enlace) location.href = j.pago_enlace; else { msg.textContent = j.aviso || "Pedido recibido."; btn.disabled = false; }
         }).catch((err) => { msg.textContent = err.message || "No se pudo enviar. Escríbenos por WhatsApp."; btn.disabled = false; });
     };
+    const mv = $("gmv");
+    if (mv) mv.src = API_G + "/api/v1/publico/tarjeta-regalo/muestra.mp4";
     pintar();
   }
 

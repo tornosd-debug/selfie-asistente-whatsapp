@@ -21,6 +21,7 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
+from fastapi import Header
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -215,3 +216,54 @@ def asignar(tid: int, datos: Asignar, s: Session = Depends(sesion), q: Quien = D
     t.movimientos.append(MovimientoTarjetaRegalo(tipo="asignacion", nota=f"Asignada a la clienta {datos.clienta_id}", por=q.nombre))
     s.commit()
     return {"ok": True, "asignada_clienta_id": t.asignada_clienta_id}
+
+
+# --- Vídeo de muestra para la web ----------------------------------------------------------
+
+def _fila_muestra(s: Session) -> TarjetaRegalo | None:
+    return s.scalar(select(TarjetaRegalo).where(TarjetaRegalo.codigo == "MUESTRA"))
+
+
+def _hacer_muestra() -> None:
+    n = nucleo_global()
+    if n is None:
+        return
+    try:
+        hoy = date.today()
+        mp4 = tarjeta_video.generar("María González", "tus padres Manuel y Carmen", ["Radiofrecuencia", "Leaxer"], "48213",
+                                    tarjeta_video.fecha_es(hoy), tarjeta_video.fecha_es(_en_tres_meses(hoy)))
+        with n.sesiones() as s:
+            t = _fila_muestra(s)
+            if t is None:
+                t = TarjetaRegalo(codigo="MUESTRA", importe=Decimal(0), saldo=Decimal(0), anulada=True, estado_pago="muestra",
+                                  para="María González", de="tus padres Manuel y Carmen", creada_por="Web (muestra)")
+                s.add(t)
+            t.video = mp4
+            s.commit()
+    except Exception:  # noqa: BLE001
+        log.exception("No se pudo hacer el vídeo de muestra")
+
+
+@router.post("/muestra", dependencies=[Depends(permiso("marketing_gestion"))])
+def generar_muestra() -> dict:
+    """Rehace el vídeo de muestra de la web (María González) con la voz del servidor. Tarda un par de minutos."""
+    threading.Thread(target=_hacer_muestra, daemon=True).start()
+    return {"ok": True}
+
+
+@publico.get("/muestra.mp4")
+def muestra(range: str | None = Header(default=None), s: Session = Depends(sesion_publica)) -> Response:
+    t = _fila_muestra(s)
+    if t is None or not t.video:
+        raise HTTPException(404, "Aún no hay vídeo de muestra")
+    datos, total = t.video, len(t.video)
+    cab = {"Accept-Ranges": "bytes", "Cache-Control": "public, max-age=3600"}
+    m = re.match(r"bytes=(\d*)-(\d*)$", range or "")
+    if m and (m.group(1) or m.group(2)):
+        ini = int(m.group(1)) if m.group(1) else max(total - int(m.group(2)), 0)
+        fin = min(int(m.group(2)), total - 1) if (m.group(1) and m.group(2)) else total - 1
+        if ini > fin or ini >= total:
+            return Response(status_code=416, headers={"Content-Range": f"bytes */{total}"})
+        return Response(datos[ini:fin + 1], status_code=206, media_type="video/mp4",
+                        headers={**cab, "Content-Range": f"bytes {ini}-{fin}/{total}"})
+    return Response(datos, media_type="video/mp4", headers=cab)

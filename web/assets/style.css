@@ -283,4 +283,4 @@ details.testi figcaption{margin-top:8px}
 .glist label{display:flex;gap:10px;align-items:center;padding:6px 0;cursor:pointer}.glist input{width:20px;height:20px;flex:none}
 .gvale{list-style:none;margin:12px 0 0;padding:0;text-align:center;font-weight:600}.gvale li{margin:2px 0}
 .gvale.n1{font-size:26px}.gvale.n2{font-size:21px}.gvale.n3{font-size:18px}.gvale.n4{font-size:15px}.gvale.n5{font-size:13px;columns:2}
-.gmuestra{margin:22px auto 0;max-width:300px;text-align:center}.gmuestra video{width:100%;height:auto;border-radius:18px;box-shadow:0 20px 40px -24px rgba(45,26,36,.6);background:#000}.gmuestra figcaption{margin-top:8px;font-size:14px;opacity:.75}
+.gmuestra{margin:22px auto 0;max-width:210px;text-align:center}.gmuestra video{width:100%;height:auto;border-radius:18px;box-shadow:0 20px 40px -24px rgba(45,26,36,.6);background:#000}.gmuestra figcaption{margin-top:8px;font-size:14px;opacity:.75}
