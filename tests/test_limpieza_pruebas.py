@@ -1,4 +1,4 @@
-from datetime import date, time
+from datetime import date, datetime, time, timezone
 
 from sqlalchemy import select
 
@@ -11,9 +11,10 @@ from tests.test_nucleo import FakeKoibox, cliente_api, entorno  # noqa: F401
 def _datos(n):
     with n.sesiones() as s:
         maite = Profesional(nombre="Maite")
-        prueba = Clienta(nombre="Nia")
+        prueba = Clienta(nombre="Nia", creado=datetime(2026, 12, 23, tzinfo=timezone.utc))
+        importada = Clienta(nombre="Importada", creado=datetime(2026, 12, 17, tzinfo=timezone.utc))
         real = Clienta(nombre="Real", koibox_id=7, codigo="100")
-        s.add_all([maite, prueba, real])
+        s.add_all([maite, prueba, importada, real])
         s.flush()
         s.add_all([Cita(origen="olivia", fecha=date(2026, 12, 30), hora_inicio=time(10), profesional_id=maite.id, clienta_id=prueba.id),
                    Cita(origen="olivia", fecha=date(2026, 12, 30), hora_inicio=time(11), profesional_id=maite.id, bloqueo=True),
@@ -35,7 +36,7 @@ def test_listar_y_borrar_con_copia(cliente_api, monkeypatch):
     r = c.post("/api/v1/limpieza-pruebas/borrar", headers=ADMIN).json()
     assert r["citas"] == 1 and r["fichas"] == 1
     with n.sesiones() as s:
-        assert [x.nombre for x in s.scalars(select(Clienta))] == ["Real"]
+        assert [x.nombre for x in s.scalars(select(Clienta))] == ["Importada", "Real"]
         assert s.scalar(select(Cita).where(Cita.koibox_id == 5)) is not None
         assert s.scalar(select(Cita).where(Cita.bloqueo.is_(True))) is not None
         assert s.scalar(select(Conversacion)).clienta_id is None
