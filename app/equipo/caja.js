@@ -332,10 +332,28 @@ async function abrirCierreCaja(fecha) {
         siguiente_jornada: Number(f.get("siguiente_jornada")), recuento,
         caja_inicial: form.caja_inicial && (a.caja_inicial_origen === "a mano" || Number(form.caja_inicial.value || 0) !== a.caja_inicial)
           ? Number(form.caja_inicial.value || 0) : null, observaciones: f.get("observaciones") || "" }) });
+      try { imprimirCierre(fecha, r.caja_del_dia, sumas().re); } catch { /* la impresión no debe impedir el cierre */ }
       cerrarNueva();
       if (estado.vista === "caja") cargarDiasCaja();
     } catch (err) { $(".error", form).textContent = err.message; }
   });
+}
+
+// Ticket del cierre: fecha (lunes 4/01/27), facturación del día y la retirada en doble altura (rollo de 80 mm).
+function imprimirCierre(fecha, facturacion, retirada) {
+  const [y, m, d] = fecha.split("-").map(Number);
+  const dia = new Date(y, m - 1, d).toLocaleDateString("es-ES", { weekday: "long" });
+  const txt = `${dia} ${d}/${String(m).padStart(2, "0")}/${String(y).slice(2)}`;
+  const marco = document.createElement("iframe");
+  marco.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+  document.body.appendChild(marco);
+  marco.onload = () => { marco.contentWindow.focus(); marco.contentWindow.print(); setTimeout(() => marco.remove(), 60000); };
+  marco.srcdoc = `<!doctype html><html lang="es"><meta charset="utf-8"><title>Cierre de caja</title>
+<style>@page{size:80mm auto;margin:3mm}body{font:14px/1.4 monospace;width:74mm;margin:0 auto;color:#000;text-align:center}
+.f{font-size:16px;font-weight:bold;margin:6px 0}
+.dob2{display:block;font-size:30px;font-weight:bold;line-height:1.1;margin:4px 0}hr{border:0;border-top:1px dashed #000}</style>
+<p class="f">${esc(txt)}</p><hr><p>Facturación del día<br><b style="font-size:18px">${euros(facturacion)}</b></p><hr>
+<p>Retirada<span class="dob2">${euros(retirada)}</span></p><hr></html>`;
 }
 
 // --- Caja 2: cambio y sobres ---------------------------------------------------------
