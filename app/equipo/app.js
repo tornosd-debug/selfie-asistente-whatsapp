@@ -494,7 +494,9 @@ async function cargarMensajes(id, silencioso = false) {
     const deLlamada = m.canal === "telefono" || /^(📞|Llamada )/.test(m.texto || "");
     const canalVis = deLlamada ? "telefono" : m.canal || "whatsapp";
     const canalMsg = ` · <span class="canal ${canalVis}">${NOMBRE_CANAL[canalVis]}</span>`;
-    return `${separador}<div class="mensaje ${m.sentido} ${m.autor} v-${deLlamada ? "telefono" : m.canal || "whatsapp"}">${textoMensaje(m.texto)}<span class="pie">${autor ? esc(autor) + " · " : ""}${new Date(m.creado).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}${ticks(m)}${canalMsg}</span></div>`;
+    const cita = m.citado ? `<div class="cita-msg" data-ir="${m.citado.id}"><b>${esc(m.citado.sentido === "entrante" ? (c.nombre || "Clienta") : (m.citado.usuaria || "Equipo"))}</b><span>${esc(m.citado.texto || "Mensaje borrado")}</span></div>` : "";
+    const marcas = `${m.destacado ? ' <span class="estrella" title="Destacado">⭐</span>' : ""}${m.editado ? ' · <i title="Editado solo en OlivIA: la clienta ve el original">editado</i>' : ""}`;
+    return `${separador}<div class="mensaje ${m.sentido} ${m.autor} v-${deLlamada ? "telefono" : m.canal || "whatsapp"} ${m.reaccion ? "con-reaccion" : ""}" data-mid="${m.id}"><button type="button" class="mmenu" aria-label="Opciones del mensaje" title="Opciones (también botón derecho o pulsación larga)">⌄</button>${cita}${textoMensaje(m.texto)}<span class="pie">${autor ? esc(autor) + " · " : ""}${new Date(m.creado).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}${ticks(m)}${marcas}${canalMsg}</span>${m.reaccion ? `<span class="reaccion-msg" title="Tu reacción">${esc(m.reaccion)}</span>` : ""}</div>`;
   }).join("");
   // Se contesta por el canal en que ella escribió por última vez (WhatsApp o Instagram); si hay varios, se puede elegir
   const contestables = (c.hermanas || [{ id: c.id, canal: c.canal }]).filter((h) => h.canal === "whatsapp" || h.canal === "instagram");
@@ -512,7 +514,7 @@ async function cargarMensajes(id, silencioso = false) {
   if (!destino) pie = `<div class="responder-aviso">Desde la app todavía solo se contesta por WhatsApp e Instagram.</div>`;
   else if (!(ig ? estado.yo.instagram_listo : estado.yo.whatsapp_listo)) pie = `<div class="responder-aviso">Contestar desde aquí se activa cuando ${ig ? "Instagram" : "WhatsApp"} esté conectado. Mientras, contesta desde el móvil del salón: se verá aquí.</div>`;
   else if (!dentro24h) pie = `${selector}<div class="responder-aviso">Han pasado más de 24 h desde su último mensaje. ${ig ? "Instagram solo deja contestar dentro de ese plazo." : "WhatsApp solo deja escribirle con una plantilla aprobada."}</div>`;
-  else pie = `${selector}<form class="responder" id="form-respuesta">
+  else pie = `${selector}${citaBarra(c, mensajes)}<form class="responder" id="form-respuesta">
       <textarea id="texto-respuesta" rows="1" placeholder="Escribe la respuesta…" required></textarea>
       <button type="submit">Enviar</button></form>
       <p class="error" id="error-respuesta" role="alert" style="padding:0 1rem"></p>`;
@@ -532,6 +534,7 @@ async function cargarMensajes(id, silencioso = false) {
   const lista = $(".mensajes", chat);
   if (estabaAbajo) lista.scrollTop = lista.scrollHeight;
   else lista.scrollTop = abajo.scrollTop;
+  prepararMenuMensajes(chat, { chatId: id, c, mensajes, puedeResponder: !!$("#texto-respuesta"), idDestino });
   const texto = $("#texto-respuesta");
   if (texto) {
     texto.value = borrador;
@@ -625,7 +628,9 @@ async function enviarRespuesta(id, idDestino = id) {
   if (!texto.value.trim()) return;
   boton.disabled = true;
   try {
-    await api(`/conversaciones/${idDestino}/responder`, { method: "POST", body: JSON.stringify({ texto: texto.value }) });
+    const citado = estado.citando?.[id];
+    await api(`/conversaciones/${idDestino}/responder`, { method: "POST", body: JSON.stringify({ texto: texto.value, citado_id: citado?.id ?? null }) });
+    if (estado.citando) delete estado.citando[id];
     texto.value = "";
     ajustarAlto(texto);
     await cargarMensajes(id);

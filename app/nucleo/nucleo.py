@@ -75,7 +75,8 @@ class Nucleo:
             self.sync = Sincronizador(lector, self.sesiones, profesionales, cifrador)
         self.cifrador = cifrador
         # Los pone el servidor del asistente (main.py) cuando WhatsApp está configurado
-        self.enviar_whatsapp: Callable[[str, str], str | None] | None = None
+        self.enviar_whatsapp: Callable[..., str | None] | None = None  # (telefono, texto[, wamid al que responde])
+        self.reaccionar_whatsapp: Callable[[str, str, str], None] | None = None  # (telefono, wamid, emoji)
         self.reabrir_whatsapp: Callable[[str, str], str | None] | None = None
         self.enviar_instagram: Callable[[str, str], str | None] | None = None
         self.instagram = None  # cliente de Instagram (comentarios y estadísticas), lo pone main.py

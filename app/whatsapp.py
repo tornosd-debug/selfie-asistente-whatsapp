@@ -60,11 +60,19 @@ class WhatsAppClient:
         resp.raise_for_status()
         return resp.json()
 
-    def enviar_texto(self, telefono: str, texto: str) -> dict:
-        return self._post({
+    def enviar_texto(self, telefono: str, texto: str, responde_a: str | None = None) -> dict:
+        cuerpo = {
             "messaging_product": "whatsapp", "to": telefono, "type": "text",
             "text": {"body": texto[:4096], "preview_url": False},
-        })
+        }
+        if responde_a:  # cita el mensaje original, como «Responder» en WhatsApp
+            cuerpo["context"] = {"message_id": responde_a}
+        return self._post(cuerpo)
+
+    def enviar_reaccion(self, telefono: str, wamid: str, emoji: str) -> dict:
+        """Reacciona a un mensaje (de menos de 30 días); con emoji vacío quita la reacción."""
+        return self._post({"messaging_product": "whatsapp", "to": telefono, "type": "reaction",
+                           "reaction": {"message_id": wamid, "emoji": emoji}})
 
     def enviar_opciones(self, telefono: str, texto: str, opciones: list[str]) -> dict:
         """Mensaje con opciones que la clienta toca en vez de escribir. Hasta 3 cortas (≤ 20 letras):

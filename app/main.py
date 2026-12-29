@@ -295,11 +295,16 @@ def conectar_whatsapp_a_bandeja(n) -> None:
     if not (os.environ.get("WA_TOKEN", "").strip() and os.environ.get("WA_PHONE_NUMBER_ID", "").strip()):
         return
 
-    def enviar(telefono: str, texto: str) -> str | None:
-        respuesta = componentes()[2].enviar_texto(telefono, texto)
+    def enviar(telefono: str, texto: str, responde_a: str | None = None) -> str | None:
+        respuesta = componentes()[2].enviar_texto(telefono, texto, responde_a)
         return (respuesta.get("messages") or [{}])[0].get("id")
 
     n.enviar_whatsapp = enviar
+
+    def reaccionar(telefono: str, wamid: str, emoji: str) -> None:
+        componentes()[2].enviar_reaccion(telefono, wamid, emoji)
+
+    n.reaccionar_whatsapp = reaccionar
 
     def reabrir(telefono: str, nombre: str) -> str | None:
         """Reabre el chat fuera de las 24 h con la plantilla de reapertura ({{1}} = nombre de pila)."""

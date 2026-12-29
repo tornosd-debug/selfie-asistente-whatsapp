@@ -1,0 +1,41 @@
+/* Menú de cada mensaje del Chat */
+.mensaje { position: relative; -webkit-touch-callout: none; }
+.mensaje .mmenu { position: absolute; top: 2px; right: 4px; width: 1.6rem; height: 1.6rem; padding: 0; border: 0; border-radius: 50%;
+  background: rgba(255,255,255,.85); color: var(--suave); font-size: 1rem; line-height: 1; cursor: pointer; opacity: 0; transition: opacity .12s; }
+.mensaje:hover .mmenu, .mensaje .mmenu:focus-visible { opacity: 1; }
+@media (hover: none) { .mensaje .mmenu { opacity: .55; } }
+.mensaje .cita-msg { display: block; margin: -.1rem 1.4rem .35rem 0; padding: .25rem .5rem; border-left: 3px solid var(--acento, #3b7a57); border-radius: 6px;
+  background: rgba(0,0,0,.06); font-size: .8rem; cursor: pointer; }
+.mensaje .cita-msg b, .mensaje .cita-msg span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mensaje.con-reaccion { margin-bottom: .9rem; }
+.mensaje .reaccion-msg { position: absolute; bottom: -.8rem; right: .6rem; padding: 0 .3rem; border-radius: 999px; background: #fff; border: 1px solid var(--linea); font-size: .95rem; line-height: 1.35; }
+.mensaje .estrella { font-size: .7rem; }
+.mensaje.resalta { outline: 2px solid #f1c40f; transition: outline .2s; }
+.citando { display: flex; align-items: center; gap: .5rem; padding: .35rem 1rem; border-top: 1px solid var(--linea); background: #f4f6f4; font-size: .82rem; }
+.citando div { flex: 1; min-width: 0; border-left: 3px solid var(--acento, #3b7a57); padding-left: .5rem; }
+.citando b, .citando span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-contextual { position: fixed; z-index: 1000; min-width: 12rem; max-width: 19rem; padding: .3rem; background: #fff; border: 1px solid var(--linea);
+  border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.2); }
+.menu-contextual > button { display: block; width: 100%; padding: .5rem .7rem; border: 0; background: none; text-align: left; font: inherit; color: inherit; border-radius: 6px; cursor: pointer; }
+.menu-contextual > button:hover:not(:disabled), .menu-contextual > button:focus-visible { background: #eef3ef; }
+.menu-contextual > button:disabled { opacity: .4; cursor: default; }
+.menu-contextual > button.peligro { color: #c0392b; }
+.menu-contextual small { display: block; font-size: .72rem; color: var(--suave); white-space: normal; }
+.menu-contextual .reacciones { display: flex; gap: .15rem; padding: .2rem .2rem .4rem; border-bottom: 1px solid var(--linea); margin-bottom: .2rem; }
+.menu-contextual .reacciones button { flex: 1; padding: .25rem 0; border: 0; border-radius: 6px; background: none; font-size: 1.3rem; cursor: pointer; }
+.menu-contextual .reacciones button:hover, .menu-contextual .reacciones button.activa { background: #e3eee7; }
+.menu-contextual .reacciones button.quitar { font-size: .9rem; color: var(--suave); }
+.ventana-menu-fondo { position: fixed; inset: 0; z-index: 1100; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.4); padding: 1rem; }
+.ventana-menu { width: min(30rem, 100%); max-height: 88vh; overflow: auto; padding: 1rem 1.1rem; background: #fff; border-radius: 12px; }
+.ventana-menu h3 { margin: 0 0 .6rem; }
+.ventana-menu textarea, .ventana-menu input { width: 100%; box-sizing: border-box; }
+.ventana-menu .acciones { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .6rem; }
+.lista-reenviar { list-style: none; margin: .5rem 0; padding: 0; max-height: 40vh; overflow: auto; }
+.lista-reenviar li { padding: .5rem .6rem; border-radius: 6px; cursor: pointer; }
+.lista-reenviar li:hover:not(.vacio) { background: #eef3ef; }
+.info-mensaje { display: grid; grid-template-columns: max-content 1fr; gap: .3rem .9rem; margin: 0; }
+.info-mensaje dt { color: var(--suave); }
+.info-mensaje dd { margin: 0; }
+.aviso-flotante { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); z-index: 1200; padding: .55rem 1rem; border-radius: 8px;
+  background: #2b2b2b; color: #fff; font-size: .9rem; max-width: 90vw; }
+.aviso-flotante.error { background: #8e2b20; }
