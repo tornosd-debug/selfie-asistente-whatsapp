@@ -46,7 +46,9 @@
       const a = montos.querySelector('[aria-pressed="true"]').dataset.g;
       const a2 = para.value.trim();
       const ch = elegidos();
-      $("gsum").textContent = ch.length ? "Vale por: " + ch.length + " servicio" + (ch.length > 1 ? "s" : "") : "Vale por: elige uno o varios servicios (opcional)";
+      const fam = {}; ch.forEach((x) => { fam[x.dataset.c] = (fam[x.dataset.c] || 0) + 1; });
+      const top = Object.keys(fam).sort((p, q) => fam[q] - fam[p])[0];
+      $("gsum").textContent = ch.length ? "Vale por: " + ch.length + " servicio" + (ch.length > 1 ? "s" : "") + (ch.length >= 5 && top ? " (sobre todo " + top + ")" : "") : "Vale por: elige uno o varios servicios (opcional)";
       $("gbtn").href = "https://wa.me/34954424813?text=" + encodeURIComponent("Hola, quiero una tarjeta regalo de " + a + " €" + (a2 ? " para " + a2 : "") + (ch.length ? " con: " + ch.map((x) => x.dataset.n).join(", ") : ""));
     };
     montos.onclick = (e) => {
@@ -55,6 +57,17 @@
     };
     para.oninput = pintar;
     let max = 12;
+    const norm = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    $("gq").oninput = (e) => {
+      const q = norm(e.target.value.trim());
+      let grupo = null, visibles = 0;
+      [...lista.children].forEach((el) => {
+        if (el.tagName === "H4") { grupo = el; el.hidden = true; return; }
+        const ver = !q || norm(el.textContent).includes(q) || norm(grupo ? grupo.textContent : "").includes(q) || el.querySelector("input").checked;
+        el.hidden = !ver; if (ver) { visibles++; if (grupo) grupo.hidden = false; }
+      });
+      if (!visibles) msg.textContent = "No encontramos ese servicio; prueba con otra palabra o pídela por WhatsApp.";
+    };
     lista.onchange = (e) => { if (elegidos().length > max) { e.target.checked = false; msg.textContent = "Puedes elegir hasta " + max + " servicios."; } pintar(); };
     fetch(API_G + "/api/v1/publico/tarjeta-regalo/config").then((r) => (r.ok ? r.json() : Promise.reject())).then((c) => {
       max = c.max_servicios || 12;
@@ -63,7 +76,7 @@
       c.servicios.forEach((sv) => {
         if (sv.categoria !== cat) { cat = sv.categoria; const h = document.createElement("h4"); h.textContent = cat || "Otros"; lista.append(h); }
         const l = document.createElement("label"), i = document.createElement("input");
-        i.type = "checkbox"; i.value = sv.id; i.dataset.n = sv.nombre;
+        i.type = "checkbox"; i.value = sv.id; i.dataset.n = sv.nombre; i.dataset.c = sv.categoria || "";
         l.append(i, document.createTextNode(sv.nombre)); lista.append(l);
       });
     }).catch(() => { lista.textContent = "No se pudo cargar la lista. Puedes pedirla por WhatsApp."; });
