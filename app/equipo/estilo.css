@@ -332,3 +332,12 @@ body.logo-oculto .logo-pie, body.logo-oculto .tp-gorro:has(> .logo-pie) { opacit
 .ta-chip { font-size: .85em; padding: 2px 6px; margin: 2px 0; border-radius: 6px; background: #eef2f7; }
 .ta-chip.estrella { background: #ffe9a8; }
 .ta-chip.hecha { opacity: .55; text-decoration: line-through; }
+
+.aviso-ventas { background: #f7f4ee; border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+.aviso-ventas h3 { margin: 0 0 4px; }
+.aviso-ventas small { display: block; color: #666; margin-top: 4px; }
+.aviso-consejos { margin: 8px 0 0; padding-left: 18px; }
+.aviso-consejos li { margin-bottom: 4px; }
+.aviso-stock { font-size: .8em; border-radius: 8px; padding: 1px 8px; background: #e8f3e8; }
+.aviso-stock.agotado { background: #f8dcdc; }
+.aviso-stock.pocas { background: #fdf0cf; }

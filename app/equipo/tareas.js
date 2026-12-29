@@ -122,25 +122,32 @@
   });
   CARGAR_VISTA.tareas = () => { $("#ta-form").hidden = true; return cargar().catch((e) => { $("#ta-lista").innerHTML = `<p class="error">${esc(e.message)}</p>`; }); };
 
-  // ----- Aviso a la empleada al abrir la app -----
+  // ----- «Tu día» para la empleada: ventas frente a objetivo, consejos, tareas y producto estrella con su stock -----
   let ultimo = null;
-  async function avisar() {
-    const y = estado.yo;
-    if (!y || !y.profesional_id || ultimo === y.id) return;
-    ultimo = y.id;
-    let d;
-    try { d = await api("/mis-avisos"); } catch { return; }
-    if (!d.tareas.length && !d.estrella.length) return;
-    const clave = `olivia-aviso-${y.id}-${d.fecha}`;
-    const huella = JSON.stringify([d.tareas.filter((t) => !t.hecha).map((t) => t.id), d.estrella.map((e) => e.id)]);
-    if (localStorage.getItem(clave) === huella) return;  // ya lo ha visto hoy en este dispositivo
-    const pend = d.tareas.filter((t) => !t.hecha).length;
-    if (!pend && !d.estrella.length) return;
+  const STOCK = { agotado: "Agotado", pocas: "Quedan pocas", bien: "Hay stock", sin_control: "" };
+  function bloqueVentas(r) {
+    if (!r) return "";
+    const barra = r.objetivo_mes ? `<span class="obj-barra" title="${r.porcentaje} %"><i style="width:${Math.min(100, r.porcentaje)}%"></i></span>` : "";
+    const ritmo = r.objetivo_mes ? `<small>${r.porcentaje} % del objetivo del mes${r.esperado_hoy ? ` · ritmo esperado hoy ${euros(r.esperado_hoy)}` : ""}${r.falta ? ` · te faltan ${euros(r.falta)}` : ""}</small>` : "";
+    return `<div class="aviso-ventas"><h3>Tus ventas</h3>
+      <div>Hoy <b>${euros(r.vendido_dia)}</b>${r.objetivo_dia ? ` / ${euros(r.objetivo_dia)}` : ""} · Mes <b>${euros(r.vendido_mes)}</b>${r.objetivo_mes ? ` / ${euros(r.objetivo_mes)}` : ""}</div>
+      ${barra}${ritmo}
+      ${r.consejos.length ? `<ul class="aviso-consejos">${r.consejos.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>` : ""}</div>`;
+  }
+  function bloqueEstrella(e) {
+    const p = e.producto;
+    const stock = p && STOCK[p.estado] ? `<span class="aviso-stock ${p.estado}">${STOCK[p.estado]}${p.existencias != null ? ` (${p.existencias})` : ""}</span>` : "";
+    return `<div class="aviso-estrella"><small>⭐ Producto estrella de hoy</small><b>${esc(e.titulo)}</b> ${stock}
+      ${e.detalle ? `<p>${esc(e.detalle)}</p>` : ""}${p && p.para_que ? `<p>${esc(p.para_que)}</p>` : ""}
+      ${p && p.argumentos.length ? `<ul>${p.argumentos.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div>`;
+  }
+  function mostrar(d, y) {
     const caja = document.createElement("div");
     caja.className = "aviso-dia";
     caja.innerHTML = `<div class="aviso-dia-caja" role="dialog" aria-label="Tu día">
       <h2>Hola, ${esc(y.nombre.split(" ")[0])}</h2>
-      ${d.estrella.map((e) => `<div class="aviso-estrella"><small>⭐ Producto estrella de hoy</small><b>${esc(e.titulo)}</b>${e.detalle ? `<p>${esc(e.detalle)}</p>` : ""}</div>`).join("")}
+      ${bloqueVentas(d.rendimiento)}
+      ${d.estrella.map(bloqueEstrella).join("")}
       ${d.tareas.length ? `<h3>Tareas de hoy</h3><ul class="aviso-tareas">${d.tareas.map((t) =>
         `<li><label class="casilla"><input type="checkbox" data-hecha="${t.id}"${t.hecha ? " checked" : ""}> <span>${esc(t.titulo)}${t.detalle ? `<small>${esc(t.detalle)}</small>` : ""}</span></label></li>`).join("")}</ul>` : ""}
       <button type="button" id="aviso-cerrar">Entendido</button></div>`;
@@ -149,12 +156,23 @@
       const id = ev.target.dataset && ev.target.dataset.hecha;
       if (id) api(`/mis-avisos/${id}/hecha`, { method: "POST", body: JSON.stringify({ hecha: ev.target.checked }) }).catch(() => { ev.target.checked = !ev.target.checked; });
     });
-    $("#aviso-cerrar", caja).addEventListener("click", () => {
-      const quedan = $$("[data-hecha]", caja).filter((c) => !c.checked).map((c) => +c.dataset.hecha);
-      localStorage.setItem(clave, JSON.stringify([quedan, d.estrella.map((e) => e.id)]));
-      caja.remove();
-    });
+    $("#aviso-cerrar", caja).addEventListener("click", () => caja.remove());
   }
-  new MutationObserver(() => { if (!estado.yo) ultimo = null; avisar(); }).observe($("#quien"), { childList: true, characterData: true, subtree: true });
+  async function avisar(forzar = false) {
+    const y = estado.yo;
+    if (!y || !y.profesional_id || (!forzar && ultimo === y.id)) return;
+    ultimo = y.id;
+    let d;
+    try { d = await api("/mis-avisos"); } catch { return; }
+    if (!d.rendimiento && !d.tareas.length && !d.estrella.length) return;
+    mostrar(d, y);
+  }
+  if (!$("#mi-dia")) {
+    const b = document.createElement("button");
+    b.id = "mi-dia"; b.type = "button"; b.className = "enlace"; b.textContent = "Mi día"; b.hidden = true;
+    b.addEventListener("click", () => avisar(true));
+    $("#quien").before(b);
+  }
+  new MutationObserver(() => { if (!estado.yo) ultimo = null; $("#mi-dia").hidden = !(estado.yo && estado.yo.profesional_id); avisar(); }).observe($("#quien"), { childList: true, characterData: true, subtree: true });
   avisar();
 })();
