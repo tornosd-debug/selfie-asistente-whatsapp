@@ -19,9 +19,10 @@
     gestoria: ["Gestoría", "Hoja de facturas para la gestoría y su clave de Google.", "📑", true],
     sincro: ["Sincro contactos", "Clientas en los contactos de Google.", "📇", true],
     claves: ["Claves API", "Las claves de los servicios conectados.", "🔑", true],
+    pruebas: ["Pruebas", "Borrar fichas y citas de prueba.", "🧹", true],
   };
   const ORDEN = ["equipo", "catalogo", "horarios", "tickets", "personal", "control", "asistencia", "cuentas", "llamadas", "tareas",
-    "importacion", "consentimientos", "gestoria", "sincro", "claves"];
+    "importacion", "consentimientos", "gestoria", "sincro", "claves", "pruebas"];
   const pos = (v) => { const i = ORDEN.indexOf(v); return i < 0 ? 99 : i; };
 
   // Todas las barras con todas las pestañas, en el mismo orden

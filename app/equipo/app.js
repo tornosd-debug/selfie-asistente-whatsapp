@@ -202,7 +202,7 @@ async function mostrarApp() {
 
 // Apartados del menú → permiso que piden ("@admin" = solo propietaria). Los que no salen son de todo el equipo.
 const VISTA_PERMISO = { bandeja: "bandeja", caja: "caja_ver", marketing: "marketing", cifras: "cifras", buzon: "documentos_ver",
-  facturas: "documentos_ver", banco: "banco_ver", equipo: "@admin", importacion: "@admin", consentimientos: "@admin", gestoria: "@admin", sincro: "@admin", claves: "@admin", control: "@admin", asistencia: "@admin", cuentas: "@admin", llamadas: "@admin", tareas: "@admin", tickets: "tickets_ver", agenda: "operativa", clientas: "operativa",
+  facturas: "documentos_ver", banco: "banco_ver", equipo: "@admin", importacion: "@admin", consentimientos: "@admin", gestoria: "@admin", sincro: "@admin", claves: "@admin", pruebas: "@admin", control: "@admin", asistencia: "@admin", cuentas: "@admin", llamadas: "@admin", tareas: "@admin", tickets: "tickets_ver", agenda: "operativa", clientas: "operativa",
   catalogo: "operativa", bonos: "operativa", horarios: "operativa", personal: "operativa" };
 
 function vistaPermitida(vista) {
