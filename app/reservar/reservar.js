@@ -225,6 +225,8 @@ function pasoDatos() {
   };
   form.addEventListener("submit", (ev) => { ev.preventDefault(); enviar(); });
   pieEstado([el("b", {}, euros(t.precio)), ` · ${fechaLarga(E.dia)} · ${E.hora}`], true, "Confirmar reserva");
+  const pb = E.catalogo.bienvenida_pct;
+  if (pb) form.append(el("p", { class: "nota" }, `🎁 Si es tu primera vez con nosotras y te das de alta ahora por la web, se te aplica un ${pb} % de descuento en esta primera visita (pagarías ${euros(Math.round(t.precio * (100 - pb)) / 100)}). No acumulable con otras ofertas.`));
   siguiente.onclick = enviar;
 }
 
@@ -238,6 +240,9 @@ function pasoListo() {
     el("p", {}, "Te esperamos en Calle Luis Montoto 24 (Nervión, Sevilla)."),
     el("dl", {}, fila("Cuándo", `${fechaLarga(r.fecha)}, ${r.hora}`), fila("Qué", r.servicio),
       fila("Con", r.profesional), fila("Duración", duracion(r.duracion_min)), fila("Precio", euros(r.precio)))),
+    r.bienvenida_pct ? el("div", { class: "tarjeta" },
+      el("p", {}, `🎁 Te hemos aplicado tu ${r.bienvenida_pct} % de bienvenida por darte de alta en la web: pagas ${euros(r.precio)} en vez de ${euros(r.precio_original)}.`),
+      r.pago_opcional_enlace ? el("a", { class: "boton", href: r.pago_opcional_enlace }, `Pagar ya ${euros(r.precio)}`) : "") : "",
     r.pago_enlace ? el("div", { class: "tarjeta" },
       el("p", {}, "Como en otra ocasión no pudiste asistir, esta cita se confirma pagándola por adelantado."),
       el("a", { class: "boton", href: r.pago_enlace }, "Pagar ahora")) : "",

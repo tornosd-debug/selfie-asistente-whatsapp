@@ -186,3 +186,18 @@ def test_gastar_sesion_de_bono_en_la_venta_y_deshacer(cliente_api):
     r = c.post("/api/v1/ventas-olivia", headers=ADMIN, json={"clienta_id": eva, "lineas": [
         linea, {"producto_id": champu, "concepto": "Champú", "precio": 12.10, "cantidad": 1}]})
     assert r.status_code == 201 and r.json()["total"] == 12.1 and r.json()["ticket"].startswith("OLIVIA-")
+
+
+def test_descuento_de_bienvenida_se_aplica_una_sola_vez(cliente_api):
+    _, n, c = cliente_api
+    maite, eva, laser, champu = _base(n)
+    with n.sesiones() as s:
+        s.get(Clienta, eva).bienvenida_pct = 10
+        s.commit()
+    assert c.get(f"/api/v1/clientas/{eva}/bienvenida", headers=ADMIN).json() == {"pct": 10}
+    venta = {"clienta_id": eva, "vendedora_id": maite, "forma_pago": "Tarjeta",
+             "lineas": [{"servicio_id": laser, "precio": 30}, {"producto_id": champu, "precio": 12.10}]}
+    v = c.post("/api/v1/ventas-olivia", headers=ADMIN, json=venta).json()
+    assert v["total"] == 27 + 12.10  # solo el servicio lleva el 10 %, aunque el equipo no lo ponga
+    assert c.get(f"/api/v1/clientas/{eva}/bienvenida", headers=ADMIN).json() == {"pct": 0}
+    assert c.post("/api/v1/ventas-olivia", headers=ADMIN, json=venta).json()["total"] == 30 + 12.10  # ya gastado

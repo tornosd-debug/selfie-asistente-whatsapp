@@ -257,3 +257,22 @@ def test_reserva_de_reincidente_devuelve_enlace_de_pago(entorno, monkeypatch):
     a.store = Store(":memory:")
     r = c.post("/api/reservas/reservar", json=_datos(_con_codigo(c), hora="11:30", empleada_id=6))
     assert r.status_code == 201 and r.json()["pago_enlace"] is None
+
+
+def test_alta_por_la_web_sin_ficha_con_ese_movil_lleva_descuento_de_bienvenida(entorno, monkeypatch):
+    c, ag = entorno
+    ag.fichas = []
+    marcadas = []
+    monkeypatch.setattr(reservas, "marcar_alta_web", lambda n, ficha: marcadas.append(ficha) or 10)
+    assert c.get("/api/reservas/catalogo").json()["bienvenida_pct"] == 10
+    r = c.post("/api/reservas/reservar", json=_datos(_con_codigo(c))).json()
+    assert marcadas == [{"id": 99}]
+    assert r["bienvenida_pct"] == 10 and r["precio"] == 18.0 and r["precio_original"] == 20.0
+    assert "10 % de bienvenida" in r["mensaje"] and r["pago_opcional_enlace"] is None  # sin TPV no hay enlace
+
+
+def test_sin_descuento_si_el_movil_ya_tenia_ficha_o_ya_es_clienta(entorno, monkeypatch):
+    c, ag = entorno  # el móvil ya tiene la ficha de Lucía: Eva (familiar) no estrena descuento
+    monkeypatch.setattr(reservas, "marcar_alta_web", lambda n, ficha: pytest.fail("no debía marcarse"))
+    r = c.post("/api/reservas/reservar", json=_datos(_con_codigo(c))).json()
+    assert r["bienvenida_pct"] == 0 and r["precio"] == 20.0

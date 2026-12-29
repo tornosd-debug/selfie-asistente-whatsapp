@@ -23,6 +23,9 @@ from pydantic import BaseModel, Field
 
 from .assistant import Asistente, _datos_ficha_nueva, _normalizar, _orden_en_cita, mensaje_cita
 from .koibox import KoiboxError
+from .nucleo.bienvenida import marcar_alta_web, pct_configurado
+from .nucleo.nucleo import nucleo_global
+from .pago_reincidentes import enlace_de_pago
 from .sms import enviar_sms, sms_configurado
 from .whatsapp import WhatsAppClient
 
@@ -215,7 +218,7 @@ def catalogo(a: Asistente = Depends(get_asistente)) -> dict:
                   for n, v in sorted(por_categoria.items(), key=lambda kv: (kv[0] == CATEGORIA_OTROS, kv[0]))]
     equipo = [{"id": int(i), "nombre": n} for i, n in a.s.empleadas.items()]
     return {"negocio": a.s.nombre_negocio, "categorias": categorias, "profesionales": equipo,
-            "dias_adelante": DIAS_ADELANTE, "horas_minimas_cambio": a.s.horas_minimas_cambio,
+            "dias_adelante": DIAS_ADELANTE, "bienvenida_pct": pct_configurado(), "horas_minimas_cambio": a.s.horas_minimas_cambio,
             # Página de la política de privacidad (web nueva); sin ella, solo se enseña el texto de la casilla
             "privacidad_url": _url_privacidad()}
 
@@ -408,11 +411,14 @@ def reservar(r: Reserva, request: Request, a: Asistente = Depends(get_asistente)
         raise HTTPException(400, str(e).split(". Pídeselos")[0].replace("no tiene ficha: para abrírsela ", "")) from None
     try:
         cliente = _ficha_existente(a, digitos, r.nombre)
+        nueva_ficha = False
         if cliente is not None:
             futuras = a._citas_vigentes(int(cliente["id"]))
             if len(futuras) >= MAX_CITAS_FUTURAS:
                 raise HTTPException(409, "Ya tienes varias citas próximas; llámanos al 954 42 48 13 para esta")
         else:
+            # «Nueva»: sin ninguna ficha con ese móvil (la de un familiar con el mismo número tampoco vale)
+            nueva_ficha = not a.agenda.clientes_por_movil(digitos)
             cliente = a.agenda.crear_cliente(telefono=digitos, origen="Reserva online", **datos)
             a._alta_en_nucleo(digitos, cliente)
         titulo = " + ".join(s.nombre for s in servicios)
@@ -424,9 +430,15 @@ def reservar(r: Reserva, request: Request, a: Asistente = Depends(get_asistente)
         raise HTTPException(503, "No hemos podido reservar ahora; llámanos al 954 42 48 13") from None
     _codigos.pop(digitos, None)  # de un solo uso
     precio = sum(s.precio for s in servicios)
-    enlace = a._enlace_si_reincidente(digitos, precio, f"Cita {r.fecha} {r.hora}: {titulo}")
-    return {"ok": True, "pago_enlace": enlace, "cita_id": cita.get("id"), "fecha": r.fecha, "hora": r.hora, "servicio": titulo,
-            "profesional": a.s.empleadas.get(str(empleada), ""), "precio": precio,
+    pct = marcar_alta_web(nucleo_global(), cliente) if nueva_ficha else 0
+    precio_final = round(float(precio) * (100 - pct) / 100, 2) if pct else precio
+    enlace = a._enlace_si_reincidente(digitos, precio_final, f"Cita {r.fecha} {r.hora}: {titulo}")
+    # Pago opcional con el descuento ya aplicado (solo si el TPV está configurado; si no, no hay enlace y no pasa nada)
+    pago_opcional = None if (enlace or not pct) else enlace_de_pago(digitos, precio_final, f"Cita {r.fecha} {r.hora}: {titulo} (−{pct} % bienvenida)")
+    return {"ok": True, "pago_enlace": enlace, "pago_opcional_enlace": pago_opcional,
+            "bienvenida_pct": pct, "precio_original": precio, "cita_id": cita.get("id"), "fecha": r.fecha, "hora": r.hora, "servicio": titulo,
+            "profesional": a.s.empleadas.get(str(empleada), ""), "precio": precio_final,
             "duracion_min": sum(s.duracion_min for s in servicios),
             "mensaje": mensaje_cita("✅ Cita reservada", r.fecha, r.hora, a.s.empleadas.get(str(empleada), ""),
-                                    [s.nombre for s in servicios], precio, "¡Te esperamos! 😊")}
+                                    [s.nombre for s in servicios], precio_final,
+                                    (f"🎁 Incluye tu {pct} % de bienvenida (alta por la web).\n" if pct else "") + "¡Te esperamos! 😊")}

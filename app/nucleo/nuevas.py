@@ -382,6 +382,8 @@ def crear_venta(s: Session, datos: VentaNueva, origen: str = ORIGEN) -> Venta:
     tickets propios la crean con otro origen para que cuenten en Caja y Cifras (ver tickets.py)."""
     if datos.clienta_id and s.get(Clienta, datos.clienta_id) is None:
         raise HTTPException(400, "Ese cliente no existe")
+    from .bienvenida import aplicar_en_venta, gastar
+    bienvenida = aplicar_en_venta(s, datos.clienta_id, datos.lineas)  # 10 % de quien se dio de alta por la web
     lineas, bruto = [], Decimal(0)
     usadas_bono: dict[int, int] = {}
     for l in datos.lineas:
@@ -443,6 +445,9 @@ def crear_venta(s: Session, datos: VentaNueva, origen: str = ORIGEN) -> Venta:
     if solo_bono and origen == ORIGEN:
         from .bonos_sesiones import ORIGEN_BONO
         venta.origen, venta.forma_pago = ORIGEN_BONO, "Bono"  # solo sesiones de bono: como una sesión suelta
+    if bienvenida:
+        gastar(s, datos.clienta_id)
+        venta.observaciones = (venta.observaciones + " " if venta.observaciones else "") + f"Descuento de bienvenida {bienvenida} % (alta por la web)."
     s.add(venta)
     s.flush()
     venta.ticket = f"{'BONO' if solo_bono and origen == ORIGEN else 'OLIVIA'}-{venta.id:06d}"
