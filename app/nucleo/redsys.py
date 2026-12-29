@@ -296,5 +296,6 @@ def pagina_condiciones() -> HTMLResponse:
     cuerpo = "<h2>Política de cancelaciones y devoluciones</h2>"
     for t, nom in nombres.items():
         cuerpo += f"<h3>{nom}</h3><ul style='text-align:left'>" + "".join(f"<li>{html.escape(x)}</li>" for x in condiciones_pago.POR_TIPO[t]) + "</ul>"
+    cuerpo += "<h3>Faltas y anulaciones de última hora</h3><ul style='text-align:left'>" + "".join(f"<li>{html.escape(x)}</li>" for x in condiciones_pago.FALTAS) + "</ul>"
     cuerpo += "<h3>Bonos, tarjetas regalo y otros pagos</h3><ul style='text-align:left'>" + "".join(f"<li>{html.escape(x)}</li>" for x in condiciones_pago.COMUNES) + "</ul>"
     return _pagina("Política de cancelaciones", cuerpo)

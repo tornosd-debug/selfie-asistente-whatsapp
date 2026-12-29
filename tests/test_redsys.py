@@ -90,6 +90,7 @@ def test_pagina_publica_de_condiciones(cliente_api):
     _, _, c = cliente_api
     r = c.get("/condiciones-pago")
     assert r.status_code == 200 and "Bonos" in r.text and "Tarjetas regalo" in r.text
+    assert "Faltas y anulaciones" in r.text and "pagar por adelantado" in r.text
 
 
 def test_senal_segun_duracion(cliente_api):
