@@ -139,3 +139,4 @@
 .mkc-fases input[type=number] { width: 100%; }
 .cfg-tarjeta { background-image: linear-gradient(135deg, #fff, #f7e6e1); }
 .cfg-icono { font-size: 1.6rem; width: 2.6rem; height: 2.6rem; display: grid; place-items: center; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.18); text-shadow: none !important; }
+.mk-f-estados { background-image: linear-gradient(90deg, rgba(255,255,255,.93) 40%, rgba(255,255,255,.35)), url(img/marketing/estados.jpg); }
