@@ -114,7 +114,7 @@ def pagina(ruta, titulo, desc, cuerpo, schema="", indexar=True):
 <a class="btn" href="{RESERVAR}">Reservar cita</a></nav></header>
 <main id="main">{cuerpo}</main>
 <footer class="band"><div class="in"><div class="cols">
-<div><div class="logo"><img src="/marca/logo-blanco.png" width="110" height="60" alt="Selfie Beauty" loading="lazy"></div><p class="small">Centro de estética y peluquería en Nervión, Sevilla, desde 2001.</p></div>
+<div><div class="logo"><img src="/marca/logo-blanco.png" width="110" height="60" alt="Selfie Beauty" loading="lazy"></div><p class="small">Centro de estética y peluquería en Nervión, Sevilla, desde 2003.</p></div>
 <div><p class="fh">Tratamientos</p><ul>{fcats}</ul></div>
 <div><p class="fh">Centro</p><ul><li><a href="/tecnologia/">Tecnología</a></li><li><a href="/nutricion/">Nutrición</a></li><li><a href="/tarifas/">Tarifas 2026</a></li><li><a href="/tarjeta-regalo/">Tarjeta regalo</a></li><li><a href="/centro/">Cómo llegar</a></li><li><a href="{MIS_CITAS}">Mis citas</a></li></ul></div>
 <div><p class="fh">Contacto</p><ul><li><a href="tel:{TEL}">{TEL_HUMANO}</a></li><li><a href="{wa('Hola, quería información')}">WhatsApp {TEL_HUMANO}</a></li><li><a href="mailto:correo@selfie-beauty.com">correo@selfie-beauty.com</a></li><li>C/ Luis Montoto 24, 41018 Sevilla</li><li>L–V 10:00–20:30 · S 9:00–14:30</li></ul></div>
@@ -133,8 +133,8 @@ def migas(*partes):
 
 
 SCHEMA_SALON = f"""<script type="application/ld+json">{json.dumps({
-    "@context": "https://schema.org", "@type": "BeautySalon", "@id": DOMINIO + "/#salon", "name": "Selfie Beauty Sevilla", "description": "Centro de estética y peluquería en Nervión, Sevilla, desde 2001: depilación láser, estética facial y corporal, peluquería, cejas y pestañas, uñas y nutrición.", "hasMap": MAPS, "areaServed": "Sevilla", "url": DOMINIO + "/",
-    "logo": DOMINIO + "/marca/logo-negro.png", "image": DOMINIO + "/og.png", "telephone": TEL, "email": "correo@selfie-beauty.com", "foundingDate": "2001",
+    "@context": "https://schema.org", "@type": "BeautySalon", "@id": DOMINIO + "/#salon", "name": "Selfie Beauty Sevilla", "description": "Centro de estética y peluquería en Nervión, Sevilla, desde 2003: depilación láser, estética facial y corporal, peluquería, cejas y pestañas, uñas y nutrición.", "hasMap": MAPS, "areaServed": "Sevilla", "url": DOMINIO + "/",
+    "logo": DOMINIO + "/marca/logo-negro.png", "image": DOMINIO + "/og.png", "telephone": TEL, "email": "correo@selfie-beauty.com", "foundingDate": "2003",
     "address": {"@type": "PostalAddress", "streetAddress": "Calle Luis Montoto 24", "postalCode": "41018", "addressLocality": "Sevilla", "addressCountry": "ES"},
     "geo": {"@type": "GeoCoordinates", "latitude": 37.3877374, "longitude": -5.9818724},
     "openingHoursSpecification": [
@@ -208,11 +208,12 @@ def inicio():
     revs = "".join(
         f'<figure class="rev"><div class="stars" aria-label="5 estrellas">★★★★★</div><blockquote>{e(t)}</blockquote><figcaption class="muted small">{e(n)} · Google</figcaption></figure>' for n, t in R)
     cuerpo = f"""<section class="hero band"><div class="in grid2"><div><img class="hero-logo" src="/marca/logo-blanco.png" width="150" height="82" alt="Selfie Beauty">
-<p class="kick">Centro de estética y peluquería · Nervión, Sevilla · desde 2001</p>
+<p class="kick">Centro de estética y peluquería · Nervión, Sevilla · desde 2003</p>
+<div class="redes-hero"><a href="{FB}" target="_blank" rel="noopener" aria-label="Facebook"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M13.5 22v-8.2h2.8l.5-3.3h-3.3V8.4c0-.9.4-1.7 1.8-1.7h1.6V3.8c-.3 0-1.3-.2-2.4-.2-2.5 0-4.1 1.5-4.1 4.2v2.7H7.6v3.3h2.8V22z"/></svg></a><a href="{IG}" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.3" cy="6.7" r="1" fill="currentColor" stroke="none"/></svg></a></div>
 <h1>Tu centro de belleza de confianza en <span class="g">Nervión</span></h1>
 <p>Depilación láser, estética facial y corporal, peluquería, mirada y uñas, en un mismo sitio y con más de 20 años de experiencia.</p>
 <div class="row"><a class="btn" href="{RESERVAR}">Reservar cita</a><a class="btn wa" href="{wa('Hola, quería información')}">Escríbenos por WhatsApp</a></div>
-<div class="facts"><div><b>2001</b><span>abrimos en Nervión</span></div><div><b>+700</b><span>reseñas en Google</span></div><div><b>7</b><span>áreas de tratamiento</span></div></div></div>
+<div class="facts"><div><b>2003</b><span>abrimos en Nervión</span></div><div><b>+700</b><span>reseñas en Google</span></div><div><b>7</b><span>áreas de tratamiento</span></div></div></div>
 <div class="hero-foto"><img src="/marca/cara-portada.webp" width="1600" height="1067" alt="Mujer joven tocándose suavemente la mejilla, con la piel luminosa" fetchpriority="high" decoding="async"></div></div></section>
 {novedades()}
 <section class="band"><div class="in"><h2>Qué hacemos</h2><p class="muted">Elige un área para ver tratamientos, precios y preguntas frecuentes.</p><div class="grid">{tarjetas()}</div><p class="mt"><a href="/tarifas/">Ver todas las tarifas 2026 →</a></p></div></section>
@@ -228,7 +229,7 @@ def inicio():
 <section class="band blush2"><div class="in"><h2>Lo que dicen nuestras clientas</h2><p class="muted">Reseñas publicadas en Google.</p><div class="revs" id="revs" tabindex="0" aria-label="Reseñas">{revs}</div>
 <div class="row"><button class="chip" id="rprev" aria-label="Reseña anterior">←</button><button class="chip" id="rnext" aria-label="Reseña siguiente">→</button><a href="{GOOGLE}">Ver todas en Google</a></div></div></section>{visita()}"""
     pagina("/", "Selfie Beauty Sevilla | Estética y peluquería en Nervión",
-           "Centro de estética y peluquería en Nervión, Sevilla, desde 2001. Láser, facial, corporal, peluquería, cejas, pestañas y uñas. Reserva online o por WhatsApp.", cuerpo, SCHEMA_SALON)
+           "Centro de estética y peluquería en Nervión, Sevilla, desde 2003. Láser, facial, corporal, peluquería, cejas, pestañas y uñas. Reserva online o por WhatsApp.", cuerpo, SCHEMA_SALON)
 
 
 def tratamientos():
@@ -315,7 +316,7 @@ def centro():
 <div class="galeria">{imagen("centro-fachada", "(min-width: 900px) 880px, 100vw", eager=True)}</div>
 <p>Selfie Beauty es un centro de estética y peluquería de barrio, con un equipo de cinco profesionales y clientas que vienen desde hace años. Aquí te puedes hacer las uñas, el color y el láser en la misma tarde.</p>
 <h2>Nuestra historia</h2>
-<ul class="list"><li><b>2001.</b> Abrimos en Nervión, en otro local, con estética básica.</li><li><b>2003.</b> Nos mudamos al local actual de la calle Luis Montoto.</li><li><b>2008.</b> Reformamos el centro por completo para añadir la peluquería.</li><li><b>2019.</b> Dejamos la franquicia con la que trabajábamos y pasamos a la estética avanzada, para ofrecer lo que nos pedían las clientas.</li><li><b>2020.</b> Nace nuestra propia identidad: Selfie Beauty.</li></ul>
+<ul class="list"><li><b>2003.</b> Abrimos en Nervión, en la calle Luis Montoto, con estética básica.</li><li><b>2008.</b> Reformamos el centro por completo para añadir la peluquería.</li><li><b>2019.</b> Dejamos la franquicia con la que trabajábamos y pasamos a la estética avanzada, para ofrecer lo que nos pedían las clientas.</li><li><b>2020.</b> Nace nuestra propia identidad: Selfie Beauty.</li></ul>
 <div class="galeria dos">{imagen("centro-sala", "(min-width: 900px) 430px, 50vw")}{imagen("centro-salon", "(min-width: 900px) 430px, 50vw")}</div>
 <h2>Cómo trabajamos</h2>
 <p>Investigación, tecnología y calidad en el servicio. Empezamos con una valoración personalizada y te aconsejamos el tratamiento que mejor te va, con una idea de la belleza natural y armoniosa. El equipo se forma de forma continua y trabaja con aparatología moderna y los más altos estándares de seguridad.</p></div></section>{visita()}"""
@@ -350,7 +351,7 @@ def legales():
 
 def conocimiento():
     """Texto público que usa el chat de la web para contestar (precios, horarios, tratamientos). Sin datos privados."""
-    L = ["CENTRO: Selfie Beauty (Espacios Nervión S.L.), centro de estética y peluquería en Nervión, Sevilla, desde 2001.",
+    L = ["CENTRO: Selfie Beauty (Espacios Nervión S.L.), centro de estética y peluquería en Nervión, Sevilla, desde 2003.",
          "DIRECCIÓN: C/ Luis Montoto 24, 41018 Sevilla.",
          "HORARIO: lunes a viernes 10:00-20:30; sábados 9:00-14:30; domingo cerrado.",
          f"CONTACTO: teléfono {TEL_HUMANO}; WhatsApp {TEL_HUMANO}; correo correo@selfie-beauty.com.",
