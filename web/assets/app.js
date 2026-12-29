@@ -39,19 +39,54 @@
 
   const montos = $("gamt");
   if (montos) {
-    const para = $("gto");
+    const API_G = /(^|\.)selfie-beauty\.com$/.test(location.hostname) ? "https://app.selfie-beauty.com" : "";
+    const para = $("gto"), lista = $("glist"), vale = $("gvale"), msg = $("gmsg");
+    const elegidos = () => [...lista.querySelectorAll("input:checked")];
     const pintar = () => {
       const a = montos.querySelector('[aria-pressed="true"]').dataset.g;
       const a2 = para.value.trim();
+      const ch = elegidos();
       $("gval").textContent = a + " €";
       $("gname").textContent = a2 ? "Para " + a2 : "Tarjeta regalo";
-      $("gbtn").href = "https://wa.me/34954424813?text=" + encodeURIComponent("Hola, quiero una tarjeta regalo de " + a + " €" + (a2 ? " para " + a2 : ""));
+      vale.hidden = !ch.length;
+      vale.className = "gvale n" + Math.min(ch.length, 5);
+      vale.replaceChildren(...ch.map((x) => { const li = document.createElement("li"); li.textContent = x.dataset.n; return li; }));
+      $("gsum").textContent = ch.length ? "Vale por: " + ch.length + " servicio" + (ch.length > 1 ? "s" : "") : "Vale por: elige uno o varios servicios (opcional)";
+      $("gbtn").href = "https://wa.me/34954424813?text=" + encodeURIComponent("Hola, quiero una tarjeta regalo de " + a + " €" + (a2 ? " para " + a2 : "") + (ch.length ? " con: " + ch.map((x) => x.dataset.n).join(", ") : ""));
     };
     montos.onclick = (e) => {
       const b = e.target.closest("[data-g]"); if (!b) return;
       montos.querySelectorAll("[data-g]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); pintar();
     };
     para.oninput = pintar;
+    let max = 12;
+    lista.onchange = (e) => { if (elegidos().length > max) { e.target.checked = false; msg.textContent = "Puedes elegir hasta " + max + " servicios."; } pintar(); };
+    fetch(API_G + "/api/v1/publico/tarjeta-regalo/config").then((r) => (r.ok ? r.json() : Promise.reject())).then((c) => {
+      max = c.max_servicios || 12;
+      lista.replaceChildren();
+      let cat = null;
+      c.servicios.forEach((sv) => {
+        if (sv.categoria !== cat) { cat = sv.categoria; const h = document.createElement("h4"); h.textContent = cat || "Otros"; lista.append(h); }
+        const l = document.createElement("label"), i = document.createElement("input");
+        i.type = "checkbox"; i.value = sv.id; i.dataset.n = sv.nombre;
+        l.append(i, document.createTextNode(sv.nombre)); lista.append(l);
+      });
+    }).catch(() => { lista.textContent = "No se pudo cargar la lista. Puedes pedirla por WhatsApp."; });
+    $("gform").onsubmit = (e) => {
+      e.preventDefault();
+      const f = e.target;
+      if (!f.para.value.trim() || !f.de.value.trim() || !f.comprador.value.trim() || f.movil.value.replace(/\D/g, "").length < 9) { msg.textContent = "Rellena para quién es, de parte de quién, tu nombre y tu móvil."; return; }
+      const btn = $("gpay"); btn.disabled = true; msg.textContent = "Enviando…";
+      fetch(API_G + "/api/v1/publico/tarjeta-regalo/pedido", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+        importe: +montos.querySelector('[aria-pressed="true"]').dataset.g, servicios_ids: elegidos().map((x) => +x.value),
+        para: f.para.value, de: f.de.value, comprador: f.comprador.value, movil: f.movil.value, email: f.email.value, campo_trampa: f.campo_trampa.value }) })
+        .then((r) => r.json().then((j) => ({ ok: r.ok, j })))
+        .then(({ ok, j }) => {
+          if (!ok) throw new Error(typeof j.detail === "string" ? j.detail : "Revisa los datos");
+          if (j.pago_enlace) location.href = j.pago_enlace; else { msg.textContent = j.aviso || "Pedido recibido."; btn.disabled = false; }
+        }).catch((err) => { msg.textContent = err.message || "No se pudo enviar. Escríbenos por WhatsApp."; btn.disabled = false; });
+    };
+    pintar();
   }
 
   // Promoción vigente (campañas de OlivIA aprobadas con «mostrar en la web»): una franja encima de la página

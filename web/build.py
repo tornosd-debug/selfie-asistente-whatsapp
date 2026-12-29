@@ -302,11 +302,19 @@ def tarifas():
 def regalo():
     cuerpo = f"""<section class="band"><div class="in split"><div>{migas(("/", "Inicio"), ("", "Tarjeta regalo"))}<h1>Regala un rato para ella</h1>
 <p>Elige un importe o un tratamiento concreto. La recoges en el centro o te la mandamos por WhatsApp lista para regalar.</p>
-<div class="row" id="gamt" role="group" aria-label="Importe">{''.join(f'<button class="chip" data-g="{v}" aria-pressed="{str(v == 50).lower()}">{v} €</button>' for v in (25, 50, 75, 100))}</div>
-<div class="buscar"><label for="gto">Para quién es (opcional)</label><input id="gto" placeholder="Nombre de quien la recibe"></div>
-<div class="row"><a class="btn wa" id="gbtn" href="{wa('Hola, quiero una tarjeta regalo de 50 €')}">Pedirla por WhatsApp</a></div><p class="note">El pago se hace en el centro.</p>
+<form id="gform" class="gform" novalidate>
+<p class="fl">Importe</p><div class="row" id="gamt" role="group" aria-label="Importe">{''.join(f'<button type="button" class="chip" data-g="{v}" aria-pressed="{str(v == 50).lower()}">{v} €</button>' for v in (25, 50, 75, 100, 150, 200))}</div>
+<details class="gsel" id="gsel"><summary id="gsum">Vale por: elige uno o varios servicios (opcional)</summary><div id="glist" class="glist">Cargando servicios…</div></details>
+<div class="buscar"><label for="gto">Para quién es</label><input id="gto" name="para" autocomplete="off" required maxlength="120" placeholder="Nombre y apellidos de quien la recibe"></div>
+<div class="buscar"><label for="gde">De parte de</label><input id="gde" name="de" autocomplete="off" required maxlength="120" placeholder="Por ejemplo: tu hermana Inmaculada"></div>
+<div class="buscar"><label for="gnom">Tu nombre</label><input id="gnom" name="comprador" autocomplete="name" required maxlength="120"></div>
+<div class="buscar"><label for="gmov">Tu móvil</label><input id="gmov" name="movil" type="tel" autocomplete="tel" required maxlength="20" placeholder="6XX XX XX XX"></div>
+<div class="buscar"><label for="gmail">Tu correo (opcional)</label><input id="gmail" name="email" type="email" autocomplete="email" maxlength="200"></div>
+<input type="text" name="campo_trampa" id="gtrampa" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
+<div class="row"><button class="btn" id="gpay" type="submit">Pagar y regalar</button><a class="btn wa ghost" id="gbtn" href="{wa('Hola, quiero una tarjeta regalo de 50 €')}">Pedirla por WhatsApp</a></div>
+<p class="note" id="gmsg" role="status">Tras el pago recibirás un vídeo personalizado con voz para regalar. La tarjeta caduca a los 3 meses. Se canjea con su código al reservar o en el centro.</p></form>
 <h2 class="mt">Cómo funciona</h2><ol class="list"><li>Elige el importe, o dinos el tratamiento que quieres regalar.</li><li>Nos escribes por WhatsApp o pasas por el centro, en la calle Luis Montoto 24.</li><li>La recoges o te la mandamos lista para regalar. Se canjea en cualquier tratamiento de peluquería o estética.</li></ol></div>
-<div><div class="gift"><img src="/marca/tarjeta-regalo.webp" width="1004" height="650" alt="Tarjeta regalo Selfie Beauty"><div class="gift-datos"><div class="small" id="gname">Tarjeta regalo</div><b id="gval">50 €</b></div></div>{imagen("centro-sala", "(min-width: 900px) 560px, 100vw")}</div></div></section>"""
+<div><div class="gift"><img src="/marca/tarjeta-regalo.webp" width="1004" height="650" alt="Tarjeta regalo Selfie Beauty"><div class="gift-datos"><div class="small" id="gname">Tarjeta regalo</div><b id="gval">50 €</b></div></div><ul class="gvale" id="gvale" hidden></ul>{imagen("centro-sala", "(min-width: 900px) 560px, 100vw")}</div></div></section>"""
     pagina("/tarjeta-regalo/", "Tarjeta regalo de estética y peluquería | Selfie Beauty", "Regala una tarjeta regalo de Selfie Beauty, centro de estética y peluquería en Nervión (Sevilla). Pídela por WhatsApp o en el centro.", cuerpo)
 
 
@@ -359,7 +367,7 @@ def conocimiento():
          "HORARIO: lunes a viernes 10:00-20:30; sábados 9:00-14:30; domingo cerrado.",
          f"CONTACTO: teléfono {TEL_HUMANO}; WhatsApp {TEL_HUMANO}; correo correo@selfie-beauty.com.",
          "RESERVAS: online en la página /reservar/ de la web, por WhatsApp o por teléfono.",
-         "TARJETA REGALO: importes de 25, 50, 75 o 100 €, o un tratamiento concreto; se pide por WhatsApp o en el centro; el pago se hace en el centro.",
+         "TARJETA REGALO: importes de 25, 50, 75, 100, 150 o 200 €, con los servicios que se quieran regalar; se pide en la web (con pago online y vídeo personalizado), por WhatsApp o en el centro.",
          "", "TRATAMIENTOS:"]
     for c in D["C"]:
         L.append(f"- {c['name']}: {c['short']} " + " ".join(c.get("body", [])))

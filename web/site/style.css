@@ -275,3 +275,11 @@ details.testi figcaption{margin-top:8px}
 .promo a{margin:0 .15em 0 .4em}.promo a[href^="tel"]{margin-right:0}
 
 .redes-pie{display:flex;justify-content:center;gap:30px;margin:28px 0 8px}.redes-pie a{display:inline-flex;align-items:center;justify-content:center;width:120px;height:120px;border-radius:50%;color:#fff;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);transition:background .2s}.redes-pie a:hover{background:rgba(255,255,255,.22)}@media(max-width:480px){.redes-pie a{width:96px;height:96px}.redes-pie svg{width:54px;height:54px}}
+
+.gform{margin:14px 0 4px}.gform .fl{margin:0 0 6px;font-weight:600}
+.gsel{margin:16px 0;border:1.5px solid var(--line);border-radius:14px;background:var(--card);max-width:520px}
+.gsel summary{cursor:pointer;padding:12px 16px;font-weight:600}
+.glist{max-height:300px;overflow:auto;padding:4px 16px 12px}.glist h4{margin:12px 0 4px;font-size:14px;opacity:.7}
+.glist label{display:flex;gap:10px;align-items:center;padding:6px 0;cursor:pointer}.glist input{width:20px;height:20px;flex:none}
+.gvale{list-style:none;margin:12px 0 0;padding:0;text-align:center;font-weight:600}.gvale li{margin:2px 0}
+.gvale.n1{font-size:26px}.gvale.n2{font-size:21px}.gvale.n3{font-size:18px}.gvale.n4{font-size:15px}.gvale.n5{font-size:13px;columns:2}
