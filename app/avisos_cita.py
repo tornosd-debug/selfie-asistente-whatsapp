@@ -68,8 +68,8 @@ TEXTOS = {"falta": TEXTO_FALTA, "tardia": TEXTO_TARDIA}  # llevan {enlace}: la p
 
 
 def enlace_politica() -> str:
-    base = os.environ.get("URL_PUBLICA", "").strip().rstrip("/") or "https://selfie-asistente-whatsapp-production.up.railway.app"
-    return base + "/condiciones-pago"
+    from .url_publica import url_publica
+    return url_publica() + "/condiciones-pago"
 
 PLANTILLAS = {"falta": ("AVISO_FALTA_PLANTILLA", "aviso_falta_cita"),
               "tardia": ("AVISO_ANULACION_PLANTILLA", "aviso_anulacion_tardia")}

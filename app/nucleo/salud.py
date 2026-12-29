@@ -15,6 +15,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from ..url_publica import url_publica
+
 from ..sms import enviar_sms, sms_configurado
 from .api import Quien, _consulta_citas, nucleo_actual, quien, sesion, solo_admin
 from .comunicacion import registrar_mensaje
@@ -237,7 +239,7 @@ def pedir_firma(clienta_id: int, datos: PedirFirma, request: Request, q: Quien =
                          metodo=datos.metodo, creada_por=q.nombre, caduca=ahora() + timedelta(days=DIAS_ENLACE))
     s.add(sol)
     s.flush()
-    base = os.environ.get("URL_PUBLICA", "").rstrip("/") or str(request.base_url).rstrip("/")
+    base = os.environ.get("URL_PUBLICA", "").strip().rstrip("/") or url_publica()
     url = f"{base}/firmar/{sol.token}"
     enviado = False
     if datos.enviar_whatsapp:
