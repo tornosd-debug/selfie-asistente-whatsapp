@@ -93,8 +93,8 @@ class WhatsAppClient:
         return resp.json()
 
     def enviar_texto(self, telefono: str, texto: str, responde_a: str | None = None) -> dict:
-        cuerpo = {
         comprobar_envio()
+        cuerpo = {
             "messaging_product": "whatsapp", "to": telefono, "type": "text",
             "text": {"body": texto[:4096], "preview_url": False},
         }
