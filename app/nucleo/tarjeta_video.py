@@ -395,8 +395,8 @@ def generar(para: str, de: str, servicios: list[str], codigo: str = "", fecha: s
         mus = 3 if wav is not None else 2
         vol_musica = 0.30 if wav is not None else 0.8
         fade = f"afade=t=in:d=1.5,afade=t=out:st={total - 2.5:.2f}:d=2.5"
-        audio = (f"[2:a]apad,atrim=0:{total:.2f}[v];[{mus}:a]volume={vol_musica},atrim=0:{total:.2f},{fade}[m];"
-                 "[v][m]amix=inputs=2:duration=longest:normalize=0[a]") if wav is not None else \
+        audio = (f"[2:a]apad,atrim=0:{total:.2f}[vz];[{mus}:a]volume={vol_musica},atrim=0:{total:.2f},{fade}[m];"
+                 "[vz][m]amix=inputs=2:duration=longest:normalize=0[a]") if wav is not None else \
                 (f"[{mus}:a]volume={vol_musica},atrim=0:{total:.2f},{fade}[a]")
         video = ("[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,gblur=sigma=30[bg];"
                  "[0:v]scale=900:-2[fg];[bg][fg]overlay=90:H-h[b];"
