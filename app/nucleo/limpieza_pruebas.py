@@ -2,13 +2,14 @@
 
 Solo la propietaria. Primero se LISTA (solo lectura); borrar pide confirmar y antes hace una copia cifrada en Dropbox:
 si la copia falla, no se borra nada. No se borran fichas con ventas, bonos, firmas de consentimiento, tickets ni uniones.
-- Fichas de prueba: sin koibox_id (no vienen de Koibox), no anónimas ni unidas.
+- Fichas de prueba: sin koibox_id, creadas desde el 18-dic-2026 (las del 17-dic son de la importación: reales), no anónimas ni unidas.
 - Citas de prueba: origen «olivia» y sin koibox_id, que no sean bloqueos de franja.
 """
 
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
@@ -46,9 +47,14 @@ def _motivo_bloqueo(s: Session, c: Clienta) -> str:
     return ""
 
 
+# Las fichas sin koibox_id creadas el 17-dic son de la importación del JSON (clientas reales): nunca son pruebas
+DESDE_OLIVIA = datetime(2026, 12, 18, tzinfo=timezone.utc)
+
+
 def _fichas(s: Session) -> list[Clienta]:
     return list(s.scalars(select(Clienta).where(
-        Clienta.koibox_id.is_(None), Clienta.es_anonima.is_(False), Clienta.unida_a_id.is_(None)).order_by(Clienta.id)))
+        Clienta.koibox_id.is_(None), Clienta.es_anonima.is_(False), Clienta.unida_a_id.is_(None),
+        Clienta.creado >= DESDE_OLIVIA).order_by(Clienta.id)))
 
 
 def _resumen(s: Session) -> dict:
