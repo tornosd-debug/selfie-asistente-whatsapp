@@ -46,7 +46,7 @@
     var t = campo.value.trim(); if (!t || ocupado) return;
     campo.value = ""; msgs.push({ rol: "usuaria", texto: t.slice(0, MAXC) }); pintar("usuaria", t);
     ocupado = true; var espera = pintar("olivia", "Escribiendo…", "oc-espera");
-    fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mensajes: msgs.slice(-8) }) })
+    fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mensajes: msgs.slice(-8), idioma: window.IDIOMA || "es" }) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (x) {
         var txt = x.ok && x.j.respuesta ? x.j.respuesta : (x.j.detail || "Ahora mismo no puedo contestar. Llámanos al 954 42 48 13.");

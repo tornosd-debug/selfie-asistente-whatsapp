@@ -16,7 +16,8 @@ from urllib.parse import quote
 AQUI = Path(__file__).parent
 SALIDA = AQUI / "site"
 DOMINIO = "https://selfie-beauty.com"
-RESERVAR = "https://selfie-asistente-whatsapp-production.up.railway.app/reservar/"   # cambiar al dominio propio cuando exista
+APP = "https://selfie-asistente-whatsapp-production.up.railway.app"   # la app (reservas, traducciones, chat); cambiar al dominio propio cuando exista
+RESERVAR = APP + "/reservar/"
 MIS_CITAS = RESERVAR + "mis-citas.html"
 TEL, TEL_HUMANO, WA = "+34954424813", "954 424 813", "https://wa.me/34954424813"
 MAPS = "https://maps.app.goo.gl/vmDatX7rhQ9mUHW79"
@@ -120,7 +121,7 @@ def pagina(ruta, titulo, desc, cuerpo, schema="", indexar=True):
 </div><p class="small legal-line">© 2026 Espacios Nervión S.L. · <a href="/aviso-legal/">Aviso legal</a> · <a href="/privacidad/">Privacidad</a> · <a href="/cookies/">Cookies</a> · <a href="{IG}">Instagram</a> · <a href="{FB}">Facebook</a></p></div></footer>
 <a class="btn wa wafab" href="{wa('Hola, quería información')}" aria-label="Escríbenos por WhatsApp"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.6-1.3a.4.4 0 0 0 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.7a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3Z"/></svg>WhatsApp</a>
 <div id="cond-globo" class="cond-globo" role="note" hidden>*Solo para quien se da de alta por la web al reservar su primera cita y no tenía ficha con ese móvil. Se aplica una sola vez, automáticamente, a los servicios de esa primera visita. No válido para bonos. No acumulable con otras ofertas.</div>
-<script src="/app.js" defer></script><script src="/temporada.js" defer></script><script src="/mascota.js" defer></script><script src="/chat.js" defer></script></body></html>"""
+<script src="/i18n.js" data-ambito="web" data-api="{APP}" defer></script><script src="/app.js" defer></script><script src="/temporada.js" defer></script><script src="/mascota.js" defer></script><script src="/chat.js" defer></script></body></html>"""
     ruta_fich = SALIDA / ruta.lstrip("/") / "index.html" if ruta != "/404.html" else SALIDA / "404.html"
     ruta_fich.parent.mkdir(parents=True, exist_ok=True)
     ruta_fich.write_text(html, encoding="utf-8")
@@ -377,7 +378,7 @@ def conocimiento():
 
 def tecnicos():
     conocimiento()
-    for f in ("style.css", "app.js", "og.png", "temporada.js", "mascota.js", "chat.js"):
+    for f in ("style.css", "app.js", "i18n.js", "og.png", "temporada.js", "mascota.js", "chat.js"):
         shutil.copy(AQUI / "assets" / f, SALIDA / f)
     shutil.copytree(AQUI / "assets" / "marca", SALIDA / "marca")
     shutil.copytree(AQUI / "assets" / "mascota", SALIDA / "mascota")

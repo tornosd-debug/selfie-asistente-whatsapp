@@ -69,6 +69,7 @@ class Mensaje(BaseModel):
 
 class Entrada(BaseModel):
     mensajes: list[Mensaje] = Field(min_length=1, max_length=MAX_MENSAJES)
+    idioma: str = Field("es", pattern="^(es|en|fr)$")   # idioma elegido en la web
 
 
 def _ip(request: Request) -> str:
@@ -119,7 +120,7 @@ def _claude() -> anthropic.Anthropic:
     return _cliente
 
 
-def responder(mensajes: list[Mensaje]) -> str:
+def responder(mensajes: list[Mensaje], idioma: str = "es") -> str:
     ahora = datetime.now(ZoneInfo("Europe/Madrid"))
     sistema = [{"type": "text", "text": PROMPT + "\n\nDatos del centro:\n" + _datos(),
                 "cache_control": {"type": "ephemeral"}}]
@@ -127,7 +128,8 @@ def responder(mensajes: list[Mensaje]) -> str:
     for i, m in enumerate(mensajes):
         texto = m.texto.strip()
         if i == len(mensajes) - 1:  # la hora va en el último mensaje para no romper la caché
-            texto = f"[Ahora: {ahora:%A %d/%m/%Y %H:%M}]\n{texto}"
+            nota = {"en": "\n[La visitante usa la web en inglés: contesta en inglés.]", "fr": "\n[La visitante usa la web en francés: contesta en francés.]"}.get(idioma, "")
+            texto = f"[Ahora: {ahora:%A %d/%m/%Y %H:%M}]\n{texto}{nota}"
         historial.append({"role": "user" if m.rol == "usuaria" else "assistant", "content": texto})
     while historial and historial[0]["role"] != "user":
         historial.pop(0)
@@ -145,7 +147,7 @@ def chatear(entrada: Entrada, request: Request) -> dict:
         return {"respuesta": AVISO_TOPE, "tope": True}
     _limitar(_ip(request))
     try:
-        texto = responder(entrada.mensajes)
+        texto = responder(entrada.mensajes, entrada.idioma)
     except anthropic.APIError as e:
         log.warning("Chat web: error de Claude: %s", type(e).__name__)
         return {"respuesta": f"Ahora mismo no puedo contestar. Llámanos al {TEL_TEXTO} o escríbenos por WhatsApp.", "tope": False}

@@ -11,10 +11,10 @@ function el(tag, attrs = {}, ...hijos) {
   for (const h of hijos.flat()) if (h != null) n.append(h.nodeType ? h : document.createTextNode(h));
   return n;
 }
-const euros = (v) => new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" }).format(v);
+const euros = (v) => new Intl.NumberFormat(window.LOCALE || "es-ES", { style: "currency", currency: "EUR" }).format(v);
 const duracion = (m) => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? " " + (m % 60) + " min" : ""}` : `${m} min`);
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const fechaLarga = (s) => new Date(s + "T12:00:00").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
+const fechaLarga = (s) => new Date(s + "T12:00:00").toLocaleDateString(window.LOCALE || "es-ES", { weekday: "long", day: "numeric", month: "long" });
 
 async function llamar(base, ruta, opciones) {
   const r = await fetch(base + ruta, opciones);
@@ -66,4 +66,4 @@ function botonCodigoWhatsApp(alAbrir) {
   return a;
 }
 const AYUDA_CODIGO = "Se abre WhatsApp con «Quiero entrar» escrito: envíalo y te contestamos al momento con un código de 6 cifras. Escríbelo aquí. Vale 10 minutos.";
-const textoEnviado = (canal) => `Te lo hemos enviado por ${canal === "whatsapp" ? "WhatsApp" : "SMS"}. Vale 10 minutos.`;
+const textoEnviado = (canal) => T("Te lo hemos enviado por #. Vale # minutos.", canal === "whatsapp" ? "WhatsApp" : "SMS", 10);

@@ -5,7 +5,7 @@
 const mk = { pestana: "inicio", resumen: null, ajustes: null, tarjeta: null };
 const MK_PESTANAS = [
   ["inicio", "Resumen"], ["campanas", "Campañas"], ["estados", "Estados WhatsApp"], ["embudo", "Embudo", true], ["resenas", "Reseñas Google"], ["cumple", "Cumpleaños"],
-  ["tarjetas", "Tarjeta regalo"], ["instagram", "Instagram"], ["web", "Página web"], ["app", "App clientes"], ["fondos", "Fondos", true],
+  ["tarjetas", "Tarjeta regalo"], ["instagram", "Instagram"], ["web", "Página web"], ["reservas", "Reservas"], ["app", "App clientes"], ["fondos", "Fondos", true],
 ];
 
 (function montarMarketing() {
@@ -36,7 +36,7 @@ function pestanaMk(id) {
   const caja = $("#mk-cuerpo");
   caja.innerHTML = `<p class="nota">Cargando…</p>`;
   ({ inicio: mkInicio, campanas: mkCampanas, estados: mkEstados, embudo: mkEmbudo, resenas: mkResenas, cumple: mkCumple, tarjetas: mkTarjetas,
-    instagram: mkInstagram, web: mkWeb, app: mkApp, fondos: mkFondos }[id] || mkInicio)(caja);
+    instagram: mkInstagram, web: mkWeb, reservas: mkReservas, app: mkApp, fondos: mkFondos }[id] || mkInicio)(caja);
 }
 
 function rellenarTexto(plantilla, datos) {
@@ -59,11 +59,12 @@ async function mkInicio(caja) {
     ["cumple", "Cumpleaños", "listo", "Felicitación por WhatsApp con el botón verde."],
     ["tarjetas", "Tarjeta regalo", "listo", r.tarjetas_vivas ? `${r.tarjetas_vivas} activas · ${euros(r.saldo_tarjetas)} por gastar.` : "Código, saldo y canjes. Venta online: falta el TPV."],
     ["instagram", "Instagram", ig ? "listo" : "cuenta", ig ? `${ig} conversaciones en el Chat.` : "Falta conectar la cuenta de Instagram a Meta."],
-    ["web", "Página web", "listo", "Web nueva publicada. Falta apuntar el dominio selfie-beauty.com."],
+    ["web", "Página web", "listo", "Web nueva publicada. Falta apuntar el dominio selfie-beauty.com. Idiomas: español, inglés y francés."],
+    ["reservas", "Reservas", "listo", "Textos de la reserva online y de Mis citas en español, inglés y francés."],
     ["fondos", "Fondos de temporada", "listo", "Calendario de adornos y fondos por fechas: Navidad, Feria, verano…", true],
     ["app", "App clientes", "listo", "Instalable en el móvil, con puntos y amigas."],
   ].filter((t) => !t[4] || esAdminMk());
-  const ICONO = { campanas: "📅", estados: "📱", embudo: "🔻", resenas: "⭐", cumple: "🎂", tarjetas: "🎁", instagram: "📸", web: "🌐", fondos: "🎄", app: "📲" };
+  const ICONO = { campanas: "📅", estados: "📱", embudo: "🔻", resenas: "⭐", cumple: "🎂", tarjetas: "🎁", instagram: "📸", web: "🌐", reservas: "🗓️", fondos: "🎄", app: "📲" };
   const ETQ = { listo: "Listo", falta: "Falta un dato", cuenta: "Necesita tu cuenta", pendiente: "Más adelante" };
   caja.innerHTML = `<div class="mk-tarjetas">${tarjetas.map(([id, titulo, est, texto]) => `
     <button class="mk-tarjeta mk-fondo mk-f-${id}" data-ir="${id}"><span class="cfg-icono" aria-hidden="true">${ICONO[id] || "✨"}</span><span class="mk-estado mk-${est}">${ETQ[est]}</span>
@@ -376,7 +377,85 @@ function mkWeb(caja) {
     <p>La web nueva ya está en línea. Cuando el dominio selfie-beauty.com apunte aquí, sustituirá a la actual.</p>
     <p><a href="${nueva}" target="_blank" rel="noopener">Web nueva</a> · <a href="https://selfie-beauty.com" target="_blank" rel="noopener">Web actual</a></p>
     <p class="nota">Cuando el dominio esté cambiado, el chat de la web entrará también en el Chat de OlivIA.</p>
-  </div>`;
+  </div>
+  <div id="mk-idiomas"></div>`;
+  mkIdiomas($("#mk-idiomas", caja), "web");
+}
+
+function mkReservas(caja) {
+  const enlace = location.origin + "/reservar/";
+  caja.innerHTML = `<div class="tarjeta mk-info">
+    <p>La reserva online y «Mis citas» (<a href="${enlace}" target="_blank" rel="noopener">${esc(enlace)}</a>) se pueden ver en español, inglés y francés: la clienta elige el idioma arriba a la derecha, o se enlaza directo con <code>?lang=en</code> / <code>?lang=fr</code>.</p>
+    <p class="nota">Aquí corriges las traducciones. Los nombres de los servicios y sus descripciones salen de la agenda y también se traducen.</p>
+  </div>
+  <div id="mk-idiomas"></div>`;
+  mkIdiomas($("#mk-idiomas", caja), "reservas");
+}
+
+// --- Idiomas: traducciones de la web y de las reservas, corregibles a mano --------------------------------------------------------
+
+const MK_IDI = { web: { q: "", estado: "todas", pagina: 1 }, reservas: { q: "", estado: "todas", pagina: 1 } };
+
+function idiFallo(caja, err) {
+  let p = $(".mk-idi-error", caja);
+  if (!p) { p = document.createElement("p"); p.className = "error mk-idi-error"; p.setAttribute("role", "alert"); caja.prepend(p); }
+  p.textContent = err.message;
+}
+
+async function mkIdiomas(caja, ambito) {
+  if (!esAdminMk()) { caja.innerHTML = `<p class="nota">Las traducciones las corrige administración.</p>`; return; }
+  const f = MK_IDI[ambito];
+  let d;
+  try { d = await api(`/marketing/traducciones?${new URLSearchParams({ ambito, q: f.q, estado: f.estado, pagina: f.pagina, por_pagina: 25 })}`); }
+  catch (err) { return error(caja, err); }
+  const r = d.resumen, paginas = Math.max(1, Math.ceil(d.coincidencias / d.por_pagina));
+  const fila = (it) => `<div class="tarjeta mk-idi-fila" data-clave="${esc(it.clave)}">
+      <div class="mk-idi-es"><b>${esc(it.clave)}</b><small>${esc(it.donde)}</small></div>
+      ${["en", "fr"].map((i) => `<label>${i === "en" ? "English" : "Français"}${it[i]?.editado ? ` <span class="mk-estado mk-listo">a mano</span>` : it[i] ? "" : ` <span class="mk-estado mk-falta">sin traducir</span>`}
+        <textarea rows="2" data-idioma="${i}" placeholder="${it[i] ? "" : "Aún sin traducir"}">${esc(it[i]?.texto || "")}</textarea></label>`).join("")}
+    </div>`;
+  caja.innerHTML = `
+    <h3>Idiomas: inglés y francés</h3>
+    <p class="nota">El visitante elige ES · EN · FR. OlivIA traduce sola lo que falta; si una traducción no es exacta, escríbela aquí y no se volverá a tocar (vaciar la casilla la devuelve a la automática).
+      <b>#</b> es un número que se rellena solo y <b>{a}…{/a}</b> marca un enlace o negrita: conserva ambos tal cual. ${ambito === "web" ? "Avisos legales, privacidad y cookies se quedan en español." : ""}</p>
+    <p class="nota">${r.total} textos · inglés ${r.en}/${r.total} · francés ${r.fr}/${r.total} · ${r.editadas} corregidos a mano.
+      ${d.ia_disponible ? `<button type="button" class="secundario" id="idi-generar">${d.generando ? "Traduciendo…" : "Traducir lo que falta"}</button>` : "(Falta la clave de Claude para traducir solo.)"}</p>
+    <form class="cl-filtros" id="idi-filtros"><label>Buscar <input type="search" name="q" value="${esc(f.q)}" placeholder="Texto en cualquier idioma"></label>
+      <label>Mostrar <select name="estado">${[["todas", "Todos"], ["sin", "Sin traducir"], ["editadas", "Corregidos a mano"]].map(([v, t]) =>
+        `<option value="${v}" ${f.estado === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+      <div class="cl-filtros-botones"><button type="submit">Filtrar</button></div></form>
+    ${d.items.length ? d.items.map(fila).join("") : `<p class="nota">No hay textos con ese filtro.</p>`}
+    <div class="mk-idi-pag"><button type="button" class="secundario" id="idi-ant" ${f.pagina <= 1 ? "disabled" : ""}>‹ Anterior</button>
+      <span>Página ${f.pagina} de ${paginas}</span><button type="button" class="secundario" id="idi-sig" ${f.pagina >= paginas ? "disabled" : ""}>Siguiente ›</button></div>`;
+  $("#idi-filtros", caja).addEventListener("submit", (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    Object.assign(f, { q: fd.get("q").trim(), estado: fd.get("estado"), pagina: 1 });
+    mkIdiomas(caja, ambito);
+  });
+  $("#idi-ant", caja).addEventListener("click", () => { f.pagina--; mkIdiomas(caja, ambito); });
+  $("#idi-sig", caja).addEventListener("click", () => { f.pagina++; mkIdiomas(caja, ambito); });
+  $("#idi-generar", caja)?.addEventListener("click", async (e) => {
+    e.target.disabled = true; e.target.textContent = "Traduciendo…";
+    try { await api("/marketing/traducciones/generar", { method: "POST" }); } catch (err) { e.target.disabled = false; e.target.textContent = "Traducir lo que falta"; return idiFallo(caja, err); }
+    const vuelta = async () => {
+      if (!caja.isConnected) return;
+      const st = await api("/marketing/traducciones/estado").catch(() => null);
+      if (st && st.en_curso) { e.target.textContent = `Traduciendo… ${st.web.hechas + st.reservas.hechas}`; setTimeout(vuelta, 4000); } else mkIdiomas(caja, ambito);
+    };
+    setTimeout(vuelta, 3000);
+  });
+  $$(".mk-idi-fila textarea", caja).forEach((ta) => {
+    const inicial = ta.value;
+    ta.addEventListener("blur", async () => {
+      if (ta.value.trim() === inicial.trim()) return;
+      ta.disabled = true;
+      try {
+        await api("/marketing/traducciones", { method: "PUT", body: JSON.stringify({ ambito, clave: ta.closest(".mk-idi-fila").dataset.clave, idioma: ta.dataset.idioma, texto: ta.value }) });
+        mkIdiomas(caja, ambito);
+      } catch (err) { ta.disabled = false; ta.classList.add("mk-idi-mal"); idiFallo(caja, err); }
+    });
+  });
 }
 
 async function mkApp(caja) {
