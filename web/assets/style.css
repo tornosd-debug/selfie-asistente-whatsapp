@@ -273,3 +273,5 @@ details.testi figcaption{margin-top:8px}
 
 .redes-hero{display:flex;gap:10px;margin:14px 0 4px}.redes-hero a{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;color:#fff;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);transition:background .2s}.redes-hero a:hover{background:rgba(255,255,255,.22)}
 .promo a{margin:0 .15em 0 .4em}.promo a[href^="tel"]{margin-right:0}
+
+.redes-pie{display:flex;justify-content:center;gap:30px;margin:28px 0 8px}.redes-pie a{display:inline-flex;align-items:center;justify-content:center;width:120px;height:120px;border-radius:50%;color:#fff;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);transition:background .2s}.redes-pie a:hover{background:rgba(255,255,255,.22)}@media(max-width:480px){.redes-pie a{width:96px;height:96px}.redes-pie svg{width:54px;height:54px}}
