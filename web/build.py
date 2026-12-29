@@ -309,7 +309,6 @@ def regalo():
 <div class="buscar"><label for="gde">De parte de</label><input id="gde" name="de" autocomplete="off" required maxlength="120" placeholder="Por ejemplo: tu hermana Inmaculada"></div>
 <div class="buscar"><label for="gnom">Tu nombre</label><input id="gnom" name="comprador" autocomplete="name" required maxlength="120"></div>
 <div class="buscar"><label for="gmov">Tu móvil</label><input id="gmov" name="movil" type="tel" autocomplete="tel" required maxlength="20" placeholder="6XX XX XX XX"></div>
-<div class="buscar"><label for="gmail">Tu correo (opcional)</label><input id="gmail" name="email" type="email" autocomplete="email" maxlength="200"></div>
 <input type="text" name="campo_trampa" id="gtrampa" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
 <div class="row"><button class="btn" id="gpay" type="submit">Pagar y regalar</button><a class="btn wa ghost" id="gbtn" href="{wa('Hola, quiero una tarjeta regalo de 50 €')}">Pedirla por WhatsApp</a></div>
 <p class="note" id="gmsg" role="status">Tras el pago recibirás un vídeo personalizado con voz para regalar. La tarjeta caduca a los 3 meses. Se canjea con su código al reservar o en el centro.</p></form>
