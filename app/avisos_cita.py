@@ -73,6 +73,28 @@ def enlace_politica() -> str:
 
 PLANTILLAS = {"falta": ("AVISO_FALTA_PLANTILLA", "aviso_falta_cita"),
               "tardia": ("AVISO_ANULACION_PLANTILLA", "aviso_anulacion_tardia")}
+# Versión con botón URL «Política de cancelaciones» (sin variable): se prueba primero; si Meta aún no la ha aprobado
+# (o falla), se manda la plantilla vieja con el enlace en el texto, que sigue funcionando.
+PLANTILLAS_BOTON = {"falta": ("AVISO_FALTA_PLANTILLA_BOTON", "aviso_falta_cita_boton"),
+                    "tardia": ("AVISO_ANULACION_PLANTILLA_BOTON", "aviso_anulacion_tardia_boton")}
+TEXTO_BOTON = "Puedes consultar nuestra política de cancelaciones en el botón de abajo."
+TEXTO_BOTON_ETIQUETA = "Política de cancelaciones"
+
+
+def texto_plantilla_boton(tipo: str) -> str:
+    """Cuerpo de la plantilla nueva: el mismo texto, pero la política va en el botón y no como enlace."""
+    return TEXTOS[tipo].replace("Puedes consultar nuestra política de cancelaciones aquí: {enlace}", TEXTO_BOTON)
+
+
+def definicion_plantilla_boton(tipo: str) -> dict:
+    """Cuerpo para crear la plantilla en Meta (POST /{waba}/message_templates)."""
+    return {
+        "name": PLANTILLAS_BOTON[tipo][1], "language": "es", "category": "UTILITY",
+        "components": [
+            {"type": "BODY", "text": texto_plantilla_boton(tipo)},
+            {"type": "BUTTONS", "buttons": [
+                {"type": "URL", "text": TEXTO_BOTON_ETIQUETA, "url": enlace_politica()}]},
+        ]}
 
 
 def _inicio(c: Cita) -> datetime | None:
@@ -126,6 +148,19 @@ def _dentro_de_24h(sesion, telefono: str) -> bool:
     return ahora() - ultimo < timedelta(hours=24)
 
 
+def _enviar_plantilla(wa, telefono: str, tipo: str, enlace: str) -> None:
+    """Plantilla con botón si ya está aprobada; si no, la de siempre con el enlace como variable."""
+    if os.environ.get("AVISOS_BOTON", "si").strip().lower() != "no":
+        variable, por_defecto = PLANTILLAS_BOTON[tipo]
+        try:
+            wa.enviar_plantilla(telefono, os.environ.get(variable, "").strip() or por_defecto, [])
+            return
+        except Exception:  # noqa: BLE001 - sin aprobar aún (o fallo): se usa la vieja
+            log.info("Plantilla con botón no disponible para %s; se usa la vieja", tipo)
+    variable, por_defecto = PLANTILLAS[tipo]
+    wa.enviar_plantilla(telefono, os.environ.get(variable, "").strip() or por_defecto, [enlace])
+
+
 def ciclo(n, store, wa) -> int:
     """Manda los avisos que toquen. Devuelve cuántos. Nunca lanza."""
     from .whatsapp import envios_automaticos
@@ -150,8 +185,7 @@ def ciclo(n, store, wa) -> int:
                     if _dentro_de_24h(s, telefono):
                         wa.enviar_texto(telefono, texto)
                     else:
-                        variable, por_defecto = PLANTILLAS[tipo]
-                        wa.enviar_plantilla(telefono, os.environ.get(variable, "").strip() or por_defecto, [enlace])
+                        _enviar_plantilla(wa, telefono, tipo, enlace)
                 except Exception:  # noqa: BLE001 - se reintenta en la siguiente vuelta mientras siga vigente
                     log.exception("No se pudo mandar el aviso %s a %s", tipo, telefono)
                     continue
