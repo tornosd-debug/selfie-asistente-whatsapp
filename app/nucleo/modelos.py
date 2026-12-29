@@ -1261,6 +1261,17 @@ class TarjetaRegalo(Base):
     anulada: Mapped[bool] = mapped_column(Boolean, default=False)
     creada_por: Mapped[str] = mapped_column(String(120), default="")
     creada_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, index=True)
+    # Pedidas por la web: servicios elegidos (JSON), quién la paga, su pago y su vídeo personalizado
+    servicios: Mapped[str] = mapped_column(Text, default="")
+    pagador_nombre: Mapped[str] = mapped_column(String(200), default="")
+    pagador_movil: Mapped[str] = mapped_column(String(30), default="")
+    pagador_email: Mapped[str] = mapped_column(String(200), default="")
+    pago_token: Mapped[str] = mapped_column(String(40), default="", index=True)
+    estado_pago: Mapped[str] = mapped_column(String(12), default="")  # "" (hecha en el centro) | pendiente | pagada
+    # Mientras sea None la tarjeta está en la cuenta de quien la paga; el centro la asigna a la clienta que la recibe
+    asignada_clienta_id: Mapped[int | None] = mapped_column(ForeignKey("clientas.id", ondelete="SET NULL"))
+    video: Mapped[bytes | None] = mapped_column(LargeBinary)
+    video_enviado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     movimientos: Mapped[list["MovimientoTarjetaRegalo"]] = relationship(
         back_populates="tarjeta", cascade="all, delete-orphan", order_by="MovimientoTarjetaRegalo.id")

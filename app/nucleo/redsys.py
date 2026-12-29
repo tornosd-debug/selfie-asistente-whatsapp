@@ -286,6 +286,9 @@ async def notificacion(request: Request, n=Depends(nucleo_actual)) -> dict:
             else:
                 p.estado = "denegado"
             s.commit()
+            if autorizado:
+                from . import tarjeta_regalo_web
+                tarjeta_regalo_web.al_pagar(s, p)  # tarjeta regalo pedida por la web: se activa y se hace su vídeo
     return {"ok": True}
 
 

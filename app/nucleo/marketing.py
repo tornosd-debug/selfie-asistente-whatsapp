@@ -266,6 +266,8 @@ def _codigo(s: Session) -> str:
 def _estado_tarjeta(t: TarjetaRegalo) -> str:
     if t.anulada:
         return "anulada"
+    if t.estado_pago == "pendiente":
+        return "pendiente de pago"
     if t.saldo <= 0:
         return "gastada"
     if t.caduca and t.caduca < date.today():
@@ -277,6 +279,8 @@ def _tarjeta(t: TarjetaRegalo, con_movimientos: bool = False) -> dict:
     d = {"id": t.id, "codigo": t.codigo, "importe": float(t.importe), "saldo": float(t.saldo), "servicio": t.servicio,
          "de": t.de, "para": t.para, "movil_para": t.movil_para, "mensaje": t.mensaje,
          "caduca": t.caduca.isoformat() if t.caduca else None, "estado": _estado_tarjeta(t),
+         "estado_pago": t.estado_pago, "pagador": t.pagador_nombre, "pagador_movil": t.pagador_movil,
+         "asignada_clienta_id": t.asignada_clienta_id, "tiene_video": bool(t.video),
          "creada_por": t.creada_por, "creada_en": _local(t.creada_en).isoformat()}
     if con_movimientos:
         d["movimientos"] = [{"tipo": m.tipo, "importe": float(m.importe), "nota": m.nota, "por": m.por,
