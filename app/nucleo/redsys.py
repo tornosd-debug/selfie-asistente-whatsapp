@@ -293,8 +293,8 @@ async def notificacion(request: Request, n=Depends(nucleo_actual)) -> dict:
 def pagina_condiciones() -> HTMLResponse:
     """Página pública con la cláusula completa: para enlazarla desde /reservar/ y la web."""
     nombres = {"senal": "Señales de reserva", "bono": "Bonos", "tarjeta_regalo": "Tarjetas regalo"}
-    cuerpo = "<h2>Devoluciones de pagos por adelantado</h2>"
+    cuerpo = "<h2>Política de cancelaciones y devoluciones</h2>"
     for t, nom in nombres.items():
         cuerpo += f"<h3>{nom}</h3><ul style='text-align:left'>" + "".join(f"<li>{html.escape(x)}</li>" for x in condiciones_pago.POR_TIPO[t]) + "</ul>"
     cuerpo += "<h3>Bonos, tarjetas regalo y otros pagos</h3><ul style='text-align:left'>" + "".join(f"<li>{html.escape(x)}</li>" for x in condiciones_pago.COMUNES) + "</ul>"
-    return _pagina("Condiciones de devolución", cuerpo)
+    return _pagina("Política de cancelaciones", cuerpo)
