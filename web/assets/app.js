@@ -68,4 +68,25 @@
     a.appendChild(img);
     document.body.insertBefore(a, document.body.firstChild);
   }).catch(() => {});
+
+  // Condiciones del 10 % de bienvenida: el asterisco abre un globo con el texto completo
+  const globo = $("cond-globo");
+  if (globo) {
+    const botones = [...document.querySelectorAll(".cond")];
+    const cerrar = () => { globo.hidden = true; botones.forEach((b) => b.setAttribute("aria-expanded", "false")); };
+    botones.forEach((b) => b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const abierto = !globo.hidden && b.getAttribute("aria-expanded") === "true";
+      cerrar();
+      if (abierto) return;
+      globo.hidden = false;
+      b.setAttribute("aria-expanded", "true");
+      const r = b.getBoundingClientRect();
+      const x = Math.max(12, Math.min(r.left + window.scrollX - 8, window.scrollX + document.documentElement.clientWidth - globo.offsetWidth - 12));
+      globo.style.left = x + "px";
+      globo.style.top = (r.bottom + window.scrollY + 8) + "px";
+    }));
+    document.addEventListener("click", (e) => { if (!globo.contains(e.target)) cerrar(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") cerrar(); });
+  }
 })();

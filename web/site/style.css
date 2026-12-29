@@ -264,3 +264,9 @@ details.testi figcaption{margin-top:8px}
 .nov-foto img{aspect-ratio:3/4;border-radius:0;margin:0;max-height:520px;object-position:top}
 .nov-txt{display:flex;flex-direction:column;gap:8px;padding:22px;flex:1}
 @media(min-width:700px){.nov-foto{flex-direction:row;grid-column:1/-1;max-width:860px}.nov-foto img{width:320px;height:auto;flex:none;max-height:none;align-self:flex-start}}
+
+/* Asterisco de condiciones (10 % de bienvenida) y su globo */
+.cond{background:none;border:0;color:inherit;font:inherit;font-weight:700;cursor:pointer;padding:0 .15em;text-decoration:underline}
+.cond:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.cond-globo{position:absolute;z-index:60;max-width:min(320px,calc(100vw - 24px));background:#2d1a24;color:#fff;font-size:14px;line-height:1.45;padding:12px 14px;border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.28);text-align:left;font-weight:400}
+.cond-globo[hidden]{display:none}
