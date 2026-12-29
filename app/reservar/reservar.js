@@ -226,7 +226,12 @@ function pasoDatos() {
   form.addEventListener("submit", (ev) => { ev.preventDefault(); enviar(); });
   pieEstado([el("b", {}, euros(t.precio)), ` · ${fechaLarga(E.dia)} · ${E.hora}`], true, "Confirmar reserva");
   const pb = E.catalogo.bienvenida_pct;
-  if (pb) form.append(el("p", { class: "nota" }, `🎁 Si es tu primera vez con nosotras y te das de alta ahora por la web, se te aplica un ${pb} % de descuento en esta primera visita (pagarías ${euros(Math.round(t.precio * (100 - pb)) / 100)}). No acumulable con otras ofertas.`));
+  if (pb) {
+    const globo = el("span", { class: "cond-globo", role: "note", hidden: true },
+      "*Solo si te das de alta ahora por la web y no tenías ficha con este móvil. Se aplica una sola vez, automáticamente, a los servicios de esta primera visita. No válido para bonos. No acumulable con otras ofertas.");
+    const boton = el("button", { type: "button", class: "cond", "aria-label": "Ver condiciones", onclick: () => { globo.hidden = !globo.hidden; } }, "*");
+    form.append(el("p", { class: "nota" }, `🎁 ${pb} %`, boton, ` de descuento en tu primera visita (pagarías ${euros(Math.round(t.precio * (100 - pb)) / 100)}). `, globo));
+  }
   siguiente.onclick = enviar;
 }
 
