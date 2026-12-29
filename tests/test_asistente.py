@@ -1103,3 +1103,23 @@ def test_ficha_nueva_en_koibox_se_ve_aunque_la_copia_solo_tenga_una(entorno):
     assert {f["koibox_id"] for f in fichas} == {7, 8}
     with pytest.raises(ValueError, match="varias fichas"):
         a._cliente("34600111222")
+
+
+def test_abrir_ficha_por_whatsapp_en_cuanto_da_los_datos(entorno):
+    fk, koibox, settings, store = entorno
+    vacia = {"nombre": "", "apellido1": "", "apellido2": "", "email": "", "fecha_nacimiento": "", "sexo": ""}
+    datos = {"nombre": "Ana", "apellido1": "Pérez", "apellido2": "Gil", "email": "ana@ejemplo.test",
+             "fecha_nacimiento": "1990-05-03", "sexo": "m", "acepta_privacidad": True, "acepta_publicidad": False}
+    claude = FakeClaude([
+        resp(herramienta("abrir_ficha", {**datos, "acepta_privacidad": False}, id_="a1"), stop="tool_use"),
+        resp(herramienta("abrir_ficha", datos, id_="a2"), stop="tool_use"),
+        resp(texto("Ficha abierta.")),
+    ])
+    a = Asistente(settings, koibox, store, claude=claude)
+    a.responder("34611000000", "Ana", "Mis datos")
+    nuevas = [c for c in fk.clientes if c["id"] == 99]
+    assert len(nuevas) == 1  # sin privacidad no se abre; con ella, una sola
+    assert nuevas[0]["nombre"] == "Ana" and nuevas[0]["movil"] == "611000000"
+    assert nuevas[0]["is_suscrito_newsletter"] is False
+    assert store.ficha_elegida("34611000000") == 99
+    assert a._cliente("34611000000") == {"id": 99}

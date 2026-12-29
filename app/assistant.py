@@ -126,14 +126,20 @@ y ofrécele otra compañera u otro día.
 3. Antes de reservar, resume servicio, día, hora, profesional y precio, y pide que te lo confirme. \
 Solo llama a reservar_cita después de un "sí" claro de la clienta en su último mensaje.
 4. Si el contexto dice que tiene ficha, ya la conocemos: nunca le pidas nombre ni apellidos (la cita va a su \
-ficha; en reservar_cita pon el nombre de la ficha). Solo si no tiene ficha, antes de reservar \
-pídele los datos con este mensaje, tal cual:
+ficha; en reservar_cita pon el nombre de la ficha). Si no tiene ficha, antes de reservar ofréceselo como una opción, no \
+como obligación, con ofrecer_opciones ("✅ Sí, abrirla" y "No, gracias"): "Veo que es la primera vez que nos escribes. \
+¿Quieres que te abra tu ficha? Es opcional." Si dice que sí, pídele los datos con este mensaje, tal cual:
 "Para abrirte ficha necesito:
 • *nombre y dos apellidos*
 • *correo electrónico* _(para que tengas tu cita)_
 • y *fecha de nacimiento* _(para estadísticas y para felicitarte en tu cumple 🎂)_"
-Con esos datos rellena ficha_nueva en reservar_cita. El sexo no se pregunta: dedúcelo del nombre según el uso \
-en España (Alex, chico; Noa y Andrea, chica) y déjalo vacío solo si es de verdad dudoso. \
+Cuando los dé, pregúntale con ofrecer_opciones ("✅ Acepto" y "No acepto") si acepta la política de privacidad \
+(selfie-beauty.com/politica-de-privacidad). Si acepta, pregúntale APARTE y sin insistir si quiere recibir ofertas y \
+novedades por WhatsApp o correo ("✅ Sí" y "No, gracias"; es opcional y por defecto no). Con eso llama a abrir_ficha \
+EN ESE MOMENTO, sin esperar a reservar (acepta_publicidad true solo si dijo sí). Después sigue con lo que estaba haciendo. \
+Si no acepta la privacidad, no abras ficha y trátalo como quien no quiere ficha (sin_ficha, más abajo). No pidas \
+DNI ni datos de salud ni el móvil: el móvil es el de este WhatsApp. El sexo no se pregunta: lo deduces del nombre según el uso \
+en España (Alex, chico; Noa y Andrea, chica) y lo dejas vacío solo si es de verdad dudoso. \
 Que no tenga citas próximas ni visitas anteriores no quiere decir que no tenga ficha.
 Si no tiene ficha y dice que NO quiere crearse una, respétalo: no insistas ni se lo ofrezcas tú. Pídele solo su \
 nombre (para saber quién viene), reserva con sin_ficha en true y su nombre en nombre_sin_ficha, y deja \
@@ -224,8 +230,8 @@ HERRAMIENTAS = [
                 "nombre_sin_ficha": {"type": "string", "description": "Con sin_ficha true, su nombre; si no, vacío (\"\")."},
                 "ficha_nueva": {
                     "type": "object",
-                    "description": "Solo si no tiene ficha: los datos para abrírsela. Si ya tiene ficha, "
-                                   "todo vacío (\"\").",
+                    "description": "Déjalo todo vacío (\"\"): la ficha nueva se abre antes con abrir_ficha. "
+                                   "(Solo por compatibilidad: con datos completos también abre la ficha.)",
                     "properties": {
                         "nombre": {"type": "string"},
                         "apellido1": {"type": "string"},
@@ -242,6 +248,31 @@ HERRAMIENTAS = [
             },
             "required": ["servicio_ids", "fecha", "hora", "empleada_id", "confirmado_por_clienta",
                          "sin_ficha", "nombre_sin_ficha", "ficha_nueva"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "abrir_ficha",
+        "description": "Abre la ficha de una persona que no la tiene, con los datos que ELLA acaba de darte por "
+                       "WhatsApp (el móvil es el de este chat). Úsala en cuanto los tengas y haya aceptado la política de "
+                       "privacidad; no esperes a reservar.",
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "nombre": {"type": "string"},
+                "apellido1": {"type": "string"},
+                "apellido2": {"type": "string"},
+                "email": {"type": "string"},
+                "fecha_nacimiento": {"type": "string", "description": "AAAA-MM-DD"},
+                "sexo": {"type": "string", "enum": ["h", "m", ""],
+                         "description": "Deducido del nombre según el uso en España; vacío solo si es de verdad dudoso. No se pregunta."},
+                "acepta_privacidad": {"type": "boolean", "description": "true solo si ha dicho que sí a la política de privacidad."},
+                "acepta_publicidad": {"type": "boolean", "description": "true SOLO si ha dicho que sí, expresamente, a recibir "
+                                                                          "publicidad; si no contesta o dice que no, false."},
+            },
+            "required": ["nombre", "apellido1", "apellido2", "email", "fecha_nacimiento", "sexo",
+                         "acepta_privacidad", "acepta_publicidad"],
             "additionalProperties": False,
         },
     },
@@ -787,7 +818,7 @@ class Asistente:
 
     # --- Herramientas ---------------------------------------------------
     def _ejecutar(self, telefono: str, nombre: str, entrada: dict) -> object:
-        if telefono.startswith("ig:") and nombre in ("reservar_cita", "cambiar_cita", "anular_cita", "completar_ficha",
+        if telefono.startswith("ig:") and nombre in ("reservar_cita", "cambiar_cita", "anular_cita", "completar_ficha", "abrir_ficha",
                                                      "confirmar_ficha", "corregir_ficha", "mis_citas", "servicios_ultima_vez", "elegir_ficha"):
             # Por Instagram no hay teléfono con el que identificar la ficha: lo gestiona una compañera
             self._pasar(telefono, f"Por Instagram piden «{nombre}»: hace falta su nombre y móvil")
@@ -819,6 +850,8 @@ class Asistente:
                 return {"ok": False, "pasada_a_recepcion": True,
                         "nota": f"Koibox no ha dejado {verbo} la cita. No lo intentes otra vez: dile en una frase "
                                 "que una compañera lo hará a mano en horario del centro."}
+        if nombre == "abrir_ficha":
+            return self._abrir_ficha(telefono, entrada)
         if nombre == "completar_ficha":
             return self._completar_ficha(telefono, entrada)
         if nombre == "confirmar_ficha":
@@ -1005,6 +1038,38 @@ class Asistente:
                 if faltan["ficha_igual"] else "así no te confundimos con nadie en la agenda"))
         self.store.marcar_datos_pedidos(cliente_id)
         return "\n\nSi quieres, completa tu ficha (es opcional):\n" + "\n".join(lineas)
+
+    def _abrir_ficha(self, telefono: str, e: dict) -> dict:
+        """Alta de ficha por WhatsApp con los datos que da la propia clienta (como el alta web): nombre y apellidos,
+        correo y nacimiento; el móvil es el del chat; sin salud ni DNI; sin número de cliente. La privacidad es
+        obligatoria y la publicidad va aparte (solo si la acepta expresamente)."""
+        if not e.get("acepta_privacidad"):
+            raise ValueError("falta que acepte la política de privacidad: pregúntaselo y espera su sí")
+        if self._cliente(telefono) is not None:
+            return {"ok": False, "nota": "Ya tiene ficha: no se abre otra. Sigue con lo que pedía."}
+        datos = _datos_ficha_nueva(e)
+        cliente = self.agenda.crear_cliente(telefono=telefono, **datos)
+        self._alta_en_nucleo(telefono, cliente)
+        self.store.elegir_ficha(telefono, int(cliente["id"]))  # el chat queda unido a la ficha recién abierta
+        if self.fichas is not None:
+            try:
+                self.fichas.elegir_ficha(telefono, int(cliente["id"]))
+            except Exception:  # noqa: BLE001 - la bandeja no debe romper el alta
+                log.exception("No se pudo unir el chat a la ficha nueva")
+        publicidad = bool(e.get("acepta_publicidad"))
+        try:
+            from .cuenta_clienta import _marcar_consentimientos
+            from .nucleo.nucleo import nucleo_global
+            n = nucleo_global()
+            if n is not None:
+                _marcar_consentimientos(
+                    n, int(cliente["id"]), rgpd=True, publicidad=publicidad,
+                    nota=f"WhatsApp: aceptó la política de privacidad el {ahora():%Y-%m-%d %H:%M} y "
+                         f"{'sí' if publicidad else 'no'} aceptó publicidad.")
+        except Exception:  # noqa: BLE001 - la ficha ya existe; el equipo puede recoger el consentimiento
+            log.exception("No se pudo guardar el consentimiento de la ficha nueva")
+        return {"ok": True, "cliente_id": cliente["id"],
+                "nota": "Ficha abierta. Díselo en una frase y sigue con lo que estaba haciendo (reservar si era eso)."}
 
     def _completar_ficha(self, telefono: str, e: dict) -> dict:
         cliente = self._cliente(telefono)
