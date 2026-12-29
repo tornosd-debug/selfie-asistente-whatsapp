@@ -40,17 +40,12 @@
   const montos = $("gamt");
   if (montos) {
     const API_G = /(^|\.)selfie-beauty\.com$/.test(location.hostname) ? "https://app.selfie-beauty.com" : "";
-    const para = $("gto"), lista = $("glist"), vale = $("gvale"), msg = $("gmsg");
+    const para = $("gto"), lista = $("glist"), msg = $("gmsg");
     const elegidos = () => [...lista.querySelectorAll("input:checked")];
     const pintar = () => {
       const a = montos.querySelector('[aria-pressed="true"]').dataset.g;
       const a2 = para.value.trim();
       const ch = elegidos();
-      $("gval").textContent = a + " €";
-      $("gname").textContent = a2 ? "Para " + a2 : "Tarjeta regalo";
-      vale.hidden = !ch.length;
-      vale.className = "gvale n" + Math.min(ch.length, 5);
-      vale.replaceChildren(...ch.map((x) => { const li = document.createElement("li"); li.textContent = x.dataset.n; return li; }));
       $("gsum").textContent = ch.length ? "Vale por: " + ch.length + " servicio" + (ch.length > 1 ? "s" : "") : "Vale por: elige uno o varios servicios (opcional)";
       $("gbtn").href = "https://wa.me/34954424813?text=" + encodeURIComponent("Hola, quiero una tarjeta regalo de " + a + " €" + (a2 ? " para " + a2 : "") + (ch.length ? " con: " + ch.map((x) => x.dataset.n).join(", ") : ""));
     };
