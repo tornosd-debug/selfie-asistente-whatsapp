@@ -417,7 +417,7 @@ def generar(para: str, de: str, servicios: list[str], codigo: str = "", fecha: s
             p.wait()
         if p.returncode != 0:
             log.error("ffmpeg: %s", err[-800:].decode(errors="replace"))
-            raise RuntimeError("No se pudo crear el vídeo de la tarjeta")
+            raise RuntimeError("No se pudo crear el vídeo de la tarjeta: " + err[-400:].decode(errors="replace"))
         return salida.read_bytes()
 
 
