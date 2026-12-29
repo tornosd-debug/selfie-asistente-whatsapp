@@ -57,7 +57,7 @@ clientas tienen que volver a firmar. Las contraindicaciones van dentro del propi
 **Limitación:** mientras se cobre en Koibox, el bloqueo es solo un aviso: Koibox no sabe si
 el consentimiento está firmado. El bloqueo real llega con la caja propia (fase 4).
 
-Variable opcional: `URL_PUBLICA` (p. ej. `https://selfie-asistente-whatsapp-production.up.railway.app`)
+Variable opcional: `URL_PUBLICA` (p. ej. `https://app.selfie-beauty.com`)
 para que los enlaces salgan siempre con esa dirección.
 
 ## OlivIA en cada chat

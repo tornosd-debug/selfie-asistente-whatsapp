@@ -56,7 +56,7 @@
 
   // Promoción vigente (campañas de OlivIA aprobadas con «mostrar en la web»): una franja encima de la página
   // En selfie-beauty.com (hosting estático) la API de OlivIA está en Railway
-  const API = /(^|\.)selfie-beauty\.com$/.test(location.hostname) ? "https://selfie-asistente-whatsapp-production.up.railway.app" : "";
+  const API = /(^|\.)selfie-beauty\.com$/.test(location.hostname) ? "https://app.selfie-beauty.com" : "";
   fetch(API + "/api/v1/publico/promocion").then((r) => (r.ok ? r.json() : null)).then((p) => {
     if (!p || !p.activa) return;
     const a = document.createElement("a");
