@@ -10,6 +10,12 @@
   var API = (S && S.getAttribute("data-api")) || "";
   var RECARGAR = !!(S && S.hasAttribute("data-recargar"));
   var IDIOMAS = [["es", "ES", "Español"], ["en", "EN", "English"], ["fr", "FR", "Français"]];
+  // Banderas en SVG (los emojis de bandera no se ven en Windows)
+  var BANDERAS = {
+    es: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 20"><rect width="30" height="20" fill="#c60b1e"/><rect y="5" width="30" height="10" fill="#ffc400"/></svg>',
+    en: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 40"><rect width="60" height="40" fill="#012169"/><path d="M0 0L60 40M60 0L0 40" stroke="#fff" stroke-width="8"/><path d="M0 0L60 40M60 0L0 40" stroke="#c8102e" stroke-width="3"/><path d="M30 0V40M0 20H60" stroke="#fff" stroke-width="13"/><path d="M30 0V40M0 20H60" stroke="#c8102e" stroke-width="8"/></svg>',
+    fr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 20"><rect width="10" height="20" fill="#0055a4"/><rect x="10" width="10" height="20" fill="#fff"/><rect x="20" width="10" height="20" fill="#ef4135"/></svg>'
+  };
   var LOCALES = { es: "es-ES", en: "en-GB", fr: "fr-FR" };
   var NUM = /[0-9]+(?:[.,:][0-9]+)*(?:\s?[€%])?/g;
   var LETRA = /[A-Za-zÀ-ÖØ-öø-ÿ]/;
@@ -239,8 +245,9 @@
   function selector() {
     var css = document.createElement("style");
     css.textContent = ".idioma{display:inline-flex;gap:.2rem;align-items:center;margin-left:.6rem;flex:none}" +
-      ".idioma button{font:inherit;font-size:.74rem;font-weight:600;letter-spacing:.03em;line-height:1;padding:.32rem .42rem;border-radius:6px;" +
+      ".idioma button{font:inherit;font-size:.74rem;font-weight:600;letter-spacing:.03em;line-height:1;padding:.25rem .3rem;border-radius:6px;display:inline-flex;" +
       "border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer;opacity:.55}" +
+      ".idioma button img{display:block;width:22px;height:15px;object-fit:cover;border-radius:2px}" +
       ".idioma button[aria-pressed=true]{opacity:1;background:rgba(127,127,127,.18)}" +
       ".idioma button:focus-visible{outline:2px solid currentColor;outline-offset:2px;opacity:1}";
     document.head.appendChild(css);
@@ -248,7 +255,9 @@
     d.className = "idioma"; d.setAttribute("translate", "no"); d.setAttribute("role", "group"); d.setAttribute("aria-label", "Idioma / Language");
     IDIOMAS.forEach(function (x) {
       var b = document.createElement("button");
-      b.type = "button"; b.textContent = x[1]; b.title = x[2]; b.lang = x[0];
+      b.type = "button"; b.title = x[2]; b.lang = x[0]; b.setAttribute("aria-label", x[2]);
+      var im = document.createElement("img"); im.alt = ""; im.width = 22; im.height = 15; im.draggable = false;
+      im.src = "data:image/svg+xml," + encodeURIComponent(BANDERAS[x[0]]); b.appendChild(im);
       b.setAttribute("data-l", x[0]); b.setAttribute("aria-pressed", String(x[0] === LANG));
       b.addEventListener("click", function () { cambiar(x[0]); });
       d.appendChild(b);

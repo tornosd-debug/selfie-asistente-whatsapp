@@ -198,7 +198,7 @@ def barros():
 
 
 def novedades():
-    return f"""<section class="band" id="novedades"><div class="in"><p class="kick-dark">Nuevo en el centro</p><h2>Novedades</h2>
+    return f"""<section class="band" id="novedades"><div class="in"><h2>Novedades</h2>
 <div class="grid">
 <a class="card nov nov-foto" href="{wa('Hola, quería información sobre el láser LEAXER')}">{imagen("leaxer", "(min-width: 700px) 320px, 100vw")}<div class="nov-txt"><span class="tag">Nuevo</span><h3>Láser LEAXER</h3><p class="muted small">La nueva era del rejuvenecimiento facial. LEAXER es nuestra tecnología láser de nueva generación (fraccionado, no ablativo, de 1470 nm) para cuidar y mejorar el aspecto de la piel.</p><ul class="list small"><li>Rejuvenecimiento facial</li><li>Mejora de manchas y tono irregular</li><li>Marcas, cicatrices y estrías</li><li>Mejora de la textura y la firmeza de la piel</li></ul><div class="from">Pregúntanos por WhatsApp →</div></div></a>
 </div></div></section>"""
