@@ -290,7 +290,7 @@ def _tarjeta(t: TarjetaRegalo, con_movimientos: bool = False) -> dict:
 
 @router.get("/tarjetas", dependencies=[Depends(permiso("marketing"))])
 def tarjetas(buscar: str = "", s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
-    consulta = select(TarjetaRegalo).order_by(TarjetaRegalo.creada_en.desc()).limit(200)
+    consulta = select(TarjetaRegalo).where(TarjetaRegalo.estado_pago != "muestra").order_by(TarjetaRegalo.creada_en.desc()).limit(200)
     b = buscar.strip()
     if b:
         patron = f"%{b}%"

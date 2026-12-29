@@ -67,3 +67,16 @@ def test_en_tres_meses():
     from datetime import date
     assert str(trw._en_tres_meses(date(2026, 11, 30))) == "2027-02-28"
     assert str(trw._en_tres_meses(date(2026, 12, 29))) == "2027-03-29"
+
+
+def test_muestra_con_rangos(web):
+    _, n, c = web
+    assert c.get("/api/v1/publico/tarjeta-regalo/muestra.mp4").status_code == 404
+    with n.sesiones() as s:
+        s.add(TarjetaRegalo(codigo="MUESTRA", importe=0, saldo=0, anulada=True, estado_pago="muestra", video=b"0123456789"))
+        s.commit()
+    r = c.get("/api/v1/publico/tarjeta-regalo/muestra.mp4")
+    assert r.status_code == 200 and r.content == b"0123456789"
+    r = c.get("/api/v1/publico/tarjeta-regalo/muestra.mp4", headers={"Range": "bytes=2-4"})
+    assert r.status_code == 206 and r.content == b"234" and r.headers["content-range"] == "bytes 2-4/10"
+    assert c.get("/api/v1/marketing/tarjetas", headers=H).json()["tarjetas"] == []  # la muestra no sale en la lista
