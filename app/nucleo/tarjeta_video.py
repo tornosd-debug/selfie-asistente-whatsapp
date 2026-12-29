@@ -64,11 +64,26 @@ def _articulo(servicio: str) -> str:
     return s if s else "una experiencia"
 
 
-def guion(para: str, de: str, servicios: list[str]) -> list[str]:
+MUCHOS = 5  # desde aquí se resume por la familia que más se repite
+
+
+def resumen(servicios: list[str], familia: str = "") -> list[str]:
+    """Con muchos servicios se enseña la familia dominante (peluquería, depilación…) y cuántos son."""
+    if len(servicios) < MUCHOS:
+        return servicios
+    if familia:
+        return [f"Servicios de {familia}", f"{len(servicios)} servicios incluidos"]
+    return [f"{len(servicios)} servicios a tu elección"]
+
+
+def guion(para: str, de: str, servicios: list[str], familia: str = "") -> list[str]:
     """Cuatro frases de la locución (unos 20 s): para quién, quién regala, qué incluye y la despedida."""
     pila = nombre_de_pila(para)
     de = (de or "").strip() or "alguien que te quiere"
-    vale = _lista([_articulo(s) for s in servicios])
+    if len(servicios) >= MUCHOS:
+        vale = f"{len(servicios)} servicios de {familia[0].lower() + familia[1:]}" if familia else f"{len(servicios)} servicios a tu elección"
+    else:
+        vale = _lista([_articulo(s) for s in servicios])
     vale = vale if servicios else "una experiencia en Selfie Beauty"
     return [
         f"Para {pila}.",
@@ -382,18 +397,18 @@ def codigo_5() -> str:
 _cerrojo = threading.Lock()  # un solo vídeo a la vez: el servidor tiene poca memoria
 
 
-def generar(para: str, de: str, servicios: list[str], codigo: str = "", fecha: str = "", caducidad: str = "") -> bytes:
+def generar(para: str, de: str, servicios: list[str], codigo: str = "", fecha: str = "", caducidad: str = "", familia: str = "") -> bytes:
     """Devuelve el MP4 de la tarjeta. `para` es el nombre completo (en pantalla; la voz solo dice el de pila)."""
     with _cerrojo:
-        return _generar(para, de, servicios, codigo, fecha, caducidad)
+        return _generar(para, de, servicios, codigo, fecha, caducidad, familia)
 
 
-def _generar(para: str, de: str, servicios: list[str], codigo: str, fecha: str, caducidad: str) -> bytes:
+def _generar(para: str, de: str, servicios: list[str], codigo: str, fecha: str, caducidad: str, familia: str = "") -> bytes:
     servicios = [s.strip() for s in servicios if s and s.strip()][:SERVICIOS_MAX]
-    frases = guion(para, de, servicios)
+    frases = guion(para, de, servicios, familia)
     wav, tiempos = locucion(frases)
     total = tiempos[-1][1] + 3.6
-    esc = Escenas(para, de, servicios, codigo, fecha, caducidad, tiempos)
+    esc = Escenas(para, de, resumen(servicios, familia), codigo, fecha, caducidad, tiempos)
     exe = _ffmpeg()
     with tempfile.TemporaryDirectory() as tmp:
         entradas = ["-i", str(VIDEO_DIR / "base.mp4"), "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{SAL_W}x{SAL_H}", "-r", str(FPS), "-i", "-"]

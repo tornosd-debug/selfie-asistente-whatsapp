@@ -158,6 +158,19 @@ def al_pagar(s: Session, pago: PagoRedsys) -> int | None:
     return t.id
 
 
+def familia_dominante(s: Session, nombres: list[str]) -> str:
+    """La categoría (peluquería, depilación…) con más servicios entre los elegidos."""
+    if not nombres:
+        return ""
+    cuenta: dict[str, int] = defaultdict(int)
+    for nombre in nombres:
+        cat = s.scalar(select(Categoria.nombre).join(Servicio, Servicio.categoria_id == Categoria.id)
+                       .where(Servicio.nombre == nombre).limit(1))
+        if cat:
+            cuenta[cat] += 1
+    return max(cuenta, key=cuenta.get) if cuenta else ""
+
+
 def generar_video(tarjeta_id: int) -> bool:
     n = nucleo_global()
     if n is None:
@@ -170,7 +183,8 @@ def generar_video(tarjeta_id: int) -> bool:
             servicios = json.loads(t.servicios) if t.servicios else ([t.servicio] if t.servicio else [])
             hoy = date.today()
             t.video = tarjeta_video.generar(t.para, t.de, servicios or [f"{t.importe:.0f} € en Selfie Beauty"], t.codigo,
-                                            tarjeta_video.fecha_es(hoy), tarjeta_video.fecha_es(t.caduca or _en_tres_meses(hoy)))
+                                            tarjeta_video.fecha_es(hoy), tarjeta_video.fecha_es(t.caduca or _en_tres_meses(hoy)),
+                                            familia_dominante(s, servicios))
             s.commit()
         return True
     except Exception:  # noqa: BLE001

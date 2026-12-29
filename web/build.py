@@ -304,7 +304,7 @@ def regalo():
 <p>Elige un importe o un tratamiento concreto. La recoges en el centro o te la mandamos por WhatsApp lista para regalar.</p>
 <form id="gform" class="gform" novalidate>
 <p class="fl">Importe</p><div class="row" id="gamt" role="group" aria-label="Importe">{''.join(f'<button type="button" class="chip" data-g="{v}" aria-pressed="{str(v == 100).lower()}">{v} €</button>' for v in (25, 50, 75, 100, 150, 200))}</div>
-<details class="gsel" id="gsel"><summary id="gsum">Vale por: elige uno o varios servicios (opcional)</summary><div id="glist" class="glist">Cargando servicios…</div></details>
+<details class="gsel" id="gsel"><summary id="gsum">Vale por: elige uno o varios servicios (opcional)</summary><input type="search" id="gq" class="gq" placeholder="Buscar un servicio (por ejemplo: láser, mechas, facial)" aria-label="Buscar un servicio"><div id="glist" class="glist">Cargando servicios…</div></details>
 <div class="buscar"><label for="gto">Para quién es</label><input id="gto" name="para" autocomplete="off" required maxlength="120" placeholder="Nombre y apellidos de quien la recibe"></div>
 <div class="buscar"><label for="gde">De parte de</label><input id="gde" name="de" autocomplete="off" required maxlength="120" placeholder="Por ejemplo: tu hermana Inmaculada"></div>
 <div class="buscar"><label for="gmov">Tu móvil (así te encontramos)</label><input id="gmov" name="movil" type="tel" autocomplete="tel" required maxlength="20" placeholder="6XX XX XX XX"></div>
