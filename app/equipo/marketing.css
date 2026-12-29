@@ -13,6 +13,7 @@
 .mk-f-tarjetas { background-image: linear-gradient(90deg, rgba(255,255,255,.93) 40%, rgba(255,255,255,.35)), url(img/marketing/tarjetas.jpg); }
 .mk-f-instagram { background-image: linear-gradient(90deg, rgba(255,255,255,.93) 40%, rgba(255,255,255,.35)), url(img/marketing/instagram.jpg); }
 .mk-f-web { background-image: linear-gradient(90deg, rgba(255,255,255,.93) 40%, rgba(255,255,255,.35)), url(img/marketing/web.jpg); }
+.mk-f-reservas { background-image: linear-gradient(90deg, rgba(255,255,255,.93) 40%, rgba(255,255,255,.35)), url(img/marketing/reservas.jpg); }
 .mk-f-fondos { background-image: linear-gradient(90deg, rgba(255,255,255,.93) 40%, rgba(255,255,255,.35)), url(img/marketing/fondos.jpg); }
 .mk-f-app { background-image: linear-gradient(90deg, rgba(255,255,255,.93) 40%, rgba(255,255,255,.35)), url(img/marketing/app.jpg); }
 .mk-tarjeta:hover { border-color: var(--acento); }
@@ -140,3 +141,13 @@
 .cfg-tarjeta { background-image: linear-gradient(135deg, #fff, #f7e6e1); }
 .cfg-icono { font-size: 1.6rem; width: 2.6rem; height: 2.6rem; display: grid; place-items: center; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.18); text-shadow: none !important; }
 .mk-f-estados { background-image: linear-gradient(90deg, rgba(255,255,255,.93) 40%, rgba(255,255,255,.35)), url(img/marketing/estados.jpg); }
+
+/* Idiomas (Página web y Reservas) */
+.mk-idi-fila { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-bottom: .6rem; }
+.mk-idi-es { grid-column: 1 / -1; }
+.mk-idi-es small { display: block; color: #777; }
+.mk-idi-fila label { display: flex; flex-direction: column; gap: .2rem; font-size: .85rem; }
+.mk-idi-fila textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.mk-idi-mal { outline: 2px solid #c0392b; }
+.mk-idi-pag { display: flex; gap: 1rem; align-items: center; justify-content: center; margin: 1rem 0; }
+@media (max-width: 640px) { .mk-idi-fila { grid-template-columns: 1fr; } }

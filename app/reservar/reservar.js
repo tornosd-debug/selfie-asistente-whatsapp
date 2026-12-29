@@ -82,7 +82,7 @@ function pasoServicios() {
 function actualizarPieServicios() {
   const t = total();
   pieEstado(E.servicios.size
-    ? [el("b", {}, `${E.servicios.size} servicio${E.servicios.size > 1 ? "s" : ""}`), ` · ${duracion(t.min)} · ${euros(t.precio)}`]
+    ? [el("b", {}, T(E.servicios.size > 1 ? "# servicios" : "# servicio", E.servicios.size)), ` · ${duracion(t.min)} · ${euros(t.precio)}`]
     : ["Elige al menos un servicio"], E.servicios.size > 0);
   siguiente.onclick = () => ir(1);
 }
@@ -116,8 +116,8 @@ async function pasoHora() {
     dias.replaceChildren(...E.diasLibres.map((d) => {
       const f = new Date(d + "T12:00:00");
       return el("button", { class: "dia", type: "button", "aria-pressed": E.dia === d, onclick: () => elegirDia(d) },
-        el("small", {}, f.toLocaleDateString("es-ES", { weekday: "short" })), el("b", {}, String(f.getDate())),
-        el("small", {}, f.toLocaleDateString("es-ES", { month: "short" })));
+        el("small", {}, f.toLocaleDateString(window.LOCALE || "es-ES", { weekday: "short" })), el("b", {}, String(f.getDate())),
+        el("small", {}, f.toLocaleDateString(window.LOCALE || "es-ES", { month: "short" })));
     }));
   };
   const cargarDias = async () => {
@@ -165,7 +165,7 @@ function pasoDatos() {
   const t = total();
   const form = el("form", { novalidate: true },
     el("div", { class: "tarjeta" }, el("b", {}, elegidos().map((s) => s.nombre).join(" + ")), el("br"),
-      `${fechaLarga(E.dia)} a las ${E.hora} · ${duracion(t.min)} · ${euros(t.precio)}`),
+      T("# a las # · # · #", fechaLarga(E.dia), E.hora, duracion(t.min), euros(t.precio))),
     el("div", { class: "fila2" }, campo("Nombre", "nombre", "text", { autocomplete: "given-name" }),
       campo("Primer apellido", "apellido1", "text", { autocomplete: "family-name" })),
     el("div", { class: "fila2" }, campo("Segundo apellido (opcional)", "apellido2", "text", { required: false }),

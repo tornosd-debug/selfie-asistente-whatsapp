@@ -1676,3 +1676,17 @@ class UsoClaveApi(Base):
     ruta: Mapped[str] = mapped_column(String(200))
     estado: Mapped[int] = mapped_column(Integer)
     ip: Mapped[str] = mapped_column(String(64), default="")
+
+
+class Traduccion(Base):
+    """Traducción de un texto de la web o de las reservas (la clave es el texto en español, normalizado). Ver traducciones.py."""
+    __tablename__ = "traducciones"
+    __table_args__ = (UniqueConstraint("ambito", "idioma", "clave_hash"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ambito: Mapped[str] = mapped_column(String(16), index=True)   # «web» o «reservas»
+    idioma: Mapped[str] = mapped_column(String(4))                # «en» o «fr»
+    clave_hash: Mapped[str] = mapped_column(String(40))           # sha1 de la clave (para la restricción única)
+    clave: Mapped[str] = mapped_column(Text)
+    texto: Mapped[str] = mapped_column(Text, default="")
+    editado: Mapped[bool] = mapped_column(Boolean, default=False)  # corregido a mano: no se vuelve a traducir solo
+    actualizada: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
