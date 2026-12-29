@@ -17,9 +17,10 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from .api import Quien, _cita, _consulta_citas, quien, sesion, permiso
+from . import puente_koibox
 from .uva import aplicar_uva
 from .modelos import (Cita, Clienta, EstadoCita, LineaVenta, Producto, Profesional, Recurso, Servicio, Venta,
                       cita_recursos)
@@ -286,6 +287,8 @@ def nueva_cita(datos: CitaNueva, q: Quien = Depends(quien), s: Session = Depends
         _rellenar(s, cita, d)
     s.add(cita)
     r = _guardar_si_no_choca(s, cita, datos.forzar)
+    if not datos.bloqueo:
+        puente_koibox.lanzar_cita(sessionmaker(bind=s.get_bind(), expire_on_commit=False), cita.id)
     # Repeticiones: se crean sin mirar choques (un bloqueo de comida se pone encima de lo que haya)
     for f in fechas[1:]:
         s.add(Cita(origen=ORIGEN, notas=cita.notas, bloqueo=True, serie=cita.serie, fecha=f,

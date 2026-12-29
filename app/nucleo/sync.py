@@ -698,12 +698,16 @@ class Sincronizador:
                                  else _por_koibox(sesion, Servicio, _id(s)))
             else:
                 servicios.append(_por_koibox(sesion, Servicio, _id(s)))
+        previa = _por_koibox(sesion, Cita, int(c["id"]))
+        origen_koibox = _txt(c.get("origen"))
+        if previa is not None and previa.origen == "olivia":
+            origen_koibox = "olivia"  # la mandó el puente OlivIA→Koibox: sigue siendo editable en OlivIA
         fila = _obtener(
             sesion, Cita, int(c["id"]), fecha=_fecha(c.get("fecha")), hora_inicio=_hora(c.get("hora_inicio")),
             hora_fin=_hora(c.get("hora_fin")), profesional_id=profesional.id if profesional else None,
             clienta_id=clienta.id if clienta else None, estado_id=estado.id if estado else None,
             titulo=_txt(c.get("titulo")), notas=_txt(c.get("notas")), observaciones=_txt(c.get("observaciones")),
-            precio=_dinero(c.get("precio")), origen=_txt(c.get("origen")), padre_koibox_id=_id(c.get("parent")),
+            precio=_dinero(c.get("precio")), origen=origen_koibox, padre_koibox_id=_id(c.get("parent")),
             actualizada_koibox=_txt(c.get("updated")), borrada_en_koibox=False,
         )
         fila.servicios = list({s.id: s for s in servicios if s}.values())

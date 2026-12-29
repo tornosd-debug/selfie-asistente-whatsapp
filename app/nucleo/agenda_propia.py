@@ -27,6 +27,7 @@ from .horarios import DIAS, _horario_de_semana, _min, ausentes_el, dia_del_centr
 from .nuevas import aptas_para, esperas_de, tramos_de_trabajo
 from .modelos import (Bloqueo, Cita, Clienta, EstadoCita, Horario, Profesional, Recurso, Servicio,
                       servicio_profesionales)
+from . import puente_koibox
 from .sync import normalizar_movil
 
 log = logging.getLogger("selfie.agenda_propia")
@@ -459,6 +460,7 @@ class AgendaOlivia:
             cita.esperas = esperas_de(servicios, cita.hora_inicio)
             s.add(cita)
             s.commit()
+            puente_koibox.lanzar_cita(self._sesiones, cita.id)
             return self._dic(cita)
 
     def _dic(self, c: Cita) -> dict:
@@ -570,6 +572,7 @@ class AgendaOlivia:
             s.flush()
             reenlazar_conversaciones(s, c)
             s.commit()
+            puente_koibox.lanzar_ficha(self._sesiones, c.id)
             return self._cliente(c)
 
     def actualizar_cliente(self, cliente_id: int, cambios: dict) -> dict:
