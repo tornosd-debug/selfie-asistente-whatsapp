@@ -3,7 +3,7 @@
 (function montarPestanasConfig() {
   "use strict";
   const admin = () => Boolean(estado.yo && estado.yo.rol === "admin");
-  const NUEVAS = [["importacion", "Importación"], ["consentimientos", "Consentimientos"]];
+  const NUEVAS = [["importacion", "Importación"], ["consentimientos", "Consentimientos"], ["gestoria", "Gestoría"], ["sincro", "Sincro contactos"]];
   $$(".config-pestanas").forEach((barra) => {
     for (const [v, t] of NUEVAS) {
       if ($(`[data-config=${v}]`, barra)) continue;
@@ -21,6 +21,6 @@
     $(`#vista-${v}`).insertAdjacentElement("afterbegin", copia);
   }
   // Se muestran u ocultan con el rol, como las demás pestañas de la propietaria
-  new MutationObserver(() => $$("[data-config=importacion],[data-config=consentimientos]").forEach((b) => { b.hidden = !admin(); }))
+  new MutationObserver(() => $$("[data-config=importacion],[data-config=consentimientos],[data-config=gestoria],[data-config=sincro]").forEach((b) => { b.hidden = !admin(); }))
     .observe($("#nav-equipo"), { attributes: true, attributeFilter: ["hidden"] });
 })();
