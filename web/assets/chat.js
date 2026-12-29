@@ -1,9 +1,9 @@
 // OlivIA flotante: asistente de la web. Es la mascota (mascota.js): pasea sola, se puede arrastrar y contesta con IA.
-// No guarda nada en el dispositivo salvo la posición del avatar; los mensajes se envían a /api/web-chat.
+// No guarda nada en el dispositivo salvo la posición del avatar; los mensajes se envían a /api/web-chat de la app (en selfie-beauty.com, a su dirección de Railway).
 (function () {
   "use strict";
   if (document.getElementById("oc")) return;
-  var API = "/api/web-chat", POS = "olivia-chat-pos", MAXC = 300;
+  var API = (/(^|\.)selfie-beauty\.com$/.test(location.hostname) ? "https://selfie-asistente-whatsapp-production.up.railway.app" : "") + "/api/web-chat", POS = "olivia-chat-pos", MAXC = 300;
   var msgs = [], ocupado = false, abierto = false;
   var reducir = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 

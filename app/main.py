@@ -15,6 +15,7 @@ import anthropic
 import httpx
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -81,6 +82,9 @@ log = logging.getLogger("selfie")
 
 app = FastAPI(title="Selfie Beauty · asistente de WhatsApp y núcleo de gestión",
               docs_url=None, redoc_url=None, openapi_url=None)  # sin mapa público de rutas
+# La web estática (selfie-beauty.com, en DonDominio) llama al chat de OlivIA en esta app: solo ese origen y solo ese POST
+app.add_middleware(CORSMiddleware, allow_origins=["https://selfie-beauty.com", "https://www.selfie-beauty.com"],
+                   allow_methods=["POST", "OPTIONS"], allow_headers=["Content-Type"], max_age=86400)
 app.include_router(router_nucleo)
 app.include_router(router_reservas)
 app.include_router(router_web_chat)
