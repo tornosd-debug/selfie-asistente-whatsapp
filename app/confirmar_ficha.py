@@ -69,6 +69,9 @@ def pendientes(sesion, desde: datetime | None = None) -> list[Clienta]:
 
 def ciclo(n, store, wa, plantilla: str | None = None) -> int:
     """Manda la confirmación de las fichas que toquen. Devuelve cuántas. Nunca lanza."""
+    from .whatsapp import envios_automaticos
+    if not envios_automaticos():
+        return 0
     if os.environ.get("FICHA_CONFIRMAR_ACTIVO", "si").strip().lower() == "no":
         return 0
     plantilla = os.environ.get("FICHA_PLANTILLA", "").strip() if plantilla is None else plantilla

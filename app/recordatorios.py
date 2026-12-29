@@ -105,7 +105,7 @@ def preparar_local(sesiones, dia: str) -> list[dict]:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
-    if os.environ.get("RECORDATORIOS_ACTIVOS", "no").lower() != "si":
+    if os.environ.get("RECORDATORIOS_ACTIVOS", "no").lower() != "si" or os.environ.get("ENVIOS_AUTOMATICOS", "si").strip().lower() == "no":
         log.info("Recordatorios desactivados (RECORDATORIOS_ACTIVOS != si)")
         return
     s = Settings.from_env()
