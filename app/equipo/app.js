@@ -535,6 +535,8 @@ async function cargarMensajes(id, silencioso = false) {
   const texto = $("#texto-respuesta");
   if (texto) {
     texto.value = borrador;
+    ajustarAlto(texto);
+    texto.addEventListener("input", () => ajustarAlto(texto));
     texto.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#form-respuesta").requestSubmit(); }
     });
@@ -611,6 +613,12 @@ async function pintarOlivia(id, datos = null, _ = true, chat = id) {
   });
 }
 
+// La caja de respuesta crece con el texto (hasta el máximo del CSS) para ver completo lo que se escribe
+function ajustarAlto(t) {
+  t.style.height = "auto";
+  t.style.height = t.scrollHeight + 2 + "px";
+}
+
 async function enviarRespuesta(id, idDestino = id) {
   const texto = $("#texto-respuesta");
   const boton = $("#form-respuesta button");
@@ -619,6 +627,7 @@ async function enviarRespuesta(id, idDestino = id) {
   try {
     await api(`/conversaciones/${idDestino}/responder`, { method: "POST", body: JSON.stringify({ texto: texto.value }) });
     texto.value = "";
+    ajustarAlto(texto);
     await cargarMensajes(id);
   } catch (err) {
     const msg = $("#error-respuesta");
