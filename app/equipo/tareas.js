@@ -165,6 +165,7 @@
     let d;
     try { d = await api("/mis-avisos"); } catch { return; }
     if (!d.rendimiento && !d.tareas.length && !d.estrella.length) return;
+    if (window.exigirFichaje) await window.exigirFichaje("app");  // 1.º aviso: control de asistencia; 2.º: este panel
     mostrar(d, y);
   }
   if (!$("#mi-dia")) {

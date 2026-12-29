@@ -226,6 +226,8 @@
   document.addEventListener("visibilitychange", () => { if (!document.hidden && estado.yo) exigir("app"); });
   setInterval(() => { if (!document.hidden && estado.yo && !asis.abierto) exigir("app"); }, 5 * 60 * 1000);
 
+  window.exigirFichaje = exigir;  // «Tu día» (tareas.js) espera a que fiche antes de enseñarse: primero la asistencia, después el panel
+
   // Primer cobro del día: antes de abrir la venta o de cobrar una deuda, comprueba que ha fichado
   for (const nombre of ["abrirNuevaVenta", "tkCobrarDeuda"]) {
     const original = window[nombre];
