@@ -323,13 +323,13 @@ class Escenas:
         a = _suave((t - self.t_para) / 0.8)
         if a > 0:
             im.alpha_composite(self._con_alfa(self._pila, a))
-            self._texto(im, "Para:", _f(SANSB, 40), 130, 1622, (190, 40, 60), a)
-            self._texto(im, self.para, _ajustar(self.para, ALLURA, W - 480, 110, 50), 290, 1585, (74, 32, 58), a)
+            self._texto(im, "Para:", _f(SANSB, 40), 130, 1645, (190, 40, 60), a, "lm")
+            self._texto(im, self.para, _ajustar(self.para, ALLURA, W - 480, 110, 50), 290, 1655, (74, 32, 58), a, "lm")
         a = _suave((t - self.t_de) / 0.8)
         if a > 0:
             im.alpha_composite(self._con_alfa(self._depila, a))
-            self._texto(im, "De parte de:", _f(SANSB, 36), 130, 1764, (190, 40, 60), a)
-            self._texto(im, self.de, _ajustar(self.de, ALLURA, W - 520, 100, 44), 385, 1722, (74, 32, 58), a)
+            self._texto(im, "De parte de:", _f(SANSB, 36), 130, 1785, (190, 40, 60), a, "lm")
+            self._texto(im, self.de, _ajustar(self.de, ALLURA, W - 520, 100, 44), 385, 1795, (74, 32, 58), a, "lm")
         fin = _suave((t - self.t_fin) / 0.9)
         if fin > 0:
             im.alpha_composite(self._pantalla_final(t, fin))
@@ -430,3 +430,28 @@ _RE_COD = re.compile(r"^\d{5}$")
 
 def codigo_valido(c: str) -> bool:
     return bool(_RE_COD.match(c or ""))
+
+
+# ---------------------------------------------------------------- API (prueba para administración)
+
+from fastapi import APIRouter, Depends, Response  # noqa: E402
+
+from .api import solo_admin  # noqa: E402
+
+router = APIRouter(prefix="/api/v1/marketing/tarjeta-video", tags=["marketing"])
+
+
+@router.get("/estado")
+def estado(_=Depends(solo_admin)) -> dict:
+    return {"voz_configurada": hay_voz(), "voz": os.environ.get("GOOGLE_TTS_VOZ", VOZ_POR_DEFECTO)}
+
+
+@router.get("/prueba")
+def prueba(para: str = "Encarna López", de: str = "tu hermana Inmaculada",
+           servicios: str = "Higiene hidra facial", _=Depends(solo_admin)) -> Response:
+    """Vídeo de ejemplo con datos de muestra para revisar imagen, música y voz (no crea ninguna tarjeta)."""
+    from datetime import date, timedelta
+    hoy = date.today()
+    mp4 = generar(para, de, [s for s in servicios.split("|") if s.strip()], codigo_5(), fecha_es(hoy),
+                  fecha_es(hoy + timedelta(days=91)))
+    return Response(mp4, media_type="video/mp4", headers={"Content-Disposition": 'inline; filename="tarjeta-prueba.mp4"'})
