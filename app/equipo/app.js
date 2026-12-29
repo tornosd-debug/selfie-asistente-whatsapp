@@ -321,6 +321,13 @@ async function cargarProfesionales() {
 
 $("#filtro-estado").addEventListener("change", () => cargarBandeja());
 $("#filtro-canal").addEventListener("change", () => cargarBandeja());
+$("#filtro-no-leidos").addEventListener("click", () => {
+  const b = $("#filtro-no-leidos");
+  const on = b.getAttribute("aria-pressed") !== "true";
+  b.setAttribute("aria-pressed", String(on));
+  b.classList.toggle("activo", on);
+  pintarConversaciones();
+});
 
 async function cargarBandeja(silencioso = false) {
   const params = new URLSearchParams({ estado: $("#filtro-estado").value });
@@ -363,11 +370,17 @@ function pintarTareas(tareas) {
 
 function pintarConversaciones() {
   const ul = $("#conversaciones");
-  if (!estado.conversaciones.length) {
-    ul.innerHTML = `<li class="vacio">No hay conversaciones.</li>`;
+  const nNo = estado.conversaciones.filter((c) => c.no_leidos > 0).length;
+  $("#no-leidos-n").hidden = nNo === 0;
+  $("#no-leidos-n").textContent = nNo;
+  const soloNoLeidos = $("#filtro-no-leidos").getAttribute("aria-pressed") === "true";
+  // Con el filtro puesto se sigue viendo el chat abierto, aunque ya esté leído.
+  const lista = soloNoLeidos ? estado.conversaciones.filter((c) => c.no_leidos > 0 || c.id === estado.conversacion) : estado.conversaciones;
+  if (!lista.length) {
+    ul.innerHTML = `<li class="vacio">${soloNoLeidos ? "No hay chats sin leer." : "No hay conversaciones."}</li>`;
     return;
   }
-  ul.innerHTML = estado.conversaciones.map((c) => `
+  ul.innerHTML = lista.map((c) => `
     <li data-id="${c.id}" class="${c.id === estado.conversacion ? "elegida" : ""} ${c.pasada_al_equipo ? "pasada" : ""} ${c.parpadea ? "parpadea" : ""} ${c.olivia_atiende ? "olivia" : ""}"
         title="${c.pasada_al_equipo ? "OlivIA ha pasado este chat al equipo" : c.olivia_atiende ? "OlivIA está atendiendo este chat" : ""}">
       <div class="fila"><span class="nombre ${c.no_leidos ? "no-leidos" : ""}"><span class="asterisco ${c.clienta_id ? "es-clienta" : "no-clienta"}"
