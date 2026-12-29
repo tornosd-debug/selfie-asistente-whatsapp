@@ -22,6 +22,7 @@ import os
 import re
 import subprocess
 import tempfile
+import threading
 import time
 import wave
 from pathlib import Path
@@ -34,6 +35,7 @@ log = logging.getLogger("tarjeta_video")
 ACTIVOS = Path(__file__).parent / "activos"
 VIDEO_DIR = ACTIVOS / "tarjeta_video"
 W, H, FPS = 1080, 1920, 30
+SAL_W, SAL_H = 720, 1280  # tamaño del MP4 (se dibuja a 1080×1920 y se reduce: gasta menos memoria en el servidor)
 HZ = 24000
 VOZ_POR_DEFECTO = "es-ES-Wavenet-C"
 SERVICIOS_MAX = 12
@@ -377,8 +379,16 @@ def codigo_5() -> str:
     return f"{secrets.randbelow(90000) + 10000}"
 
 
+_cerrojo = threading.Lock()  # un solo vídeo a la vez: el servidor tiene poca memoria
+
+
 def generar(para: str, de: str, servicios: list[str], codigo: str = "", fecha: str = "", caducidad: str = "") -> bytes:
     """Devuelve el MP4 de la tarjeta. `para` es el nombre completo (en pantalla; la voz solo dice el de pila)."""
+    with _cerrojo:
+        return _generar(para, de, servicios, codigo, fecha, caducidad)
+
+
+def _generar(para: str, de: str, servicios: list[str], codigo: str, fecha: str, caducidad: str) -> bytes:
     servicios = [s.strip() for s in servicios if s and s.strip()][:SERVICIOS_MAX]
     frases = guion(para, de, servicios)
     wav, tiempos = locucion(frases)
@@ -386,7 +396,7 @@ def generar(para: str, de: str, servicios: list[str], codigo: str = "", fecha: s
     esc = Escenas(para, de, servicios, codigo, fecha, caducidad, tiempos)
     exe = _ffmpeg()
     with tempfile.TemporaryDirectory() as tmp:
-        entradas = ["-i", str(VIDEO_DIR / "base.mp4"), "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-"]
+        entradas = ["-i", str(VIDEO_DIR / "base.mp4"), "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{SAL_W}x{SAL_H}", "-r", str(FPS), "-i", "-"]
         if wav is not None:
             voz = Path(tmp) / "voz.wav"
             voz.write_bytes(wav)
@@ -398,17 +408,17 @@ def generar(para: str, de: str, servicios: list[str], codigo: str = "", fecha: s
         audio = (f"[2:a]apad,atrim=0:{total:.2f}[vz];[{mus}:a]volume={vol_musica},atrim=0:{total:.2f},{fade}[m];"
                  "[vz][m]amix=inputs=2:duration=longest:normalize=0[a]") if wav is not None else \
                 (f"[{mus}:a]volume={vol_musica},atrim=0:{total:.2f},{fade}[a]")
-        video = ("[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,scale=iw/4:ih/4,gblur=sigma=8,scale=1080:1920[bg];"
-                 "[0:v]scale=900:-2[fg];[bg][fg]overlay=90:H-h[b];"
+        video = (f"[0:v]scale={SAL_W}:{SAL_H}:force_original_aspect_ratio=increase,crop={SAL_W}:{SAL_H},scale=iw/4:ih/4,gblur=sigma=5,scale={SAL_W}:{SAL_H}[bg];"
+                 f"[0:v]scale={SAL_W * 5 // 6}:-2[fg];[bg][fg]overlay={SAL_W // 12}:H-h[b];"
                  f"[b]tpad=stop_mode=clone:stop_duration={int(total) + 2}[bp];[bp][1:v]overlay=0:0:format=auto[v]")
         salida = Path(tmp) / "tarjeta.mp4"
         orden = [exe, "-y", "-loglevel", "error", *entradas, "-filter_complex", video + ";" + audio,
                  "-map", "[v]", "-map", "[a]", "-t", f"{total:.2f}", "-c:v", "libx264", "-preset", "veryfast",
-                 "-crf", "24", "-threads", "2", "-filter_threads", "1", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(salida)]
+                 "-crf", "24", "-threads", "2", "-filter_threads", "1", "-x264-params", "rc-lookahead=8:sync-lookahead=0", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(salida)]
         p = subprocess.Popen(orden, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
             for i in range(int(total * FPS)):
-                p.stdin.write(esc.fotograma(i).tobytes())
+                p.stdin.write(esc.fotograma(i).resize((SAL_W, SAL_H), Image.LANCZOS).tobytes())
             p.stdin.close()
             err = p.stderr.read()
             p.wait(timeout=300)
