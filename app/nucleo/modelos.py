@@ -1646,3 +1646,30 @@ class ContactoGoogle(Base):
     recurso: Mapped[str] = mapped_column(String(80), default="")  # people/c123…
     etag: Mapped[str] = mapped_column(String(80), default="")
     huella: Mapped[str] = mapped_column(String(64), default="")
+
+
+# --- Clave API para conectar programas externos (como la de Koibox) ------------------------------------------------
+
+class ClaveApi(Base):
+    """Una sola clave activa a la vez. Solo se guarda su huella (SHA-256): la clave en claro se enseña al crearla."""
+    __tablename__ = "claves_api"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    huella: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    prefijo: Mapped[str] = mapped_column(String(16))  # primeros caracteres, para reconocerla
+    creada: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+    creada_por: Mapped[str] = mapped_column(String(80), default="")
+    revocada_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ultimo_uso: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    usos: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class UsoClaveApi(Base):
+    """Registro de cada petición hecha con la clave."""
+    __tablename__ = "usos_clave_api"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    clave_id: Mapped[int] = mapped_column(ForeignKey("claves_api.id", ondelete="CASCADE"), index=True)
+    cuando: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, index=True)
+    metodo: Mapped[str] = mapped_column(String(8))
+    ruta: Mapped[str] = mapped_column(String(200))
+    estado: Mapped[int] = mapped_column(Integer)
+    ip: Mapped[str] = mapped_column(String(64), default="")
