@@ -104,7 +104,7 @@
 }
 
 /* Buscador con filtros */
-.ag-buscador { display: flex; gap: .3rem; flex: 1; min-width: 220px; max-width: 520px; }
+.ag-buscador { position: relative; display: flex; gap: .3rem; flex: 1; min-width: 220px; max-width: 520px; }
 .ag-buscador #ag-buscar { flex: 1; max-width: none; }
 .agenda-cabecera button.icono.activa, #ag-filtros-abrir.activa { background: var(--acento); color: #fff; }
 .ag-filtros { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; padding: .6rem 1rem; background: var(--papel); border-bottom: 1px solid var(--linea); }
@@ -198,3 +198,10 @@ body.arrastrando-cita { user-select: none; cursor: grabbing; }
 .bloqueo-koibox { position: absolute; left: 4px; right: 4px; overflow: hidden; border-radius: 6px; padding: .2rem .4rem;
   font-size: .78rem; line-height: 1.25; z-index: 1; pointer-events: none; }
 .bloqueo-koibox b, .cita-bloque.es-bloqueo b { display: block; font-weight: 600; }
+
+/* Clientas que coinciden con el buscador de la agenda */
+.ag-clientas-res { position: absolute; top: 100%; left: 0; right: 0; z-index: 30; margin-top: .2rem; max-height: 60vh; overflow: auto; background: var(--papel); border: 1px solid var(--linea); border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.15); }
+.ag-clientas-res[hidden] { display: none; }
+.ag-clientas-res button { display: flex; justify-content: space-between; gap: .6rem; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--linea); padding: .5rem .7rem; cursor: pointer; color: inherit; }
+.ag-clientas-res button:hover { background: rgba(0,0,0,.05); }
+.ag-clientas-res p { margin: 0; padding: .6rem .7rem; }

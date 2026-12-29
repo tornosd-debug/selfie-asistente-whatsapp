@@ -154,7 +154,7 @@ def _plano(columna):
     return func.lower(expr)
 
 
-def buscar_clientes(s: Session, texto: str, no_activas: bool = False) -> list[dict]:
+def buscar_clientes(s: Session, texto: str, no_activas: bool = False, todas: bool = False, limite: int = 15) -> list[dict]:
     """Sin importar tildes ni mayúsculas: «lucia garcia» encuentra a «Lucía García»."""
     texto = texto.strip()
     if len(texto) < 2:
@@ -173,8 +173,11 @@ def buscar_clientes(s: Session, texto: str, no_activas: bool = False) -> list[di
     else:
         q = q.where(and_(*condiciones))
     from .activas import solo_activas, solo_no_activas
-    q = solo_no_activas(q) if no_activas else solo_activas(q)  # las no activas solo salen si se piden
-    return [_cliente_corto(c) for c in s.scalars(q.order_by(Clienta.nombre).limit(15))]
+    if todas:  # el buscador de la agenda: activas y no activas (nunca la ficha «Anónimo»)
+        q = q.where(Clienta.es_anonima.is_(False))
+    else:
+        q = solo_no_activas(q) if no_activas else solo_activas(q)  # las no activas solo salen si se piden
+    return [_cliente_corto(c) for c in s.scalars(q.order_by(Clienta.nombre).limit(limite))]
 
 
 def ficha_cliente(s: Session, cliente_id: int, es_admin: bool) -> dict:
@@ -355,6 +358,12 @@ def preguntar(p: Pregunta, q: Quien = Depends(quien), s: Session = Depends(sesio
     _limitar(f"{q.usuaria_id}")
     modelo = os.environ.get("BUSCADOR_MODEL") or os.environ.get("CLAUDE_MODEL", Settings.claude_model)
     return responder(s, q, p, claude, modelo)
+
+
+@router.get("/buscador/clientas")
+def clientas_agenda(texto: str, _: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
+    """Buscador de la agenda: clientas por número, móvil o nombre y apellidos (sin tildes ni mayúsculas)."""
+    return {"clientes": buscar_clientes(s, texto, todas=True, limite=12)}
 
 
 @router.get("/buscador/rapido")
