@@ -72,7 +72,7 @@
         <button data-vista="bandeja" class="activa">Chat <span id="contador" class="contador" hidden></span></button>
         <button data-vista="agenda">Agenda</button>
         <button data-vista="clientas">Clientes</button>
-        <button data-vista="equipo" data-tambien="importacion consentimientos gestoria sincro claves catalogo bonos horarios tickets control asistencia cuentas llamadas tareas" id="nav-equipo" hidden>Configuración</button>
+        <button data-vista="equipo" data-tambien="importacion consentimientos gestoria sincro claves pruebas catalogo bonos horarios tickets control asistencia cuentas llamadas tareas" id="nav-equipo" hidden>Configuración</button>
       </nav>
       <label id="partir" class="partir" hidden title="Ver dos apartados a la vez">Al lado
         <select id="vista2"><option value="">— nada —</option></select>
@@ -336,6 +336,18 @@
       </div>
     </section>
 
+    <!-- Configuración › Pruebas -->
+    <section id="vista-pruebas" class="vista equipo" hidden>
+      <h2>Pruebas</h2>
+      <p class="nota">Fichas que no vienen de Koibox y citas creadas solo en OlivIA. Antes de borrar se hace una copia cifrada en Dropbox; si falla, no se borra nada. No se borran fichas con ventas, bonos, tickets ni consentimientos firmados.</p>
+      <div class="tarjeta" id="pruebas-estado">Cargando…</div>
+      <p><button id="pruebas-borrar" class="secundario" hidden>Borrar todo lo de esta lista</button></p>
+      <h3>Fichas</h3>
+      <table class="tabla"><thead><tr><th>Código</th><th>Nombre</th><th>Creada</th><th>Se conserva porque tiene</th></tr></thead><tbody id="pruebas-fichas"></tbody></table>
+      <h3>Citas</h3>
+      <table class="tabla"><thead><tr><th>Fecha</th><th>Hora</th><th>Servicio</th><th>Cliente</th></tr></thead><tbody id="pruebas-citas"></tbody></table>
+    </section>
+
     <!-- Configuración › Claves API -->
     <section id="vista-claves" class="vista equipo" hidden>
       <h2>Claves API</h2>
@@ -508,6 +520,7 @@
   <script src="gestoria.js"></script>
   <script src="sincro.js"></script>
   <script src="claves.js"></script>
+  <script src="pruebas.js"></script>
   <script src="resumen.js"></script>
   <script src="temporada.js" defer></script>
 </body>
