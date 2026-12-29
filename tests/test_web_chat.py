@@ -74,3 +74,12 @@ def test_validaciones():
     assert cliente.post("/api/web-chat", json=_msg("x" * 301)).status_code == 422
     ultimo_olivia = {"mensajes": [{"rol": "usuaria", "texto": "hola"}, {"rol": "olivia", "texto": "hola"}]}
     assert cliente.post("/api/web-chat", json=ultimo_olivia).status_code == 400
+
+
+def test_cors_solo_para_la_web_del_centro():
+    ok = cliente.options("/api/web-chat", headers={"Origin": "https://selfie-beauty.com",
+                                                   "Access-Control-Request-Method": "POST"})
+    assert ok.headers.get("access-control-allow-origin") == "https://selfie-beauty.com"
+    otro = cliente.options("/api/web-chat", headers={"Origin": "https://malo.example",
+                                                     "Access-Control-Request-Method": "POST"})
+    assert "access-control-allow-origin" not in otro.headers
