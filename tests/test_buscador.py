@@ -116,3 +116,13 @@ def test_etiqueta_pone_el_codigo_delante():
     from app.nucleo.modelos import Clienta
     assert Clienta(nombre="Ana", apellido1="Pérez", codigo="1234").etiqueta == "1234 · Ana Pérez"
     assert Clienta(nombre="Ana", apellido1="Pérez", codigo="").etiqueta == "Ana Pérez"
+
+
+def test_buscador_de_la_agenda_clientas_por_nombre_sin_tildes(cliente_api):
+    _, n, c = cliente_api
+    n.sync.citas(HOY, HOY + __import__("datetime").timedelta(days=14))
+    for texto in ("lucia", "GARCIA lucia", "Lucía García"):
+        r = c.get("/api/v1/buscador/clientas", params={"texto": texto}, headers=ADMIN).json()
+        assert [x["nombre"] for x in r["clientes"]] == ["Lucía García"], texto
+    assert c.get("/api/v1/buscador/clientas", params={"texto": "lucio"}, headers=ADMIN).json()["clientes"] == []
+    assert c.get("/api/v1/buscador/clientas", params={"texto": "lucia"}).status_code == 401

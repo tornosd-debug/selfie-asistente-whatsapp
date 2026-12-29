@@ -113,11 +113,39 @@ $("#ag-ancho").addEventListener("click", () => {
     pintarAgenda();
   });
 }
-let esperaBuscarAg;
+// Minúsculas y sin tildes (la ñ se conserva), para buscar «lucia» y encontrar «Lucía»
+const sinTildes = (t) => String(t || "").toLowerCase().replace(/ñ/g, "\0").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\0/g, "ñ");
+let esperaBuscarAg, pidiendoClientasAg = 0;
 $("#ag-buscar").addEventListener("input", (e) => {
   clearTimeout(esperaBuscarAg);
-  esperaBuscarAg = setTimeout(() => { ag.buscar = e.target.value.trim().toLowerCase(); pintarAgenda(); }, 150);
+  esperaBuscarAg = setTimeout(() => {
+    ag.buscar = sinTildes(e.target.value.trim());
+    pintarAgenda();
+    buscarClientasAgenda(e.target.value.trim());
+  }, 150);
 });
+// Además de filtrar las citas, el buscador lista clientas (número, móvil, nombre y apellidos); al pulsar una se abre su ficha
+async function buscarClientasAgenda(texto) {
+  const caja = $("#ag-clientas-res");
+  const n = ++pidiendoClientasAg;
+  if (texto.length < 2) { caja.hidden = true; return; }
+  let r = { clientes: [] };
+  try { r = await api(`/buscador/clientas?texto=${encodeURIComponent(texto)}`); } catch { /* sin sugerencias */ }
+  if (n !== pidiendoClientasAg) return;
+  caja.innerHTML = r.clientes.length
+    ? r.clientes.map((c) => `<button type="button" data-cliente="${c.cliente_id}"><strong>${esc(c.nombre)}</strong>
+        <span class="nota">${esc(c.movil)}</span></button>`).join("")
+    : `<p class="nota">Ninguna clienta con esa búsqueda.</p>`;
+  caja.hidden = false;
+}
+$("#ag-clientas-res").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-cliente]");
+  if (!b) return;
+  $("#ag-clientas-res").hidden = true;
+  abrirFichaClienta(Number(b.dataset.cliente));
+});
+document.addEventListener("click", (e) => { if (!e.target.closest("#ag-buscador")) $("#ag-clientas-res").hidden = true; });
+$("#ag-buscar").addEventListener("keydown", (e) => { if (e.key === "Escape") $("#ag-clientas-res").hidden = true; });
 $$("[data-ag-pestana]").forEach((b) => b.addEventListener("click", () => abrirPestanaAgenda(b.dataset.agPestana)));
 document.addEventListener("click", (e) => { const d = $("#ag-secciones"); if (d?.open && !d.contains(e.target)) d.open = false; });
 
@@ -279,8 +307,7 @@ function pasaFiltros(c) {
 
 function citasVisibles() {
   return ag.citas.filter((c) => (ag.verOtras || !esDeOtra(c)) && pasaFiltros(c) &&
-    (!ag.buscar || `${c.clienta_codigo || ""} ${c.clienta || ""} ${c.clienta_movil || ""} ${c.titulo || ""} ${c.servicios.join(" ")} ${c.profesional || ""} ${c.recursos.join(" ")}`
-      .toLowerCase().includes(ag.buscar)));
+    (!ag.buscar || sinTildes(`${c.clienta_codigo || ""} ${c.clienta || ""} ${c.clienta_movil || ""} ${c.titulo || ""} ${c.servicios.join(" ")} ${c.profesional || ""} ${c.recursos.join(" ")}`).includes(ag.buscar)));
 }
 
 // Avisos flotantes: no empujan la agenda y se quitan con una X (los de un día vuelven a salir otro día)
