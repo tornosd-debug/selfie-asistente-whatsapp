@@ -1,5 +1,5 @@
 """Clientas que ya fallaron (recibieron un aviso de falta o de anulación tardía): al reservar se les manda un enlace
-de pago Redsys con el importe completo de la cita (david, 2026-12-28).
+de pago Redsys por adelantado (david, 2026-12-28: importe completo; 2026-12-29 18:38: el 50 %, REINCIDENCIA_PORCENTAJE).
 
 Umbral: REINCIDENCIA_AVISOS avisos previos (por defecto 1, coherente con «si vuelve a ocurrir»; 0 lo apaga).
 Hace falta el TPV virtual configurado (REDSYS_FUC y REDSYS_CLAVE); si no, la cita se reserva igual y no hay enlace.
@@ -22,6 +22,18 @@ def umbral() -> int:
         return int(os.environ.get("REINCIDENCIA_AVISOS", "1"))
     except ValueError:
         return 1
+
+
+def porcentaje() -> int:
+    """% de la cita que paga por adelantado la reincidente (david 2026-12-29: 50). Entre 1 y 100."""
+    try:
+        return min(100, max(1, int(os.environ.get("REINCIDENCIA_PORCENTAJE", "50"))))
+    except ValueError:
+        return 50
+
+
+def importe_adelanto(precio_eur: float) -> float:
+    return round(float(precio_eur or 0) * porcentaje() / 100, 2)
 
 
 def es_reincidente(store, telefono: str) -> bool:
@@ -58,5 +70,5 @@ def enlace_de_pago(telefono: str, importe_eur: float, concepto: str) -> str | No
 
 
 def texto_pago(enlace: str) -> str:
-    return ("\n\n💳 Como en otra ocasión no pudiste asistir, esta cita se confirma pagándola por adelantado. "
-            f"Paga aquí: {enlace}")
+    return ("\n\n💳 Como en otra ocasión no pudiste asistir, esta cita se confirma pagando por adelantado el "
+            f"{porcentaje()} %. Paga aquí: {enlace}")

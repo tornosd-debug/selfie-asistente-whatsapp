@@ -58,11 +58,11 @@ POR_TIPO = {
 # Texto de Claude a partir de lo hablado con david (2026-12-29, avisos de falta y anulación tardía); pendiente de revisión legal.
 FALTAS = [
     "Si no asistes a una cita sin avisar, o la anulas con menos de 24 horas de antelación, te lo comunicaremos por WhatsApp como aviso.",
-    "Si después de ese aviso vuelve a ocurrir, para reservar de nuevo tendrás que pagar por adelantado el importe completo del servicio. Es el precio del servicio, no una sanción adicional: se descuenta íntegramente del importe de tu cita.",
+    "Si después de ese aviso vuelve a ocurrir, para reservar de nuevo tendrás que pagar por adelantado el 50 % del servicio. Es parte del precio, no una sanción adicional: se descuenta del importe final de tu cita.",
     "El pago por adelantado se solicita al reservar, con un enlace de pago seguro, y se te informa antes de pagar.",
-    "Las condiciones de cambio y anulación de ese pago son las mismas que las de la señal: cualquier cambio o anulación debe notificarse con un mínimo de 24 horas de antelación; fuera de plazo o sin asistir, se pierde el importe pagado.",
-    "Si por causas internas el centro debe cancelar la cita, tendrás derecho a la devolución inmediata del importe o a su reubicación prioritaria.",
-    "Las causas de fuerza mayor debidamente justificadas (por ejemplo, una urgencia médica) no se consideran falta ni anulación tardía; escríbenos y lo valoramos.",
+    "Las condiciones de cambio y anulación de ese pago son las mismas que las de la señal: cualquier cambio o anulación debe notificarse con un mínimo de 24 horas de antelación; fuera de plazo o sin asistir, se pierde el importe pagado por adelantado.",
+    "Si por causas internas el centro debe cancelar la cita, tendrás derecho a la devolución inmediata del importe pagado o a su reubicación prioritaria.",
+    "Las causas de fuerza mayor o urgencia médica debidamente justificadas no se consideran falta ni anulación tardía; escríbenos y lo valoramos.",
 ]
 
 
