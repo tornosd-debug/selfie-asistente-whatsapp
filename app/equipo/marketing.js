@@ -373,9 +373,9 @@ function mkWeb(caja) {
   const nueva = location.origin + "/";
   caja.innerHTML = `<div class="tarjeta mk-info">
     <p><span class="mk-estado mk-listo">Publicada</span></p>
-    <p>La web nueva ya está en línea. Cuando el dominio selfie-beauty.com apunte aquí, sustituirá a la actual.</p>
-    <p><a href="${nueva}" target="_blank" rel="noopener">Web nueva</a> · <a href="https://selfie-beauty.com" target="_blank" rel="noopener">Web actual</a></p>
-    <p class="nota">Cuando el dominio esté cambiado, el chat de la web entrará también en el Chat de OlivIA.</p>
+    <p>La web está en selfie-beauty.com (hosting de DonDominio). Los cambios en la web se publican allí solos; la promoción y las temporadas se leen de esta app en directo.</p>
+    <p><a href="${nueva}" target="_blank" rel="noopener">Copia en Railway</a> · <a href="https://selfie-beauty.com" target="_blank" rel="noopener">selfie-beauty.com</a></p>
+    <p class="nota">El chat de la web entra también en el Chat de OlivIA.</p>
   </div>`;
 }
 

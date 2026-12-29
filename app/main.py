@@ -83,9 +83,9 @@ log = logging.getLogger("selfie")
 
 app = FastAPI(title="Selfie Beauty · asistente de WhatsApp y núcleo de gestión",
               docs_url=None, redoc_url=None, openapi_url=None)  # sin mapa público de rutas
-# La web estática (selfie-beauty.com, en DonDominio) llama al chat de OlivIA en esta app: solo ese origen y solo ese POST
+# La web estática (selfie-beauty.com, en DonDominio) llama al chat de OlivIA en esta app: solo ese origen (chat POST y lecturas públicas GET)
 app.add_middleware(CORSMiddleware, allow_origins=["https://selfie-beauty.com", "https://www.selfie-beauty.com"],
-                   allow_methods=["POST", "OPTIONS"], allow_headers=["Content-Type"], max_age=86400)
+                   allow_methods=["GET", "POST", "OPTIONS"], allow_headers=["Content-Type"], max_age=86400)
 app.include_router(router_nucleo)
 app.include_router(router_reservas)
 app.include_router(router_web_chat)
