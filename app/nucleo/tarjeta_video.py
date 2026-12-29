@@ -452,6 +452,13 @@ def prueba(para: str = "Encarna López", de: str = "tu hermana Inmaculada",
     """Vídeo de ejemplo con datos de muestra para revisar imagen, música y voz (no crea ninguna tarjeta)."""
     from datetime import date, timedelta
     hoy = date.today()
-    mp4 = generar(para, de, [s for s in servicios.split("|") if s.strip()], codigo_5(), fecha_es(hoy),
-                  fecha_es(hoy + timedelta(days=91)))
+    try:
+        mp4 = generar(para, de, [s for s in servicios.split("|") if s.strip()], codigo_5(), fecha_es(hoy),
+                      fecha_es(hoy + timedelta(days=91)))
+    except httpx.HTTPStatusError as e:  # error de Google: se muestra a administración para poder corregirlo
+        log.error("TTS: %s", e.response.text[:500])
+        return Response(f"Google TTS {e.response.status_code}: {e.response.text[:600]}", status_code=502, media_type="text/plain")
+    except Exception as e:  # noqa: BLE001
+        log.exception("tarjeta_video")
+        return Response(f"{type(e).__name__}: {str(e)[:600]}", status_code=500, media_type="text/plain")
     return Response(mp4, media_type="video/mp4", headers={"Content-Disposition": 'inline; filename="tarjeta-prueba.mp4"'})
