@@ -78,7 +78,7 @@ from .web_chat import router as router_web_chat
 from .nucleo.ajustes_llamadas import router as router_ajustes_llamadas
 from .nucleo.avisos_empleada import router as router_avisos_empleada
 from .voz import router as router_voz
-from .whatsapp import WhatsAppClient, extraer_mensajes, firma_valida
+from .whatsapp import WhatsAppClient, envio_manual, envios_automaticos, extraer_mensajes, firma_valida
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("selfie")
@@ -198,7 +198,8 @@ def componentes() -> tuple[Settings, Store, WhatsAppClient, Asistente]:
         # Solo llega si la persona avisada escribió al número en las últimas 24 h (regla de Meta).
         quien = f"por Instagram (chat {sin_prefijo(telefono)}, mira la bandeja de la app)" if es_ig(telefono) else f"por WhatsApp a +{telefono}"
         for destino in s.avisos_a:
-            wa.enviar_texto(destino, f"Atender {quien}: {motivo}")
+            with envio_manual():  # aviso interno a las compañeras, no a clientas
+                wa.enviar_texto(destino, f"Atender {quien}: {motivo}")
 
     asistente = Asistente(s, koibox, store, avisar_equipo=avisar_equipo, fichas=nucleo_global())
     asistente.enviar_plantilla = wa.enviar_plantilla
@@ -296,14 +297,16 @@ def conectar_whatsapp_a_bandeja(n) -> None:
     ig = instagram_cliente()
     if ig is not None:
         def enviar_ig(igsid: str, texto: str) -> str | None:
-            return ig.enviar_texto(igsid, texto).get("message_id")
+            with envio_manual():
+                return ig.enviar_texto(igsid, texto).get("message_id")
         n.enviar_instagram = enviar_ig
         n.instagram = ig
     if not (os.environ.get("WA_TOKEN", "").strip() and os.environ.get("WA_PHONE_NUMBER_ID", "").strip()):
         return
 
     def enviar(telefono: str, texto: str) -> str | None:
-        respuesta = componentes()[2].enviar_texto(telefono, texto)
+        with envio_manual():
+            respuesta = componentes()[2].enviar_texto(telefono, texto)
         return (respuesta.get("messages") or [{}])[0].get("id")
 
     n.enviar_whatsapp = enviar
@@ -311,7 +314,8 @@ def conectar_whatsapp_a_bandeja(n) -> None:
     def reabrir(telefono: str, nombre: str) -> str | None:
         """Reabre el chat fuera de las 24 h con la plantilla de reapertura ({{1}} = nombre de pila)."""
         plantilla = os.environ.get("WA_PLANTILLA_REABRIR", "reabrir_conversacion").strip() or "reabrir_conversacion"
-        respuesta = componentes()[2].enviar_plantilla(telefono, plantilla, [nombre])
+        with envio_manual():
+            respuesta = componentes()[2].enviar_plantilla(telefono, plantilla, [nombre])
         return (respuesta.get("messages") or [{}])[0].get("id")
 
     n.reabrir_whatsapp = reabrir
@@ -739,7 +743,7 @@ def procesar_instagram(m: dict) -> None:
         nombre = ig.usuario(m["igsid"]) if ig else ""
         guardar_en_bandeja(telefono=k, sentido="entrante", autor="clienta",
                            texto=m["texto"] or "[mensaje]", id_externo=m["id"], nombre=nombre)
-        if ig is None or store.en_manos_humanas(k):
+        if ig is None or store.en_manos_humanas(k) or not envios_automaticos():
             return
         if m["tipo"] != "text" or not m["texto"].strip():
             enviado, texto = ig.enviar_texto(m["igsid"], SOLO_TEXTO_IG), SOLO_TEXTO_IG
@@ -780,6 +784,12 @@ def procesar(m: dict) -> None:
             return
         guardar_en_bandeja(telefono=m["telefono"], sentido="entrante", autor="clienta",
                            texto=m["texto"] or f"[{m['tipo']}]", id_externo=m["id"], nombre=m["nombre"])
+        if not envios_automaticos():  # interruptor general: se guarda lo que escribe, no se contesta nada
+            if m["tipo"] in ("text", "button") and baja_publicidad.es_baja(m["texto"]):
+                n = nucleo_global()
+                if n is not None:
+                    baja_publicidad.dar_de_baja(n, m["telefono"])
+            return
         if m["tipo"] not in ("text", "button", "interactive") or not m["texto"].strip():
             if not store.en_manos_humanas(m["telefono"]):
                 wa.enviar_texto(m["telefono"], SOLO_TEXTO)
