@@ -398,13 +398,13 @@ def generar(para: str, de: str, servicios: list[str], codigo: str = "", fecha: s
         audio = (f"[2:a]apad,atrim=0:{total:.2f}[vz];[{mus}:a]volume={vol_musica},atrim=0:{total:.2f},{fade}[m];"
                  "[vz][m]amix=inputs=2:duration=longest:normalize=0[a]") if wav is not None else \
                 (f"[{mus}:a]volume={vol_musica},atrim=0:{total:.2f},{fade}[a]")
-        video = ("[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,gblur=sigma=30[bg];"
+        video = ("[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,scale=iw/4:ih/4,gblur=sigma=8,scale=1080:1920[bg];"
                  "[0:v]scale=900:-2[fg];[bg][fg]overlay=90:H-h[b];"
                  f"[b]tpad=stop_mode=clone:stop_duration={int(total) + 2}[bp];[bp][1:v]overlay=0:0:format=auto[v]")
         salida = Path(tmp) / "tarjeta.mp4"
         orden = [exe, "-y", "-loglevel", "error", *entradas, "-filter_complex", video + ";" + audio,
                  "-map", "[v]", "-map", "[a]", "-t", f"{total:.2f}", "-c:v", "libx264", "-preset", "veryfast",
-                 "-crf", "24", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(salida)]
+                 "-crf", "24", "-threads", "2", "-filter_threads", "1", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(salida)]
         p = subprocess.Popen(orden, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
             for i in range(int(total * FPS)):
@@ -417,7 +417,7 @@ def generar(para: str, de: str, servicios: list[str], codigo: str = "", fecha: s
             p.wait()
         if p.returncode != 0:
             log.error("ffmpeg: %s", err[-800:].decode(errors="replace"))
-            raise RuntimeError("No se pudo crear el vídeo de la tarjeta: " + err[-400:].decode(errors="replace"))
+            raise RuntimeError(f"No se pudo crear el vídeo de la tarjeta (código {p.returncode}): " + err[-400:].decode(errors="replace"))
         return salida.read_bytes()
 
 
