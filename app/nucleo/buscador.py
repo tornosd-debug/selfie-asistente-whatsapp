@@ -55,7 +55,7 @@ Pantallas de OlivIA (menú de arriba) y cómo se usan:
   inicial sale del cierre anterior hecho en OlivIA o se escribe a mano); Buscar venta; Buscar movimientos.
   Facturas, rectificativas y cambiar forma de pago siguen haciéndose en Koibox.
 - Estadísticas (solo administración): facturación, tickets, ticket medio, por empleada, por familia, con o sin IVA.
-- Configuración (solo administración): pestañas Equipo e importación (cuentas, importar Excel/JSON de Koibox, cabinas,
+- Configuración (solo administración): pestañas Resumen (botones a cada apartado), Gestoría, Sincro contactos, Equipo (cuentas, importar Excel/JSON de Koibox, cabinas,
   consentimientos), Categoría (servicios y productos con stock), Bonos y Horarios (turnos, bloqueos, quién trabaja).
 - En pantallas anchas, «Al lado» muestra dos apartados a la vez (por ejemplo Chat y Agenda).
 - Lo que viene de Koibox (citas, fichas, servicios) se cambia en Koibox mientras lo sigamos usando; OlivIA lo copia solo.

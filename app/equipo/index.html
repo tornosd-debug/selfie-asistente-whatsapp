@@ -71,7 +71,7 @@
         <button data-vista="bandeja" class="activa">Chat <span id="contador" class="contador" hidden></span></button>
         <button data-vista="agenda">Agenda</button>
         <button data-vista="clientas">Clientes</button>
-        <button data-vista="equipo" data-tambien="importacion consentimientos gestoria catalogo bonos horarios tickets control asistencia cuentas llamadas tareas" id="nav-equipo" hidden>Configuración</button>
+        <button data-vista="equipo" data-tambien="importacion consentimientos gestoria sincro catalogo bonos horarios tickets control asistencia cuentas llamadas tareas" id="nav-equipo" hidden>Configuración</button>
       </nav>
       <label id="partir" class="partir" hidden title="Ver dos apartados a la vez">Al lado
         <select id="vista2"><option value="">— nada —</option></select>
@@ -224,12 +224,8 @@
 
     <!-- Configuración (antes «Equipo») -->
     <section id="vista-equipo" class="vista equipo" hidden>
-      <h2>Conexiones con Google</h2>
-      <div class="tarjeta">
-        <p><a href="/equipo/google-contactos.html">Google Contactos</a>: copia las clientas activas (código delante del nombre) a los contactos de la cuenta del centro.</p>
-        <p>La hoja de facturas para la gestoría está en la pestaña <b>Gestoría</b> de Configuración.</p>
-      </div>
-
+      <h2>Resumen</h2>
+      <div id="resumen-config" class="mk-tarjetas"></div>
     </section>
 
     <!-- Configuración › Importación -->
@@ -315,6 +311,26 @@
           <p><button id="gestoria-subir">Subir y rellenar la hoja</button></p>
           <p id="gestoria-resultado" class="nota"></p>
         </details>
+      </div>
+    </section>
+
+    <!-- Configuración › Sincro contactos -->
+    <section id="vista-sincro" class="vista equipo" hidden>
+      <h2>Sincro contactos</h2>
+      <p class="nota">OlivIA crea y mantiene en los contactos de Google una ficha por clienta activa, con el código de clienta delante del nombre («1234 Ana Pérez»), móvil, fijo, correo y cumpleaños. No envía notas ni datos de salud.</p>
+      <div class="tarjeta" id="sincro-estado">Cargando…</div>
+      <div class="tarjeta">
+        <p><b>1. Subir la clave del cliente OAuth</b><br><small>En Google Cloud (proyecto selfieresview): activa «Google People API», crea un «ID de cliente de OAuth» de tipo Aplicación web con esta URI de redireccionamiento: <code id="sincro-uri">…</code>. Pon la pantalla de consentimiento «En producción» y descarga el .json.</small></p>
+        <input type="file" id="sincro-archivo" accept=".json,application/json">
+        <p><button id="sincro-subir">Subir clave</button></p>
+        <p id="sincro-r1" class="nota"></p>
+      </div>
+      <div class="tarjeta">
+        <p><b>2. Conectar la cuenta de Google del centro</b></p>
+        <p><button id="sincro-conectar">Conectar con Google</button></p>
+        <p id="sincro-r2" class="nota"></p>
+        <p><button id="sincro-ahora" class="secundario">Copiar un lote ahora</button> <button id="sincro-quitar" class="secundario">Desconectar</button></p>
+        <p id="sincro-r3" class="nota"></p>
       </div>
     </section>
 
@@ -454,6 +470,8 @@
   <script src="tareas.js"></script>
   <script src="configtabs.js"></script>
   <script src="gestoria.js"></script>
+  <script src="sincro.js"></script>
+  <script src="resumen.js"></script>
   <script src="temporada.js" defer></script>
 </body>
 </html>
