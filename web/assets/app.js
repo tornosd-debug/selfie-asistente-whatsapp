@@ -74,7 +74,7 @@
       const btn = $("gpay"); btn.disabled = true; msg.textContent = "Enviando…";
       fetch(API_G + "/api/v1/publico/tarjeta-regalo/pedido", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
         importe: +montos.querySelector('[aria-pressed="true"]').dataset.g, servicios_ids: elegidos().map((x) => +x.value),
-        para: f.para.value, de: f.de.value, comprador: f.comprador.value, movil: f.movil.value, email: f.email.value, campo_trampa: f.campo_trampa.value }) })
+        para: f.para.value, de: f.de.value, comprador: f.comprador.value, movil: f.movil.value, campo_trampa: f.campo_trampa.value }) })
         .then((r) => r.json().then((j) => ({ ok: r.ok, j })))
         .then(({ ok, j }) => {
           if (!ok) throw new Error(typeof j.detail === "string" ? j.detail : "Revisa los datos");
