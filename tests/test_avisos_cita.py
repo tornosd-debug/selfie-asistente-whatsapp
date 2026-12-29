@@ -63,7 +63,7 @@ def test_falta_manda_el_texto_y_una_sola_vez(tmp_path, monkeypatch):
     assert ciclo(n, store, wa) == 1
     assert ciclo(n, store, wa) == 0
     # sin mensajes previos de la clienta → fuera de las 24 h → plantilla sin variables
-    assert wa.plantillas == [("34611000000", "aviso_falta_cita", [avisos_cita.enlace_politica()])] and not wa.textos
+    assert wa.plantillas == [("34611000000", "aviso_falta_cita_boton", [])] and not wa.textos
     assert store.aviso_cita_reciente("34611000000") == "falta"
 
 
@@ -83,7 +83,7 @@ def test_anulacion_con_menos_de_24h_avisa_y_con_mas_no(tmp_path):
     _cambiar_estado(n, pronto, "Anulada")
     _cambiar_estado(n, lejos, "Anulada")
     assert ciclo(n, store, wa) == 1
-    assert wa.plantillas[0][1] == "aviso_anulacion_tardia"
+    assert wa.plantillas[0][1] == "aviso_anulacion_tardia_boton"
 
 
 def test_cita_ya_pasada_anulada_no_avisa(tmp_path):
@@ -166,3 +166,23 @@ def test_si_las_4_horas_pasan_de_las_21_sale_a_las_21(tmp_path, monkeypatch):
     for hora, esperado in ((20, 0), (21, 1)):
         monkeypatch.setattr(avisos_cita, "datetime", _Reloj(hoy.replace(hour=hora, minute=5)))
         assert ciclo(n, store, wa) == esperado
+
+
+def test_si_la_plantilla_con_boton_no_esta_aprobada_se_usa_la_vieja():
+    class WA(FakeWA):
+        def enviar_plantilla(self, tel, nombre, params, idioma="es"):
+            if nombre.endswith("_boton"):
+                raise RuntimeError("132001 template does not exist")
+            return super().enviar_plantilla(tel, nombre, params, idioma)
+    wa = WA()
+    avisos_cita._enviar_plantilla(wa, "34611000000", "falta", avisos_cita.enlace_politica())
+    assert wa.plantillas == [("34611000000", "aviso_falta_cita", [avisos_cita.enlace_politica()])]
+
+
+def test_definicion_de_la_plantilla_con_boton():
+    d = avisos_cita.definicion_plantilla_boton("tardia")
+    cuerpo, botones = d["components"]
+    assert "{" not in cuerpo["text"] and "botón de abajo" in cuerpo["text"] and "aquí:" not in cuerpo["text"]
+    b = botones["buttons"][0]
+    assert b == {"type": "URL", "text": "Política de cancelaciones", "url": avisos_cita.enlace_politica()}
+    assert avisos_cita.enlace_politica().startswith("https://app.selfie-beauty.com")

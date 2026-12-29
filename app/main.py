@@ -508,6 +508,25 @@ def plantillas_meta(waba: str | None = None, _q: Quien = Depends(solo_admin)) ->
     return {"waba": waba, "plantillas": datos.get("data", [])}
 
 
+@app.post("/diagnostico/plantillas/crear-avisos")
+def crear_plantillas_avisos(waba: str | None = None, _q: Quien = Depends(solo_admin)) -> dict:
+    """Envía a revisión de Meta las plantillas de falta y anulación tardía con botón URL «Política de
+    cancelaciones». No toca las viejas; si ya existen, Meta lo dirá en su respuesta."""
+    from .avisos_cita import definicion_plantilla_boton
+    waba = (waba or os.environ.get("WA_WABA_ID", "")).strip()
+    token = os.environ.get("WA_TOKEN", "").strip()
+    if not waba.isdigit() or not token:
+        raise HTTPException(503, "Falta WA_WABA_ID o WA_TOKEN")
+    version = os.environ.get("GRAPH_API_VERSION", Settings.graph_api_version)
+    salida = {}
+    for tipo in ("falta", "tardia"):
+        d = definicion_plantilla_boton(tipo)
+        r = httpx.post(f"https://graph.facebook.com/{version}/{waba}/message_templates", json=d,
+                       headers={"Authorization": f"Bearer {token}"}, timeout=20)
+        salida[d["name"]] = r.json()
+    return {"waba": waba, "resultado": salida}
+
+
 @app.get("/diagnostico/waba")
 def datos_waba(waba: str | None = None, campos: str | None = None, _q: Quien = Depends(solo_admin)) -> dict:
     """Datos de la WABA que Meta devuelve por API (moneda, cuenta de pago, revisión, verificación). Solo lectura."""
