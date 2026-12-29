@@ -53,6 +53,7 @@ from .nucleo.clientas_lista import router as router_clientas_lista
 from .nucleo.duplicados import router as router_duplicados
 from .nucleo.flowww import router as router_flowww
 from .nucleo.nuevas import router as router_nuevas
+from .nucleo.bienvenida import router as router_bienvenida
 from .nucleo.tickets import router as router_tickets
 from .nucleo.caja import router as router_caja
 from .nucleo.caja2 import router as router_caja2
@@ -101,7 +102,7 @@ app.include_router(router_buscador)
 app.include_router(router_consultas)
 # Módulos copiados de Koibox (catálogo y stock, bonos, horarios, estadísticas)
 for _r in (router_catalogo, router_escandallos, router_facturas, router_bonos, router_horarios, router_estadisticas, router_agenda, router_clientas_lista,
-           router_nuevas, router_tickets, router_caja, router_caja2, router_beneficio, router_marketing, router_fidelidad, router_campanas, router_estados, router_publico_promo, router_temporadas, router_publico_temporadas, router_instagram_mk, router_duplicados,
+           router_nuevas, router_bienvenida, router_tickets, router_caja, router_caja2, router_beneficio, router_marketing, router_fidelidad, router_campanas, router_estados, router_publico_promo, router_temporadas, router_publico_temporadas, router_instagram_mk, router_duplicados,
            router_flowww, router_personal, router_asistencia, router_banco, router_buzon, router_redsys, router_proveedores, router_dropbox, router_hoja_facturas, router_google_contactos, router_control, router_caja_panel, router_claves_api, router_api_externa):
     app.include_router(_r)
 

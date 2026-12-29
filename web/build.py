@@ -107,7 +107,7 @@ def pagina(ruta, titulo, desc, cuerpo, schema="", indexar=True):
 <meta name="theme-color" content="#2d1a24"><link rel="icon" href="/marca/favicon-32.png" type="image/png" sizes="32x32"><link rel="apple-touch-icon" href="/marca/apple-touch-icon.png">
 <link rel="stylesheet" href="/style.css">{schema}</head><body>
 <a class="skip" href="#main">Ir al contenido</a>
-<div class="promo">Nueva clienta: 10% de descuento en tu primera visita. <a href="{RESERVAR}">Reserva online</a> o llama al <a href="tel:{TEL}">{TEL_HUMANO}</a></div>
+<div class="promo">Nueva clienta: 10% de descuento en tu primera visita si te das de alta por la web. <a href="{RESERVAR}">Reserva online</a> o llama al <a href="tel:{TEL}">{TEL_HUMANO}</a></div>
 <header><nav class="nav" aria-label="Principal"><a class="logo" href="/" aria-label="Selfie Beauty Sevilla, inicio"><img src="/marca/logo-negro.png" width="92" height="50" alt="Selfie Beauty"></a>
 <button class="menu" id="menu" aria-expanded="false" aria-controls="links">Menú</button><div class="links" id="links">{nav}</div>
 <a class="btn" href="{RESERVAR}">Reservar cita</a></nav></header>
@@ -222,7 +222,7 @@ def inicio():
 <div class="phone"><div class="screen"><div class="wah"><i>S</i><div><b>Selfie Beauty</b><br><span>en línea</span></div></div><div class="msgs">
 <div class="m c">Hola! tenéis hueco el jueves por la tarde para semipermanente?</div><div class="m a">¡Hola, Lucía! 👋 El jueves tengo a las 17:30 y a las 18:15. ¿Te reservo alguna?</div><div class="m c">17:30 perfecto</div><div class="m a">Hecho: jueves a las 17:30. Te escribo el día antes para recordártela.</div></div></div><p class="note">Conversación de ejemplo.</p></div></div></section>
 <section class="band"><div class="in split"><div class="gift"><img src="/marca/tarjeta-regalo.webp" width="1004" height="650" alt="Tarjeta regalo Selfie Beauty" loading="lazy"></div>
-<div><span class="badge">Nueva clienta</span><h2>10% de descuento en tu primera visita</h2><p>Para cualquier tratamiento. No acumulable con otras ofertas.</p><div class="row"><a class="btn" href="{RESERVAR}">Reservar mi primera cita</a><a class="btn ghost" href="/tarjeta-regalo/">Regalar una tarjeta</a></div></div></div></section>
+<div><span class="badge">Nueva clienta</span><h2>10% de descuento en tu primera visita</h2><p>Para quien se da de alta por la web al reservar su primera cita y no tenía ficha con ese móvil. Se aplica una sola vez a los servicios de esa visita, automáticamente. No acumulable con otras ofertas.</p><div class="row"><a class="btn" href="{RESERVAR}">Reservar mi primera cita</a><a class="btn ghost" href="/tarjeta-regalo/">Regalar una tarjeta</a></div></div></div></section>
 <section class="band blush2"><div class="in"><h2>Lo que dicen nuestras clientas</h2><p class="muted">Reseñas publicadas en Google.</p><div class="revs" id="revs" tabindex="0" aria-label="Reseñas">{revs}</div>
 <div class="row"><button class="chip" id="rprev" aria-label="Reseña anterior">←</button><button class="chip" id="rnext" aria-label="Reseña siguiente">→</button><a href="{GOOGLE}">Ver todas en Google</a></div></div></section>{visita()}"""
     pagina("/", "Selfie Beauty Sevilla | Estética y peluquería en Nervión",

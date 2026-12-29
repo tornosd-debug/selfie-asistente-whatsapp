@@ -378,10 +378,25 @@ async function abrirNuevaVenta(o = {}) {
     lineas.forEach((l) => { if (l.bono_servicio_id && !bonosCli.some((b) => b.servicios.some((x) => x.id === l.bono_servicio_id))) delete l.bono_servicio_id; });
     pintarLineas();
   };
+  // Descuento de bienvenida (alta por la web): se pone solo en los servicios de su primera visita
+  let bienvenidaPct = 0;
+  const aplicarBienvenida = () => {
+    for (const l of lineas) {
+      if (bienvenidaPct && l.servicio_id && !l.bono_servicio_id && !l.tipo && !l._bienv && (l.descuento_pct || 0) < bienvenidaPct) { l._bienv = (l.descuento_pct || 0) + 1; l.descuento_pct = bienvenidaPct; }
+      else if (!bienvenidaPct && l._bienv) { l.descuento_pct = l._bienv - 1; delete l._bienv; }
+    }
+  };
+  const cargarBienvenida = async () => {
+    const id = Number(f.clienta_id.value);
+    bienvenidaPct = 0;
+    if (id) { try { bienvenidaPct = (await api(`/clientas/${id}/bienvenida`)).pct || 0; } catch { /* sin descuento */ } }
+    pintarLineas();
+  };
   const pintarLineas = () => {
+    aplicarBienvenida();
     $(".nv-lineas tbody", f).innerHTML = lineas.map((l, i) => { const bn = bonoDeLinea(l); const usado = l.bono_servicio_id ? bonosCli.flatMap((b) => b.servicios.map((x) => ({ b, x }))).find((y) => y.x.id === l.bono_servicio_id) : null;
       return `<tr>
-      <td>${esc(l.concepto)} ${usado ? `<span class="etiqueta nv-sello-bono" title="${esc(usado.b.nombre)}">BONO · quedan ${usado.x.restantes ?? "?"}</span>` : ""}
+      <td>${esc(l.concepto)} ${l._bienv ? `<span class="etiqueta" title="Alta por la web: se aplica una sola vez">🎁 Bienvenida −${bienvenidaPct} %</span>` : ""} ${usado ? `<span class="etiqueta nv-sello-bono" title="${esc(usado.b.nombre)}">BONO · quedan ${usado.x.restantes ?? "?"}</span>` : ""}
         ${bn || usado ? `<button type="button" class="enlace nv-bono${usado ? " activa" : ""}" data-bono="${i}" title="${usado ? "Quitar el bono" : `Pagar con el bono «${esc(bn.b.nombre)}» (quedan ${bn.x.restantes ?? "?"})`}" aria-label="Bono">★</button>` : ""}</td>
       <td><select data-i="${i}" data-campo="profesional_id">${opcionesProfesionales(l.profesional_id)}</select></td>
       <td class="num"><input type="number" min="1" step="1" value="${l.cantidad}" data-i="${i}" data-campo="cantidad"></td>
@@ -544,9 +559,10 @@ async function abrirNuevaVenta(o = {}) {
   $(".nv-otros", f).addEventListener("change", (e) => { if (e.target.value) registrar(e.target.value); e.target.value = ""; });
   $(".nv-usar-bono", f).addEventListener("click", () => registrar("Bono"));
   f.clienta_id.addEventListener("change", cargarBonos);
+  f.clienta_id.addEventListener("change", cargarBienvenida);
   f.addEventListener("submit", (e) => e.preventDefault());
   $$(".nv-cerrar", f).forEach((b) => b.addEventListener("click", cerrarNueva));
   pintarLineas();
   pintarCatalogo();
-  if (f.clienta_id.value) cargarBonos();
+  if (f.clienta_id.value) { cargarBonos(); cargarBienvenida(); }
 }
