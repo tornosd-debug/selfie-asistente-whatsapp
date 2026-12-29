@@ -181,7 +181,7 @@ function pasoDatos() {
     el("div", { class: "trampa", "aria-hidden": "true" }, el("input", { type: "text", name: "web", tabindex: "-1", autocomplete: "off" })),
     el("p", { class: "nota" }, "Espacios Nervión S.L. usa tus datos para gestionar tu cita y, si ya eres clienta, para enviarte por WhatsApp o correo información de servicios parecidos; puedes darte de baja cuando quieras. Tus derechos y más información, en la ",
       E.catalogo.privacidad_url ? el("a", { href: E.catalogo.privacidad_url, target: "_blank", rel: "noopener" }, "política de privacidad") : "política de privacidad", "."),
-    el("p", { class: "nota" }, `Para cambiar o anular, avísanos con al menos ${E.catalogo.horas_minimas_cambio} horas: 954 42 48 13 o por WhatsApp.`),
+    el("p", { class: "nota" }, `Para cambiar o anular, avísanos con al menos ${E.catalogo.horas_minimas_cambio} horas: 954 42 48 13 o por WhatsApp. `, el("a", { href: "/condiciones-pago", target: "_blank", rel: "noopener" }, "Política de cancelaciones"), "."),
     error);
   app.replaceChildren(atras(2), el("h1", {}, "Tus datos"), form);
   const guardado = JSON.parse(localStorage.getItem("reservar-datos") || "{}");

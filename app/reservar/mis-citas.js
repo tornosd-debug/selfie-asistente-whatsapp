@@ -100,6 +100,7 @@ function lista(aviso = "") {
     tarjetas.length ? tarjetas : el("div", { class: "tarjeta" }, el("p", {}, "No tienes citas próximas."),
       el("a", { class: "boton", href: "./", style: "display:inline-block;text-decoration:none" }, "Reservar cita")),
     S.extras, el("button", { class: "boton sec", type: "button", onclick: () => { location.hash = "#cuenta"; } }, "Mis datos y privacidad"),
+    el("p", { class: "nota" }, el("a", { href: "/condiciones-pago", target: "_blank", rel: "noopener" }, "Política de cancelaciones")),
     el("br"), el("button", { class: "salir", type: "button", onclick: salir }, "Salir")].flat().filter(Boolean));
   if (!S.extrasCargados) cargarExtras();
 }
