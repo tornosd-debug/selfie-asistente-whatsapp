@@ -343,3 +343,14 @@ body.logo-oculto .logo-pie, body.logo-oculto .tp-gorro:has(> .logo-pie) { opacit
 .aviso-stock { font-size: .8em; border-radius: 8px; padding: 1px 8px; background: #e8f3e8; }
 .aviso-stock.agotado { background: #f8dcdc; }
 .aviso-stock.pocas { background: #fdf0cf; }
+
+/* La barra de arriba no cabía en pantallas de 1280 px o menos y dejaba fuera Marketing y Configuración:
+   se aprietan los botones y, si aun así no caben, pasan a una segunda línea en vez de esconderse */
+@media (max-width: 1500px) {
+  .barra .quien { display: none; }
+  .barra nav button { padding: .4rem .55rem; font-size: .92rem; }
+}
+@media (min-width: 761px) and (max-width: 1500px) {
+  .barra { flex-wrap: wrap; }
+  .barra nav { flex-wrap: wrap; overflow-x: visible; min-width: 0; }
+}

@@ -219,6 +219,9 @@ function aplicarPermisos() {
   // «Configuración»: la propietaria entra a todo; la encargada solo a catálogo, horarios y bonos
   const config = estado.yo.rol === "admin" || tienePermiso("catalogo_editar") || tienePermiso("horarios_editar");
   $("#nav-equipo").hidden = !config;
+  // «Vinculados» en la ficha de la clienta: solo quien puede unir fichas (el servidor rechaza al resto)
+  const vinc = $("#cl-pestanas [data-pestana=vinculos]");
+  if (vinc) vinc.hidden = !tienePermiso("duplicados");
   // Lo que escribe y el perfil no puede (p. ej. la gestoría solo lee): los botones se ocultan, el servidor ya lo rechaza
   for (const [area, clase] of [["documentos", "sin-documentos"], ["caja", "sin-caja"], ["cobrar", "sin-cobrar"]]) {
     document.body.classList.toggle(clase, !tienePermiso(area));

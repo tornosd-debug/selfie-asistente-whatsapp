@@ -83,13 +83,22 @@ def _pagos_proveedor(s: Session, desde: date, hasta: date) -> dict[date, Decimal
     return suma
 
 
-def _cuentas(movs: list[MovimientoCaja], inicial: tuple[Decimal, str] | None = None, pagos_proveedor: Decimal = CERO) -> dict:
+def _caja_propia(s: Session) -> bool:
+    """¿OlivIA lleva la caja de verdad (tickets propios encendidos)? Entonces sus ingresos y extracciones cuentan en el
+    efectivo; mientras se cobre en Koibox son solo un apunte interno (Koibox ya trae los suyos)."""
+    from .tickets import activo  # import tardío: tickets usa este módulo
+    return activo(s)
+
+
+def _cuentas(movs: list[MovimientoCaja], inicial: tuple[Decimal, str] | None = None, pagos_proveedor: Decimal = CERO,
+             caja_propia: bool = False) -> dict:
     """Las cifras de un día a partir de sus movimientos de Koibox (los de OlivIA van aparte). Si Koibox no
     trae apertura (su API no la da), la caja inicial es `inicial`: la escrita a mano o la del cierre anterior."""
     c = {"apertura": CERO, "ventas": CERO, "ventas_por_forma": defaultdict(lambda: CERO),
          "abonos": CERO, "abonos_por_forma": defaultdict(lambda: CERO), "ingresos": CERO, "extracciones": CERO}
     for m in movs:
-        if m.origen not in ("koibox", ORIGEN_TICKET):
+        propio = caja_propia and m.origen == "olivia" and m.tipo in ("ingreso", "extraccion")
+        if m.origen not in ("koibox", ORIGEN_TICKET) and not propio:
             continue
         imp, forma = m.importe or CERO, _forma(m.forma_pago)
         if m.tipo == "apertura":
@@ -163,9 +172,10 @@ def dias(desde: date | None = None, hasta: date | None = None, s: Session = Depe
     cierres = {c.fecha: c for c in todos if c.fecha >= desde}
     tickets = _ventas_por_dia(s, desde, hasta)
     pagos = _pagos_proveedor(s, desde, hasta)
+    propia = _caja_propia(s)
     filas = []
     for d in sorted(set(por_dia) | set(cierres) | set(tickets) | set(pagos), reverse=True):
-        c = _cuentas(por_dia.get(d, []), _inicial(d, todos), pagos.get(d, CERO))
+        c = _cuentas(por_dia.get(d, []), _inicial(d, todos), pagos.get(d, CERO), propia)
         cierre = cierres.get(d)
         filas.append({
             "fecha": d.isoformat(), "apertura": _e(c["apertura"]), "apertura_origen": c["inicial_origen"], "caja": _e(tickets.get(d, CERO)),
@@ -210,7 +220,7 @@ def _mov(m: MovimientoCaja) -> dict:
 def resumen_dia(fecha: date, s: Session = Depends(sesion), _: Quien = Depends(quien)) -> dict:
     from .caja2 import traspaso_neto
     movs = _movimientos(s, fecha, fecha)
-    c = _cuentas(movs, _inicial(fecha, _cierres_hasta(s, fecha)), _pagos_proveedor(s, fecha, fecha).get(fecha, CERO))
+    c = _cuentas(movs, _inicial(fecha, _cierres_hasta(s, fecha)), _pagos_proveedor(s, fecha, fecha).get(fecha, CERO), _caja_propia(s))
     ventas = list(s.scalars(select(Venta).options(selectinload(Venta.lineas).selectinload(LineaVenta.realizada_por))
                             .where(Venta.fecha >= _inicio(fecha), Venta.fecha < _inicio(fecha + timedelta(days=1)),
                                    func.coalesce(Venta.origen, "") != "olivia")))
@@ -308,7 +318,7 @@ def guardar_cierre(fecha: date, datos: CierreDatos, s: Session = Depends(sesion)
     cierre = s.scalar(select(CierreCaja).where(CierreCaja.fecha == fecha)) or CierreCaja(fecha=fecha)
     cierre.caja_inicial = datos.caja_inicial
     anteriores = [x for x in _cierres_hasta(s, fecha) if x.fecha != fecha]
-    c = _cuentas(_movimientos(s, fecha, fecha), _inicial(fecha, anteriores + [cierre]), _pagos_proveedor(s, fecha, fecha).get(fecha, CERO))
+    c = _cuentas(_movimientos(s, fecha, fecha), _inicial(fecha, anteriores + [cierre]), _pagos_proveedor(s, fecha, fecha).get(fecha, CERO), _caja_propia(s))
     cierre.efectivo_teorico = c["efectivo_en_caja"]
     cierre.tarjeta_teorica = c["tarjeta"]
     cierre.retirada = datos.retirada
