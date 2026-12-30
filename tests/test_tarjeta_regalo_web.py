@@ -24,7 +24,7 @@ def web(monkeypatch, cliente_api):
 def test_config_y_pedido_pendiente(web):
     _, n, c = web
     with n.sesiones() as s:
-        s.add(Servicio(nombre="Higiene hidra facial", precio=60, online=True, activo=True))
+        s.add(Servicio(nombre="Higiene hidra facial", precio=60, duracion_min=30, online=True, activo=True))
         s.commit()
     cfg = c.get("/api/v1/publico/tarjeta-regalo/config").json()
     assert cfg["importes"] == [25, 50, 75, 100, 150, 200]
@@ -88,7 +88,7 @@ def test_regalo_desde_la_cuenta_de_la_clienta(web, monkeypatch):
     from app.main import app as aplicacion
     _, n, c = web
     with n.sesiones() as s:
-        s.add(Servicio(nombre="Radiofrecuencia", precio=60, online=True, activo=True))
+        s.add(Servicio(nombre="Radiofrecuencia", precio=60, duracion_min=30, online=True, activo=True))
         s.commit()
         sid = s.query(Servicio).first().id
     monkeypatch.setattr(mis_citas, "_fichas", lambda a, tel: [{"id": 7, "nombre": "Inmaculada López"}])
@@ -109,3 +109,16 @@ def test_regalo_desde_la_cuenta_de_la_clienta(web, monkeypatch):
     finally:
         for dep in (mis_citas.sesion, mis_citas.get_asistente, mis_citas.get_nucleo):
             aplicacion.dependency_overrides.pop(dep, None)
+
+
+def test_config_no_lista_lo_que_no_sale_online(web):
+    """Solo salen los servicios reservables online con precio y duración, como en /reservar/."""
+    _, n, c = web
+    with n.sesiones() as s:
+        s.add_all([Servicio(nombre="Facial visible", precio=40, duracion_min=30, online=True, activo=True),
+                   Servicio(nombre="Interno a 0 €", precio=0, duracion_min=15, online=True, activo=True),
+                   Servicio(nombre="Sin online", precio=40, duracion_min=30, online=False, activo=True),
+                   Servicio(nombre="Inactivo", precio=40, duracion_min=30, online=True, activo=False)])
+        s.commit()
+    nombres = [x["nombre"] for x in c.get("/api/v1/publico/tarjeta-regalo/config").json()["servicios"]]
+    assert nombres == ["Facial visible"]
