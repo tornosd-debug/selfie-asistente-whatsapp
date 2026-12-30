@@ -4802,7 +4802,7 @@ Desde **Mi cuenta › «Mis datos y privacidad»** la clienta controla sus datos
 
 Puede:
 - **Ver y corregir** su nombre, apellidos, correo y fecha de nacimiento, y pulsar **«Guardar cambios»**. Los cambios llegan a su ficha.
-- **Marcar o quitar** la casilla de recibir ofertas y novedades por correo y SMS.
+- **Marcar o quitar** la casilla de recibir ofertas y novedades.
 - **No puede cambiar el móvil**: es lo que la identifica. Tiene que llamar al centro.
 - **«Descargar mis datos»**: se baja un archivo con su ficha, sus citas, sus bonos y los consentimientos firmados.
 - **«Recibir mis datos de salud y DNI»**: no se mandan por la web. Se crea una **tarea** para el equipo, que se los entrega **en persona**, con su documento de identidad.
