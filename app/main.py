@@ -161,7 +161,8 @@ async def equipo_sin_cache_vieja(request: Request, call_next):
     respuesta = await call_next(request)
     # Cabeceras de endurecimiento (no hay CSP: las páginas llevan scripts y estilos en línea)
     respuesta.headers.setdefault("X-Content-Type-Options", "nosniff")
-    respuesta.headers.setdefault("X-Frame-Options", "DENY")
+    # La guía se abre dentro de la propia app (botón «Guía»): solo ella puede enmarcarla
+    respuesta.headers.setdefault("X-Frame-Options", "SAMEORIGIN" if request.url.path == "/equipo/guia.html" else "DENY")
     respuesta.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     respuesta.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
     respuesta.headers.setdefault("Strict-Transport-Security", "max-age=31536000")

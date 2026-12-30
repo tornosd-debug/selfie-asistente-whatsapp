@@ -575,7 +575,7 @@ function mkAhoraToca(d) {
     <small>empieza el ${fechaCorta(c.inicio)}</small></button>`).join("")}</div>`;
 }
 
-function mkRefrescar(caja) { return mkc.vista === "anio" ? mkCampanasAnio(caja) : mkRefrescar(caja); }
+function mkRefrescar(caja) { return mkc.vista === "anio" ? mkCampanasAnio(caja) : mkCampanas(caja, mkc.mes); }
 
 async function mkCampanasAnio(caja, anio) {
   mkc.vista = "anio";

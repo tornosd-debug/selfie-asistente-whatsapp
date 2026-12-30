@@ -141,7 +141,7 @@
       ${e.detalle ? `<p>${esc(e.detalle)}</p>` : ""}${p && p.para_que ? `<p>${esc(p.para_que)}</p>` : ""}
       ${p && p.argumentos.length ? `<ul>${p.argumentos.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div>`;
   }
-  function mostrar(d, y) {
+  function mostrarAviso(d, y) {
     const caja = document.createElement("div");
     caja.className = "aviso-dia";
     caja.innerHTML = `<div class="aviso-dia-caja" role="dialog" aria-label="Tu día">
@@ -166,7 +166,7 @@
     try { d = await api("/mis-avisos"); } catch { return; }
     if (!d.rendimiento && !d.tareas.length && !d.estrella.length) return;
     if (window.exigirFichaje) await window.exigirFichaje("app");  // 1.º aviso: control de asistencia; 2.º: este panel
-    mostrar(d, y);
+    mostrarAviso(d, y);
   }
   if (!$("#mi-dia")) {
     const b = document.createElement("button");
