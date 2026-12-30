@@ -82,10 +82,15 @@ def sesion_publica(n=Depends(nucleo_actual)):
         yield s
 
 
+def _reservable() -> tuple:
+    """Mismos servicios que /reservar/: activos, reservables online, con precio y duración (sin los internos)."""
+    return (Servicio.activo.is_(True), Servicio.online.is_(True), Servicio.precio > 0, Servicio.duracion_min > 0)
+
+
 @publico.get("/config")
 def config(s: Session = Depends(sesion_publica)) -> dict:
     filas = s.execute(select(Servicio, Categoria.nombre).join(Categoria, Servicio.categoria_id == Categoria.id, isouter=True)
-                      .where(Servicio.activo.is_(True), Servicio.online.is_(True))
+                      .where(*_reservable())
                       .order_by(Categoria.nombre, Servicio.nombre)).all()
     return {"importes": list(IMPORTES), "max_servicios": MAX_SERVICIOS,
             "servicios": [{"id": sv.id, "nombre": sv.nombre, "categoria": cat or "", "precio": float(sv.precio)} for sv, cat in filas]}
@@ -123,7 +128,7 @@ def crear_pedido(s: Session, importe: int, servicios_ids: list[int], para: str, 
     nombres: list[str] = []
     for sid in dict.fromkeys(servicios_ids):
         sv = s.get(Servicio, sid)
-        if sv is None or not sv.activo or not sv.online:
+        if sv is None or not sv.activo or not sv.online or sv.precio <= 0 or sv.duracion_min <= 0:
             raise HTTPException(422, "Alguno de los servicios ya no está disponible")
         nombres.append(sv.nombre)
     t = TarjetaRegalo(codigo=_codigo_5(s), importe=Decimal(importe), saldo=Decimal(0),
