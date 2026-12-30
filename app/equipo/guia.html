@@ -2,34 +2,122 @@
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Guía de OlivIA</title>
 <style>
-body{font:16px/1.55 system-ui,sans-serif;color:#1d1d1f;margin:0;background:#faf7f5}
-main{max-width:52rem;margin:0 auto;padding:1rem 1.2rem 4rem}
-nav{position:sticky;top:0;background:#fff;border-bottom:1px solid #e5dcd6;padding:.5rem 1.2rem;display:flex;gap:.4rem;flex-wrap:wrap;z-index:2}
-nav a{font-size:.8rem;padding:.2rem .6rem;border:1px solid #e5dcd6;border-radius:999px;text-decoration:none;color:#7a4a3a;background:#faf7f5}
-h1{font-size:1.6rem}h2{font-size:1.25rem;margin-top:2rem;border-bottom:2px solid #e5dcd6;padding-bottom:.3rem;scroll-margin-top:3.5rem}
-table{border-collapse:collapse;width:100%;margin:.6rem 0;font-size:.92rem}th,td{border:1px solid #e5dcd6;padding:.35rem .6rem;text-align:left;vertical-align:top}th{background:#f1e8e3}
-code{background:#f1e8e3;padding:0 .3rem;border-radius:4px}li{margin:.2rem 0}h3{font-size:1.05rem;margin:1.4rem 0 .3rem;color:#7a4a3a}figure{margin:.6rem 0}figure img{max-width:100%;border:1px solid #e5dcd6;border-radius:8px}figcaption{font-size:.8rem;color:#777}li.sub{list-style:circle;margin-left:1.5rem}
+:root{--rosa:#d6246e;--morado:#7a3f9d;--tinta:#1d1d1f;--borde:#e5dcd6;--fondo:#faf7f5;--suave:#f1e8e3}
+*{box-sizing:border-box}
+body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--tinta);margin:0;background:var(--fondo)}
+header{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--borde);padding:.55rem 1rem;display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+header b{font-size:1.05rem;white-space:nowrap}header b span{color:var(--rosa)}
+#q{flex:1;min-width:11rem;font:inherit;padding:.4rem .8rem;border:1px solid var(--borde);border-radius:999px;background:var(--fondo)}
+header button{font:inherit;font-size:.85rem;padding:.35rem .8rem;border:1px solid var(--borde);border-radius:999px;background:#fff;color:var(--morado);cursor:pointer}
+#menu-b{display:none}
+.cuerpo{display:flex;align-items:flex-start;max-width:78rem;margin:0 auto}
+aside{position:sticky;top:3.6rem;width:17rem;flex:none;max-height:calc(100vh - 3.8rem);overflow:auto;padding:.8rem .5rem 3rem 1rem;font-size:.86rem}
+aside details{margin:.15rem 0}aside summary{cursor:pointer;font-weight:700;padding:.3rem .4rem;border-radius:8px;list-style:none}
+aside summary::-webkit-details-marker{display:none}aside summary:hover,aside a:hover{background:var(--suave)}
+aside a{display:block;padding:.18rem .5rem .18rem 1.1rem;color:#5b3a4a;text-decoration:none;border-radius:6px;line-height:1.3}
+aside a.act{background:#fbe3ee;color:var(--rosa);font-weight:600}
+main{flex:1;min-width:0;padding:1rem 1.4rem 5rem;max-width:52rem}
+h1{font-size:1.9rem;margin:.4rem 0 .2rem}
+.sub{color:#6b5560;margin:0 0 1rem}
+.inicio{display:grid;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr));gap:.7rem;margin:1rem 0 1.5rem}
+.inicio a{display:block;padding:.9rem 1rem;background:#fff;border:1px solid var(--borde);border-radius:14px;text-decoration:none;color:var(--tinta);box-shadow:0 1px 3px rgba(0,0,0,.04)}
+.inicio a:hover{border-color:var(--rosa)}.inicio b{display:block;font-size:1.05rem}.inicio span{font-size:.82rem;color:#6b5560}
+.inicio i{font-style:normal;font-size:1.8rem;display:block}
+h2{font-size:1.5rem;margin:3rem 0 .4rem;padding:.7rem 1rem;border-radius:14px;background:linear-gradient(90deg,#fbe3ee,#efe3fa);scroll-margin-top:4rem}
+.intro{font-size:1.05rem;background:#fff;border-left:5px solid var(--rosa);border-radius:8px;padding:.7rem 1rem;margin:.6rem 0 1rem}
+section.tema{background:#fff;border:1px solid var(--borde);border-radius:14px;padding:.2rem 1.1rem 1rem;margin:1rem 0;scroll-margin-top:4rem}
+h3{font-size:1.2rem;margin:1rem 0 .4rem;color:var(--morado)}
+h4{font-size:1.02rem;margin:1.2rem 0 .3rem}
+p{margin:.5rem 0}
+ol,ul{padding-left:1.4rem;margin:.5rem 0}ol{list-style:none;padding-left:0}
+ol>li{position:relative;padding-left:2.3rem;margin:.55rem 0}
+ol>li::before{content:attr(value);position:absolute;left:0;top:.05rem;width:1.7rem;height:1.7rem;border-radius:50%;background:var(--rosa);color:#fff;font-weight:700;font-size:.9rem;text-align:center;line-height:1.7rem}
+li{margin:.25rem 0}li.sub{list-style:circle;margin-left:2.4rem}ol>li.sub{padding-left:0;margin-left:2.7rem}ol>li.sub::before{display:none}
+code{background:var(--suave);padding:0 .3rem;border-radius:4px;font-size:.9em}
+figure{margin:.9rem 0}figure img{max-width:100%;height:auto;border:1px solid var(--borde);border-radius:10px;cursor:zoom-in;display:block;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+figcaption{font-size:.82rem;color:#777;margin-top:.25rem}
+.caja{border-radius:10px;padding:.6rem .9rem;margin:.8rem 0;border-left:5px solid}
+.caja.consejo{background:#e8f3ff;border-color:#3b8be0}.caja.ojo{background:#fff1dc;border-color:#f29a1f}.caja.nota{background:#f1f1f1;border-color:#999}
+.caja b.et{display:block;font-size:.8rem;text-transform:uppercase;letter-spacing:.04em}
+.tabla{overflow-x:auto;margin:.7rem 0}table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{border:1px solid var(--borde);padding:.35rem .6rem;text-align:left;vertical-align:top}th{background:var(--suave)}
+#zoom{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:50;display:none;align-items:center;justify-content:center;padding:1rem;cursor:zoom-out}
+#zoom img{max-width:100%;max-height:100%;border-radius:8px}#zoom.on{display:flex}
+#sin{display:none;padding:2rem;text-align:center;color:#6b5560}
+mark{background:#ffe27a;border-radius:3px}
+#arriba{position:fixed;right:1rem;bottom:1rem;width:2.8rem;height:2.8rem;border-radius:50%;border:0;background:var(--rosa);color:#fff;font-size:1.3rem;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.3);display:none;z-index:15}
+@media(max-width:860px){
+ aside{position:fixed;left:0;top:3.4rem;bottom:0;width:min(20rem,85vw);background:#fff;z-index:30;border-right:1px solid var(--borde);transform:translateX(-100%);transition:transform .2s;max-height:none}
+ aside.abierto{transform:none}#menu-b{display:inline-block}main{padding:.8rem .8rem 5rem}h2{font-size:1.25rem}section.tema{padding:.1rem .8rem .8rem}}
+@media print{header,aside,#arriba{display:none}main{max-width:none}section.tema{break-inside:auto;border:0;padding:0}figure img{max-height:14cm;width:auto}}
 </style></head><body>
-<nav id="idx"></nav><main><h1>Guía paso a paso de OlivIA</h1><div id="g"></div></main>
+<header><button id="menu-b" type="button">☰ Índice</button><b>Guía de <span>OlivIA</span></b>
+<input id="q" type="search" placeholder="Busca algo: cobrar, bono, horario, cita…" aria-label="Buscar en la guía">
+<button type="button" id="imp">Imprimir</button></header>
+<div class="cuerpo"><aside id="idx"></aside>
+<main><h1>Guía paso a paso de OlivIA</h1>
+<p class="sub">Todo lo que se puede hacer en la app, explicado con pasos y capturas. Pulsa un tema del índice, o escribe arriba lo que buscas. Las capturas usan datos de ejemplo.</p>
+<div id="inicio" class="inicio"></div><div id="g"></div><p id="sin">No he encontrado nada con esa palabra. Prueba con otra más corta.</p></main></div>
+<div id="zoom"><img alt=""></div><button id="arriba" type="button" aria-label="Subir">↑</button>
 <script>
-const MD="## Empezar\n### Cómo entrar en OlivIA\n1. Abre la dirección de la app del equipo en el navegador (o el icono de la pantalla de inicio).\n2. Escribe tu usuario y tu clave y pulsa entrar. La sesión dura 30 días en ese dispositivo.\n3. Si tu cuenta ficha jornada, aparece una ventana para fichar (ver «Cómo fichar»).\nDiez claves erróneas seguidas bloquean tu usuario 15 minutos: pide a la propietaria que lo desbloquee o espera.\n### Cómo instalar la app en el móvil o la tablet\n1. Abre la app en el navegador del móvil.\n2. En el menú del navegador elige «Añadir a pantalla de inicio».\n3. Desde ahí se abre como una app más.\n### Cómo preguntar o buscar algo a OlivIA\n1. Pulsa a la chica (OlivIA) del borde derecho de la pantalla: salen los botones «Preguntar» y «📖 Guía». Pulsa «Preguntar» (o Ctrl+K).\n2. Escribe. Mientras escribes aparecen clientes y servicios al instante.\n3. Pulsa Intro para preguntar a la IA (por ejemplo «¿qué citas tiene Ana mañana?»). Te contesta con botones para ir a la ficha o al día de la agenda.\nSolo lee: no cambia nada. No ve datos clínicos ni DNI.\n### Cómo ver dos pantallas a la vez\n1. En la barra de arriba, abre el selector «Al lado» (solo en pantallas anchas).\n2. Elige el segundo apartado, por ejemplo Chat con Agenda.\n## Citas\n### Cómo dar una cita\n\n![Ventana «Nueva cita»](guia/nueva-cita.jpg)\n1. En la Agenda, pulsa el hueco de la empleada y la hora que quieras (o ve a la ficha del cliente y pulsa «+ Nueva cita»).\n2. En «Cliente» escribe nombre, apellidos o móvil y elige a la persona de la lista.\n3. Comprueba la empleada. Debajo verás si es apta para los servicios que añadas.\n4. En «Servicios» escribe para buscar y pulsa el servicio para añadirlo. Puedes añadir varios.\n5. Si hace falta, elige la cabina o el equipo. Revisa fecha, hora de inicio y hora de fin.\n6. Opcional: título y observaciones. El estado se queda en «Pendiente».\n7. Pulsa «Guardar». Si el hueco está ocupado te avisa; pulsa «Guardar igualmente» solo si quieres la cita encimada.\nSi al servicio le faltan 5-10 minutos de hueco, OlivIA puede retrasar esa misma cantidad la cita de debajo; si el servicio dura más de 40 minutos, puede acortarlo un poco para que entre.\nLa cita lleva la marca «OlivIA»: Koibox no la ve.\n### Cómo cambiar, mover o borrar una cita\n1. Pulsa la cita en la agenda y elige «Cambiar» (solo citas creadas en OlivIA).\n2. Cambia lo que haga falta y pulsa «Guardar». Para borrarla, pulsa «Borrar cita».\n3. Para moverla más rápido, arrástrala a otra empleada, cabina u hora.\nLas citas que vienen de Koibox se cambian, anulan y cobran en Koibox.\n### Cómo bloquear una franja (descanso, formación…)\n1. Abre «Nueva cita» desde el hueco.\n2. Pulsa «⊘ Bloquear franja».\n3. Pon empleada, fecha y horas y pulsa «Guardar». Para quitarlo, ábrelo y pulsa «Quitar bloqueo» (o «Quitar este y los siguientes» si se repite).\n### Cómo apuntar a alguien en la lista de espera\n1. Pulsa la cita y abre «··· Acciones».\n2. Elige «Apuntar en lista de espera».\n3. La lista se ve en el desplegable de secciones de la Agenda (arriba a la izquierda) › «Lista de espera».\n### Cómo mandar el recordatorio de una cita por WhatsApp\n1. Pulsa la cita o abre la ficha del cliente.\n2. Pulsa el botón verde de WhatsApp: se abre WhatsApp con el recordatorio ya escrito.\n3. Revisa el texto y envíalo tú.\n### Cómo ver si hay huecos libres\n\n![La agenda: una columna por empleada](guia/agenda.jpg)\n1. En la Agenda, mira las cajas «Libre» (huecos de 15 minutos o más) o la línea «libre ahora / primer hueco» bajo cada empleada.\n2. Para filtrar, pulsa la flecha ▾ junto al buscador y elige categorías, empleadas, cabinas o estados.\n## Clientes\n### Cómo buscar un cliente\n\n![Lista de clientes](guia/clientes.jpg)\n1. Pulsa Clientes en el menú de arriba.\n2. Escribe nombre, móvil o email en el buscador. Las tildes y mayúsculas no importan.\n3. Pulsa su fila para abrir la ficha. Pulsa una cabecera de la tabla para ordenar.\n### Cómo ver la ficha de un cliente\n\n![Ficha del cliente con sus pestañas](guia/ficha.jpg)\n1. Abre la ficha (desde Clientes, desde una cita con «Ficha del cliente» o desde el Chat).\n2. «Datos»: contacto, notas, bonos, tarjeta regalo y consentimientos. «Citas» y «Ventas»: historial. «Vinculados»: familia.\n3. La información clínica y el DNI solo se ven si tu cuenta tiene permiso.\n### Cómo hacer firmar un consentimiento\n1. Mira en la agenda las citas con ✍: tienen un consentimiento sin firmar. Abre la ficha del cliente.\n2. En el consentimiento pendiente elige una opción:\n   - «Firmar aquí (tablet)»: le das la tablet.\n   - «Mandar por WhatsApp»: solo si el cliente escribió en las últimas 24 horas.\n   - «Copiar enlace»: lo pegas tú donde quieras. Es de un solo uso y caduca a los 14 días.\n3. El cliente lee, marca sus casillas de salud, escribe su nombre y firma con el dedo.\n4. El PDF firmado queda en la ficha.\n### Cómo unir dos fichas duplicadas\n1. Entra en la herramienta de duplicados (propietaria o encargada).\n2. Revisa cada pareja que propone y elige la ficha que se queda.\n3. Confirma la unión. Las fichas que no tienen número y la ficha «Anónimo» no se unen.\n## Chat y OlivIA\n### Cómo contestar a un cliente\n1. Pulsa Chat y elige la conversación (la más reciente está arriba; los no leídos van marcados).\n2. Escribe en la caja de abajo y envía.\n3. En WhatsApp solo puedes escribir libremente durante las 24 horas siguientes al último mensaje del cliente.\nAl contestar tú, OlivIA se calla en ese chat 12 horas.\n### Cómo pausar a OlivIA o devolverle el chat\n1. Abre la conversación.\n2. Debajo del nombre verás si OlivIA está «contestando» o «en pausa» y hasta cuándo.\n3. Pulsa «Pausar OlivIA» para quedarte el chat 12 horas, o «Devolver a OlivIA» para que vuelva a contestar desde el siguiente mensaje del cliente.\n### Cómo cerrar una conversación\n1. Abre la conversación.\n2. Pulsa «Cerrar» (pone «Cerrada»). Se ve en el filtro «Cerradas».\n### Cómo devolver una llamada perdida\n1. Arriba de la lista del Chat aparecen las tareas «Devolver llamada a…».\n2. Llama a ese número. La tarea se marca sola como hecha cuando habláis.\n## Cobrar\n### Cómo cobrar una cita\n\n![Ventana «Cobrar»](guia/cobrar.jpg)\n1. Pulsa la cita en la agenda y pulsa «Registrar venta» (si hay tickets activados, el botón abre «Cobrar»).\n2. Revisa las líneas: servicios, quién los hace y precios.\n3. Si hay descuento, escríbelo y elige si es porcentaje o importe en euros.\n4. Pulsa «Efectivo» o «Tarjeta» (o elige otra forma en «Otros»: Bizum, Transferencia, Bono, Tarjeta regalo, Mixto o «A deber»).\n5. Se emite el ticket y se puede imprimir.\nSi la cita viene de Koibox, se cobra en Koibox.\n### Cómo hacer una venta sin cita\n1. Pulsa «+ Nueva venta» en la Agenda (o en la ficha del cliente).\n2. Elige el cliente (o déjalo sin cliente), la fecha y la empleada que vende.\n3. Elige la pestaña: Servicios, Productos, Concepto libre, Bono / pack o Tarjeta regalo, y añade lo que se lleva.\n4. En cada línea, indica quién lo ha hecho y la cantidad.\n5. Cobra con «Efectivo», «Tarjeta» u «Otros».\n### Cómo vender un bono, un pack o una tarjeta regalo\n1. Abre «+ Nueva venta» y pulsa la pestaña «Bono / pack» o «Tarjeta regalo».\n2. Elige el bono o escribe el importe de la tarjeta y pulsa «Añadir al cobro».\n3. Cobra como una venta normal. Estas pestañas solo aparecen con los tickets activados.\n### Cómo cobrar una deuda\n1. Ve a Caja › «Buscar venta» y busca la venta con deuda (o abre la ficha del cliente › Ventas).\n2. Ábrela y pulsa «💶 Cobrar deuda».\n3. Indica la forma de pago.\n### Cómo devolver un ticket\n1. Caja › «Buscar venta», busca el ticket y ábrelo.\n2. Pulsa «↩ Devolver» (solo propietaria o encargada).\n3. Se emite un ticket de devolución (serie R).\n### Cómo imprimir un ticket\n1. Busca la venta en Caja › «Buscar venta» y ábrela.\n2. Pulsa «🖨 Imprimir ticket».\n## Caja\n### Cómo apuntar un ingreso o una extracción\n\n![Pantalla Caja: botones de «Caja del día»](guia/caja.jpg)\n1. En Caja, pulsa «Ingreso» (entra efectivo, por ejemplo cambio) o «Extracción» (sale efectivo, por ejemplo comprar algo).\n2. Revisa la fecha, escribe la descripción y el importe.\n3. Pulsa «💾 Guardar».\nSe apunta solo en OlivIA. Mientras se cobre en Koibox, hazlo también allí.\n### Cómo cerrar la caja del día\n\n![Ventana «Cierre de caja»](guia/cierre-caja.jpg)\n1. En Caja, en la fila «Caja del día», pulsa «Arqueo / Cierre» (o «Hacer el arqueo» en el panel). Para un día anterior, busca el día en la tabla y abre su menú ⋮ › «✎ Arqueo / cierre».\n2. Cuenta el efectivo y escribe cuántos billetes (de 5 € a 500 €) y monedas (hasta 2 €) hay de cada tipo.\n3. Si retiras un sobre para el banco, escríbelo en «Retirada». Va a la caja 2.\n4. Escribe la «Caja siguiente jornada»: lo que dejas en la caja para mañana.\n5. En «Ventas y abonos con tarjeta», revisa la «Cantidad real» del datáfono.\n6. Mira el Descuadre. Si no es cero, recuenta antes de guardar y anota la causa en Observaciones.\n7. Pulsa «💾 Guardar».\nMientras se cobre en Koibox, ciérrala también allí.\n### Cómo ver el resumen o imprimir la caja de un día\n1. En Caja, abre el menú ⋮ del día.\n2. Elige «👁 Detalles de la caja» o «🖨 Imprimir».\n### Cómo llevar un sobre al banco (Caja 2)\n1. Pulsa «Caja 2» en Caja.\n2. Busca el sobre en la lista.\n3. Cuando lo hayas ingresado en el banco, pulsa «Llevado al banco». Si te equivocas, «Deshacer».\n## Marketing\n### Cómo pedir una reseña de Google\n1. Marketing › «Reseñas Google».\n2. Si falta, pega antes el enlace de reseñas en «Ajustes».\n3. En la lista de clientes, pulsa «Pedir reseña por WhatsApp», revisa el mensaje y envíalo.\n### Cómo felicitar un cumpleaños\n1. Marketing › «Cumpleaños» (salen los próximos 7 días).\n2. Pulsa «Felicitar por WhatsApp» junto al cliente, revisa el texto y envíalo.\n### Cómo crear una tarjeta regalo\n1. Marketing › «Tarjeta regalo».\n2. Pulsa «Nueva tarjeta regalo» y escribe el importe y, si quieres, a quién va.\n3. Pulsa «Enviar el código por WhatsApp» para mandarlo. El saldo y los canjes se ven en la misma pantalla.\n### Cómo preparar una campaña\n1. Marketing › «Campañas».\n2. Mira el calendario: festivos, días señalados y campañas propuestas.\n3. Abre una propuesta, elige formato (feed, story, cartel, banner, vídeo) y copia el texto o descarga la imagen.\n## Facturas y gastos\n### Cómo subir una factura o un documento\n1. Abre el Buzón.\n2. Elige cómo entra: «Hacer foto» con la cámara, arrastrar el archivo, o dejarlo en la carpeta de Dropbox.\n3. OlivIA lo lee y lo clasifica. Una factura de producto queda como borrador: ábrela, revisa proveedor, fecha e importes y confírmala.\n4. Un gasto claro se confirma solo; si no es correcto, pulsa «Deshacer».\n### Cómo conciliar el banco\n1. Configuración › Control › «Banco».\n2. Sube el extracto del banco.\n3. OlivIA empareja cada movimiento con la factura que corresponda. Revisa lo que quede sin emparejar.\n## Equipo y personal\n### Cómo fichar\n1. Al abrir la app (o en tu primer cobro del día) aparece la ventana de fichaje.\n2. OlivIA propone la hora de tu turno. Comprueba que es la real; si no, cámbiala.\n3. Pulsa «Confirmar entrada». Al terminar, ficha la salida.\nSi te equivocas, pide a la propietaria que lo corrija: queda registrado el cambio.\n### Cómo crear la cuenta de una empleada\n1. Configuración › «Equipo e importación» (propietaria).\n2. En «Nueva cuenta» escribe el usuario y una clave y elige el perfil (propietaria, encargada, recepción o empleada).\n3. Enlázala con su columna de agenda y, si procede, marca «Puede ver información clínica».\n4. Pulsa «Crear».\n### Cómo crear un consentimiento nuevo\n1. Configuración › «Equipo e importación» › «Nuevo consentimiento».\n2. Escribe el nombre y el texto, y marca los servicios que lo piden.\n3. Guarda. Si más adelante cambias el texto, se crea una versión nueva y hay que firmarla otra vez.\n### Cómo cambiar el horario o poner vacaciones\n1. Configuración › «Horarios».\n2. Elige la semana y edita los turnos de la empleada; usa «repetir semanas» para copiarlos.\n3. Para vacaciones, bajas o asuntos propios, añade una ausencia con sus fechas.\n## Recordatorios importantes\n- Las citas, ventas y cierres creados en OlivIA llevan la marca «OlivIA»; Koibox no los ve. Mientras se cobre en Koibox, repite allí lo que sea legal (cobros y cierre).\n- WhatsApp solo deja escribir libremente 24 horas después del último mensaje del cliente.\n- Si un botón no aparece, tu perfil no tiene ese permiso: pídeselo a la propietaria.\n";
 const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 const inl=s=>esc(s).replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>").replace(/`(.+?)`/g,"<code>$1</code>");
-let out="",lst=null,tab=false,n=0;
-const cierra=()=>{if(lst){out+="</"+lst+">";lst=null}if(tab){out+="</table>";tab=false}};
-const idx=[];
-for(const l of MD.split("\n")){
-  let m;
-  if(m=l.match(/^### (.+)/)){cierra();out+=`<h3>${inl(m[1])}</h3>`;}
-  else if(m=l.match(/^   - (.+)/)){out+="<li class=sub>"+inl(m[1])+"</li>";}
-  else if(m=l.match(/^## (.+)/)){cierra();const id="t"+(++n);idx.push([id,m[1]]);out+=`<h2 id="${id}">${inl(m[1])}</h2>`;}
-  else if(l.startsWith("|")){if(lst)cierra();const c=l.split("|").slice(1).map(x=>x.trim());if(!tab){out+="<table><tr>"+c.map(x=>"<th>"+inl(x)+"</th>").join("")+"</tr>";tab=true}else out+="<tr>"+c.map(x=>"<td>"+inl(x)+"</td>").join("")+"</tr>";}
-  else if(m=l.match(/^- (.+)/)){if(lst!=="ul"){cierra();out+="<ul>";lst="ul"}out+="<li>"+inl(m[1])+"</li>";}
-  else if(m=l.match(/^\d+\. (.+)/)){if(lst!=="ol"){cierra();out+="<ol>";lst="ol"}out+="<li>"+inl(m[1])+"</li>";}
-  else if(m=l.match(/^!\[(.*)\]\((.+)\)$/)){cierra();out+=`<figure><img src="${m[2]}" alt="${esc(m[1])}" loading="lazy"><figcaption>${esc(m[1])}</figcaption></figure>`;}
-  else if(l.trim()){cierra();out+="<p>"+inl(l)+"</p>";}
+function render(MD){
+  const secs=[];let sec=null,tema=null,out="",lst=null,tab=false,hid=0;
+  const cierra=()=>{if(lst){out+="</"+lst+">";lst=null}if(tab){out+="</table></div>";tab=false}};
+  const cierraTema=()=>{cierra();if(tema){out+="</section>";tema=null}};
+  const abreTema=(t)=>{cierraTema();const id="t"+(++hid);tema={id,t};sec.temas.push(tema);out+=`<section class="tema" id="${id}"><h3>${inl(t)}</h3>`};
+  for(const l of MD.split("\n")){
+    let m;
+    if(m=l.match(/^## (.+)/)){cierraTema();sec={id:"s"+(++hid),t:m[1],temas:[]};secs.push(sec);out+=`<h2 id="${sec.id}">${inl(m[1])}</h2>`;continue}
+    if(!sec)continue;
+    if(m=l.match(/^### (.+)/)){abreTema(m[1]);continue}
+    if(!tema&&l.trim()&&!l.startsWith(">>")){abreTema("Introducción")}
+    if(m=l.match(/^>> (.+)/)){cierra();out+=`<div class="intro">${inl(m[1])}</div>`}
+    else if(m=l.match(/^#### (.+)/)){cierra();out+=`<h4>${inl(m[1])}</h4>`}
+    else if(m=l.match(/^\s{2,}[-*] (.+)/)){if(!lst){out+="<ul>";lst="ul"}out+=`<li class="sub">${inl(m[1])}</li>`}
+    else if(l.startsWith("|")){if(lst)cierra();const c=l.replace(/^\||\|\s*$/g,"").split("|").map(x=>x.trim());
+      if(!tab){out+="<div class=tabla><table><tr>"+c.map(x=>"<th>"+inl(x)+"</th>").join("")+"</tr>";tab=true}else out+="<tr>"+c.map(x=>"<td>"+inl(x)+"</td>").join("")+"</tr>"}
+    else if(m=l.match(/^[-*] (.+)/)){if(lst!=="ul"){cierra();out+="<ul>";lst="ul"}out+="<li>"+inl(m[1])+"</li>"}
+    else if(m=l.match(/^(\d+)\. (.+)/)){if(lst!=="ol"){cierra();out+="<ol>";lst="ol"}out+=`<li value="${m[1]}">${inl(m[2])}</li>`}
+    else if(m=l.match(/^!\[(.*)\]\((.+)\)\s*$/)){const lstAnt=lst;if(lstAnt==="ol"){/* la lista sigue después de la imagen */}cierra();out+=`<figure><img src="${m[2]}" alt="${esc(m[1])}" loading="lazy"><figcaption>${esc(m[1])}</figcaption></figure>`}
+    else if(m=l.match(/^> (Consejo|Ojo|Nota): ?(.*)/)){cierra();const k=m[1].toLowerCase();out+=`<div class="caja ${k}"><b class="et">${m[1]}</b>${inl(m[2])}</div>`}
+    else if(m=l.match(/^> (.+)/)){cierra();out+=`<div class="caja nota">${inl(m[1])}</div>`}
+    else if(/^-{3,}$/.test(l.trim())){cierra()}
+    else if(l.trim()){cierra();out+="<p>"+inl(l)+"</p>"}
+  }
+  cierraTema();return {html:out,secs};
 }
-cierra();
-document.getElementById("g").innerHTML=out;
-document.getElementById("idx").innerHTML=idx.map(([id,t])=>`<a href="#${id}">${esc(t.replace(/^\d+\. /,""))}</a>`).join("");
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+fetch("guia/guia.md",{cache:"no-cache"}).then(r=>r.text()).then(MD=>{
+  const {html,secs}=render(MD);$("#g").innerHTML=html;
+  $("#idx").innerHTML=secs.map(s=>`<details><summary>${esc(s.t)}</summary>${s.temas.map(t=>`<a href="#${t.id}" data-t="${t.id}">${esc(t.t)}</a>`).join("")}</details>`).join("");
+  $("#inicio").innerHTML=secs.map(s=>{const m=s.t.match(/^(\S+)\s+(.*)/);return `<a href="#${s.id}"><i>${esc(m?m[1]:"")}</i><b>${esc(m?m[2]:s.t)}</b><span>${s.temas.length} temas</span></a>`}).join("");
+  const alIr=()=>{const h=location.hash.slice(1);if(h){const e=document.getElementById(h);if(e)e.scrollIntoView();}};
+  alIr();
+  // zoom de imágenes
+  $("#g").addEventListener("click",e=>{if(e.target.tagName==="IMG"){$("#zoom img").src=e.target.src;$("#zoom").classList.add("on")}});
+  $("#zoom").addEventListener("click",()=>$("#zoom").classList.remove("on"));
+  document.addEventListener("keydown",e=>{if(e.key==="Escape")$("#zoom").classList.remove("on")});
+  // índice: abre la sección activa y marca el tema que se está leyendo
+  const links=$$("aside a"),temas=$$("section.tema");
+  const obs=new IntersectionObserver(es=>{for(const x of es)if(x.isIntersecting){links.forEach(a=>a.classList.toggle("act",a.dataset.t===x.target.id));const a=$(`aside a[data-t="${x.target.id}"]`);if(a){a.closest("details").open=true}}},{rootMargin:"-10% 0px -80% 0px"});
+  temas.forEach(t=>obs.observe(t));
+  $("aside").addEventListener("click",e=>{if(e.target.tagName==="A")$("#idx").classList.remove("abierto")});
+  $("#menu-b").addEventListener("click",()=>$("#idx").classList.toggle("abierto"));
+  $("#imp").addEventListener("click",()=>{$$("img").forEach(i=>i.loading="eager");setTimeout(()=>print(),400)});
+  // buscador
+  const norm=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  const textos=temas.map(t=>norm(t.textContent));
+  let tmr;$("#q").addEventListener("input",()=>{clearTimeout(tmr);tmr=setTimeout(()=>{
+    const q=norm($("#q").value.trim()),ps=q.split(/\s+/).filter(Boolean);let n=0;
+    temas.forEach((t,i)=>{const ok=!ps.length||ps.every(p=>textos[i].includes(p));t.style.display=ok?"":"none";if(ok)n++;
+      const a=$(`aside a[data-t="${t.id}"]`);if(a)a.style.display=ok?"":"none"});
+    $$("h2").forEach(h=>{let e=h.nextElementSibling,alguno=false;while(e&&e.tagName!=="H2"){if(e.classList.contains("tema")&&e.style.display!=="none")alguno=true;e=e.nextElementSibling}h.style.display=(!ps.length||alguno)?"":"none"});
+    $$(".intro").forEach(x=>x.style.display=ps.length?"none":"");
+    $("#inicio").style.display=ps.length?"none":"";$("#sin").style.display=ps.length&&!n?"block":"none";
+    if(ps.length)$$("aside details").forEach(d=>d.open=[...d.querySelectorAll("a")].some(a=>a.style.display!=="none"));
+  },150)});
+  const ar=$("#arriba");addEventListener("scroll",()=>{ar.style.display=scrollY>900?"block":"none"});ar.addEventListener("click",()=>scrollTo({top:0,behavior:"smooth"}));
+}).catch(()=>{$("#g").innerHTML="<p>No se ha podido cargar la guía. Comprueba la conexión y recarga la página.</p>"});
 </script></body></html>

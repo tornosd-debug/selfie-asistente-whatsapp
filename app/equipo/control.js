@@ -116,7 +116,17 @@ async function cargarControl() {
   $$(".bf-vistas button", caja).forEach((b) => b.addEventListener("click", () => { ct.vista = b.dataset.vista; cargarControl(); }));
   $(".ct-ant", caja).addEventListener("click", () => moverPeriodo(r, -1));
   $(".ct-sig", caja).addEventListener("click", () => moverPeriodo(r, 1));
-  $$("[data-ir]", caja).forEach((b) => b.addEventListener("click", () => irA(b.dataset.ir)));
+  $$("[data-ir]", caja).forEach((b) => b.addEventListener("click", async () => {
+    // «facturas» y «banco» no son pestañas: viven dentro de Configuración › Catálogo
+    const d = b.dataset.ir;
+    if (d === "facturas" || d === "banco") {
+      irA("catalogo");
+      await new Promise((r) => setTimeout(r, 500));  // deja que Catálogo termine de pintarse
+      await abrirFacturas();
+      if (d === "banco") await abrirBanco();
+    }
+    else irA(d);
+  }));
 }
 
 function grafica(serie) {

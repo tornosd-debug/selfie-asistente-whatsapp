@@ -72,6 +72,8 @@ $("#dia").addEventListener("change", (e) => { estado.dia = e.target.value || hoy
 $("#dia-anterior").addEventListener("click", () => moverRango(-1));
 $("#dia-siguiente").addEventListener("click", () => moverRango(1));
 $("#hoy").addEventListener("click", () => { estado.dia = hoyISO(); cargarAgenda(); });
+// «+ Nueva venta» de la barra de la agenda: cobro sin cita (con o sin ficha, se elige dentro)
+$("#ag-nueva-venta")?.addEventListener("click", () => abrirNuevaVenta({}));
 $$("[data-ag-modo]").forEach((b) => b.addEventListener("click", () => {
   ag.modo = b.dataset.agModo;
   localStorage.setItem("olivia-ag-modo", ag.modo);
