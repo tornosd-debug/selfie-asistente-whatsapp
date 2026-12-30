@@ -223,12 +223,9 @@ def pagar(token: str, n=Depends(nucleo_actual)) -> HTMLResponse:
         if p.entorno != cfg.entorno:
             return _pagina("Pago", "<h2>Este enlace ya no es válido</h2><p>Pídenos uno nuevo por WhatsApp.</p>", 410)
         euros = f"{p.importe_cent / 100:.2f}".replace(".", ",")
-        puntos = "".join(f"<li>{html.escape(x)}</li>" for x in condiciones_pago.clausula(p.tipo))
         return _pagina("Pago seguro", f"<h2>Selfie Beauty</h2><p>{html.escape(p.concepto)}: <b>{euros} €</b></p>"
-                       "<div style='text-align:left;font-size:.9rem;background:#f6f6f6;padding:.8rem 1rem;border-radius:.5rem'>"
-                       f"<b>Devoluciones de pagos por adelantado</b><ul>{puntos}</ul></div>"
                        f"<form method=post action='/pagar/{html.escape(token)}'>"
-                       "<p><label><input type=checkbox name=acepto value=1 required> He leído y acepto las condiciones de devolución</label></p>"
+                       "<p><label><input type=checkbox name=acepto value=1 required> He leído y acepto la <a href=\"/condiciones-pago\" target=_blank rel=noopener>política de cancelaciones</a></label></p>"
                        "<button style='font-size:1.1rem;padding:.7rem 1.5rem'>Continuar al pago con tarjeta</button></form>"
                        "<p style='font-size:.8rem;color:#666'>Después serás dirigida a la pasarela segura de Banco Santander.</p>"
                        + (_formulario_tarjeta_regalo(token) if p.tipo != "tarjeta_regalo" else ""))

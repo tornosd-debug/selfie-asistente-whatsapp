@@ -51,7 +51,7 @@ def test_crear_enlace_pagina_y_notificacion(tpv):
     assert p["estado"] == "pendiente" and p["enlace"].endswith(p["enlace"].split("/")[-1])
     token = p["enlace"].rsplit("/", 1)[1]
     pag = c.get(f"/pagar/{token}")
-    assert pag.status_code == 200 and "Devoluciones" in pag.text and "24 horas" in pag.text and "15,50" in pag.text
+    assert pag.status_code == 200 and "política de cancelaciones" in pag.text and "/condiciones-pago" in pag.text and "15,50" in pag.text
     assert "sis-t.redsys.es" not in pag.text  # antes de aceptar no se envía al banco
     assert c.post(f"/pagar/{token}", data={}).status_code == 400
     ir = c.post(f"/pagar/{token}", data={"acepto": "1"})
