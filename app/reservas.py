@@ -424,7 +424,8 @@ def reservar(r: Reserva, request: Request, a: Asistente = Depends(get_asistente)
         titulo = " + ".join(s.nombre for s in servicios)
         cita = a.agenda.crear_cita(
             fecha=r.fecha, hora_inicio=r.hora, servicio_ids=ids, empleada_id=empleada,
-            cliente_id=int(cliente["id"]), titulo=titulo, observaciones="Reservada desde la web de reservas")
+            cliente_id=int(cliente["id"]), titulo=titulo, observaciones="Reservada desde la web de reservas",
+            profesional_pedida=bool(r.empleada_id))
     except KoiboxError:
         log.exception("No se pudo reservar desde la web")
         raise HTTPException(503, "No hemos podido reservar ahora; llámanos al 954 42 48 13") from None

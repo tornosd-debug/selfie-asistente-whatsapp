@@ -218,7 +218,7 @@ class AgendaOlivia:
                 cortos.setdefault(c.profesional_id, []).extend(
                     iv for iv in intervalos_ocupada(c)[1:] if iv[1] - iv[0] <= CORTO_MIN)
             if (c.profesional_id and c.origen == ORIGEN and c.koibox_id is None and not c.esperas
-                    and c.hora_fin and c.hora_inicio):
+                    and not c.profesional_pedida and c.hora_fin and c.hora_inicio):
                 movibles.setdefault(c.profesional_id, []).append(c)
             if c.profesional_id:
                 ocupada.setdefault(c.profesional_id, []).extend(intervalos_ocupada(c))
@@ -419,7 +419,8 @@ class AgendaOlivia:
 
     # --- Citas --------------------------------------------------------------
     def crear_cita(self, *, fecha: str, hora_inicio: str, servicio_ids: list[int], empleada_id: int,
-                   cliente_id: int, titulo: str, observaciones: str = "") -> dict:
+                   cliente_id: int, titulo: str, observaciones: str = "",
+                   profesional_pedida: bool = False) -> dict:
         dia = date.fromisoformat(fecha)
         with self._sesiones() as s:
             servicios = self._servicios_orm(s, servicio_ids)
@@ -453,7 +454,7 @@ class AgendaOlivia:
             pendiente = s.scalar(select(EstadoCita).where(func.lower(EstadoCita.nombre) == "pendiente"))
             cita = Cita(origen=ORIGEN, fecha=dia, hora_inicio=_hora(ini), hora_fin=_hora(min(ini + total + alargar, 24 * 60 - 1)),
                         profesional_id=empleada_id, clienta_id=cliente_id, estado_id=pendiente.id if pendiente else None,
-                        titulo=titulo[:300], observaciones=observaciones, notas="Reservada por OlivIA (asistente)",
+                        titulo=titulo[:300], observaciones=observaciones, notas="Reservada por OlivIA (asistente)", profesional_pedida=bool(profesional_pedida),
                         precio=sum((x.precio or Decimal(0) for x in servicios), Decimal(0)))
             cita.servicios = servicios
             cita.recursos = recursos
@@ -476,6 +477,7 @@ class AgendaOlivia:
             "servicios": [x.id for x in c.servicios],
             # Una cita copiada de Koibox no se cambia desde aquí: Koibox no se enteraría y la copia la pisaría
             "parent": None if propia else -1, "solo_recepcion": not propia,
+            "profesional_pedida": bool(c.profesional_pedida),
         }
 
     def citas_de_cliente(self, cliente_id: int, desde: str) -> list[dict]:
@@ -504,6 +506,8 @@ class AgendaOlivia:
                 if c.servicios and (apt := aptas_para(list(c.servicios))) is not None and nueva not in apt:
                     raise KoiboxError("Esa empleada no hace estos servicios")
                 c.profesional_id = nueva
+            if "profesional_pedida" in cambios:
+                c.profesional_pedida = bool(cambios["profesional_pedida"])
             if cambios.get("titulo"):
                 c.titulo = str(cambios["titulo"])[:300]
             if "observaciones" in cambios:
