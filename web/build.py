@@ -409,10 +409,22 @@ def tecnicos():
     pagina("/404.html", "Página no encontrada | Selfie Beauty", "No encontramos esa página.", '<section class="band"><div class="in"><h1>No encontramos esa página</h1><p><a href="/">Volver al inicio</a> o <a href="' + RESERVAR + '">reservar una cita</a>.</p></div></section>', indexar=False)
 
 
+def versionar():
+    """Añade ?v=<huella> a CSS y JS en todas las páginas: el navegador (o el hosting) no sirve versiones viejas de caché."""
+    import hashlib, re
+    huella = {f: hashlib.md5((SALIDA / f).read_bytes()).hexdigest()[:8] for f in ("style.css", "app.js", "i18n.js", "temporada.js", "mascota.js", "chat.js")}
+    patron = re.compile(r'((?:src|href)=")/(style\.css|app\.js|i18n\.js|temporada\.js|mascota\.js|chat\.js)(")')
+    for h in SALIDA.rglob("*.html"):
+        t = h.read_text(encoding="utf-8")
+        n = patron.sub(lambda m: f"{m.group(1)}/{m.group(2)}?v={huella[m.group(2)]}{m.group(3)}", t)
+        if n != t:
+            h.write_text(n, encoding="utf-8")
+
+
 if __name__ == "__main__":
     if SALIDA.exists():
         shutil.rmtree(SALIDA)
     SALIDA.mkdir()
     FOTOS_META.update(optimizar_fotos())
-    inicio(); tratamientos(); tecnologias(); nutricion(); tarifas(); regalo(); centro(); legales(); tecnicos()
+    inicio(); tratamientos(); tecnologias(); nutricion(); tarifas(); regalo(); centro(); legales(); tecnicos(); versionar()
     print("Web generada en", SALIDA, "·", sum(1 for _ in SALIDA.rglob("*.html")), "páginas")
