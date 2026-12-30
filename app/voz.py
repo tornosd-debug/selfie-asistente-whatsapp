@@ -29,7 +29,10 @@ from .assistant import MARCA_FIN
 log = logging.getLogger("selfie.voz")
 router = APIRouter(prefix="/api/v1", tags=["voz"])
 
-SALUDO = "Selfie Beauty, dime."
+# La clienta oye siempre que habla con una IA y que la llamada se graba (aviso de protección de datos)
+AVISO = "Soy OlivIA, asistente con IA. La llamada se graba para atenderte."
+SALUDO = f"Selfie Beauty. {AVISO} Dime."
+SIN_VOZ = "Ahora mismo no puedo atenderte por teléfono. Una compañera te llama en cuanto pueda. Hasta luego."
 MOMENTITO = "Un momentito."
 ESPERA_MOMENTITO = 3.5  # segundos sin respuesta antes de decir «un momentito»
 REMINDER = "¿Hola? ¿Sigues ahí?"
@@ -72,7 +75,26 @@ def saludo_para(telefono: str) -> str:
     except Exception:  # noqa: BLE001
         log.exception("No se pudo buscar el nombre de quien llama")
         return SALUDO
-    return f"Selfie Beauty. Hola, {pila}, dime." if pila else SALUDO
+    return f"Selfie Beauty. Hola, {pila}. {AVISO} Dime." if pila else SALUDO
+
+
+def modo_de(telefono: str) -> str:
+    """«normal» (contesta la voz) o el motivo por el que no debe atender: «apagada» (Configuración › Llamadas, voz
+    desactivada) o «vip» (número que siempre debe coger una persona). Si algo falla, la voz atiende como siempre."""
+    try:
+        from .nucleo.ajustes_llamadas import ajustes, es_vip
+        from .nucleo.nucleo import nucleo_global
+        n = nucleo_global()
+        if n is None:
+            return "normal"
+        with n.sesiones() as s:
+            if not ajustes(s).ia_activa:
+                return "apagada"
+            if telefono and es_vip(s, telefono):
+                return "vip"
+    except Exception:  # noqa: BLE001
+        log.exception("No se pudieron leer los ajustes de llamadas")
+    return "normal"
 
 
 def _asistente():
@@ -138,6 +160,15 @@ async def llm(ws: WebSocket, token: str, call_id: str) -> None:
                 pendiente = ev
         except asyncio.TimeoutError:
             pass
+        modo = await asyncio.to_thread(modo_de, estado["telefono"])
+        if modo != "normal":  # voz apagada o número VIP: no se atiende, se pide a una persona que devuelva la llamada
+            estado["pasada"], estado["motivo"] = True, modo
+            await enviar(0, SIN_VOZ, colgar=True)
+            try:
+                await asyncio.wait_for(ws.receive_json(), timeout=10)  # Retell cuelga y cierra; no hace falta más
+            except asyncio.TimeoutError:
+                pass
+            return
         await enviar(0, await asyncio.to_thread(saludo_para, estado["telefono"]))
         while True:
             ev, pendiente = (pendiente, None) if pendiente else (await ws.receive_json(), None)
@@ -219,7 +250,8 @@ async def evento(token: str, request: Request) -> dict:
             if pendiente is None:
                 nombre = conv.clienta.nombre_completo if conv.clienta else (f"+{telefono}" if telefono != OCULTO
                                                                           else "número oculto")
-                s.add(Tarea(tipo="devolver_llamada", titulo=f"Devolver llamada a {nombre} (dejó recado a OlivIA)",
+                motivo = {"apagada": "OlivIA no atiende ahora", "vip": "teléfono VIP"}.get(estado.get("motivo"), "dejó recado a OlivIA")
+                s.add(Tarea(tipo="devolver_llamada", titulo=f"Devolver llamada a {nombre} ({motivo})",
                             clienta_id=conv.clienta_id, conversacion_id=conv.id))
             conv.estado = "abierta"
         s.commit()

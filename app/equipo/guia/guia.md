@@ -72,7 +72,7 @@ Más cosas que dependen del perfil:
 - **Información clínica y DNI**: no dependen del perfil. Dependen de una casilla de tu cuenta que activa la propietaria. Cada vez que alguien mira esos datos, queda anotado quién y cuándo.
 - Hay dos perfiles más para gente de fuera: **Fiscal** (la gestoría: solo ve y descarga Caja, Estadísticas y Buzón, y no cambia nada) y **Marketing** (solo la pestaña Marketing).
 - **«Mi perfil»** aparece a quien tiene agenda asignada (vacaciones, ausencias y documentos propios). Solo tú y la propietaria veis lo tuyo.
-> Nota: la encargada puede hacer algunas cosas de Configuración, pero hoy no ve el botón **Configuración** en la barra. Si necesitas cambiar algo de ahí, pídeselo a la propietaria.
+> Nota: la encargada ve el botón **Configuración**, pero solo puede usar lo suyo (catálogo, horarios y poco más). El resto de pestañas es de la propietaria.
 > Consejo: si crees que te falta un permiso, díselo a la propietaria. Cambiar el perfil se hace en un momento y tú lo notas la próxima vez que abras OlivIA.
 
 ### Instalar OlivIA en el móvil o la tablet
@@ -1526,7 +1526,7 @@ Para volver a activarla:
 | Exportar | Sí | Sí | No | No |
 | Duplicados, Vinculados, dar de baja | Sí | Sí | No | No |
 
-> Nota: si estás en Recepción o eres Empleada, la pestaña **«Vinculados»** se ve pero te dará un error al abrirla: no tienes permiso.
+> Nota: la pestaña **«Vinculados»** solo la ven la propietaria y la encargada. En Recepción y Empleada no sale.
 
 ## 💶 Cobrar y Caja
 
@@ -2099,7 +2099,7 @@ Lo que pasa después:
 - Se apunta en **efectivo** y con tu nombre.
 - Si te equivocas, puedes borrarlo en **Buscar movimientos** con la papelera **🗑** (solo los que se apuntaron en OlivIA).
 
-> Ojo: lo que apuntas con **Ingreso** y **Extracción** en OlivIA se enseña **aparte** («Apuntado solo en OlivIA, fuera de estas cuentas») y, **hoy, no entra en la cantidad teórica del arqueo ni en «Efectivo en caja»**. Si has sacado o metido dinero de verdad, tenlo en cuenta al contar, o apúntalo en las observaciones del arqueo.
+> Nota: con los tickets de OlivIA **encendidos** (Configuración › Tickets), lo que apuntas con **Ingreso** y **Extracción** entra en la cantidad teórica del arqueo y en «Efectivo en caja». Con los tickets **apagados** (mientras se cobre en Koibox) es solo un apunte interno: se enseña aparte («Apuntado solo en OlivIA, fuera de estas cuentas») y no suma, porque Koibox ya trae los suyos.
 
 ### El resumen del día
 ![El resumen de caja](guia/caj-resumen.webp)
@@ -3828,7 +3828,7 @@ Estas tareas se hacen solas, en segundo plano. Saber cuándo ocurren evita susto
 OlivIA se conecta con el teléfono del centro de dos maneras. Son servicios de fuera, que configura una vez la persona técnica:
 
 - **Zadarma** es la **centralita**: el servicio que da el número de teléfono del centro. Cuando termina cada llamada, Zadarma avisa a OlivIA, y la llamada se apunta sola en el **Chat** (canal «Teléfono») y en la ficha de la clienta.
-- **Retell** es el servicio que pone **la voz de OlivIA al teléfono**. Si el centro no coge, la voz contesta, habla con la clienta (el mismo cerebro que contesta el WhatsApp, pero en modo voz) y, al colgar, deja la conversación escrita en el Chat. Saluda con «Selfie Beauty, dime.» o, si reconoce el número, «Selfie Beauty. Hola, Lucía, dime.».
+- **Retell** es el servicio que pone **la voz de OlivIA al teléfono**. Si el centro no coge, la voz contesta, habla con la clienta (el mismo cerebro que contesta el WhatsApp, pero en modo voz) y, al colgar, deja la conversación escrita en el Chat. Saluda diciendo que es OlivIA, una asistente con IA, y que la llamada se graba: «Selfie Beauty. Soy OlivIA, asistente con IA. La llamada se graba para atenderte. Dime.» (si reconoce el número, dice también el nombre: «Selfie Beauty. Hola, Lucía. …»).
 
 Si la clienta deja un recado, o OlivIA no puede resolver algo, se crea una tarea **«Devolver llamada a … (dejó recado a OlivIA)»**.
 
@@ -3844,14 +3844,14 @@ Solo propietaria. Está en Configuración › **«Llamadas»**, tarjeta **«Cóm
 1. Ve a Configuración › **«Llamadas»**.
 2. Marca (o desmarca) **«Si el centro no coge, contesta la voz de OlivIA»** (1).
    - Marcada: si nadie del centro contesta, atiende la voz de OlivIA.
-   - Desmarcada: la idea es que la voz de OlivIA no conteste y las llamadas que no cojáis se queden sin coger.
+   - Desmarcada: la voz de OlivIA no atiende. Si la llamada le llega, dice «Ahora mismo no puedo atenderte por teléfono. Una compañera te llama en cuanto pueda» y cuelga, y en Tareas queda «Devolver llamada a … (OlivIA no atiende ahora)».
 3. En **«Señales que suenan en el centro antes de pasar a OlivIA»** (2) elige de 2 a 6.
    - Cada señal dura unos 5 segundos. Con 4 señales, el teléfono suena unos 20 segundos en el centro antes de que conteste la voz.
 4. Pulsa **«Guardar»** (3). Junto al botón sale **«Guardado.»**.
 
 > Nota: Si la voz no puede atender la llamada, deja un mensaje de voz y queda apuntado en el Chat.
 
-> Ojo: Ahora mismo OlivIA guarda estos ajustes, pero el desvío real de las llamadas (a quién suena y cuándo contesta la voz) lo decide la centralita Zadarma. Si cambias aquí el número de señales y no notas diferencia, avisa a quien lleva la parte técnica para que lo ajuste también en Zadarma.
+> Ojo: la casilla sí la respeta OlivIA, pero el **número de señales** lo cuenta la centralita Zadarma, no OlivIA. Lo que pongas aquí es un recordatorio de lo que tiene puesto Zadarma: si lo cambias, pide que lo cambien también allí.
 
 ### Cómo añadir y quitar teléfonos VIP
 Un teléfono **VIP** es un número que siempre debe sonar en el centro y al que la voz de OlivIA no debe atender: proveedores, familia, la gestoría…
@@ -3869,7 +3869,7 @@ Si no te sale:
 - «Teléfono no válido»: faltan cifras. Escribe el número entero, con 9 cifras. Si escribes menos de 5 caracteres, sale «Datos no válidos».
 - Si añades un número que ya estaba, no se repite: solo se actualiza el nombre.
 
-> Ojo: Igual que los ajustes de arriba, la lista VIP queda guardada en OlivIA, pero hoy la voz de OlivIA no la consulta por sí misma. Para que un número no lo atienda nunca la voz, avisa a quien lleva la parte técnica de que lo reserve también en Zadarma.
+> Nota: si una llamada de un teléfono VIP llega a la voz de OlivIA, ella no la atiende: dice que una compañera llamará, cuelga y deja la tarea «Devolver llamada a … (teléfono VIP)». Para que ni siquiera le llegue, el desvío de Zadarma debe dejar ese número sonando en el centro.
 
 ### Cómo leer el resumen de llamadas de los últimos 30 días
 Debajo de los ajustes, la tarjeta **«Últimos 30 días»** cuenta lo que ha pasado en el teléfono.
@@ -3919,8 +3919,8 @@ Detalles que ayudan:
 ### Aviso de grabación de las llamadas (protección de datos)
 Grabar una llamada es tratar datos personales de la persona que llama (su voz y lo que cuenta). La protección de datos (el RGPD) pide **avisar a quien llama** de que se graba, antes de que empiece a hablar.
 
-- OlivIA **no tiene ningún ajuste en pantalla** para ese aviso, y el saludo de la voz de OlivIA («Selfie Beauty, dime.») no lo incluye.
-- Si grabáis las llamadas (Zadarma, para escribir los resúmenes) o la voz de OlivIA guarda la grabación (Retell), el aviso hay que ponerlo en la propia centralita, como mensaje de bienvenida: por ejemplo, «Esta llamada puede ser grabada para mejorar la atención».
+- La voz de OlivIA **ya lo dice en su saludo**: «Selfie Beauty. Soy OlivIA, asistente con IA. La llamada se graba para atenderte. Dime.» Así quien llama sabe que habla con una IA y que se graba.
+- Si además grabáis las llamadas en la centralita (Zadarma, para escribir los resúmenes) y no las coge la voz de OlivIA, ese aviso hay que ponerlo en la propia centralita, como mensaje de bienvenida: por ejemplo, «Esta llamada puede ser grabada para mejorar la atención».
 - OlivIA guarda el enlace al audio de las llamadas de la voz de OlivIA solo un mes; luego lo borra (el texto de la conversación se queda).
 
 > Ojo: Comprobad con la gestoría o con quien lleva vuestra protección de datos qué texto exacto os conviene, y pedid que lo pongan en la centralita antes de grabar más llamadas.
@@ -4855,13 +4855,13 @@ Para corregir una traducción:
 
 ### OlivIA coge el teléfono
 - Si el centro **no coge** una llamada, OlivIA puede contestar por voz. Habla español, de tú, con frases muy cortas y sin emojis.
-- Empieza con «Selfie Beauty, dime.» Si reconoce el número de una clienta, dice su nombre: «Selfie Beauty. Hola, Lucía, dime.»
+- Empieza diciendo que es una asistente con IA y que la llamada se graba: «Selfie Beauty. Soy OlivIA, asistente con IA. La llamada se graba para atenderte. Dime.» Si reconoce el número de una clienta, dice su nombre: «Selfie Beauty. Hola, Lucía. …»
 - Por teléfono **hace lo mismo que por WhatsApp**: dudas, reservar, cambiar y anular, con las mismas reglas.
 - **Ignora la pausa** del chat: aunque tú estés llevando un chat de WhatsApp, por teléfono siempre atiende.
 - Si no se entiende, pide que lo repita. Si llega un **número oculto**, no puede mirar fichas: toma el recado («dime tu nombre y qué necesitas, y una compañera te llama»).
 - Cuando termina, pregunta «¿Algo más?» y, si la clienta se despide, **cuelga**.
 - Si quien llama **no tiene ficha**, solo le pide el nombre para reservar. Los demás datos se los pide **después por WhatsApp**.
-- Algunas personas no deben pasar por OlivIA nunca (proveedores, familia…): son los **teléfonos VIP**.
+- Algunas personas no deben pasar por OlivIA nunca (proveedores, familia…): son los **teléfonos VIP**. Si su llamada llega a la voz, no la atiende y deja la tarea de devolver la llamada.
 
 ![Configuración › Llamadas](guia/cla-config-llamadas.webp)
 
@@ -4869,7 +4869,7 @@ Para ajustarlo (solo propietaria): **Configuración › «Llamadas»**.
 1. Marca o desmarca **«Si el centro no coge, contesta la voz de OlivIA»** (1).
 2. Elige cuántas **señales** suenan en el centro antes de pasar a OlivIA (2). Cada señal dura unos 5 segundos; por defecto, 4.
 3. Pulsa **«Guardar»**.
-4. En **«Teléfonos VIP»** (3) escribe el número y el nombre y pulsa **«Añadir»**. Esos números suenan siempre en el centro.
+4. En **«Teléfonos VIP»** (3) escribe el número y el nombre y pulsa **«Añadir»**. Si su llamada llega a la voz de OlivIA, ella no la atiende y te deja la tarea de devolver la llamada.
 5. Abajo, **«Últimos 30 días»** (4) cuenta las llamadas y las lista con su estado.
 
 ### Qué te llega después de una llamada con OlivIA

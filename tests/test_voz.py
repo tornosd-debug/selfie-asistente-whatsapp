@@ -125,9 +125,9 @@ def test_websocket_turno_completo(ws):
         assert s.receive_json()["response_type"] == "config"
         s.send_json({"interaction_type": "call_details", "call": {"from_number": "+34600111222"}})
         saludo = s.receive_json()
-        assert saludo["content"] == "Selfie Beauty. Hola, Lucía, dime." and saludo["response_id"] == 0
+        assert saludo["content"] == "Selfie Beauty. Hola, Lucía. " + voz.AVISO + " Dime." and saludo["response_id"] == 0
         s.send_json({"interaction_type": "response_required", "response_id": 1,
-                     "transcript": [{"role": "agent", "content": "Selfie Beauty. Hola, Lucía, dime."},
+                     "transcript": [{"role": "agent", "content": "Selfie Beauty. Hola, Lucía. " + voz.AVISO + " Dime."},
                                     {"role": "user", "content": "Quiero una cita"}]})
         r = s.receive_json()
         assert r == {"response_type": "response", "response_id": 1, "content": "Tengo a las diez.",
@@ -161,7 +161,7 @@ def test_saludo_corto_si_no_se_sabe_quien_es(ws):
     with TestClient(app) as c, c.websocket_connect("/api/v1/voz/llm/secreto-largo/def") as s:
         s.receive_json()
         s.send_json({"interaction_type": "call_details", "call": {"from_number": "anonymous"}})
-        assert s.receive_json()["content"] == "Selfie Beauty, dime."
+        assert s.receive_json()["content"] == voz.SALUDO
 
 
 def test_servicios_ultima_vez_con_profesional_habitual(entorno):
@@ -296,3 +296,14 @@ def test_al_colgar_sin_ficha_manda_whatsapp_para_dejar_datos(entorno):
     b._voz["c4"] = [{"role": "user", "content": "hola"}]
     b.cerrar_voz("c4", "34600555666")
     assert len(enviados) == 1
+
+
+def test_voz_apagada_o_vip_no_atiende(ws, monkeypatch):
+    for modo in ("apagada", "vip"):
+        monkeypatch.setattr(voz, "modo_de", lambda tel, m=modo: m)
+        with TestClient(app) as c, c.websocket_connect("/api/v1/voz/llm/secreto-largo/zzz") as s:
+            assert s.receive_json()["response_type"] == "config"
+            s.send_json({"interaction_type": "call_details", "call": {"from_number": "+34600111222"}})
+            r = s.receive_json()
+            assert r["content"] == voz.SIN_VOZ and r["end_call"] is True
+    assert ws == []

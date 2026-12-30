@@ -94,7 +94,23 @@ def test_ingresos_extracciones_y_cierre_de_olivia_no_tocan_koibox(cliente_api):
     m = c.post("/api/v1/caja/movimientos", json={"tipo": "ingreso", "importe": 20, "descripcion": "Cambio"}, headers=ADMIN)
     assert m.status_code == 201 and m.json()["de_olivia"]
     despues = c.get(f"/api/v1/caja/dia/{D}", headers=ADMIN).json()
-    assert despues["efectivo_en_caja"] == antes["efectivo_en_caja"] and despues["olivia"]["ingresos"] == 20.0
+    # Con los tickets propios encendidos OlivIA lleva la caja: su ingreso suma al efectivo. Apagados, es solo un apunte
+    from app.nucleo.modelos import AjustesTickets
+    with n.sesiones() as s:
+        ajustes = s.get(AjustesTickets, 1)
+        encendidos = bool(ajustes and ajustes.activo)
+    assert despues["olivia"]["ingresos"] == 20.0
+    assert despues["efectivo_en_caja"] == round(antes["efectivo_en_caja"] + (20 if encendidos else 0), 2)
+    with n.sesiones() as s:
+        ajustes = s.get(AjustesTickets, 1) or AjustesTickets(id=1)
+        ajustes.activo = False
+        s.add(ajustes)
+        s.commit()
+    assert c.get(f"/api/v1/caja/dia/{D}", headers=ADMIN).json()["efectivo_en_caja"] == antes["efectivo_en_caja"]
+    with n.sesiones() as s:
+        ajustes = s.get(AjustesTickets, 1)
+        ajustes.activo = encendidos
+        s.commit()
     with n.sesiones() as s:
         de_koibox = s.query(MovimientoCaja).filter_by(koibox_id=2).one().id
     assert c.delete(f"/api/v1/caja/movimientos/{de_koibox}", headers=ADMIN).status_code == 409

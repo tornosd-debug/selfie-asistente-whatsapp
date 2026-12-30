@@ -16,7 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .api import Quien, quien, sesion, permiso
-from .caja import CERO, ZONA, _cierres_hasta, _cuentas, _dia, _e, _inicial, _inicio, _movimientos, _olivia, _pagos_proveedor
+from .caja import CERO, ZONA, _caja_propia, _cierres_hasta, _cuentas, _dia, _e, _inicial, _inicio, _movimientos, _olivia, _pagos_proveedor
 from .modelos import CierreCaja, Venta
 
 router = APIRouter(prefix="/api/v1", tags=["caja"])
@@ -63,7 +63,7 @@ def panel(fecha: date | None = None, s: Session = Depends(sesion), _: Quien = De
 
     movs = _movimientos(s, fecha, fecha)
     cierres = _cierres_hasta(s, fecha)
-    c = _cuentas(movs, _inicial(fecha, cierres), _pagos_proveedor(s, fecha, fecha).get(fecha, CERO))
+    c = _cuentas(movs, _inicial(fecha, cierres), _pagos_proveedor(s, fecha, fecha).get(fecha, CERO), _caja_propia(s))
     formas: dict[str, Decimal] = defaultdict(lambda: CERO)
     for f, v in c["ventas_por_forma"].items():
         formas[f] += v
