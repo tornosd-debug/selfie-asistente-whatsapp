@@ -57,6 +57,7 @@
     };
     para.oninput = pintar;
     let max = 12;
+    const eur = (v) => (Number.isInteger(+v) ? String(+v) : (+v).toFixed(2).replace(".", ",")) + " €";
     const norm = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     $("gq").oninput = (e) => {
       const q = norm(e.target.value.trim());
@@ -77,7 +78,8 @@
         if (sv.categoria !== cat) { cat = sv.categoria; const h = document.createElement("h4"); h.textContent = cat || "Otros"; lista.append(h); }
         const l = document.createElement("label"), i = document.createElement("input");
         i.type = "checkbox"; i.value = sv.id; i.dataset.n = sv.nombre; i.dataset.c = sv.categoria || "";
-        l.append(i, document.createTextNode(sv.nombre)); lista.append(l);
+        const pr = document.createElement("b"); pr.className = "gp"; pr.textContent = eur(sv.precio);
+        l.append(i, document.createTextNode(sv.nombre + " "), pr); lista.append(l);
       });
     }).catch(() => { lista.textContent = "No se pudo cargar la lista. Puedes pedirla por WhatsApp."; });
     $("gform").onsubmit = (e) => {

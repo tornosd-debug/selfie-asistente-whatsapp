@@ -329,11 +329,11 @@ async function regaloVista() {
     } }, v + " €")));
   const norm = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const msg = el("p", { class: "nota", role: "status" });
-  const lista = el("div", { style: "max-height:260px;overflow:auto;border:1px solid var(--linea);border-radius:12px;padding:.4rem .6rem;margin:.4rem 0" });
+  const lista = el("div", { style: "max-height:300px;overflow:auto;border:1px solid var(--linea);border-radius:12px;padding:.2rem .6rem;margin:.4rem 0" });
   let cat = null;
   c.servicios.forEach((sv) => {
-    if (sv.categoria !== cat) { cat = sv.categoria; lista.append(el("b", { class: "nota", "data-h": "1", style: "display:block;margin-top:.4rem" }, cat || "Otros")); }
-    lista.append(el("label", { style: "display:block;padding:.2rem 0" }, el("input", { type: "checkbox", value: sv.id }), " " + sv.nombre));
+    if (sv.categoria !== cat) { cat = sv.categoria; lista.append(el("b", { class: "nota", "data-h": "1", style: "display:block;margin-top:.3rem;font-size:.75rem;text-transform:uppercase" }, cat || "Otros")); }
+    lista.append(el("label", { style: "display:flex;gap:.4rem;align-items:center;padding:.1rem 0;font-size:.9rem" }, el("input", { type: "checkbox", value: sv.id }), sv.nombre, el("b", { style: "color:var(--acento);white-space:nowrap" }, (Number.isInteger(+sv.precio) ? String(+sv.precio) : (+sv.precio).toFixed(2).replace(".", ",")) + " €")));
   });
   const buscar = el("input", { type: "search", placeholder: "Buscar un servicio", oninput: (e) => {
     const q = norm(e.target.value.trim());
