@@ -11,12 +11,13 @@ bf.vista = "mes";  // «Lo que te queda» aquí arranca por mes
     <div class="pestanas config-pestanas">${CONFIG.map(([v, t]) =>
       `<button class="secundario${v === "control" ? " activa" : ""}" data-config="${v}"${v === "personal" || v === "control" ? " data-solo-propietaria" : ""}>${t}</button>`).join("")}</div>
     <div class="modulo-cuerpo">
-      <nav class="ct-subtabs" id="ct-subtabs">${[["resumen", "Resumen"], ["gastos", "Gastos"], ["banco", "Banco"], ["proveedores", "Proveedores"]]
+      <nav class="ct-subtabs" id="ct-subtabs">${[["resumen", "Resumen"], ["gastos", "Gastos"], ["banco", "Banco"], ["proveedores", "Proveedores"], ["pagos", "Pagos"]]
         .map(([v, n]) => `<button type="button" class="secundario${v === ct.sub ? " activa" : ""}" data-sub="${v}">${n}</button>`).join("")}</nav>
       <div id="ct-p-resumen"><div id="ct-resumen"></div><section id="bf-panel" class="bf-panel ct-dia" hidden></section></div>
       <div id="ct-p-gastos" hidden></div>
       <div id="ct-p-banco" hidden></div>
-      <div id="ct-p-proveedores" hidden></div></div></section>`);
+      <div id="ct-p-proveedores" hidden></div>
+      <div id="ct-p-pagos" hidden></div></div></section>`);
   $$("#ct-subtabs [data-sub]").forEach((b) => b.addEventListener("click", () => { ct.sub = b.dataset.sub; cargarSubControl(); }));
   $$("#vista-control [data-config]").forEach((b) => b.addEventListener("click", () => irA(b.dataset.config)));
   // «Control» en las pestañas de las demás pantallas de Configuración
@@ -34,10 +35,11 @@ bf.vista = "mes";  // «Lo que te queda» aquí arranca por mes
 
 function cargarSubControl() {
   $$("#ct-subtabs [data-sub]").forEach((b) => b.classList.toggle("activa", b.dataset.sub === ct.sub));
-  for (const v of ["resumen", "gastos", "banco", "proveedores"]) $(`#ct-p-${v}`).hidden = v !== ct.sub;
+  for (const v of ["resumen", "gastos", "banco", "proveedores", "pagos"]) $(`#ct-p-${v}`).hidden = v !== ct.sub;
   if (ct.sub === "resumen") { cargarControl(); cargarBeneficio(); }
   else if (ct.sub === "gastos") cargarGastosControl();
   else if (ct.sub === "banco") abrirBanco("#ct-p-banco");
+  else if (ct.sub === "pagos") abrirPagos("#ct-p-pagos");
   else cargarProveedoresControl();
 }
 
