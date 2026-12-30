@@ -103,6 +103,7 @@ async function abrirNuevaCita(o = {}) {
         <input class="nv-clienta" placeholder="Nombre, apellidos o móvil"><input type="hidden" name="clienta_id">
         <ul class="nv-clienta-lista resultados"></ul></div>
       <label class="nv-campo">Empleada <select name="profesional_id">${opcionesProfesionales(editar?.profesional_id ?? o.profesional_id)}</select></label>
+      <label class="nv-fijar"><input type="checkbox" name="profesional_pedida" ${editar?.profesional_pedida ? "checked" : ""}> 📌 La clienta pidió expresamente a esta empleada (fijarla: la cita no se mueve)</label>
       <p class="nota nv-aptas"></p>
       <div class="nv-campo nv-con-lista"><label>Servicios</label>
         <div class="nv-chips"></div>
@@ -180,6 +181,7 @@ async function abrirNuevaCita(o = {}) {
   const leer = (extra = {}) => ({
     clienta_id: Number(f.clienta_id.value) || null,
     profesional_id: Number(f.profesional_id.value) || null,
+    profesional_pedida: f.profesional_pedida.checked,
     servicio_ids: [...elegidos],
     recurso_ids: [...recursosElegidos],
     fecha: f.fecha.value,

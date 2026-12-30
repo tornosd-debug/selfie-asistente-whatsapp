@@ -474,7 +474,7 @@ function oscurecer(hex) {
 
 function iconos(c) {
   const a = c.avisos;
-  return (/realizad/i.test(c.estado || "") ? "✓ " : "") + (a?.recursos_ocupados?.length ? "⛔ " : "") + (a?.consentimientos_pendientes?.length ? "✍ " : "") +
+  return (c.profesional_pedida ? "📌 " : "") + (/realizad/i.test(c.estado || "") ? "✓ " : "") + (a?.recursos_ocupados?.length ? "⛔ " : "") + (a?.consentimientos_pendientes?.length ? "✍ " : "") +
     (c.observaciones ? "≡ " : "") + (/online|web|widget|app/i.test(c.origen || "") ? "@ " : "");
 }
 
@@ -710,6 +710,7 @@ async function soltarCita(c, col, dmin) {
     return avisoAgenda("Esta cita es de Koibox: para moverla, en Koibox.", true);
   }
   if (!col) return;
+  if (c.profesional_pedida && !window.confirm("📌 La clienta pidió expresamente a esta profesional: la cita no se tendría que mover.\n\n¿Moverla igualmente?")) return;
   const cambio = {};
   if (estado.agrupar === "recurso") {
     const nuevo = Number(col.dataset.recurso), viejo = Number(c._colRecurso) || null;
@@ -923,7 +924,7 @@ function abrirCita(id) {
       <header><h3>Cita</h3><button class="enlace" id="ag-cerrar-cita" aria-label="Cerrar">✕</button></header>
       <div class="ag-cita-datos">
         ${fila("Cliente", (c.clienta_movil && !ANULADA.test(c.estado || "") ? botonWhatsApp(c.clienta_movil, textoRecordatorio(c)) + " " : "") + esc(c.clienta ? conCodigo(c) : "—") + (c.clienta_movil ? ` · ${esc(c.clienta_movil)}` : "") + (c.clienta_nueva ? ' <span class="clienta-nueva">N</span> cliente nuevo' : ""))}
-        ${fila("Profesional", esc(c.profesional || "Sin asignar"))}
+        ${fila("Profesional", esc(c.profesional || "Sin asignar") + (c.profesional_pedida ? ' <span class="fijada" title="La clienta la pidió expresamente: no se mueve">📌 Pedida por la clienta · no mover</span>' : ""))}
         ${fila("Servicios", c.servicios.map((s) => `<span class="chip" ${/^#[0-9a-f]{6}$/i.test(c.color || "") ? `style="background:${c.color}"` : ""}>${esc(s)}</span>`).join(" "))}
         ${fila("Cabina o equipo", esc(c.recursos.join(", ")))}
         ${fila("Fecha", `${esc(fechaLarga(c.fecha))} · ${esc(c.hora_inicio || "")} – ${esc(c.hora_fin || "")}`)}
@@ -940,6 +941,7 @@ function abrirCita(id) {
         <details class="ag-acciones"><summary class="boton secundario">··· Acciones</summary>
           <div class="menu">
             ${c.clienta_id ? `<button class="enlace" id="ag-ficha">Ficha del cliente</button>` : ""}
+            ${c.origen === "olivia" && !c.bloqueo ? `<button class="enlace" id="ag-fijar-prof">${c.profesional_pedida ? "Quitar la fijación de la profesional" : "📌 Fijar profesional (la pidió la clienta)"}</button>` : ""}
             <button class="enlace" id="ag-imprimir-cita">Imprimir</button>
             <button class="enlace" id="ag-a-espera">Apuntar en lista de espera</button>
           </div>
@@ -956,6 +958,14 @@ function abrirCita(id) {
   $("#ag-ficha")?.addEventListener("click", () => {
     cerrar();
     abrirFichaClienta(c.clienta_id);
+  });
+  $("#ag-fijar-prof")?.addEventListener("click", async () => {
+    try {
+      await api(`/citas-olivia/${c.id}`, { method: "PATCH", body: JSON.stringify({ profesional_pedida: !c.profesional_pedida }) });
+      avisoAgenda(c.profesional_pedida ? "Profesional desfijada." : "Profesional fijada: la cita no se moverá.");
+    } catch (err) { avisoAgenda(err.message, true); }
+    cerrar();
+    cargarAgenda();
   });
   $("#ag-editar-olivia")?.addEventListener("click", () => { cerrar(); abrirNuevaCita({ cita: c }); });
   $("#ag-cobrar-olivia")?.addEventListener("click", () => { cerrar(); abrirNuevaVenta({ cita: c }); });

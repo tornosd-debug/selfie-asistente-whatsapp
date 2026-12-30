@@ -146,7 +146,8 @@ class KoiboxClient:
         return [{"user": int(h["user"]), "hora": str(h["hora"])[:5]} for h in data]
 
     def crear_cita(self, *, fecha: str, hora_inicio: str, servicio_ids: list[int],
-                   empleada_id: int, cliente_id: int, titulo: str, observaciones: str = "") -> dict:
+                   empleada_id: int, cliente_id: int, titulo: str, observaciones: str = "",
+                   profesional_pedida: bool = False) -> dict:
         duracion = sum((s.duracion_min for s in (self.servicio(i) for i in servicio_ids) if s), 0)
         if duracion <= 0:
             raise KoiboxError("Servicio desconocido o sin duración")
@@ -169,6 +170,7 @@ class KoiboxClient:
 
     def actualizar_cita(self, cita_id: int, cambios: dict) -> dict:
         """PATCH /api/agenda/{id}/ (documentado en Koibox: "Actualizar una cita")."""
+        cambios = {k: v for k, v in cambios.items() if k != "profesional_pedida"}  # dato solo de OlivIA
         return self._request("PATCH", f"agenda/{int(cita_id)}/", json=cambios)
 
     def citas_de_cliente(self, cliente_id: int, desde: str) -> list[dict]:

@@ -23,7 +23,8 @@ class Agenda(Protocol):
         """[{"user": id_empleada, "hora": "HH:MM"}]"""
 
     def crear_cita(self, *, fecha: str, hora_inicio: str, servicio_ids: list[int],
-                   empleada_id: int, cliente_id: int, titulo: str, observaciones: str = "") -> dict: ...
+                   empleada_id: int, cliente_id: int, titulo: str, observaciones: str = "",
+                   profesional_pedida: bool = False) -> dict: ...
 
     def citas_de_cliente(self, cliente_id: int, desde: str) -> list[dict]: ...
 

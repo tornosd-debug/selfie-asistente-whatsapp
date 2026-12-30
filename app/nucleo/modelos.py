@@ -438,6 +438,8 @@ class Cita(Base):
     # repeticiones de un mismo bloqueo (cada día, semana…) para poder quitarlas todas a la vez.
     bloqueo: Mapped[bool] = mapped_column(Boolean, default=False)
     serie: Mapped[str | None] = mapped_column(String(40))
+    # La clienta pidió expresamente esta profesional (regla de david): lleva distintivo y no se mueve
+    profesional_pedida: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
     profesional: Mapped[Profesional | None] = relationship()
     clienta: Mapped[Clienta | None] = relationship()

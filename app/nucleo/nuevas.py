@@ -50,6 +50,7 @@ class CitaNueva(BaseModel):
     observaciones: str = Field("", max_length=4000)
     estado_id: int | None = None
     bloqueo: bool = False  # «Bloquear franja»: sin clienta ni servicios
+    profesional_pedida: bool = False  # la clienta pidió expresamente a esta empleada: no se mueve
     forzar: bool = False   # guardar aunque choque con otra cita
     # Solo bloqueos: repetirlo cada día / semana / dos semanas / mes hasta `hasta` (por defecto 3 meses o 1 año)
     repetir: str = Field("nunca", pattern="^(nunca|dia|semana|2semanas|mes)$")
@@ -67,6 +68,7 @@ class CitaCambio(BaseModel):
     titulo: str | None = Field(None, max_length=300)
     observaciones: str | None = Field(None, max_length=4000)
     estado_id: int | None = None
+    profesional_pedida: bool | None = None
     forzar: bool = False
 
 
@@ -202,6 +204,8 @@ def _rellenar(s: Session, cita: Cita, d: dict) -> None:
         if d["profesional_id"] and s.get(Profesional, d["profesional_id"]) is None:
             raise HTTPException(400, "Esa empleada no existe")
         cita.profesional_id = d["profesional_id"]
+    if d.get("profesional_pedida") is not None:
+        cita.profesional_pedida = bool(d["profesional_pedida"])
     if d.get("servicio_ids") is not None:
         servicios = list(s.scalars(select(Servicio).where(Servicio.id.in_(d["servicio_ids"]))))
         if len(servicios) != len(set(d["servicio_ids"])):
