@@ -40,6 +40,48 @@ HZ = 24000
 VOZ_POR_DEFECTO = "es-ES-Wavenet-C"
 SERVICIOS_MAX = 12
 
+# ---------------------------------------------------------------- diseños (temas)
+# «clasico» es el de siempre. Los otros son para regalar a la pareja (todo el año, no solo San Valentín): cambian el
+# fondo de la pantalla final, los colores y los corazones que flotan sobre el vídeo.
+TEMAS = {
+    "clasico": {"nombre": "Clásico"},
+    "pasion": {"nombre": "Pasión", "corazones": ((255, 70, 95), (255, 150, 120), (255, 210, 150)), "n": 16, "titulo": "Un regalo con amor",
+               "fondo": ((128, 14, 36), (58, 5, 20)), "bokeh": ((255, 90, 115), (255, 170, 120), (255, 215, 150)),
+               "tinta": (255, 241, 230), "oro": (246, 206, 140), "codigo": (255, 214, 150), "logo": (240, 196, 124),
+               "capsula": (252, 238, 232, 238), "borde": (214, 92, 108, 255), "rotulo": (186, 30, 58), "nombre_tinta": (96, 22, 44)},
+    "romantico": {"nombre": "Romántico", "corazones": ((255, 150, 180), (255, 205, 220), (255, 255, 255)), "n": 18, "titulo": "Un regalo con amor",
+                  "fondo": ((253, 232, 236), (238, 186, 204)), "bokeh": ((255, 255, 255), (255, 170, 196), (255, 214, 226)),
+                  "tinta": (112, 30, 62), "oro": (176, 92, 116), "codigo": (194, 40, 84), "logo": (178, 96, 116),
+                  "capsula": (255, 244, 246, 238), "borde": (232, 150, 176, 255), "rotulo": (204, 56, 98), "nombre_tinta": (110, 34, 66)},
+    "elegante": {"nombre": "Elegante", "corazones": ((232, 190, 112), (255, 226, 160), (214, 160, 80)), "n": 12, "titulo": "Un regalo con amor",
+                 "fondo": ((30, 24, 36), (8, 6, 12)), "bokeh": ((232, 190, 112), (255, 222, 150), (190, 140, 72)),
+                 "tinta": (247, 236, 212), "oro": (216, 176, 100), "codigo": (244, 206, 130), "logo": (222, 180, 104),
+                 "capsula": (28, 22, 32, 228), "borde": (216, 176, 100, 255), "rotulo": (232, 190, 112), "nombre_tinta": (250, 240, 218)},
+}
+TEMA_POR_DEFECTO = "clasico"
+
+
+def tema_valido(t: str) -> str:
+    return t if t in TEMAS else TEMA_POR_DEFECTO
+
+
+def _corazon(tam: int, color: tuple, alfa: int = 230, desenfoque: float = 0.0) -> Image.Image:
+    """Corazón liso dibujado con la curva clásica; con `desenfoque` queda como una luz."""
+    import math
+    r = tam * 2
+    im = Image.new("RGBA", (r, r), (0, 0, 0, 0))
+    pts = []
+    for k in range(240):
+        a = 2 * math.pi * k / 240
+        x = 16 * math.sin(a) ** 3
+        y = 13 * math.cos(a) - 5 * math.cos(2 * a) - 2 * math.cos(3 * a) - math.cos(4 * a)
+        pts.append((r / 2 + x * r / 40, r / 2 - y * r / 40 - r * 0.02))
+    ImageDraw.Draw(im).polygon(pts, fill=tuple(color[:3]) + (alfa,))
+    if desenfoque:
+        im = im.filter(ImageFilter.GaussianBlur(desenfoque))
+    return im
+
+
 # ---------------------------------------------------------------- texto de la locución
 
 
@@ -270,8 +312,10 @@ class Escenas:
     """Todo lo que se dibuja sobre el vídeo base, fotograma a fotograma."""
 
     def __init__(self, para: str, de: str, servicios: list[str], codigo: str, fecha: str, caducidad: str,
-                 tiempos: list[tuple[float, float]]):
+                 tiempos: list[tuple[float, float]], tema: str = TEMA_POR_DEFECTO):
         self.para, self.de, self.codigo, self.fecha, self.caducidad = para, de, codigo, fecha, caducidad
+        self.tema = tema_valido(tema)
+        self.T = TEMAS[self.tema]
         self.t_para = tiempos[0][0] - 0.2
         self.t_de = tiempos[1][0] - 0.1
         self.t_fin = tiempos[3][0] - 0.3
@@ -280,12 +324,13 @@ class Escenas:
         logo = Image.open(ACTIVOS / "logos" / "selfie-beauty-blanco.png").convert("RGBA")
         lw = 420
         logo = logo.resize((lw, int(lw * logo.height / logo.width)))
-        oro = Image.new("RGBA", logo.size, (176, 128, 62, 255))
+        oro = Image.new("RGBA", logo.size, tuple(self.T.get("logo", (176, 128, 62))) + (255,))
         oro.putalpha(logo.getchannel("A"))
         self.logo = oro
-        self.fondo = self._fondo_luces()
+        self.fondo = self._fondo_luces() if self.tema == "clasico" else self._fondo_enamorados()
         self._pila = self._capsula(1590, 110)
         self._depila = self._capsula(1730, 110)
+        self._corazones = self._preparar_corazones() if self.tema != "clasico" else []
 
     @staticmethod
     def _fondo_luces() -> Image.Image:
@@ -308,11 +353,60 @@ class Escenas:
         base.alpha_composite(luces)
         return base
 
-    @staticmethod
-    def _capsula(y: int, h: int) -> Image.Image:
+    def _fondo_enamorados(self) -> Image.Image:
+        """Degradado del tema con luces y corazones desenfocados (bokeh)."""
+        import random
+        rnd = random.Random(11)
+        (r0, g0, b0), (r1, g1, b1) = self.T["fondo"]
+        im = Image.new("RGB", (W, H))
+        px = ImageDraw.Draw(im)
+        for y in range(H):
+            k = y / H
+            px.line((0, y, W, y), fill=(int(r0 + (r1 - r0) * k), int(g0 + (g1 - g0) * k), int(b0 + (b1 - b0) * k)))
+        luces = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        for n in range(34):
+            tam = rnd.randint(30, 110)
+            col = self.T["bokeh"][n % 3]
+            cor = _corazon(tam, col, rnd.randint(50, 120), desenfoque=7) if n % 2 == 0 else None
+            x, y = rnd.randint(-20, W), rnd.randint(-20, H)
+            if cor is not None:
+                luces.alpha_composite(cor, (x - cor.width // 2, y - cor.height // 2))
+            else:
+                d = ImageDraw.Draw(luces)
+                d.ellipse((x - tam // 2, y - tam // 2, x + tam // 2, y + tam // 2), fill=tuple(col) + (rnd.randint(40, 100),))
+        luces = luces.filter(ImageFilter.GaussianBlur(5))
+        base = im.convert("RGBA")
+        base.alpha_composite(luces)
+        return base
+
+    def _preparar_corazones(self) -> list[dict]:
+        """Corazones que suben despacio sobre el vídeo; cada uno con su tamaño, ritmo y vaivén."""
+        import random
+        rnd = random.Random(5)
+        res = []
+        for n in range(self.T["n"]):
+            tam = rnd.randint(26, 72)
+            res.append({"img": _corazon(tam, self.T["corazones"][n % 3], rnd.randint(150, 225), desenfoque=0.6),
+                        "x": rnd.randint(40, W - 40), "v": rnd.uniform(70, 150), "ph": rnd.uniform(0, 7),
+                        "t0": rnd.uniform(0, 9), "amp": rnd.randint(18, 60)})
+        return res
+
+    def _capa_corazones(self, im: Image.Image, t: float) -> None:
+        import math
+        for c in self._corazones:
+            ciclo = (H + 200) / c["v"]
+            u = ((t + c["t0"]) % ciclo) / ciclo
+            y = H + 100 - u * (H + 200)
+            x = c["x"] + math.sin(t * 0.9 + c["ph"]) * c["amp"]
+            a = min(1.0, u * 5, (1 - u) * 5)
+            h = c["img"]
+            im.alpha_composite(self._con_alfa(h, max(0.0, a)), (int(x - h.width // 2), int(y - h.height // 2)))
+
+    def _capsula(self, y: int, h: int) -> Image.Image:
         im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        ImageDraw.Draw(im).rounded_rectangle((90, y, W - 90, y + h), h // 2, fill=(250, 240, 225, 235),
-                                             outline=(201, 162, 96, 255), width=3)
+        relleno = self.T.get("capsula", (250, 240, 225, 235))
+        borde = self.T.get("borde", (201, 162, 96, 255))
+        ImageDraw.Draw(im).rounded_rectangle((90, y, W - 90, y + h), h // 2, fill=relleno, outline=borde, width=3)
         return im
 
     @staticmethod
@@ -340,13 +434,15 @@ class Escenas:
         a = _suave((t - self.t_para) / 0.8)
         if a > 0:
             im.alpha_composite(self._con_alfa(self._pila, a))
-            self._texto(im, "Para:", _f(SANSB, 40), 130, 1645, (190, 40, 60), a, "lm")
-            self._texto(im, self.para, _ajustar(self.para, ALLURA, W - 480, 110, 50), 290, 1655, (74, 32, 58), a, "lm")
+            self._texto(im, "Para:", _f(SANSB, 40), 130, 1645, self.T.get("rotulo", (190, 40, 60)), a, "lm")
+            self._texto(im, self.para, _ajustar(self.para, ALLURA, W - 480, 110, 50), 290, 1655, self.T.get("nombre_tinta", (74, 32, 58)), a, "lm")
         a = _suave((t - self.t_de) / 0.8)
         if a > 0:
             im.alpha_composite(self._con_alfa(self._depila, a))
-            self._texto(im, "De parte de:", _f(SANSB, 36), 130, 1785, (190, 40, 60), a, "lm")
-            self._texto(im, self.de, _ajustar(self.de, ALLURA, W - 520, 100, 44), 385, 1795, (74, 32, 58), a, "lm")
+            self._texto(im, "De parte de:", _f(SANSB, 36), 130, 1785, self.T.get("rotulo", (190, 40, 60)), a, "lm")
+            self._texto(im, self.de, _ajustar(self.de, ALLURA, W - 520, 100, 44), 385, 1795, self.T.get("nombre_tinta", (74, 32, 58)), a, "lm")
+        if self._corazones:
+            self._capa_corazones(im, t)
         fin = _suave((t - self.t_fin) / 0.9)
         if fin > 0:
             im.alpha_composite(self._pantalla_final(t, fin))
@@ -356,14 +452,17 @@ class Escenas:
         im = self.fondo.copy()
         im.putalpha(int(255 * fin))
         d = ImageDraw.Draw(im)
+        if self._corazones:
+            self._capa_corazones(im, t)  # detrás de la tarjeta y de los textos
         im.alpha_composite(self._con_alfa(self.dorada, fin), ((W - self.dorada.width) // 2, 130))
         dt = t - (self.t_fin + 0.9)
 
         def tx(txt, fuente, y, color, retraso):
             self._texto(im, txt, fuente, W // 2, y, color, min(fin, _suave(dt / 0.8 - retraso)), "ma")
 
-        ink, oro = (62, 48, 28), (120, 86, 36)
-        tx("Tienes un regalo", _f(PLAY, 96), 640, ink, 0.0)
+        ink, oro = self.T.get("tinta", (62, 48, 28)), self.T.get("oro", (120, 86, 36))
+        cod = self.T.get("codigo", (176, 40, 60))
+        tx(self.T.get("titulo", "Tienes un regalo"), _f(PLAY, 96), 640, ink, 0.0)
         tx("PARA CANJEARLO", _f(SANS, 40), 820, oro, 0.4)
         tx("Reserva tu cita escribiéndonos", _f(PLAY, 50), 890, ink, 0.6)
         tx("un WhatsApp al", _f(PLAY, 50), 955, ink, 0.6)
@@ -371,7 +470,7 @@ class Escenas:
         tx("selfie-beauty.com", _f(SANS, 46), 1170, oro, 1.2)
         if self.codigo:
             tx("CÓDIGO", _f(SANS, 34), 1250, oro, 1.5)
-            tx(" ".join(self.codigo), _f(SANSB, 92), 1290, (176, 40, 60), 1.5)
+            tx(" ".join(self.codigo), _f(SANSB, 92), 1290, cod, 1.5)
         if self.fecha:
             tx("Fecha: " + self.fecha, _f(SANS, 38), 1420, ink, 1.8)
         tx("Caducidad: 3 meses" + (f" ({self.caducidad})" if self.caducidad else ""), _f(SANS, 34), 1470, oro, 1.8)
@@ -397,18 +496,20 @@ def codigo_5() -> str:
 _cerrojo = threading.Lock()  # un solo vídeo a la vez: el servidor tiene poca memoria
 
 
-def generar(para: str, de: str, servicios: list[str], codigo: str = "", fecha: str = "", caducidad: str = "", familia: str = "") -> bytes:
+def generar(para: str, de: str, servicios: list[str], codigo: str = "", fecha: str = "", caducidad: str = "", familia: str = "",
+            tema: str = TEMA_POR_DEFECTO) -> bytes:
     """Devuelve el MP4 de la tarjeta. `para` es el nombre completo (en pantalla; la voz solo dice el de pila)."""
     with _cerrojo:
-        return _generar(para, de, servicios, codigo, fecha, caducidad, familia)
+        return _generar(para, de, servicios, codigo, fecha, caducidad, familia, tema)
 
 
-def _generar(para: str, de: str, servicios: list[str], codigo: str, fecha: str, caducidad: str, familia: str = "") -> bytes:
+def _generar(para: str, de: str, servicios: list[str], codigo: str, fecha: str, caducidad: str, familia: str = "",
+             tema: str = TEMA_POR_DEFECTO) -> bytes:
     servicios = [s.strip() for s in servicios if s and s.strip()][:SERVICIOS_MAX]
     frases = guion(para, de, servicios, familia)
     wav, tiempos = locucion(frases)
     total = tiempos[-1][1] + 3.6
-    esc = Escenas(para, de, resumen(servicios, familia), codigo, fecha, caducidad, tiempos)
+    esc = Escenas(para, de, resumen(servicios, familia), codigo, fecha, caducidad, tiempos, tema)
     exe = _ffmpeg()
     with tempfile.TemporaryDirectory() as tmp:
         entradas = ["-i", str(VIDEO_DIR / "base.mp4"), "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{SAL_W}x{SAL_H}", "-r", str(FPS), "-i", "-"]
@@ -473,13 +574,13 @@ def estado(_=Depends(solo_admin)) -> dict:
 
 @router.get("/prueba")
 def prueba(para: str = "Encarna López", de: str = "tu hermana Inmaculada",
-           servicios: str = "Higiene hidra facial", _=Depends(solo_admin)) -> Response:
+           servicios: str = "Higiene hidra facial", tema: str = TEMA_POR_DEFECTO, _=Depends(solo_admin)) -> Response:
     """Vídeo de ejemplo con datos de muestra para revisar imagen, música y voz (no crea ninguna tarjeta)."""
     from datetime import date, timedelta
     hoy = date.today()
     try:
         mp4 = generar(para, de, [s for s in servicios.split("|") if s.strip()], codigo_5(), fecha_es(hoy),
-                      fecha_es(hoy + timedelta(days=91)))
+                      fecha_es(hoy + timedelta(days=91)), tema=tema_valido(tema))
     except httpx.HTTPStatusError as e:  # error de Google: se muestra a administración para poder corregirlo
         log.error("TTS: %s", e.response.text[:500])
         return Response(f"Google TTS {e.response.status_code}: {e.response.text[:600]}", status_code=502, media_type="text/plain")
