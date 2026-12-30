@@ -376,3 +376,19 @@ def mis_tarjetas_regalo(tel: str = Depends(sesion), n: Nucleo = Depends(get_nucl
                               "codigo": t.codigo if t.estado_pago == "pagada" else "",
                               "caduca": t.caduca.isoformat() if t.caduca else None,
                               "asignada": t.asignada_clienta_id is not None} for t in filas]}
+
+
+@router.get("/compras")
+def ultimas_compras(ficha: int, tel: str = Depends(sesion), a: Asistente = Depends(get_asistente),
+                    n: Nucleo = Depends(get_nucleo)) -> dict:
+    """Sus 3 últimas compras (tickets cobrados en el centro, sin devoluciones), con lo que se llevó."""
+    from .nucleo.modelos import Venta
+    _ficha_ok(a, tel, ficha)
+    with n.sesiones() as s:
+        c = _clienta(s, ficha, n)
+        if c is None:
+            return {"compras": []}
+        ventas = list(s.scalars(select(Venta).where(Venta.clienta_id == c.id, ~Venta.ticket.startswith("R-"), Venta.total > 0)
+                                .order_by(Venta.fecha.desc()).limit(3)))
+        return {"compras": [{"fecha": v.fecha.date().isoformat(), "total": float(v.total),
+                             "conceptos": [ln.concepto for ln in v.lineas][:6]} for v in ventas]}

@@ -111,7 +111,7 @@ S.extras = el("div");
 S.extrasCargados = false;
 async function cargarExtras() {
   S.extrasCargados = true;
-  const [cons, bonos, pts] = await Promise.allSettled([api(`/consentimientos?ficha=${S.ficha}`), api(`/bonos?ficha=${S.ficha}`), api(`/puntos?ficha=${S.ficha}`)]);
+  const [cons, bonos, pts, compras] = await Promise.allSettled([api(`/consentimientos?ficha=${S.ficha}`), api(`/bonos?ficha=${S.ficha}`), api(`/puntos?ficha=${S.ficha}`), api(`/compras?ficha=${S.ficha}`)]);
   const trozos = [];
   if (cons.status === "fulfilled" && (cons.value.por_firmar.length || cons.value.firmados.length)) {
     const error = el("p", { class: "error", role: "alert" });
@@ -142,6 +142,11 @@ async function cargarExtras() {
         : `Te faltan ${p.faltan} para un descuento de ${p.premio_euros} €.`),
       el("div", { class: "nota" }, T(p.puntos_por_euro === 1 ? "Ganas # punto por cada euro que pagas." : "Ganas # puntos por cada euro que pagas.", p.puntos_por_euro)),
       p.puntos_amiga ? el("div", { class: "nota" }, T("Trae a una amiga: cuando venga, las dos ganáis # puntos. Que nos diga que va de tu parte.", p.puntos_amiga), p.codigo ? " " + T("Tu número de clienta es el #.", p.codigo) : null) : null));
+  }
+  if (compras.status === "fulfilled" && compras.value.compras.length) {
+    trozos.push(el("h2", {}, "Mis últimas compras"), ...compras.value.compras.map((c) => el("div", { class: "tarjeta" },
+      el("b", {}, new Date(c.fecha + "T12:00:00").toLocaleDateString(window.LOCALE || "es-ES", { day: "numeric", month: "long", year: "numeric" })),
+      el("span", { style: "float:right" }, euros(c.total)), el("br"), el("span", { class: "nota" }, c.conceptos.join(" · ")))));
   }
   S.extras.replaceChildren(...trozos.filter(Boolean));
 }

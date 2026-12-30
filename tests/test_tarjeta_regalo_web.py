@@ -122,3 +122,35 @@ def test_config_no_lista_lo_que_no_sale_online(web):
         s.commit()
     nombres = [x["nombre"] for x in c.get("/api/v1/publico/tarjeta-regalo/config").json()["servicios"]]
     assert nombres == ["Facial visible"]
+
+
+def test_ultimas_compras_de_la_clienta(web, monkeypatch):
+    """Sus 3 últimas compras reales, sin devoluciones, y solo de su ficha."""
+    from datetime import datetime, timezone
+    from decimal import Decimal
+    from app import mis_citas
+    from app.main import app as aplicacion
+    from app.nucleo.modelos import Clienta, LineaVenta, Venta
+    _, n, c = web
+    with n.sesiones() as s:
+        cl = Clienta(nombre="Ana", koibox_id=7, movil_normalizado="600112233")
+        s.add(cl)
+        s.flush()
+        for i in range(5):
+            v = Venta(ticket=f"T-{i}", fecha=datetime(2026, 12, 20 + i, 10, tzinfo=timezone.utc), clienta_id=cl.id,
+                      total=Decimal(30 + i), forma_pago="tarjeta")
+            v.lineas.append(LineaVenta(concepto=f"Facial {i}", total=Decimal(30 + i)))
+            s.add(v)
+        s.add(Venta(ticket="R-9", fecha=datetime(2026, 12, 30, tzinfo=timezone.utc), clienta_id=cl.id, total=Decimal(-10)))
+        s.commit()
+    monkeypatch.setattr(mis_citas, "_fichas", lambda a, tel: [{"id": 7, "nombre": "Ana"}])
+    aplicacion.dependency_overrides[mis_citas.sesion] = lambda: "34600112233"
+    aplicacion.dependency_overrides[mis_citas.get_asistente] = lambda: None
+    aplicacion.dependency_overrides[mis_citas.get_nucleo] = lambda: n
+    try:
+        r = c.get("/api/clienta/compras", params={"ficha": 7}).json()["compras"]
+        assert [x["conceptos"] for x in r] == [["Facial 4"], ["Facial 3"], ["Facial 2"]]
+        assert c.get("/api/clienta/compras", params={"ficha": 99}).status_code == 403
+    finally:
+        for dep in (mis_citas.sesion, mis_citas.get_asistente, mis_citas.get_nucleo):
+            aplicacion.dependency_overrides.pop(dep, None)
