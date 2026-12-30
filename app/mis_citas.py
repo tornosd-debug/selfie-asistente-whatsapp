@@ -338,3 +338,41 @@ def firmar(plantilla_id: int, p: PedirFirma, tel: str = Depends(sesion), a: Asis
         s.add(sol)
         s.commit()
         return {"url": f"/firmar/{sol.token}"}
+
+
+# --- Tarjeta regalo desde la cuenta (la clienta ya está identificada: no se le piden sus datos) ---------------
+
+class PedidoTarjeta(BaseModel):
+    ficha: int
+    importe: int
+    servicios_ids: list[int] = Field(default_factory=list, max_length=12)
+    para: str = Field(min_length=2, max_length=120)
+    de: str = Field(min_length=2, max_length=120)
+    movil_para: str = Field(default="", max_length=20)
+
+
+@router.post("/tarjeta-regalo", status_code=201)
+def regalar_tarjeta(d: PedidoTarjeta, request: Request, tel: str = Depends(sesion), a: Asistente = Depends(get_asistente),
+                    n: Nucleo = Depends(get_nucleo)) -> dict:
+    from .nucleo.tarjeta_regalo_web import crear_pedido
+    reservas._limitar("tr:" + tel, (6, 3600))
+    ficha = next((f for f in _fichas(a, tel) if f["id"] == d.ficha), None)
+    if ficha is None:
+        raise HTTPException(403, "Esa ficha no es de este móvil")
+    with n.sesiones() as s:
+        return crear_pedido(s, d.importe, d.servicios_ids, d.para, d.de, ficha["nombre"], tel[-9:], "", d.movil_para, "App clienta")
+
+
+@router.get("/tarjetas-regalo")
+def mis_tarjetas_regalo(tel: str = Depends(sesion), n: Nucleo = Depends(get_nucleo)) -> dict:
+    """Tarjetas regalo que ha comprado este móvil (el código sirve para pagar al reservar)."""
+    from sqlalchemy import select as _sel
+    from .nucleo.modelos import TarjetaRegalo
+    with n.sesiones() as s:
+        filas = list(s.scalars(_sel(TarjetaRegalo).where(TarjetaRegalo.pagador_movil == tel[-9:],
+                                                         TarjetaRegalo.estado_pago.in_(("pendiente", "pagada")))
+                               .order_by(TarjetaRegalo.id.desc()).limit(20)))
+        return {"tarjetas": [{"para": t.para, "importe": float(t.importe), "estado": t.estado_pago,
+                              "codigo": t.codigo if t.estado_pago == "pagada" else "",
+                              "caduca": t.caduca.isoformat() if t.caduca else None,
+                              "asignada": t.asignada_clienta_id is not None} for t in filas]}

@@ -108,28 +108,35 @@ def pedido(datos: Pedido, request: Request, s: Session = Depends(sesion_publica)
     if datos.campo_trampa:  # un robot rellenó el campo oculto
         return {"ok": True}
     _limitar("pedido:" + _ip(request), 6, 3600)
-    if datos.importe not in IMPORTES:
+    return crear_pedido(s, datos.importe, datos.servicios_ids, datos.para, datos.de, datos.comprador, datos.movil,
+                        datos.email, datos.movil_para, "Web")
+
+
+def crear_pedido(s: Session, importe: int, servicios_ids: list[int], para: str, de: str, comprador: str, movil_pagador: str,
+                 email: str, movil_para: str, origen: str) -> dict:
+    """Crea la tarjeta pendiente de pago y su enlace de pago. La usan la web pública y la zona de la clienta."""
+    if importe not in IMPORTES:
         raise HTTPException(422, "Importe no válido")
-    movil = _movil(datos.movil)
+    movil = _movil(movil_pagador)
     if len(movil) != 9:
         raise HTTPException(422, "Escribe un móvil de 9 cifras")
     nombres: list[str] = []
-    for sid in dict.fromkeys(datos.servicios_ids):
+    for sid in dict.fromkeys(servicios_ids):
         sv = s.get(Servicio, sid)
         if sv is None or not sv.activo or not sv.online:
             raise HTTPException(422, "Alguno de los servicios ya no está disponible")
         nombres.append(sv.nombre)
-    t = TarjetaRegalo(codigo=_codigo_5(s), importe=Decimal(datos.importe), saldo=Decimal(0),
-                      servicio=", ".join(nombres)[:200], de=datos.de.strip(), para=datos.para.strip(),
-                      movil_para=_movil(datos.movil_para), servicios=json.dumps(nombres, ensure_ascii=False),
-                      pagador_nombre=datos.comprador.strip(), pagador_movil=movil, pagador_email=datos.email.strip(),
-                      estado_pago="pendiente", creada_por="Web")
+    t = TarjetaRegalo(codigo=_codigo_5(s), importe=Decimal(importe), saldo=Decimal(0),
+                      servicio=", ".join(nombres)[:200], de=de.strip(), para=para.strip(),
+                      movil_para=_movil(movil_para), servicios=json.dumps(nombres, ensure_ascii=False),
+                      pagador_nombre=comprador.strip(), pagador_movil=movil, pagador_email=email.strip(),
+                      estado_pago="pendiente", creada_por=origen)
     cfg = Config()
     enlace = None
     if cfg.lista:
         p = PagoRedsys(token=secrets.token_urlsafe(24), pedido=f"tmp{secrets.token_hex(4)}"[:12],
-                       importe_cent=datos.importe * 100, concepto=f"Tarjeta regalo {datos.importe} €"[:120],
-                       tipo="tarjeta_regalo", entorno=cfg.entorno, creado_por="Web")
+                       importe_cent=importe * 100, concepto=f"Tarjeta regalo {importe} €"[:120],
+                       tipo="tarjeta_regalo", entorno=cfg.entorno, creado_por=origen)
         s.add(p)
         s.flush()
         p.pedido = f"{p.id:012d}"
