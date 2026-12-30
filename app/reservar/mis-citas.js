@@ -280,7 +280,7 @@ async function perfilVista(aviso = "") {
   const form = el("form", { class: "tarjeta", novalidate: true }, lNom, lA1, lA2, lMail, lNac,
     el("p", { class: "nota" }, `Móvil: ${p.movil}. Para cambiarlo, llámanos al 954 42 48 13.`),
     el("label", { class: "campo", style: "display:flex;gap:.5rem;align-items:flex-start" }, pub,
-      el("span", {}, "Quiero recibir ofertas y novedades por correo y SMS.")), guardar, msg);
+      el("span", {}, "Quiero recibir ofertas y novedades.")), guardar, msg);
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault(); msg.className = "error"; msg.style.color = ""; msg.textContent = ""; guardar.disabled = true;
     try {
