@@ -83,7 +83,7 @@ def test_unir_mueve_historial_conserva_originales_y_se_deshace(cliente_api):
         assert {x.clienta_id for x in s.query(Cita)} == {uno}
         assert s.query(Venta).one().clienta_id == uno
         u, d = s.get(Clienta, uno), s.get(Clienta, dos)
-        assert u.movil == "600111222" and u.dni_cifrado == "secreto"  # se rellenó lo que faltaba
+        assert u.movil == "+34600111222" and u.dni_cifrado == "secreto"  # se rellenó lo que faltaba
         assert d.unida_a_id == uno and d.movil == "600111222"  # la absorbida conserva sus datos
     # La ficha unida desaparece del listado y de las propuestas
     assert [f["id"] for f in c.get("/api/v1/clientas-lista", headers=ADMIN, params={"activa": ""}).json()["clientas"]
@@ -218,7 +218,7 @@ def test_unir_con_telefonos_distintos_deja_el_otro_como_secundario_y_se_deshace(
     assert r.status_code == 201, r.text
     with n.sesiones() as s:
         f = s.get(Clienta, a)
-        assert f.movil == "600111222" and f.fijo == "655999888"
+        assert f.movil == "+34600111222" and f.fijo == "+34655999888"
     c.post(f"/api/v1/duplicados/uniones/{r.json()['union_id']}/deshacer", headers=ADMIN)
     with n.sesiones() as s:
         assert s.get(Clienta, a).fijo == ""
@@ -251,7 +251,7 @@ def test_unir_con_datos_editados_y_se_deshace(cliente_api):
     assert r.status_code == 201, r.text
     with n.sesiones() as s:
         f = s.get(Clienta, a)
-        assert (f.nombre, f.apellido2, f.movil, f.email, f.fecha_nacimiento) == ("Evita", "Lara", "655000111", "nuevo@x.es", date(1991, 3, 4))
+        assert (f.nombre, f.apellido2, f.movil, f.email, f.fecha_nacimiento) == ("Evita", "Lara", "+34655000111", "nuevo@x.es", date(1991, 3, 4))
         assert f.movil_normalizado.endswith("655000111")
     assert c.post(f"/api/v1/duplicados/uniones/{r.json()['union_id']}/deshacer", headers=ADMIN).status_code == 200
     with n.sesiones() as s:
