@@ -175,7 +175,7 @@ async function mkCumple(caja) {
 
 // --- Tarjetas regalo ------------------------------------------------------------------------
 
-const ESTADO_TARJETA = { activa: "Activa", gastada: "Gastada", caducada: "Caducada", anulada: "Anulada" };
+const ESTADO_TARJETA = { activa: "Activa", gastada: "Gastada", caducada: "Caducada", anulada: "Anulada", "pendiente de pago": "Pendiente de pago" };
 
 async function mkTarjetas(caja, buscar = "") {
   let d;
@@ -198,7 +198,7 @@ async function mkTarjetas(caja, buscar = "") {
     ${d.tarjetas.length ? `<table class="tabla"><thead><tr><th>Código</th><th>Para</th><th>De</th><th>Importe</th><th>Le queda</th><th>Caduca</th><th>Estado</th></tr></thead><tbody>
       ${d.tarjetas.map((t) => `<tr class="mk-fila" data-id="${t.id}"><td><b>${esc(t.codigo)}</b></td><td>${esc(t.para)}</td><td>${esc(t.de)}</td>
         <td>${euros(t.importe)}${t.servicio ? `<br><span class="nota">${esc(t.servicio)}</span>` : ""}</td><td>${euros(t.saldo)}</td>
-        <td>${fechaCorta(t.caduca)}</td><td><span class="mk-estado mk-t-${t.estado}">${ESTADO_TARJETA[t.estado]}</span></td></tr>`).join("")}</tbody></table>`
+        <td>${fechaCorta(t.caduca)}</td><td><span class="mk-estado mk-t-${t.estado.replace(/ /g, "-")}">${ESTADO_TARJETA[t.estado] || esc(t.estado)}</span>${t.estado_pago === "pagada" && !t.asignada_clienta_id ? `<br><span class="nota">Sin asignar</span>` : ""}</td></tr>`).join("")}</tbody></table>`
       : `<p class="nota">${buscar ? "Ninguna con esa búsqueda." : "Todavía no hay tarjetas creadas en OlivIA."}</p>`}
     ${d.vendidas_koibox.length ? `<h3>Vendidas en Koibox (último año)</h3>
       <table class="tabla"><thead><tr><th>Fecha</th><th>Ticket</th><th>Cliente</th><th>Concepto</th><th>Importe</th></tr></thead><tbody>
@@ -254,12 +254,21 @@ function verTarjeta(t) {
   const caja = $("#mk-detalle-tarjeta");
   const MOV = { alta: "Creada", canje: "Canje", anulacion: "Anulada" };
   caja.innerHTML = `<div class="tarjeta mk-detalle">
-    <div class="modulo-cabecera"><h3>${esc(t.codigo)}</h3><span class="mk-estado mk-t-${t.estado}">${ESTADO_TARJETA[t.estado]}</span>
+    <div class="modulo-cabecera"><h3>${esc(t.codigo)}</h3><span class="mk-estado mk-t-${t.estado.replace(/ /g, "-")}">${ESTADO_TARJETA[t.estado] || esc(t.estado)}</span>
       <button class="secundario" id="mk-imagen-tarjeta">🖼 Ver imagen</button>
       ${t.movil_para ? botonWhatsApp(t.movil_para, textoTarjeta(t), "Enviar el código por WhatsApp") : ""}
       <button class="enlace" id="mk-cerrar-tarjeta">Cerrar</button></div>
     <p>${t.para ? `Para <b>${esc(t.para)}</b>` : ""}${t.de ? ` · de ${esc(t.de)}` : ""} · ${euros(t.importe)}${t.servicio ? ` (${esc(t.servicio)})` : ""} · le quedan <b>${euros(t.saldo)}</b>${t.caduca ? ` · caduca ${fechaCorta(t.caduca)}` : ""}</p>
     ${t.mensaje ? `<p class="nota">«${esc(t.mensaje)}»</p>` : ""}
+    ${t.estado_pago ? `<div class="mk-web-tarjeta" id="mk-web-tarjeta">
+      <p>Pedida por la web${t.pagador ? ` por <b>${esc(t.pagador)}</b>` : ""}${t.pagador_movil ? ` (${esc(t.pagador_movil)})` : ""} · ${t.estado_pago === "pagada" ? "pagada" : "pendiente de pago"}.</p>
+      <p id="mk-asignada"></p>
+      <div class="mk-linea" id="mk-asignar-caja"><input type="search" id="mk-asignar-q" placeholder="Buscar clienta por nombre o móvil" style="min-width:16rem"><span id="mk-asignar-res"></span></div>
+      <p class="nota" id="mk-asignar-nota">Mientras no se asigne, la tarjeta es de quien la pagó. Al asignarla pasa a la clienta que la recibe.</p>
+      ${t.estado_pago === "pagada" ? `<p><button class="secundario" id="mk-video-ver" ${t.tiene_video ? "" : "disabled"}>▶ Ver vídeo</button>
+        <button class="secundario" id="mk-video-hacer">${t.tiene_video ? "Rehacer el vídeo" : "Hacer el vídeo"}</button>
+        <span class="nota" id="mk-video-estado">${t.tiene_video ? "" : "Aún no tiene vídeo. "}El envío por WhatsApp está apagado: no se manda nada solo.</span></p>` : ""}
+    </div>` : ""}
     <div id="mk-vista-tarjeta" class="mk-vista-tarjeta"><p class="nota">Preparando la imagen…</p></div>
     ${t.estado === "activa" ? `<form id="mk-canjear" class="mk-form mk-linea">
       <label>Canjear (€) <input name="importe" type="number" min="0.01" step="0.01" max="${t.saldo}" value="${t.saldo}" required></label>
@@ -271,6 +280,7 @@ function verTarjeta(t) {
       <td>${euros(m.importe)}</td><td>${esc(m.nota)}</td><td>${esc(m.por)}</td></tr>`).join("")}</tbody></table></div>`;
   caja.scrollIntoView({ block: "nearest" });
   $("#mk-cerrar-tarjeta").addEventListener("click", () => { caja.innerHTML = ""; });
+  if (t.estado_pago) vinculosTarjetaWeb(t, caja, async () => { const n = await api(`/marketing/tarjetas/${t.id}`); await mkTarjetas($("#mk-cuerpo"), $("#mk-buscar-tarjeta")?.value || ""); verTarjeta(n); });
   $("#mk-imagen-tarjeta").addEventListener("click", () => imagenTarjeta(t.id, t.codigo));
   pintarImagenTarjeta(t);
   const recargar = async (nueva) => { await mkTarjetas($("#mk-cuerpo"), $("#mk-buscar-tarjeta")?.value || ""); verTarjeta(nueva); };
@@ -285,6 +295,49 @@ function verTarjeta(t) {
     if (nota === null) return;
     try { recargar(await api(`/marketing/tarjetas/${t.id}/anular`, { method: "POST", body: JSON.stringify({ nota }) })); }
     catch (err) { $("#mk-error-canje").textContent = err.message; }
+  });
+}
+
+// Tarjetas pedidas por la web: a quién se asignan y su vídeo personalizado.
+async function vinculosTarjetaWeb(t, caja, recargar) {
+  const quien = $("#mk-asignada", caja), res = $("#mk-asignar-res", caja), q = $("#mk-asignar-q", caja);
+  if (t.asignada_clienta_id) {
+    quien.textContent = "Asignada a la clienta…";
+    api(`/clientas/${t.asignada_clienta_id}`).then((c) => { quien.innerHTML = `Asignada a <b>${esc(c.nombre_completo || c.nombre || "clienta " + t.asignada_clienta_id)}</b>.`; })
+      .catch(() => { quien.textContent = `Asignada a la clienta ${t.asignada_clienta_id}.`; });
+    q.placeholder = "Cambiar de clienta: buscar por nombre o móvil";
+  } else quien.innerHTML = t.estado_pago === "pagada" ? "<b>Sin asignar</b>: está en la cuenta de quien la pagó." : "";
+  if (t.estado_pago !== "pagada") { $("#mk-asignar-caja", caja).hidden = true; $("#mk-asignar-nota", caja).hidden = true; }
+  let espera;
+  q.addEventListener("input", () => {
+    clearTimeout(espera);
+    espera = setTimeout(async () => {
+      const txt = q.value.trim();
+      if (txt.length < 2) { res.textContent = ""; return; }
+      try {
+        const lista = await api(`/clientas?q=${encodeURIComponent(txt)}`);
+        res.innerHTML = lista.slice(0, 8).map((c) => `<button type="button" class="secundario" data-c="${c.id}">${esc(c.nombre_completo || c.nombre)}</button>`).join(" ") || "Ninguna clienta.";
+        $$("button[data-c]", res).forEach((b) => b.addEventListener("click", async () => {
+          if (!confirm(`¿Asignar la tarjeta ${t.codigo} a ${b.textContent}?`)) return;
+          try { await api(`/marketing/tarjetas/${t.id}/asignar`, { method: "POST", body: JSON.stringify({ clienta_id: +b.dataset.c }) }); recargar(); }
+          catch (err) { res.textContent = err.message; }
+        }));
+      } catch (err) { res.textContent = err.message; }
+    }, 300);
+  });
+  const estado = $("#mk-video-estado", caja);
+  $("#mk-video-ver", caja)?.addEventListener("click", async () => {
+    const pase = localStorage.getItem("pase");
+    const r = await fetch(`${API}/marketing/tarjetas/${t.id}/video`, { headers: pase ? { Authorization: `Bearer ${pase}` } : {} });
+    if (!r.ok) { estado.textContent = "No se pudo cargar el vídeo."; return; }
+    const url = URL.createObjectURL(await r.blob());
+    ventanaCaja(`Vídeo de la tarjeta ${esc(t.codigo)}`, `<video src="${url}" controls playsinline style="max-width:100%;max-height:70vh;border-radius:12px"></video>`,
+      `<a class="boton" href="${url}" download="tarjeta-${esc(t.codigo)}.mp4">⬇ Descargar vídeo</a>`, "cj-media");
+  });
+  $("#mk-video-hacer", caja)?.addEventListener("click", async (e) => {
+    e.currentTarget.disabled = true;
+    try { await api(`/marketing/tarjetas/${t.id}/video/generar`, { method: "POST" }); estado.textContent = "Haciendo el vídeo (tarda 1 o 2 minutos). Vuelve a abrir la tarjeta después."; }
+    catch (err) { estado.textContent = err.message; e.currentTarget.disabled = false; }
   });
 }
 
