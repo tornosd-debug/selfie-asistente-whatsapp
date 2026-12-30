@@ -102,3 +102,10 @@ input:focus-visible { border-color: #6b4ff0; }
 .cond{background:none;border:0;color:inherit;font:inherit;font-weight:700;cursor:pointer;padding:0 .2em;text-decoration:underline}
 .cond-globo{display:block;margin-top:.5rem;background:#2d1a24;color:#fff;font-size:.85rem;line-height:1.45;padding:.7rem .9rem;border-radius:12px}
 .cond-globo[hidden]{display:none}
+
+.novedad { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 1rem; background: rgba(30, 20, 40, .55); }
+.novedad-tarjeta { background: #fff; border-radius: 22px; max-width: 24rem; width: 100%; padding: 1.4rem 1.2rem 1rem; text-align: center;
+  box-shadow: 0 30px 60px -20px rgba(30, 20, 60, .5); }
+.novedad-icono { font-size: 2.6rem; line-height: 1; }
+.novedad-tarjeta h2 { margin: .4rem 0; }
+.novedad-tarjeta .boton { display: inline-block; text-decoration: none; margin-top: .4rem; }

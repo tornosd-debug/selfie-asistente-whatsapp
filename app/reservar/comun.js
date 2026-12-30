@@ -69,3 +69,21 @@ function botonCodigoWhatsApp(alAbrir) {
 }
 const AYUDA_CODIGO = "Se abre WhatsApp con «Quiero entrar» escrito: envíalo y te contestamos al momento con un código de 6 cifras. Escríbelo aquí. Vale 10 minutos.";
 const textoEnviado = (canal) => T("Te lo hemos enviado por #. Vale # minutos.", canal === "whatsapp" ? "WhatsApp" : "SMS", 10);
+
+// Ventana con la novedad de la tarjeta regalo: sale una vez (se recuerda en este dispositivo) y se cierra con un toque.
+function novedadRegalo() {
+  const CLAVE = "novedad-tarjeta-regalo-1";
+  if (localStorage.getItem(CLAVE) || location.hash === "#regalo") return;
+  const cerrar = () => { localStorage.setItem(CLAVE, "1"); caja.remove(); };
+  const caja = el("div", { class: "novedad", role: "dialog", "aria-modal": "true", "aria-label": "Novedad" },
+    el("div", { class: "novedad-tarjeta" },
+      el("div", { class: "novedad-icono", "aria-hidden": "true" }, "🎁"),
+      el("h2", {}, "Novedad: tarjeta regalo"),
+      el("p", {}, "Regala un rato para ella: elige un importe o tratamientos, ponle nombre y le llega un vídeo personalizado con voz."),
+      el("a", { class: "boton", href: "mis-citas.html#regalo", onclick: () => localStorage.setItem(CLAVE, "1") }, "Regalar una tarjeta"),
+      el("button", { class: "salir", type: "button", onclick: cerrar }, "Ahora no")));
+  caja.addEventListener("click", (e) => { if (e.target === caja) cerrar(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && caja.isConnected) cerrar(); });
+  document.body.append(caja);
+}
+setTimeout(novedadRegalo, 600);
