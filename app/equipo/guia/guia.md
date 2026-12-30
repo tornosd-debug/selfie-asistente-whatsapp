@@ -4756,7 +4756,7 @@ Para **crear la cuenta** si es nueva, pulsa **«Crear mi cuenta»** (4):
 
 1. Escribe su móvil y pide el código por SMS.
 2. Rellena nombre, primer apellido, segundo apellido (opcional), correo y fecha de nacimiento.
-3. Hay una casilla **opcional** para recibir ofertas y novedades. Viene **desmarcada**.
+3. Hay una casilla **opcional** para recibir ofertas y novedades. Viene **marcada** por defecto.
 4. Pulsa **«Crear mi cuenta»**.
    - Su cuenta **es su ficha**: se crea la ficha en OlivIA, con la fecha en que aceptó la privacidad.
    - Si ya tenía ficha con ese móvil, le dice «Ya tienes cuenta con este móvil: entra con el código».
