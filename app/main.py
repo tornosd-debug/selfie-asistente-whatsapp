@@ -44,6 +44,7 @@ from .nucleo.claves_api import router as router_claves_api, externo as router_ap
 from .nucleo.limpieza_pruebas import router as router_limpieza
 from .nucleo.banco import router as router_banco
 from .nucleo.redsys import router as router_redsys
+from .nucleo.promos import router as router_promos
 from .nucleo.facturas import router as router_facturas
 from .nucleo.proveedores import router as router_proveedores
 from .nucleo.dropbox import router as router_dropbox
@@ -111,7 +112,7 @@ app.include_router(router_tarjeta_regalo)
 # Módulos copiados de Koibox (catálogo y stock, bonos, horarios, estadísticas)
 for _r in (router_catalogo, router_escandallos, router_facturas, router_bonos, router_horarios, router_estadisticas, router_agenda, router_clientas_lista,
            router_nuevas, router_bienvenida, router_tickets, router_caja, router_caja2, router_beneficio, router_marketing, router_fidelidad, router_campanas, router_estados, router_publico_promo, router_temporadas, router_publico_temporadas, router_traducciones, router_publico_traducciones, router_instagram_mk, router_duplicados,
-           router_flowww, router_personal, router_asistencia, router_banco, router_buzon, router_redsys, router_proveedores, router_dropbox, router_hoja_facturas, router_google_contactos, router_control, router_caja_panel, router_claves_api, router_api_externa, router_limpieza):
+           router_flowww, router_personal, router_asistencia, router_banco, router_buzon, router_redsys, router_promos, router_proveedores, router_dropbox, router_hoja_facturas, router_google_contactos, router_control, router_caja_panel, router_claves_api, router_api_externa, router_limpieza):
     app.include_router(_r)
 
 

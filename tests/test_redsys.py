@@ -145,3 +145,28 @@ def test_pagar_con_tarjeta_regalo(tpv):
     with n.sesiones() as s:
         assert s.query(TarjetaRegalo).filter_by(codigo="11111").one().saldo == Decimal("14.50")
         assert s.query(TarjetaRegalo).filter_by(codigo="22222").one().saldo == 0
+
+
+def test_codigo_promocional_descuenta_senal_y_precio(tpv):
+    _, _, c = tpv
+    r = c.post("/api/v1/promos", json={"codigo": "hola20", "tipo": "pct", "valor": 20, "max_usos": 1}, headers=H)
+    assert r.status_code == 201 and r.json()["codigo"] == "HOLA20"
+    assert c.post("/api/v1/promos", json={"codigo": "HOLA20", "tipo": "pct", "valor": 5}, headers=H).status_code == 409
+    p = c.post("/api/v1/pagos", json={"importe": 15.5, "concepto": "Señal", "tipo": "senal"}, headers=H).json()
+    token = p["enlace"].rsplit("/", 1)[1]
+    assert "código promocional" in c.get(f"/pagar/{token}").text
+    mal = c.post(f"/pagar/{token}/tarjeta", data={"codigo": "NOEXISTE"})
+    assert mal.status_code == 400
+    ok = c.post(f"/pagar/{token}/tarjeta", data={"codigo": "hola20"})
+    assert ok.status_code == 200 and "12,40" in ok.text
+    ver = [x for x in c.get("/api/v1/pagos", headers=H).json() if x["id"] == p["id"]][0]
+    assert ver["importe"] == 12.4 and ver["promo_codigo"] == "HOLA20" and ver["promo_descuento_precio"] == 6.2
+    # un segundo código sobre el mismo pago no se acepta
+    assert c.post(f"/pagar/{token}/tarjeta", data={"codigo": "HOLA20"}).status_code == 400
+    # el uso se cuenta al cobrarse (notificación firmada) y con max_usos=1 otro pago ya no puede usarlo
+    pedido = f"{p['id']:012d}"
+    assert c.post("/api/v1/pagos/redsys/notificacion", data=aviso(pedido, 1240)).status_code == 200
+    assert c.get("/api/v1/promos", headers=H).json()[0]["usos"] == 1
+    p2 = c.post("/api/v1/pagos", json={"importe": 10, "concepto": "Señal", "tipo": "senal"}, headers=H).json()
+    t2 = p2["enlace"].rsplit("/", 1)[1]
+    assert c.post(f"/pagar/{t2}/tarjeta", data={"codigo": "HOLA20"}).status_code == 400

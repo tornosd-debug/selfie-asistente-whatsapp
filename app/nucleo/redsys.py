@@ -128,6 +128,7 @@ def _ver(p: PagoRedsys, cfg: Config) -> dict:
     return {"id": p.id, "importe": p.importe_cent / 100, "concepto": p.concepto, "tipo": p.tipo, "estado": p.estado,
             "clienta_id": p.clienta_id, "entorno": p.entorno, "creado": p.creado.isoformat(),
             "pagado_en": p.pagado_en.isoformat() if p.pagado_en else None,
+            "promo_codigo": p.promo_codigo, "promo_descuento_precio": p.promo_descuento_precio_cent / 100,
             "excepcion": p.excepcion, "excepcion_motivo": p.excepcion_motivo, "excepcion_por": p.excepcion_por, "enlace": f"{cfg.url_publica}/pagar/{p.token}"}
 
 
@@ -234,11 +235,11 @@ def pagar(token: str, n=Depends(nucleo_actual)) -> HTMLResponse:
 def _formulario_tarjeta_regalo(token: str, error: str = "") -> str:
     return ("<hr style='margin:1.5rem 0;border:0;border-top:1px solid #ddd'>"
             f"<form method=post action='/pagar/{html.escape(token)}/tarjeta'>"
-            "<p><b>¿Tienes una tarjeta regalo?</b><br>Escribe su código de 5 cifras y se descuenta de este pago.</p>"
+            "<p><b>¿Tienes una tarjeta regalo o un código promocional?</b><br>Escríbelo aquí y se descuenta de este pago.</p>"
             + (f"<p style='color:#b3261e'>{html.escape(error)}</p>" if error else "")
-            + "<p><input name=codigo inputmode=numeric pattern='[0-9]{5}' maxlength=5 required autocomplete=off "
-            "style='font-size:1.2rem;padding:.5rem;width:8rem;text-align:center;letter-spacing:.2em'></p>"
-            "<button style='font-size:1rem;padding:.5rem 1.2rem'>Usar mi tarjeta regalo</button></form>")
+            + "<p><input name=codigo maxlength=20 required autocomplete=off autocapitalize=characters "
+            "style='font-size:1.2rem;padding:.5rem;width:11rem;text-align:center;letter-spacing:.1em;text-transform:uppercase'></p>"
+            "<button style='font-size:1rem;padding:.5rem 1.2rem'>Aplicar</button></form>")
 
 
 @router.post("/pagar/{token}/tarjeta", include_in_schema=False)
@@ -262,6 +263,13 @@ async def pagar_con_tarjeta_regalo(token: str, request: Request, n=Depends(nucle
         except HTTPException:
             return _pagina("Pago", "<h2>Demasiados intentos</h2><p>Prueba más tarde o escríbenos por WhatsApp.</p>", 429)
         t = s.scalar(select(TarjetaRegalo).where(TarjetaRegalo.codigo == codigo)) if codigo.isdigit() and len(codigo) == 5 else None
+        if t is None:  # no es una tarjeta regalo: puede ser un código promocional
+            from .promos import aplicar
+            ok, msg = aplicar(s, p, codigo)
+            if ok:
+                return _pagina("Pago", f"<h2>{html.escape(msg)}</h2><p><a href='/pagar/{html.escape(token)}'>Continuar al pago</a></p>")
+            if msg != "Ese código no es válido.":
+                return _pagina("Pago", f"<h2>Selfie Beauty</h2>{_formulario_tarjeta_regalo(token, msg)}<p><a href='/pagar/{html.escape(token)}'>Volver</a></p>", 400)
         if t is None or _estado_tarjeta(t) != "activa":
             return _pagina("Pago", f"<h2>Selfie Beauty</h2>{_formulario_tarjeta_regalo(token, 'Ese código no es válido o la tarjeta no tiene saldo. Revísalo o escríbenos por WhatsApp.')}"
                            f"<p><a href='/pagar/{html.escape(token)}'>Volver</a></p>", 400)
@@ -274,6 +282,8 @@ async def pagar_con_tarjeta_regalo(token: str, request: Request, n=Depends(nucle
         quedan = p.importe_cent - cent
         if quedan <= 0:
             p.estado, p.pagado_en, p.autorizacion = "pagado", datetime.now(timezone.utc), ("TR" + t.codigo)[:20]
+            from .promos import contar_uso
+            contar_uso(s, p)
             s.commit()
             return _pagina("Pago", f"<h2>Pago hecho con tu tarjeta regalo</h2><p>Se han descontado {usar:.2f} € de la tarjeta.</p>".replace(".", ","))
         p.importe_cent = quedan
@@ -333,6 +343,8 @@ async def notificacion(request: Request, n=Depends(nucleo_actual)) -> dict:
             p.autorizacion = str(datos.get("Ds_AuthorisationCode", ""))[:20]
             if autorizado:
                 p.estado, p.pagado_en = "pagado", datetime.now(timezone.utc)
+                from .promos import contar_uso
+                contar_uso(s, p)
             else:
                 p.estado = "denegado"
             s.commit()
