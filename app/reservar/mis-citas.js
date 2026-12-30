@@ -208,7 +208,7 @@ async function cambiar(c) {
   cargarDias();
 }
 
-// Crear cuenta: móvil + código por SMS + datos; la privacidad se informa en una línea y la publicidad es aparte y va desmarcada.
+// Crear cuenta: móvil + código por SMS + datos; la privacidad se informa en una línea y la publicidad es aparte y va marcada por defecto (decisión de david, 30-dic-2026).
 async function registro() {
   let privacidad = "";
   try { privacidad = (await llamar("/api/clienta", "/info")).privacidad_url; } catch { /* sin enlace */ }
@@ -220,7 +220,7 @@ async function registro() {
   const [lA2, a2] = campo("Segundo apellido (opcional)", "apellido2", { maxlength: "60" });
   const [lMail, mail] = campo("Correo electrónico", "email", { type: "email", autocomplete: "email", maxlength: "120" });
   const [lNac, nac] = campo("Fecha de nacimiento", "fecha_nacimiento", { type: "date", autocomplete: "bday" });
-  const pub = el("input", { type: "checkbox", name: "publicidad" });
+  const pub = el("input", { type: "checkbox", name: "publicidad" }); pub.checked = true;
   const trampa = el("input", { name: "web", tabindex: "-1", autocomplete: "off", style: "position:absolute;left:-9999px", "aria-hidden": "true" });
   const msg = el("p", { class: "error", role: "alert" });
   const pedir = el("button", { class: "boton", type: "button" }, "Enviarme el código por SMS");
@@ -231,7 +231,7 @@ async function registro() {
     el("p", { class: "nota" }, "Espacios Nervión S.L. usa tus datos para gestionar tus citas y para enviarte por WhatsApp o correo información de servicios parecidos a los que usas; puedes darte de baja cuando quieras. Puedes verlos, corregirlos o borrarlos. Más información en la ",
       privacidad ? el("a", { href: privacidad, target: "_blank", rel: "noopener" }, "política de privacidad") : "política de privacidad", "."),
     el("label", { class: "campo", style: "display:flex;gap:.5rem;align-items:flex-start" }, pub,
-      el("span", {}, "(Opcional) Quiero recibir también otras ofertas y novedades por WhatsApp, correo y SMS. Puedo retirarlo cuando quiera.")),
+      el("span", {}, "Quiero recibir ofertas y novedades. Puedo retirarlo cuando quiera.")),
     trampa, crear, msg);
   app.replaceChildren(el("button", { class: "atras", type: "button", onclick: () => entrar() }, "‹ Volver"),
     el("h1", {}, "Crear mi cuenta"), el("p", { class: "nota" }, "Tu cuenta es tu ficha en Selfie Beauty: sin contraseñas, entras siempre con tu móvil."), form);
