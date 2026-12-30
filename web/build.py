@@ -307,7 +307,7 @@ def regalo():
 <details class="gsel" id="gsel"><summary id="gsum">Vale por: elige uno o varios servicios (opcional)</summary><input type="search" id="gq" class="gq" placeholder="Buscar un servicio (por ejemplo: láser, mechas, facial)" aria-label="Buscar un servicio"><div id="glist" class="glist">Cargando servicios…</div></details>
 <div class="buscar"><label for="gto">Para quién es</label><input id="gto" name="para" autocomplete="off" required maxlength="120" placeholder="Nombre y apellidos de quien la recibe"></div>
 <div class="buscar"><label for="gde">De parte de</label><input id="gde" name="de" autocomplete="off" required maxlength="120" placeholder="Por ejemplo: tu hermana Inmaculada"></div>
-<div class="buscar"><label for="gmov">Tu móvil (así te encontramos)</label><input id="gmov" name="movil" type="tel" autocomplete="tel" required maxlength="20" placeholder="6XX XX XX XX"></div>
+<div class="buscar"><label for="gmov">Tu móvil (danos tu número, te mandamos el vídeo y tú se lo envías)</label><input id="gmov" name="movil" type="tel" autocomplete="tel" required maxlength="20" placeholder="6XX XX XX XX"></div>
 <input type="text" name="campo_trampa" id="gtrampa" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
 <div class="row"><button class="btn" id="gpay" type="submit">Pagar y regalar</button><a class="btn wa ghost" id="gbtn" href="{wa('Hola, quiero una tarjeta regalo de 100 €')}">Pedirla por WhatsApp</a></div>
 <p class="note" id="gmsg" role="status">Una vez pagada, la tarjeta se manda por WhatsApp, con su vídeo personalizado con voz, al número que pongas. Caduca a los 3 meses y se canjea con su código al reservar o en el centro.</p></form>
