@@ -118,3 +118,30 @@ def test_excepcion_manual_solo_sobre_pagos_cobrados(tpv):
     r = c.post(f"/api/v1/pagos/{p['id']}/excepcion", json={"accion": "devolver", "motivo": "Enfermedad con justificante"}, headers=H)
     assert r.status_code == 200 and r.json()["excepcion"] == "devolver" and r.json()["excepcion_motivo"].startswith("Enfermedad")
     assert c.post(f"/api/v1/pagos/{p['id']}/excepcion", json={"accion": "otra", "motivo": "xxx"}, headers=H).status_code == 422
+
+
+def test_pagar_con_tarjeta_regalo(tpv):
+    """El código de 5 cifras descuenta saldo del pago: si lo cubre entero queda pagado; si no, solo la diferencia."""
+    from decimal import Decimal
+    from app.nucleo.modelos import TarjetaRegalo
+    _, n, c = tpv
+    with n.sesiones() as s:
+        s.add_all([TarjetaRegalo(codigo="11111", importe=Decimal(30), saldo=Decimal(30), estado_pago="pagada", creada_por="t"),
+                   TarjetaRegalo(codigo="22222", importe=Decimal(10), saldo=Decimal(10), estado_pago="pagada", creada_por="t"),
+                   TarjetaRegalo(codigo="33333", importe=Decimal(50), saldo=Decimal(50), estado_pago="pagada", anulada=True, creada_por="t")])
+        s.commit()
+    nuevo = lambda imp: c.post("/api/v1/pagos", json={"importe": imp, "concepto": "Señal", "tipo": "senal"}, headers=H).json()["enlace"].rsplit("/", 1)[1]
+    t1 = nuevo(15.5)
+    assert "tarjeta regalo" in c.get(f"/pagar/{t1}").text
+    assert c.post(f"/pagar/{t1}/tarjeta", data={"codigo": "99999"}).status_code == 400
+    assert c.post(f"/pagar/{t1}/tarjeta", data={"codigo": "33333"}).status_code == 400  # anulada
+    ok = c.post(f"/pagar/{t1}/tarjeta", data={"codigo": "11111"})
+    assert ok.status_code == 200 and "Pago hecho con tu tarjeta regalo" in ok.text
+    assert c.get("/api/v1/pagos", headers=H).json()[-1]["estado"] == "pagado" or any(p["estado"] == "pagado" for p in c.get("/api/v1/pagos", headers=H).json())
+    t2 = nuevo(25)
+    parcial = c.post(f"/pagar/{t2}/tarjeta", data={"codigo": "22222"})
+    assert "Te queda por pagar 15,00" in parcial.text
+    assert "15,00" in c.get(f"/pagar/{t2}").text
+    with n.sesiones() as s:
+        assert s.query(TarjetaRegalo).filter_by(codigo="11111").one().saldo == Decimal("14.50")
+        assert s.query(TarjetaRegalo).filter_by(codigo="22222").one().saldo == 0

@@ -230,7 +230,60 @@ def pagar(token: str, n=Depends(nucleo_actual)) -> HTMLResponse:
                        f"<form method=post action='/pagar/{html.escape(token)}'>"
                        "<p><label><input type=checkbox name=acepto value=1 required> He leído y acepto las condiciones de devolución</label></p>"
                        "<button style='font-size:1.1rem;padding:.7rem 1.5rem'>Continuar al pago con tarjeta</button></form>"
-                       "<p style='font-size:.8rem;color:#666'>Después serás dirigida a la pasarela segura de Banco Santander.</p>")
+                       "<p style='font-size:.8rem;color:#666'>Después serás dirigida a la pasarela segura de Banco Santander.</p>"
+                       + (_formulario_tarjeta_regalo(token) if p.tipo != "tarjeta_regalo" else ""))
+
+
+def _formulario_tarjeta_regalo(token: str, error: str = "") -> str:
+    return ("<hr style='margin:1.5rem 0;border:0;border-top:1px solid #ddd'>"
+            f"<form method=post action='/pagar/{html.escape(token)}/tarjeta'>"
+            "<p><b>¿Tienes una tarjeta regalo?</b><br>Escribe su código de 5 cifras y se descuenta de este pago.</p>"
+            + (f"<p style='color:#b3261e'>{html.escape(error)}</p>" if error else "")
+            + "<p><input name=codigo inputmode=numeric pattern='[0-9]{5}' maxlength=5 required autocomplete=off "
+            "style='font-size:1.2rem;padding:.5rem;width:8rem;text-align:center;letter-spacing:.2em'></p>"
+            "<button style='font-size:1rem;padding:.5rem 1.2rem'>Usar mi tarjeta regalo</button></form>")
+
+
+@router.post("/pagar/{token}/tarjeta", include_in_schema=False)
+async def pagar_con_tarjeta_regalo(token: str, request: Request, n=Depends(nucleo_actual)) -> HTMLResponse:
+    """Descuenta del pago el saldo de una tarjeta regalo (código de 5 cifras). Si la cubre entera, el pago queda hecho;
+    si no, queda por pagar solo la diferencia con la tarjeta del banco."""
+    from decimal import Decimal
+    from .marketing import _estado_tarjeta
+    from .modelos import MovimientoTarjetaRegalo, TarjetaRegalo
+    from .tarjeta_regalo_web import _ip, _limitar
+    cfg = Config()
+    f = await request.form()
+    codigo = str(f.get("codigo", "")).strip()
+    s, p = _pago_por_token(n, token)
+    with s:
+        if p is None or not cfg.lista or p.entorno != cfg.entorno or p.estado == "pagado" or p.tipo == "tarjeta_regalo":
+            return _pagina("Pago", "<h2>Este enlace de pago no está disponible</h2>", 404)
+        try:
+            _limitar("tarjeta:" + _ip(request), 10, 3600)
+            _limitar("tarjeta-pago:" + token, 5, 3600)
+        except HTTPException:
+            return _pagina("Pago", "<h2>Demasiados intentos</h2><p>Prueba más tarde o escríbenos por WhatsApp.</p>", 429)
+        t = s.scalar(select(TarjetaRegalo).where(TarjetaRegalo.codigo == codigo)) if codigo.isdigit() and len(codigo) == 5 else None
+        if t is None or _estado_tarjeta(t) != "activa":
+            return _pagina("Pago", f"<h2>Selfie Beauty</h2>{_formulario_tarjeta_regalo(token, 'Ese código no es válido o la tarjeta no tiene saldo. Revísalo o escríbenos por WhatsApp.')}"
+                           f"<p><a href='/pagar/{html.escape(token)}'>Volver</a></p>", 400)
+        if t.asignada_clienta_id is not None and p.clienta_id is not None and t.asignada_clienta_id != p.clienta_id:
+            return _pagina("Pago", "<h2>Esa tarjeta es de otra persona</h2><p>Escríbenos por WhatsApp y lo vemos.</p>", 403)
+        usar = min(Decimal(t.saldo), Decimal(p.importe_cent) / 100)
+        t.saldo -= usar
+        t.movimientos.append(MovimientoTarjetaRegalo(tipo="canje", importe=usar, por="Pago online", nota=f"Pago {p.pedido}: {p.concepto}"[:300]))
+        cent = int(usar * 100)
+        quedan = p.importe_cent - cent
+        if quedan <= 0:
+            p.estado, p.pagado_en, p.autorizacion = "pagado", datetime.now(timezone.utc), ("TR" + t.codigo)[:20]
+            s.commit()
+            return _pagina("Pago", f"<h2>Pago hecho con tu tarjeta regalo</h2><p>Se han descontado {usar:.2f} € de la tarjeta.</p>".replace(".", ","))
+        p.importe_cent = quedan
+        p.concepto = f"{p.concepto} (tarjeta regalo −{usar:.2f} €)"[:120]
+        s.commit()
+        return _pagina("Pago", f"<h2>Tarjeta regalo aplicada</h2><p>Se han descontado {usar:.2f} €. Te queda por pagar {quedan / 100:.2f} €.</p>"
+                       f"<p><a href='/pagar/{html.escape(token)}'>Continuar al pago</a></p>".replace(".", ","))
 
 
 @router.post("/pagar/{token}", include_in_schema=False)
