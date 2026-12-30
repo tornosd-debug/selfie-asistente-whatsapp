@@ -444,7 +444,7 @@ NOTA_INSTAGRAM = (
 
 NOTA_VOZ = (
     "[Esto es una LLAMADA de teléfono, no WhatsApp: lo que escribas se lee en voz alta. Contesta con una o dos "
-    "frases cortas, tuteando, sin emojis, listas, markdown ni botones (no uses ofrecer_opciones: donde se diga "
+    "frases cortas (lo más breve y preciso posible), tuteando, sin emojis, listas, markdown ni botones (no uses ofrecer_opciones: donde se diga "
     "que ofrezcas botones, pregunta de viva voz). No digas el horario del centro ni avisos de ningún tipo, no "
     "repitas lo que ya te ha dicho ni confirmes lo obvio, y no te presentes como IA salvo que te lo pregunten. "
     "Si es clienta con visitas anteriores y quiere reservar, ofrécele en una frase lo de siempre con su profesional "
