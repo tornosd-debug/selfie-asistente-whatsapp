@@ -1583,6 +1583,8 @@ class PagoRedsys(Base):
     excepcion_motivo: Mapped[str] = mapped_column(String(300), default="")
     excepcion_por: Mapped[str] = mapped_column(String(80), default="")
     excepcion_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    promo_codigo: Mapped[str] = mapped_column(String(30), default="")
+    promo_descuento_precio_cent: Mapped[int] = mapped_column(Integer, default=0)  # rebaja sobre el precio del tratamiento (para Caja)
 
 
 
@@ -1708,3 +1710,18 @@ class Traduccion(Base):
     texto: Mapped[str] = mapped_column(Text, default="")
     editado: Mapped[bool] = mapped_column(Boolean, default=False)  # corregido a mano: no se vuelve a traducir solo
     actualizada: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
+class CodigoPromo(Base):
+    """Código promocional: % o importe fijo sobre el precio del tratamiento. Se canjea en la página de pago (/pagar)."""
+    __tablename__ = "codigos_promo"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    codigo: Mapped[str] = mapped_column(String(30), unique=True)  # siempre en mayúsculas
+    tipo: Mapped[str] = mapped_column(String(3), default="pct")  # pct | eur
+    valor: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    caduca: Mapped[date | None] = mapped_column(Date)
+    max_usos: Mapped[int | None] = mapped_column(Integer)
+    usos: Mapped[int] = mapped_column(Integer, default=0)
+    activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    nota: Mapped[str] = mapped_column(String(120), default="")
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)

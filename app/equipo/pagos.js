@@ -9,12 +9,12 @@ async function abrirPagos(destino) {
   const caja = $(destino);
   caja.innerHTML = `<p class="nota">Cargando…</p>`;
   try {
-    const [est, lista] = await Promise.all([api("/pagos/estado"), api("/pagos")]);
-    pintarPagos(caja, est, lista, destino);
+    const [est, lista, promos] = await Promise.all([api("/pagos/estado"), api("/pagos"), api("/promos").catch(() => [])]);
+    pintarPagos(caja, est, lista, destino, "", promos);
   } catch (err) { caja.innerHTML = `<p class="error">${esc(err.message)}</p>`; }
 }
 
-function pintarPagos(caja, est, lista, destino, enlace = "") {
+function pintarPagos(caja, est, lista, destino, enlace = "", promos = []) {
   caja.innerHTML = `
     <div class="fa-cabecera"><h3>Pagos con tarjeta (Redsys)</h3></div>
     <p class="nota">${est.configurado
@@ -32,14 +32,40 @@ function pintarPagos(caja, est, lista, destino, enlace = "") {
       <tr><td>${fechaCorta(p.creado.slice(0, 10))}</td><td>${esc(p.concepto)}</td><td>${esc(TIPOS_PAGO[p.tipo] || p.tipo)}</td><td>${euros(p.importe)}</td>
       <td>${esc(ESTADOS_PAGO[p.estado] || p.estado)}${p.entorno === "pruebas" ? " (prueba)" : ""}${p.excepcion ? `<br><span class="nota">Excepción: ${p.excepcion === "devolver" ? "devolver" : "crédito"} · ${esc(p.excepcion_motivo)}</span>` : ""}</td>
       <td>${p.estado === "pagado" && !p.excepcion ? `<button class="secundario" data-exc="${p.id}">Excepción…</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`
-      : `<p class="nota">Todavía no hay pagos.</p>`}`;
+      : `<p class="nota">Todavía no hay pagos.</p>`}
+    <div class="fa-cabecera"><h3>Códigos promocionales</h3></div>
+    <p class="nota">La clienta los escribe en la página de pago. El descuento rebaja el precio del tratamiento y la señal se calcula sobre el precio ya rebajado. Recepción debe aplicar la misma rebaja al cobrar en Caja (el pago guarda cuánto).</p>
+    <form id="pr-crear" class="fa-subir">
+      <input name="codigo" placeholder="Código (ej. VERANO10)" required minlength="3" maxlength="20" style="width:11rem;text-transform:uppercase">
+      <select name="tipo"><option value="pct">% de descuento</option><option value="eur">€ de descuento</option></select>
+      <input name="valor" type="number" step="0.01" min="0.01" placeholder="Valor" required style="width:6rem">
+      <input name="caduca" type="date" title="Caduca (opcional)">
+      <input name="max_usos" type="number" min="1" placeholder="Usos máx." style="width:6rem">
+      <input name="nota" placeholder="Nota (opcional)" maxlength="120">
+      <button type="submit">Crear código</button><span class="nota" id="pr-estado" role="status"></span></form>
+    ${promos.length ? `<div class="fa-tabla"><table class="tabla"><thead><tr><th>Código</th><th>Descuento</th><th>Caduca</th><th>Usos</th><th>Nota</th><th></th></tr></thead><tbody>${promos.map((c) => `
+      <tr><td><b>${esc(c.codigo)}</b></td><td>${c.tipo === "pct" ? `${c.valor} %` : euros(c.valor)}</td><td>${c.caduca ? fechaCorta(c.caduca) : "—"}</td>
+      <td>${c.usos}${c.max_usos ? ` / ${c.max_usos}` : ""}</td><td>${esc(c.nota)}${c.activo ? "" : " (desactivado)"}</td>
+      <td><button class="secundario" data-promo="${c.id}" data-activo="${c.activo ? 0 : 1}">${c.activo ? "Desactivar" : "Activar"}</button></td></tr>`).join("")}</tbody></table></div>`
+      : `<p class="nota">Todavía no hay códigos.</p>`}`;
+  $("#pr-crear").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target), msg = $("#pr-estado");
+    try {
+      await api("/promos", { method: "POST", body: JSON.stringify({ codigo: f.get("codigo"), tipo: f.get("tipo"), valor: Number(f.get("valor")), caduca: f.get("caduca") || null, max_usos: f.get("max_usos") ? Number(f.get("max_usos")) : null, nota: f.get("nota") || "" }) });
+      abrirPagos(destino);
+    } catch (err) { msg.textContent = err.message; }
+  });
+  caja.querySelectorAll("[data-promo]").forEach((b) => b.addEventListener("click", async () => {
+    try { await api(`/promos/${b.dataset.promo}/activo`, { method: "POST", body: JSON.stringify({ activo: b.dataset.activo === "1" }) }); abrirPagos(destino); } catch (err) { alert(err.message); }
+  }));
   $("#pg-crear").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = new FormData(e.target), msg = $("#pg-estado");
     msg.textContent = "Creando…";
     try {
       const p = await api("/pagos", { method: "POST", body: JSON.stringify({ importe: Number(f.get("importe")), concepto: f.get("concepto"), tipo: f.get("tipo") }) });
-      pintarPagos(caja, est, await api("/pagos"), destino, p.enlace);
+      pintarPagos(caja, est, await api("/pagos"), destino, p.enlace, await api("/promos").catch(() => []));
     } catch (err) { msg.textContent = err.message; }
   });
   const copiar = $("#pg-copiar");
