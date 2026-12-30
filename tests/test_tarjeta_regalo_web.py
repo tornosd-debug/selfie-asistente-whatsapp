@@ -80,3 +80,32 @@ def test_muestra_con_rangos(web):
     r = c.get("/api/v1/publico/tarjeta-regalo/muestra.mp4", headers={"Range": "bytes=2-4"})
     assert r.status_code == 206 and r.content == b"234" and r.headers["content-range"] == "bytes 2-4/10"
     assert c.get("/api/v1/marketing/tarjetas", headers=H).json()["tarjetas"] == []  # la muestra no sale en la lista
+
+
+def test_regalo_desde_la_cuenta_de_la_clienta(web, monkeypatch):
+    """Una clienta con sesión pide la tarjeta sin dar sus datos: el comprador sale de su ficha y la ve en su lista."""
+    from app import mis_citas
+    from app.main import app as aplicacion
+    _, n, c = web
+    with n.sesiones() as s:
+        s.add(Servicio(nombre="Radiofrecuencia", precio=60, online=True, activo=True))
+        s.commit()
+        sid = s.query(Servicio).first().id
+    monkeypatch.setattr(mis_citas, "_fichas", lambda a, tel: [{"id": 7, "nombre": "Inmaculada López"}])
+    aplicacion.dependency_overrides[mis_citas.sesion] = lambda: "34600112233"
+    aplicacion.dependency_overrides[mis_citas.get_asistente] = lambda: None
+    aplicacion.dependency_overrides[mis_citas.get_nucleo] = lambda: n
+    try:
+        r = c.post("/api/clienta/tarjeta-regalo", json={"ficha": 7, "importe": 100, "servicios_ids": [sid],
+                                                         "para": "Encarna López", "de": "tu hermana Inmaculada"})
+        assert r.status_code == 201 and r.json()["pago_enlace"]
+        malo = c.post("/api/clienta/tarjeta-regalo", json={"ficha": 99, "importe": 100, "para": "Ana", "de": "Eva"})
+        assert malo.status_code == 403
+        with n.sesiones() as s:
+            t = s.query(TarjetaRegalo).filter_by(creada_por="App clienta").one()
+            assert (t.pagador_nombre, t.pagador_movil, t.estado_pago) == ("Inmaculada López", "600112233", "pendiente")
+        lista = c.get("/api/clienta/tarjetas-regalo").json()["tarjetas"]
+        assert lista[0]["estado"] == "pendiente" and lista[0]["codigo"] == ""
+    finally:
+        for dep in (mis_citas.sesion, mis_citas.get_asistente, mis_citas.get_nucleo):
+            aplicacion.dependency_overrides.pop(dep, None)

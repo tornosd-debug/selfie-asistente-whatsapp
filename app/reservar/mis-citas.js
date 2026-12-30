@@ -72,7 +72,7 @@ function elegirFicha() {
 }
 
 // La pestaña del menú inferior decide qué se ve: «Mis citas» (#citas) o «Mi cuenta» (#cuenta)
-function inicio() { if (location.hash === "#cuenta") perfilVista(); else cargar(); }
+function inicio() { if (location.hash === "#cuenta") perfilVista(); else if (location.hash === "#regalo") regaloVista(); else cargar(); }
 window.addEventListener("hashchange", () => { if (S.ficha) inicio(); });
 
 // Lista
@@ -99,7 +99,8 @@ function lista(aviso = "") {
     aviso ? el("p", { class: "nota", role: "status", style: "color:var(--ok)" }, aviso) : null,
     tarjetas.length ? tarjetas : el("div", { class: "tarjeta" }, el("p", {}, "No tienes citas próximas."),
       el("a", { class: "boton", href: "./", style: "display:inline-block;text-decoration:none" }, "Reservar cita")),
-    S.extras, el("button", { class: "boton sec", type: "button", onclick: () => { location.hash = "#cuenta"; } }, "Mis datos y privacidad"),
+    S.extras, el("button", { class: "boton sec", type: "button", onclick: () => { location.hash = "#regalo"; } }, "Regalar una tarjeta"),
+    el("button", { class: "boton sec", type: "button", onclick: () => { location.hash = "#cuenta"; } }, "Mis datos y privacidad"),
     el("p", { class: "nota" }, el("a", { href: "/condiciones-pago", target: "_blank", rel: "noopener" }, "Política de cancelaciones")),
     el("br"), el("button", { class: "salir", type: "button", onclick: salir }, "Salir")].flat().filter(Boolean));
   if (!S.extrasCargados) cargarExtras();
@@ -311,6 +312,57 @@ async function perfilVista(aviso = "") {
     el("p", { class: "nota" }, "Tienes derecho a recibir una copia de tus datos, a pedir que se borren o a limitar su uso. Algunos datos (facturas, consentimientos firmados y datos de salud) debemos conservarlos por ley durante un tiempo."),
     el("div", { class: "acciones" }, descargar, pedirX("datos_salud", "Recibir mis datos de salud y DNI"),
       pedirX("limitar", "Limitar o oponerme al uso de mis datos"), pedirX("borrar", "Borrar mi cuenta y mis datos")), estado);
+}
+
+// Regalar una tarjeta: ya eres clienta, así que no pedimos tus datos; solo para quién es, de parte de quién y qué vale.
+async function regaloVista() {
+  app.replaceChildren(el("p", { class: "nota" }, "Cargando…"));
+  let c, mias = [];
+  try { c = await llamar("", "/api/v1/publico/tarjeta-regalo/config"); }
+  catch (e) { app.replaceChildren(el("p", { class: "error" }, "No hemos podido cargar los servicios."), el("button", { class: "boton sec", onclick: regaloVista }, "Reintentar")); return; }
+  try { mias = (await api("/tarjetas-regalo")).tarjetas; } catch { /* sin lista */ }
+  const yo = (S.fichas.find((f) => f.id === S.ficha) || {}).nombre || "";
+  let importe = 100;
+  const montos = el("div", { class: "opciones", style: "display:flex;flex-wrap:wrap;gap:.4rem" }, c.importes.map((v) => el("button", {
+    type: "button", class: "opcion", "aria-pressed": String(v === importe), onclick: (ev) => {
+      importe = v; montos.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === ev.currentTarget)));
+    } }, v + " €")));
+  const norm = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const msg = el("p", { class: "nota", role: "status" });
+  const lista = el("div", { style: "max-height:260px;overflow:auto;border:1px solid var(--linea);border-radius:12px;padding:.4rem .6rem;margin:.4rem 0" });
+  let cat = null;
+  c.servicios.forEach((sv) => {
+    if (sv.categoria !== cat) { cat = sv.categoria; lista.append(el("b", { class: "nota", "data-h": "1", style: "display:block;margin-top:.4rem" }, cat || "Otros")); }
+    lista.append(el("label", { style: "display:block;padding:.2rem 0" }, el("input", { type: "checkbox", value: sv.id }), " " + sv.nombre));
+  });
+  const buscar = el("input", { type: "search", placeholder: "Buscar un servicio", oninput: (e) => {
+    const q = norm(e.target.value.trim());
+    lista.querySelectorAll("label").forEach((l) => { l.hidden = !!q && !norm(l.textContent).includes(q) && !l.querySelector("input").checked; });
+  } });
+  lista.onchange = (e) => { if (lista.querySelectorAll("input:checked").length > c.max_servicios) { e.target.checked = false; msg.className = "error"; msg.textContent = `Puedes elegir hasta ${c.max_servicios} servicios.`; } };
+  const para = el("input", { type: "text", name: "para", maxlength: "120", placeholder: "Nombre de quien la recibe", required: true });
+  const de = el("input", { type: "text", name: "de", maxlength: "120", value: yo, required: true });
+  const movilPara = el("input", { type: "tel", name: "movil_para", inputmode: "tel", placeholder: "Opcional" });
+  const ir = el("button", { class: "boton", type: "submit" }, "Pagar y regalar");
+  const form = el("form", { class: "tarjeta" }, el("b", {}, "Importe"), montos,
+    el("p", { class: "nota" }, "Vale por: elige uno o varios servicios (opcional)"), buscar, lista,
+    el("label", { class: "campo" }, "Para", para), el("label", { class: "campo" }, "De parte de", de),
+    el("label", { class: "campo" }, "Móvil de quien la recibe (opcional)", movilPara), ir, msg,
+    el("p", { class: "nota" }, "Una vez pagada, la tarjeta queda en tu cuenta con su código de 5 cifras y se le manda por WhatsApp con un vídeo personalizado."));
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault(); msg.className = "nota"; msg.textContent = ""; ir.disabled = true;
+    try {
+      const r = await post("/tarjeta-regalo", { ficha: S.ficha, importe, servicios_ids: [...lista.querySelectorAll("input:checked")].map((i) => +i.value),
+        para: para.value.trim(), de: de.value.trim(), movil_para: movilPara.value });
+      if (r.pago_enlace) { location.href = r.pago_enlace; return; }
+      msg.textContent = r.aviso; form.reset();
+    } catch (e) { msg.className = "error"; msg.textContent = e.message; }
+    ir.disabled = false;
+  });
+  app.replaceChildren(el("button", { class: "atras", type: "button", onclick: () => { location.hash = "#citas"; } }, "‹ Volver"), el("h1", {}, "Regalar una tarjeta"), form,
+    mias.length ? el("h2", {}, "Tarjetas que has comprado") : null,
+    ...mias.map((t) => el("div", { class: "tarjeta" }, el("b", {}, `${t.importe} € para ${t.para}`), el("br"),
+      el("span", { class: "nota" }, t.estado === "pagada" ? `Código ${t.codigo}${t.caduca ? " · caduca el " + new Date(t.caduca + "T12:00:00").toLocaleDateString("es-ES") : ""}` : "Pendiente de pago"))));
 }
 
 // Con pase guardado se pide entrar de nuevo la primera vez (las fichas no se guardan en el navegador).

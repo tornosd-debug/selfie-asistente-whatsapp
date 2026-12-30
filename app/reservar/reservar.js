@@ -75,7 +75,8 @@ function pasoServicios() {
   }, el("span", {}, s.nombre, el("small", {}, `${duracion(s.duracion_min)} · ${euros(s.precio)}`)),
     el("span", { class: "marca", "aria-hidden": "true" }, "✓"));
   filtro.addEventListener("input", pintar);
-  app.replaceChildren(el("h1", {}, "¿Qué te apetece hacerte?"), filtro, el("div", { style: "height:.8rem" }), lista);
+  app.replaceChildren(el("h1", {}, "¿Qué te apetece hacerte?"), filtro, el("div", { style: "height:.8rem" }), lista,
+    el("p", { class: "nota" }, "¿Quieres regalar un tratamiento? ", el("a", { href: "mis-citas.html#regalo" }, "Regalar una tarjeta")));
   pintar();
   actualizarPieServicios();
 }
