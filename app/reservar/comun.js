@@ -70,20 +70,23 @@ function botonCodigoWhatsApp(alAbrir) {
 const AYUDA_CODIGO = "Se abre WhatsApp con «Quiero entrar» escrito: envíalo y te contestamos al momento con un código de 6 cifras. Escríbelo aquí. Vale 10 minutos.";
 const textoEnviado = (canal) => T("Te lo hemos enviado por #. Vale # minutos.", canal === "whatsapp" ? "WhatsApp" : "SMS", 10);
 
-// Ventana con la novedad de la tarjeta regalo: sale una vez (se recuerda en este dispositivo) y se cierra con un toque.
-function novedadRegalo() {
-  const CLAVE = "novedad-tarjeta-regalo-1";
-  if (localStorage.getItem(CLAVE) || location.hash === "#regalo") return;
+// Ventana con la novedad del centro (hoy: el láser LEAXER): sale una vez por dispositivo y se cierra con un toque.
+function novedadCentro() {
+  const CLAVE = "novedad-leaxer-1";
+  if (localStorage.getItem(CLAVE)) return;
   const cerrar = () => { localStorage.setItem(CLAVE, "1"); caja.remove(); };
+  const wa = "https://wa.me/34954424813?text=" + encodeURIComponent("Hola, quería información sobre el láser LEAXER");
   const caja = el("div", { class: "novedad", role: "dialog", "aria-modal": "true", "aria-label": "Novedad" },
     el("div", { class: "novedad-tarjeta" },
-      el("div", { class: "novedad-icono", "aria-hidden": "true" }, "🎁"),
-      el("h2", {}, "Novedad: tarjeta regalo"),
-      el("p", {}, "Regala un rato para ella: elige un importe o tratamientos, ponle nombre y le llega un vídeo personalizado con voz."),
-      el("a", { class: "boton", href: "mis-citas.html#regalo", onclick: () => localStorage.setItem(CLAVE, "1") }, "Regalar una tarjeta"),
-      el("button", { class: "salir", type: "button", onclick: cerrar }, "Ahora no")));
+      el("img", { class: "novedad-foto", src: "/img/leaxer-480.webp", alt: "Láser LEAXER", width: "480", loading: "eager" }),
+      el("span", { class: "novedad-etiqueta" }, "Nuevo"),
+      el("h2", {}, "Láser LEAXER"),
+      el("p", {}, "La nueva era del rejuvenecimiento facial. Láser de nueva generación (fraccionado, no ablativo, de 1470 nm) para cuidar y mejorar el aspecto de la piel."),
+      el("ul", { class: "novedad-lista" }, ["Rejuvenecimiento facial", "Mejora de manchas y tono irregular", "Marcas, cicatrices y estrías", "Mejora de la textura y la firmeza de la piel"].map((t) => el("li", {}, t))),
+      el("a", { class: "boton", href: wa, target: "_blank", rel: "noopener", onclick: cerrar }, "Pregúntanos por WhatsApp"),
+      el("button", { class: "salir", type: "button", onclick: cerrar }, "Cerrar")));
   caja.addEventListener("click", (e) => { if (e.target === caja) cerrar(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && caja.isConnected) cerrar(); });
   document.body.append(caja);
 }
-setTimeout(novedadRegalo, 600);
+setTimeout(novedadCentro, 600);
