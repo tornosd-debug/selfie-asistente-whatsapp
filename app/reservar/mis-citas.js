@@ -99,7 +99,7 @@ function lista(aviso = "") {
     aviso ? el("p", { class: "nota", role: "status", style: "color:var(--ok)" }, aviso) : null,
     tarjetas.length ? tarjetas : el("div", { class: "tarjeta" }, el("p", {}, "No tienes citas próximas."),
       el("a", { class: "boton", href: "./", style: "display:inline-block;text-decoration:none" }, "Reservar cita")),
-    S.extras, el("button", { class: "boton sec", type: "button", onclick: () => { location.hash = "#regalo"; } }, "Regalar una tarjeta"),
+    S.extras,
     el("button", { class: "boton sec", type: "button", onclick: () => { location.hash = "#cuenta"; } }, "Mis datos y privacidad"),
     el("p", { class: "nota" }, el("a", { href: "/condiciones-pago", target: "_blank", rel: "noopener" }, "Política de cancelaciones")),
     el("br"), el("button", { class: "salir", type: "button", onclick: salir }, "Salir")].flat().filter(Boolean));
@@ -359,7 +359,7 @@ async function regaloVista() {
     } catch (e) { msg.className = "error"; msg.textContent = e.message; }
     ir.disabled = false;
   });
-  app.replaceChildren(el("button", { class: "atras", type: "button", onclick: () => { location.hash = "#citas"; } }, "‹ Volver"), el("h1", {}, "Regalar una tarjeta"), form,
+  app.replaceChildren(el("h1", {}, "Regalar una tarjeta"), el("p", { class: "nota" }, "Elige el importe o los tratamientos, ponle nombre y paga. La tarjeta queda en tu cuenta con su código."), form,
     mias.length ? el("h2", {}, "Tarjetas que has comprado") : null,
     ...mias.map((t) => el("div", { class: "tarjeta" }, el("b", {}, `${t.importe} € para ${t.para}`), el("br"),
       el("span", { class: "nota" }, t.estado === "pagada" ? `Código ${t.codigo}${t.caduca ? " · caduca el " + new Date(t.caduca + "T12:00:00").toLocaleDateString("es-ES") : ""}` : "Pendiente de pago"))));

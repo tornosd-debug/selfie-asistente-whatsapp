@@ -32,12 +32,14 @@ const ICONOS = {
   reservar: '<path d="M7 3v3M17 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM12 12v5M9.5 14.5h5"/>',
   citas: '<path d="M7 3v3M17 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8.5 14l2.5 2.5 4.5-5"/>',
   cuenta: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/>',
+  regalo: '<path d="M4 11h16v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM3 7h18v4H3zM12 7v14M12 7c-2.5 0-4-1-4-2.4C8 3.6 9 3 10 3c1.6 0 2 2.2 2 4zM12 7c2.5 0 4-1 4-2.4C16 3.6 15 3 14 3c-1.6 0-2 2.2-2 4z"/>',
 };
 function menuInferior() {
   const enReservar = !/mis-citas\.html$/.test(location.pathname);
-  const actual = enReservar ? "reservar" : (location.hash === "#cuenta" ? "cuenta" : "citas");
+  const pestana = () => (location.hash === "#cuenta" ? "cuenta" : location.hash === "#regalo" ? "regalo" : "citas");
+  const actual = enReservar ? "reservar" : pestana();
   const nav = el("nav", { class: "menu-inferior", "aria-label": "Menú de la app" });
-  for (const [id, texto, href] of [["reservar", "Reservar", "./"], ["citas", "Mis citas", "mis-citas.html#citas"], ["cuenta", "Mi cuenta", "mis-citas.html#cuenta"]]) {
+  for (const [id, texto, href] of [["reservar", "Reservar", "./"], ["citas", "Mis citas", "mis-citas.html#citas"], ["regalo", "Regalo", "mis-citas.html#regalo"], ["cuenta", "Mi cuenta", "mis-citas.html#cuenta"]]) {
     const a = el("a", { href, "data-id": id }, texto);
     a.insertAdjacentHTML("afterbegin", `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONOS[id]}</svg>`);
     if (id === actual) a.setAttribute("aria-current", "page");
@@ -45,7 +47,7 @@ function menuInferior() {
   }
   document.body.append(nav);
   window.addEventListener("hashchange", () => nav.querySelectorAll("a").forEach((a) =>
-    { if (!enReservar && a.dataset.id === (location.hash === "#cuenta" ? "cuenta" : "citas")) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }));
+    { if (!enReservar && a.dataset.id === pestana()) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }));
 }
 menuInferior();
 
