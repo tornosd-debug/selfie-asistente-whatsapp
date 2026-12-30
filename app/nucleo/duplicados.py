@@ -127,8 +127,21 @@ def _nacimientos_distintos(c1: Clienta, c2: Clienta) -> bool:
     return bool(c1.fecha_nacimiento and c2.fecha_nacimiento and c1.fecha_nacimiento != c2.fecha_nacimiento)
 
 
+def con_prefijo(telefono: str | None) -> str:
+    """Si al teléfono le falta el prefijo del país (600111222), se lo añade (+34600111222). Si ya lo trae, no lo toca."""
+    texto = (telefono or "").strip()
+    if not texto or texto.startswith("+"):
+        return texto
+    digitos = "".join(ch for ch in texto if ch.isdigit())
+    if len(digitos) == 9 and digitos[0] in "6789":
+        return "+34" + digitos
+    return texto
+
+
 def _telefono(c: Clienta) -> str:
     n = c.movil_normalizado or ""
+    if len(n) == 9 and n[0] in "6789":  # sin prefijo: se compara como si lo tuviera
+        n = "34" + n
     return n if len(n) >= 9 else ""
 
 
@@ -349,7 +362,7 @@ def unir(s: Session, principal_id: int, absorbida_id: int, por: str, motivo: str
             setattr(p, campo, suyo)
     # Regla de david (21-dic-2026): si los teléfonos no coinciden, el de la otra ficha queda como secundario
     # (en «fijo» si está libre; si no, anotado en las notas)
-    otro = (a.movil or "").strip()
+    otro = con_prefijo(a.movil)
     if otro and (p.movil or "").strip() and _telefono(a) != _telefono(p) and otro not in (p.fijo or "") \
             and otro not in (p.notas or ""):
         if not (p.fijo or "").strip():
@@ -372,6 +385,12 @@ def unir(s: Session, principal_id: int, absorbida_id: int, por: str, motivo: str
             if campo == "movil":
                 antes.setdefault("movil_normalizado", p.movil_normalizado)
                 p.movil_normalizado = normalizar_movil(valor) if valor else ""
+    # Al móvil que quede le falta el prefijo del país: se le suma (+34)
+    if (p.movil or "").strip() and con_prefijo(p.movil) != (p.movil or "").strip():
+        antes.setdefault("movil", _guardable(p.movil))
+        antes.setdefault("movil_normalizado", p.movil_normalizado)
+        p.movil = con_prefijo(p.movil)
+        p.movil_normalizado = normalizar_movil(p.movil)
     for campo in ("total_citas_realizadas",):
         antes[campo] = getattr(p, campo)
         setattr(p, campo, (getattr(p, campo) or 0) + (getattr(a, campo) or 0))
