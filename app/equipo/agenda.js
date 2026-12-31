@@ -942,6 +942,7 @@ function abrirCita(id) {
           <div class="menu">
             ${c.clienta_id ? `<button class="enlace" id="ag-ficha">Ficha del cliente</button>` : ""}
             ${c.origen === "olivia" && !c.bloqueo ? `<button class="enlace" id="ag-fijar-prof">${c.profesional_pedida ? "Quitar la fijación de la profesional" : "📌 Fijar profesional (la pidió la clienta)"}</button>` : ""}
+            ${c.origen === "olivia" && !c.bloqueo && c.clienta_id && tienePermiso("cobrar") ? `<button class="enlace" id="ag-enlace-senal">💳 Enlace de pago de la señal</button>` : ""}
             <button class="enlace" id="ag-imprimir-cita">Imprimir</button>
             <button class="enlace" id="ag-a-espera">Apuntar en lista de espera</button>
           </div>
@@ -963,6 +964,26 @@ function abrirCita(id) {
     try {
       await api(`/citas-olivia/${c.id}`, { method: "PATCH", body: JSON.stringify({ profesional_pedida: !c.profesional_pedida }) });
       avisoAgenda(c.profesional_pedida ? "Profesional desfijada." : "Profesional fijada: la cita no se moverá.");
+    } catch (err) { avisoAgenda(err.message, true); }
+    cerrar();
+    cargarAgenda();
+  });
+  $("#ag-enlace-senal")?.addEventListener("click", async () => {
+    const retener = confirm("¿Guardar el hueco mientras la clienta paga? (Si no paga a tiempo, la cita se libera sola.)\n\nAceptar = guardar el hueco · Cancelar = solo crear el enlace");
+    try {
+      let p;
+      try { p = await api("/pagos/senal-cita", { method: "POST", body: JSON.stringify({ cita_id: c.id, retener }) }); }
+      catch (err) {
+        const importe = Number(String(prompt(`${err.message}\n\nImporte de la señal en euros (vacío = cancelar):`) || "").replace(",", "."));
+        if (!(importe > 0)) return;
+        p = await api("/pagos/senal-cita", { method: "POST", body: JSON.stringify({ cita_id: c.id, retener, importe }) });
+      }
+      if (c.clienta_movil && confirm(`Enlace de ${euros(p.importe)} creado. ¿Mandarlo ahora por WhatsApp a ${c.clienta || "la clienta"}?`)) {
+        await api(`/pagos/${p.id}/enviar-whatsapp`, { method: "POST" });
+        avisoAgenda("Enlace de pago enviado por WhatsApp.");
+      } else {
+        try { await navigator.clipboard.writeText(p.enlace); avisoAgenda("Enlace copiado: pégalo en su chat."); } catch { prompt("Enlace de pago:", p.enlace); }
+      }
     } catch (err) { avisoAgenda(err.message, true); }
     cerrar();
     cargarAgenda();

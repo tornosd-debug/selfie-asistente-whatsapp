@@ -90,6 +90,7 @@ class Nucleo:
         self.modo_olivia = False
         # Lo pone main.py: repaso de fichas abiertas en una llamada para confirmarlas por WhatsApp
         self.ciclo_fichas_por_llamada: Callable[[], int] | None = None
+        self.enviar_pago_whatsapp: Callable[..., str | None] | None = None  # (telefono, nombre, concepto, importe, token_pago): plantilla del enlace de pago
         self.ciclo_avisos_cita: Callable[[], int] | None = None
 
     @classmethod

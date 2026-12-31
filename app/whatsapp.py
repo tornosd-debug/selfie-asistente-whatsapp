@@ -124,15 +124,18 @@ class WhatsAppClient:
                            "interactive": interactivo})
 
     def enviar_plantilla(self, telefono: str, plantilla: str, parametros: list[str],
-                         idioma: str = "es") -> dict:
+                         idioma: str = "es", boton_url: str | None = None) -> dict:
         """Mensajes que inicia el negocio (p. ej. recordatorios): necesitan plantilla aprobada por Meta."""
         comprobar_envio()
         plantilla_meta: dict = {"name": plantilla, "language": {"code": idioma}}
+        componentes: list[dict] = []
         if parametros:  # una plantilla sin variables (p. ej. «Buenas») no lleva componentes
-            plantilla_meta["components"] = [{
-                "type": "body",
-                "parameters": [{"type": "text", "text": p} for p in parametros],
-            }]
+            componentes.append({"type": "body", "parameters": [{"type": "text", "text": p} for p in parametros]})
+        if boton_url is not None:  # botón URL con parte variable (el final del enlace)
+            componentes.append({"type": "button", "sub_type": "url", "index": "0",
+                                "parameters": [{"type": "text", "text": boton_url}]})
+        if componentes:
+            plantilla_meta["components"] = componentes
         return self._post({
             "messaging_product": "whatsapp", "to": telefono, "type": "template",
             "template": plantilla_meta,

@@ -250,8 +250,10 @@ function pasoListo() {
       el("p", {}, `🎁 Te hemos aplicado tu ${r.bienvenida_pct} % de bienvenida por darte de alta en la web: pagas ${euros(r.precio)} en vez de ${euros(r.precio_original)}.`),
       r.pago_opcional_enlace ? el("a", { class: "boton", href: r.pago_opcional_enlace }, `Pagar ya ${euros(r.precio)}`) : "") : "",
     r.pago_enlace ? el("div", { class: "tarjeta" },
-      el("p", {}, "Como en otra ocasión no pudiste asistir, esta cita se confirma pagando por adelantado el 50 % del servicio."),
-      el("a", { class: "boton", href: r.pago_enlace }, "Pagar ahora")) : "",
+      el("p", {}, r.pago_tipo === "senal"
+        ? `Para confirmar esta cita hace falta una señal del 50 %. Te guardamos el hueco ${r.senal_retencion_min} minutos: si no la pagas en ese tiempo, la cita se libera.`
+        : "Como en otra ocasión no pudiste asistir, esta cita se confirma pagando por adelantado el 50 % del servicio."),
+      el("a", { class: "boton", href: r.pago_enlace }, r.pago_tipo === "senal" ? "Pagar la señal" : "Pagar ahora")) : "",
     el("p", { class: "nota" }, `Si necesitas cambiarla o anularla, avísanos con ${E.catalogo.horas_minimas_cambio} horas: 954 42 48 13.`),
     el("button", { class: "boton", type: "button", onclick: () => location.reload() }, "Reservar otra cita"));
 }

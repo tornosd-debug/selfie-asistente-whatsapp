@@ -122,6 +122,8 @@ async def bucle_avisos_cita(nucleo: Nucleo) -> None:
         try:
             if getattr(nucleo, "ciclo_avisos_cita", None):
                 await asyncio.to_thread(nucleo.ciclo_avisos_cita)
+            from .senal_cita import liberar_vencidas
+            await asyncio.to_thread(liberar_vencidas, nucleo)  # citas con señal sin pagar a tiempo
         except Exception:  # noqa: BLE001
             log.exception("Falló el repaso de avisos de citas")
         await asyncio.sleep(MINUTOS_AVISOS_CITA * 60)

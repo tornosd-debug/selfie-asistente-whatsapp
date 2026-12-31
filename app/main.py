@@ -336,6 +336,18 @@ def conectar_whatsapp_a_bandeja(n) -> None:
 
     n.reabrir_whatsapp = reabrir
 
+    def enviar_pago(telefono: str, nombre: str, concepto: str, importe: str, token: str) -> str | None:
+        """Enlace de pago de una señal fuera de las 24 h: plantilla aprobada por Meta (botón con el final del enlace)."""
+        from .nucleo.senal_cita import PLANTILLA_PAGO
+        plantilla = os.environ.get("WA_PLANTILLA_PAGO", PLANTILLA_PAGO).strip() or PLANTILLA_PAGO
+        limpio = lambda x: " ".join(str(x).split())[:120] or "-"  # noqa: E731 - Meta no admite saltos de línea en variables
+        with envio_manual():
+            respuesta = componentes()[2].enviar_plantilla(telefono, plantilla, [limpio(nombre or "clienta"), limpio(concepto), limpio(importe)],
+                                                          boton_url=token)
+        return (respuesta.get("messages") or [{}])[0].get("id")
+
+    n.enviar_pago_whatsapp = enviar_pago
+
     def fichas_por_llamada() -> int:
         from .confirmar_ficha import ciclo
         _, store, wa, _ = componentes()
@@ -534,6 +546,20 @@ def crear_plantillas_avisos(waba: str | None = None, _q: Quien = Depends(solo_ad
                        headers={"Authorization": f"Bearer {token}"}, timeout=20)
         salida[d["name"]] = r.json()
     return {"waba": waba, "resultado": salida}
+
+
+@app.post("/diagnostico/plantillas/crear-pago")
+def crear_plantilla_pago(waba: str | None = None, _q: Quien = Depends(solo_admin)) -> dict:
+    """Envía a revisión de Meta la plantilla del enlace de pago de la señal (docs/plantilla-pago-senal.md)."""
+    from .nucleo.senal_cita import definicion_plantilla
+    waba = (waba or os.environ.get("WA_WABA_ID", "")).strip()
+    token = os.environ.get("WA_TOKEN", "").strip()
+    if not waba.isdigit() or not token:
+        raise HTTPException(503, "Falta WA_WABA_ID o WA_TOKEN")
+    version = os.environ.get("GRAPH_API_VERSION", Settings.graph_api_version)
+    r = httpx.post(f"https://graph.facebook.com/{version}/{waba}/message_templates", json=definicion_plantilla(),
+                   headers={"Authorization": f"Bearer {token}"}, timeout=20)
+    return {"waba": waba, "resultado": r.json()}
 
 
 @app.get("/diagnostico/waba")

@@ -1587,6 +1587,10 @@ class PagoRedsys(Base):
     excepcion_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     promo_codigo: Mapped[str] = mapped_column(String(30), default="")
     promo_descuento_precio_cent: Mapped[int] = mapped_column(Integer, default=0)  # rebaja sobre el precio del tratamiento (para Caja)
+    # Señal de una cita concreta (nucleo.senal_cita): cita que se confirma al pagar y, si hay retención, hora en que el hueco se libera
+    cita_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    libera_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    enviado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # cuándo se mandó el enlace por WhatsApp
 
 
 

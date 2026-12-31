@@ -21,6 +21,7 @@ import html
 import json
 import os
 import re
+import logging
 import secrets
 from datetime import datetime, timezone
 
@@ -42,6 +43,7 @@ except ImportError:  # pragma: no cover
 from cryptography.hazmat.primitives.ciphers import Cipher, modes
 
 router = APIRouter(tags=["pagos"])
+log = logging.getLogger("selfie.redsys")
 
 URLS = {"pruebas": "https://sis-t.redsys.es:25443/sis/realizarPago", "real": "https://sis.redsys.es/sis/realizarPago"}
 TIPOS = ("senal", "bono", "tarjeta_regalo", "otro")
@@ -149,7 +151,8 @@ def _ver(p: PagoRedsys, cfg: Config) -> dict:
             "clienta_id": p.clienta_id, "entorno": p.entorno, "creado": p.creado.isoformat(),
             "pagado_en": p.pagado_en.isoformat() if p.pagado_en else None,
             "promo_codigo": p.promo_codigo, "promo_descuento_precio": p.promo_descuento_precio_cent / 100,
-            "excepcion": p.excepcion, "excepcion_motivo": p.excepcion_motivo, "excepcion_por": p.excepcion_por, "enlace": f"{cfg.url_publica}/pagar/{p.token}"}
+            "excepcion": p.excepcion, "excepcion_motivo": p.excepcion_motivo, "excepcion_por": p.excepcion_por, "cita_id": p.cita_id, "libera_en": p.libera_en.isoformat() if p.libera_en else None,
+            "enviado_en": p.enviado_en.isoformat() if p.enviado_en else None, "enlace": f"{cfg.url_publica}/pagar/{p.token}"}
 
 
 @router.get("/api/v1/pagos/estado", dependencies=[Depends(permiso("cobrar"))])
@@ -186,6 +189,74 @@ def crear(datos: PagoIn, q: Quien = Depends(quien), s: Session = Depends(sesion)
     p.pedido = f"{p.id:012d}"
     s.commit()
     return _ver(p, cfg)
+
+
+class SenalCitaIn(BaseModel):
+    cita_id: int
+    retener: bool = False  # True: la cita queda «pendiente de pago» y se libera sola pasado el plazo
+    importe: float | None = Field(default=None, gt=0, le=MAX_CENT / 100)  # solo si el servicio no lleva señal por regla
+
+
+@router.post("/api/v1/pagos/senal-cita", status_code=201, dependencies=[Depends(permiso("cobrar"))])
+def senal_de_cita(datos: SenalCitaIn, q: Quien = Depends(quien), s: Session = Depends(sesion)) -> dict:
+    """Botón «Enlace de señal» de la cita: crea el enlace (no lo manda). No depende de COBRO_CLIENTAS: lo pide una persona."""
+    from . import senal_cita
+    cfg = Config()
+    if not cfg.lista:
+        raise HTTPException(503, "El TPV virtual aún no está configurado en el servidor (faltan REDSYS_FUC y REDSYS_CLAVE)")
+    p = senal_cita.crear_senal(s, cfg, datos.cita_id, retener=datos.retener, creado_por=q.nombre,
+                               importe_cent=round(datos.importe * 100) if datos.importe else None)
+    if p is None:
+        raise HTTPException(422, "Esta cita no lleva señal por la regla (servicios de 50 min o menos): indica tú el importe")
+    s.commit()
+    return {**_ver(p, cfg), "retencion_min": senal_cita.retencion_min()}
+
+
+@router.post("/api/v1/pagos/{pago_id}/enviar-whatsapp", dependencies=[Depends(permiso("cobrar"))])
+def enviar_por_whatsapp(pago_id: int, n=Depends(nucleo_actual), s: Session = Depends(sesion)) -> dict:
+    """Manda el enlace de un pago pendiente a la clienta por WhatsApp. Dentro de las 24 h desde su último mensaje va como
+    texto; fuera, con la plantilla aprobada (WA_PLANTILLA_PAGO). Lo pide una persona, así que pasa aunque los envíos
+    automáticos estén apagados."""
+    cfg = Config()
+    p = s.get(PagoRedsys, pago_id)
+    if p is None:
+        raise HTTPException(404, "No existe ese pago")
+    if p.estado != "pendiente":
+        raise HTTPException(409, "Ese pago ya no está pendiente")
+    c = s.get(Clienta, p.clienta_id) if p.clienta_id else None
+    if c is None or not c.movil_normalizado:
+        raise HTTPException(422, "La clienta no tiene móvil en su ficha")
+    if n.enviar_whatsapp is None:
+        raise HTTPException(503, "WhatsApp no está conectado todavía (faltan las claves de Meta)")
+    from .modelos import Conversacion, Mensaje, ahora
+    from datetime import timedelta
+    ultimo = s.scalar(select(Mensaje.creado).join(Conversacion, Mensaje.conversacion_id == Conversacion.id)
+                      .where(Conversacion.canal == "whatsapp", Conversacion.contacto == c.movil_normalizado,
+                             Mensaje.sentido == "entrante").order_by(Mensaje.id.desc()).limit(1))
+    if ultimo is not None and ultimo.tzinfo is None:
+        ultimo = ultimo.replace(tzinfo=ahora().tzinfo)
+    enlace = f"{cfg.url_publica}/pagar/{p.token}"
+    importe = f"{p.importe_cent / 100:.2f}".replace(".", ",") + " €"
+    try:
+        if ultimo is not None and ahora() - ultimo < timedelta(hours=24):
+            from . import senal_cita
+            texto = (f"Hola, te mandamos el enlace para pagar {p.concepto} ({importe}):\n{enlace}"
+                     + (f"\nTe guardamos el hueco {senal_cita.retencion_min()} minutos." if p.libera_en else ""))
+            n.enviar_whatsapp(c.movil_normalizado, texto)
+        else:
+            if n.enviar_pago_whatsapp is None:
+                raise HTTPException(409, "Han pasado más de 24 h desde su último mensaje y la plantilla no está disponible: copia el enlace y mándalo desde el móvil")
+            texto = f"[plantilla de pago] {p.concepto} · {importe}"
+            n.enviar_pago_whatsapp(c.movil_normalizado, c.nombre or "", p.concepto, importe, p.token)
+    except HTTPException:
+        raise
+    except Exception as e:  # noqa: BLE001
+        log.exception("No se pudo mandar el enlace de pago por WhatsApp")
+        raise HTTPException(502, "WhatsApp no aceptó el mensaje (si pasaron más de 24 h, la plantilla debe estar aprobada). Copia el enlace y mándalo desde el móvil.") from e
+    p.enviado_en = ahora()
+    s.commit()
+    n.registrar_whatsapp(telefono=c.movil_normalizado, sentido="saliente", autor="equipo", texto=texto)
+    return {"ok": True}
 
 
 class ExcepcionIn(BaseModel):
@@ -250,6 +321,9 @@ def pagar(token: str, n=Depends(nucleo_actual)) -> HTMLResponse:
             return _pagina("Pago", "<h2>Este enlace de pago no está disponible</h2><p>Escríbenos por WhatsApp y te ayudamos.</p>" + _boton_whatsapp(), 404)
         if p.estado == "pagado":
             return _pagina("Pago", "<h2>Este pago ya está hecho</h2><p>¡Gracias!</p>")
+        if p.estado == "anulado":
+            return _pagina("Pago", "<h2>Este enlace ha caducado</h2><p>El hueco de tu cita se ha liberado por no llegar la señal a tiempo. "
+                           "Escríbenos por WhatsApp y te buscamos otro.</p>" + _boton_whatsapp(), 410)
         if p.entorno != cfg.entorno:
             return _pagina("Pago", "<h2>Este enlace ya no es válido</h2><p>Pídenos uno nuevo por WhatsApp.</p>", 410)
         euros = f"{p.importe_cent / 100:.2f}".replace(".", ",")
@@ -329,7 +403,7 @@ async def pagar_aceptando(token: str, request: Request, n=Depends(nucleo_actual)
     f = await request.form()
     s, p = _pago_por_token(n, token)
     with s:
-        if p is None or not cfg.lista or p.entorno != cfg.entorno or p.estado == "pagado":
+        if p is None or not cfg.lista or p.entorno != cfg.entorno or p.estado in ("pagado", "anulado"):
             return _pagina("Pago", "<h2>Este enlace de pago no está disponible</h2>", 404)
         if not f.get("acepto"):
             return _pagina("Pago", f"<h2>Debes aceptar las condiciones</h2><p><a href='/pagar/{html.escape(token)}'>Volver</a></p>", 400)
@@ -383,6 +457,8 @@ async def notificacion(request: Request, n=Depends(nucleo_actual)) -> dict:
             if autorizado:
                 from . import tarjeta_regalo_web
                 tarjeta_regalo_web.al_pagar(s, p)  # tarjeta regalo pedida por la web: se activa y se hace su vídeo
+                from . import senal_cita
+                senal_cita.al_pagar(s, p)  # señal de una cita: deja de estar «pendiente de pago»
     return {"ok": True}
 
 

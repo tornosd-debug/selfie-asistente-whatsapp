@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 import anthropic
 
+from .nucleo.senal_cita import texto_senal
 from .pago_reincidentes import enlace_de_pago, es_reincidente, importe_adelanto, texto_pago
 from .config import Settings
 from .agenda import Agenda
@@ -1010,13 +1011,28 @@ class Asistente:
             "✅ *Cita reservada*", e["fecha"], e["hora"], self.s.empleadas.get(str(e["empleada_id"]), ""),
             nombres, precio, self._cierre(telefono, "¡Te esperamos{nombre}! 😊", ficha_nueva.get("nombre") or ""))
         enlace = self._enlace_si_reincidente(telefono, precio, f"Cita {e['fecha']} {e['hora']}: {titulo}")
+        senal = None if enlace else self._enlace_senal(cita.get("id"))
         if enlace:
             mensaje += texto_pago(enlace)
+        elif senal:
+            mensaje += texto_senal(*senal)
         elif not ficha_nueva:
             mensaje += self._pregunta_datos(int(cliente["id"]))
         return {"ok": True, "cita_id": cita.get("id"), "fecha": e["fecha"], "hora": e["hora"],
                 "servicio": titulo, "precio_eur": precio, "mensaje_whatsapp": mensaje,
-                "ficha_pendiente": bool(sin_ficha), "pago_por_adelantado": bool(enlace)}
+                "ficha_pendiente": bool(sin_ficha), "pago_por_adelantado": bool(enlace),
+                "senal_pendiente": bool(senal)}
+
+    def _enlace_senal(self, cita_id, descuento_pct: int = 0):
+        """(enlace, minutos de hueco guardado) si la cita lleva señal y COBRO_CLIENTAS está encendido; si no, None."""
+        try:
+            from .nucleo.nucleo import nucleo_global
+            from .nucleo.senal_cita import crear_senal_automatica
+            n = nucleo_global()
+            return crear_senal_automatica(n, cita_id, descuento_pct=descuento_pct) if n is not None else None
+        except Exception:  # noqa: BLE001 - nunca debe estropear una reserva ya hecha
+            log.exception("No se pudo preparar la señal de la cita %s", cita_id)
+            return None
 
     def _enlace_si_reincidente(self, telefono: str, precio, concepto: str) -> str | None:
         try:

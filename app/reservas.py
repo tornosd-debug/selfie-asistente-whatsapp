@@ -435,8 +435,10 @@ def reservar(r: Reserva, request: Request, a: Asistente = Depends(get_asistente)
     precio_final = round(float(precio) * (100 - pct) / 100, 2) if pct else precio
     enlace = a._enlace_si_reincidente(digitos, precio_final, f"Cita {r.fecha} {r.hora}: {titulo}")
     # Pago opcional con el descuento ya aplicado (solo si el TPV está configurado; si no, no hay enlace y no pasa nada)
-    pago_opcional = None if (enlace or not pct) else enlace_de_pago(digitos, precio_final, f"Cita {r.fecha} {r.hora}: {titulo} (−{pct} % bienvenida)")
-    return {"ok": True, "pago_enlace": enlace, "pago_opcional_enlace": pago_opcional,
+    senal = None if enlace else a._enlace_senal(cita.get("id"), pct)
+    pago_opcional = None if (enlace or senal or not pct) else enlace_de_pago(digitos, precio_final, f"Cita {r.fecha} {r.hora}: {titulo} (−{pct} % bienvenida)")
+    return {"ok": True, "pago_enlace": enlace or (senal[0] if senal else None), "pago_tipo": "adelanto" if enlace else ("senal" if senal else None),
+            "senal_retencion_min": senal[1] if senal else None, "pago_opcional_enlace": pago_opcional,
             "bienvenida_pct": pct, "precio_original": precio, "cita_id": cita.get("id"), "fecha": r.fecha, "hora": r.hora, "servicio": titulo,
             "profesional": a.s.empleadas.get(str(empleada), ""), "precio": precio_final,
             "duracion_min": sum(s.duracion_min for s in servicios),

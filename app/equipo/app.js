@@ -519,6 +519,7 @@ async function cargarMensajes(id, silencioso = false) {
   else if (!dentro24h) pie = `${selector}<div class="responder-aviso">Han pasado más de 24 h desde su último mensaje. ${ig ? "Instagram solo deja contestar dentro de ese plazo." : "WhatsApp solo deja escribirle con una plantilla aprobada."}</div>`;
   else pie = `${selector}${citaBarra(c, mensajes)}<form class="responder" id="form-respuesta">
       <textarea id="texto-respuesta" rows="1" placeholder="Escribe la respuesta…" required></textarea>
+      ${c.clienta_id && tienePermiso("cobrar") ? `<button type="button" class="secundario" id="enlace-pago" title="Crea un enlace de pago y lo pone en el mensaje">💳</button>` : ""}
       <button type="submit">Enviar</button></form>
       <p class="error" id="error-respuesta" role="alert" style="padding:0 1rem"></p>`;
   const idsChat = new Set((c.hermanas || [{ id: c.id }]).map((h) => h.id));
@@ -547,6 +548,18 @@ async function cargarMensajes(id, silencioso = false) {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#form-respuesta").requestSubmit(); }
     });
     $("#form-respuesta").addEventListener("submit", (e) => { e.preventDefault(); enviarRespuesta(id, idDestino); });
+    $("#enlace-pago")?.addEventListener("click", async () => {
+      const importe = Number(String(prompt("Importe del enlace de pago, en euros (ej. 35):") || "").replace(",", "."));
+      if (!(importe > 0)) return;
+      const concepto = prompt("Concepto (lo ve la clienta al pagar):", "Señal de reserva");
+      if (!concepto || concepto.trim().length < 3) return;
+      try {
+        const p = await api("/pagos", { method: "POST", body: JSON.stringify({ importe, concepto: concepto.trim(), tipo: "senal", clienta_id: c.clienta_id }) });
+        texto.value = (texto.value ? texto.value + "\n" : "") + `Te dejo el enlace para pagar ${concepto.trim()} (${euros(importe)}): ${p.enlace}`;
+        ajustarAlto(texto);
+        texto.focus();
+      } catch (err) { $("#error-respuesta").textContent = err.message; }
+    });
   }
   $$("[data-tarea-chat]", chat).forEach((b) => b.addEventListener("click", async () => {
     b.disabled = true;
