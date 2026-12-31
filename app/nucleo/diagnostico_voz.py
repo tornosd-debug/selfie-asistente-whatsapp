@@ -52,18 +52,24 @@ def _fecha(ms) -> str:
         return ""
 
 
+def _items(cuerpo) -> list[dict]:
+    """La v3 de Retell devuelve {"has_more", "items": [...]}; la antigua, una lista."""
+    return cuerpo.get("items", []) if isinstance(cuerpo, dict) else list(cuerpo or [])
+
+
 def retell() -> dict:
     clave = os.environ.get("RETELL_API_KEY", "").strip()
     if not clave:
         return {"error": "Falta RETELL_API_KEY en Railway"}
     try:
-        r = httpx.post(f"{RETELL}/v2/list-calls", timeout=15, headers={"Authorization": f"Bearer {clave}"},
-                          json={"limit": 25, "sort_order": "descending"})
-        r.raise_for_status()
+        r = httpx.post(f"{RETELL}/v3/list-calls", timeout=15, headers={"Authorization": f"Bearer {clave}"},
+                       json={"limit": 25, "sort_order": "descending"})
+        if r.status_code >= 400:
+            return {"error": f"Retell {r.status_code}: {r.text[:300]}"}
         llamadas = [{"inicio": _fecha(c.get("start_timestamp")), "estado": c.get("call_status"),
                      "motivo_desconexion": c.get("disconnection_reason"), "desde": c.get("from_number"),
                      "hasta": c.get("to_number"), "coste": (c.get("call_cost") or {}).get("combined_cost")}
-                    for c in r.json()]
+                    for c in _items(r.json())]
         return {"llamadas": llamadas, "saldo": "Retell no da el saldo por API: míralo en Billing"}
     except Exception as e:  # noqa: BLE001
         return {"error": f"Retell: {e.__class__.__name__}: {str(e)[:200]}"}
