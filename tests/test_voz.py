@@ -125,9 +125,9 @@ def test_websocket_turno_completo(ws):
         assert s.receive_json()["response_type"] == "config"
         s.send_json({"interaction_type": "call_details", "call": {"from_number": "+34600111222"}})
         saludo = s.receive_json()
-        assert saludo["content"] == "Selfie Beauty. Hola, Lucía. " + voz.AVISO + " Dime." and saludo["response_id"] == 0
+        assert saludo["content"] == voz.SALUDO and saludo["response_id"] == 0
         s.send_json({"interaction_type": "response_required", "response_id": 1,
-                     "transcript": [{"role": "agent", "content": "Selfie Beauty. Hola, Lucía. " + voz.AVISO + " Dime."},
+                     "transcript": [{"role": "agent", "content": voz.SALUDO},
                                     {"role": "user", "content": "Quiero una cita"}]})
         r = s.receive_json()
         assert r == {"response_type": "response", "response_id": 1, "content": "Tengo a las diez.",
@@ -153,7 +153,7 @@ def test_momentito_si_tarda(ws, monkeypatch):
         s.send_json({"interaction_type": "response_required", "response_id": 1,
                      "transcript": [{"role": "user", "content": "Una cita"}]})
         a, b = s.receive_json(), s.receive_json()
-        assert a["content"].startswith("Un momentito") and a["content_complete"] is False
+        assert a["content"].strip() in [m for m in voz.MULETILLAS] and a["content_complete"] is False
         assert b["content"] == "Tengo a las diez." and b["content_complete"] is True and b["response_id"] == 1
 
 

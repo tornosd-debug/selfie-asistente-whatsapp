@@ -218,6 +218,8 @@ def cambiar(cita_id: int, p: Cambio, tel: str = Depends(sesion), a: Asistente = 
         raise HTTPException(409, "Esa hora acaba de ocuparse; elige otra")
     empleada = p.empleada_id or libres[0]["user"]
     cambios = {"fecha": p.fecha, "hora_inicio": p.hora, "user": empleada, "titulo": cita.get("titulo") or "Cita"}
+    if p.empleada_id:
+        cambios["profesional_pedida"] = True
     duracion = _duracion_cita(cita)
     if duracion:
         inicio = datetime.strptime(f"{p.fecha} {p.hora}", "%Y-%m-%d %H:%M")

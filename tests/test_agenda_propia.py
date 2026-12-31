@@ -375,3 +375,20 @@ def test_cita_nueva_sobre_el_lavado_de_otra_se_alarga(ag):
                          cliente_id=a.crear_cliente(telefono="600222333", nombre="Cris")["id"], titulo="Corte")
     with n.sesiones() as s:
         assert s.get(Cita, nueva["id"]).hora_fin == time(10, 25)  # 30 min + 10 del lavado
+
+
+def test_profesional_pedida_no_se_mueve_al_ajustar_huecos(ag):
+    a, n, ids = ag
+    cejas, corto = _servicio(n, "Cejas", 35), _servicio(n, "Masaje", 30)
+    ids["cejas"] = cejas
+    cli = a.crear_cliente(telefono="600999888", nombre="Bea")
+    fija = a.crear_cita(fecha=F, hora_inicio="09:30", servicio_ids=[corto], empleada_id=ids["p"],
+                        cliente_id=cli["id"], titulo="Fija", profesional_pedida=True)
+    assert fija["profesional_pedida"] is True
+    assert "09:00" not in horas(a, ids, ["cejas"], ids["p"])  # no se baja la cita pedida para hacer sitio
+    libre = a.crear_cita(fecha=F, hora_inicio="10:00", servicio_ids=[corto], empleada_id=ids["p"],
+                         cliente_id=cli["id"], titulo="Libre")
+    assert libre["profesional_pedida"] is False
+    a.actualizar_cita(libre["id"], {"profesional_pedida": True})
+    with n.sesiones() as s:
+        assert s.get(Cita, libre["id"]).profesional_pedida is True

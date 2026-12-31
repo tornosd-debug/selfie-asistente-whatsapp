@@ -15,6 +15,7 @@ una persona (recado, algo que no pudo resolver), se crea además la tarea «devo
 from __future__ import annotations
 
 import asyncio
+import random
 import hmac
 import logging
 import os
@@ -30,11 +31,16 @@ log = logging.getLogger("selfie.voz")
 router = APIRouter(prefix="/api/v1", tags=["voz"])
 
 # La clienta oye siempre que habla con una IA y que la llamada se graba (aviso de protección de datos)
-AVISO = "Soy OlivIA, asistente con IA. La llamada se graba para atenderte."
-SALUDO = f"Selfie Beauty. {AVISO} Dime."
+# david (2026-12-30): el saludo es SOLO este, sin presentarse ni avisos
+SALUDO = "Selfie Beauty, ¿en qué puedo ayudarte?"
 SIN_VOZ = "Ahora mismo no puedo atenderte por teléfono. Una compañera te llama en cuanto pueda. Hasta luego."
-MOMENTITO = "Un momentito."
-ESPERA_MOMENTITO = 3.5  # segundos sin respuesta antes de decir «un momentito»
+# Muletillas para no dejar silencios mientras se procesa (david 2026-12-30); se elige una al azar cada vez
+MULETILLAS = ["Un momentito.", "Ya voy.", "Ahora mismo.", "Ya casi.", "Un segundo.", "No tardo.", "Estoy en ello.",
+              "Ya queda poco.", "Dame nada.", "Enseguida.", "Lo miro.", "Ahora te digo.", "Ya lo veo.", "Un pelín.",
+              "Casi listo.", "Un instante.", "Voy con ello.", "Ya mismo.", "Un poquito.", "Paciencia, ya voy."]
+# Si la clienta interrumpe o se oye algo sin palabras, no se calla: contesta con una de estas
+INTERRUPCIONES = ["Dime.", "Sí, dime.", "¿Cómo?"]
+ESPERA_MOMENTITO = 1.5  # segundos sin respuesta antes de soltar una muletilla
 REMINDER = "¿Hola? ¿Sigues ahí?"
 OCULTO = "oculto"
 SIN_NUMERO = "No me sale tu número. Dime tu nombre y qué necesitas, y una compañera te llama en cuanto pueda."
@@ -67,15 +73,8 @@ def ultima_frase(transcript: list[dict]) -> str:
 
 
 def saludo_para(telefono: str) -> str:
-    """«Hola, Lucía. Dime.» si se sabe quién es; si no, el saludo corto de siempre."""
-    if not telefono:
-        return SALUDO
-    try:
-        pila = _asistente().pila_de(telefono)
-    except Exception:  # noqa: BLE001
-        log.exception("No se pudo buscar el nombre de quien llama")
-        return SALUDO
-    return f"Selfie Beauty. Hola, {pila}. {AVISO} Dime." if pila else SALUDO
+    """Siempre el mismo saludo corto, se sepa o no quién llama."""
+    return SALUDO
 
 
 def modo_de(telefono: str) -> str:
@@ -134,7 +133,7 @@ async def llm(ws: WebSocket, token: str, call_id: str) -> None:
                 trabajo = asyncio.ensure_future(asyncio.to_thread(_responder, call_id, estado["telefono"], texto))
                 hecho, _ = await asyncio.wait([trabajo], timeout=ESPERA_MOMENTITO)
                 if not hecho and response_id == ultimo["id"]:
-                    await enviar(response_id, MOMENTITO + " ", completa=False)  # que no se quede en silencio
+                    await enviar(response_id, random.choice(MULETILLAS) + " ", completa=False)  # que no se quede en silencio
                 dicho, pasada = await trabajo
             except Exception:  # noqa: BLE001
                 log.exception("Fallo del asistente en la llamada %s", call_id)
@@ -185,7 +184,7 @@ async def llm(ws: WebSocket, token: str, call_id: str) -> None:
                 ultimo["id"] = ev.get("response_id", -1)
                 texto = ultima_frase(ev.get("transcript") or [])
                 if not texto:
-                    await enviar(ultimo["id"], "¿Me lo repites?")
+                    await enviar(ultimo["id"], random.choice(INTERRUPCIONES))
                     continue
                 t = asyncio.create_task(turno(ultimo["id"], texto))
                 tareas.add(t)

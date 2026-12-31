@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 import anthropic
 
+from .nucleo.senal_cita import texto_senal
 from .pago_reincidentes import enlace_de_pago, es_reincidente, importe_adelanto, texto_pago
 from .config import Settings
 from .agenda import Agenda
@@ -444,14 +445,15 @@ NOTA_INSTAGRAM = (
 
 NOTA_VOZ = (
     "[Esto es una LLAMADA de teléfono, no WhatsApp: lo que escribas se lee en voz alta. Contesta con una o dos "
-    "frases cortas, tuteando, sin emojis, listas, markdown ni botones (no uses ofrecer_opciones: donde se diga "
+    "frases cortas (lo más breve y preciso posible), tuteando, sin emojis, listas, markdown ni botones (no uses ofrecer_opciones: donde se diga "
     "que ofrezcas botones, pregunta de viva voz). No digas el horario del centro ni avisos de ningún tipo, no "
     "repitas lo que ya te ha dicho ni confirmes lo obvio, y no te presentes como IA salvo que te lo pregunten. "
     "Si es clienta con visitas anteriores y quiere reservar, ofrécele en una frase lo de siempre con su profesional "
     "de siempre (servicios_ultima_vez) antes de preguntarle nada más. "
     "Si hay varios servicios parecidos para lo que pide, nómbrale TODAS las variantes en una sola frase, de la más barata a la más cara, solo por su nombre y sin decir duración ni precio (solo si ella los pregunta), y que elija; no te dejes ninguna ni la ofrezcas solo si insiste. Ofrece como mucho dos horas a la vez. Si el día que pide no tiene hueco, no lo expliques: ofrece directamente el siguiente día con hueco, con una sola opción, y si no le sirve, pasa su recado con pasar_a_persona. Di las horas y los precios como se hablan (\"a las cinco y media\", "
-    "\"sesenta euros\"). Si no se entiende, pide que lo repita en pocas palabras. Si quiere dejar un recado o no "
-    "puedes resolverlo, llama a pasar_a_persona con el recado completo en el motivo y dile en una frase que la "
+    "\"sesenta euros\"). Si no se entiende, pide que lo repita en pocas palabras. Si quiere dejar un recado, pásalo con pasar_a_persona. Si no puedes resolver algo, NO lo pases a la primera: "
+    "vuelve a preguntarle de otra forma con una pregunta corta e intenta resolverlo tú; solo si tras volver a preguntar "
+    "sigues sin poder, llama a pasar_a_persona con el recado completo en el motivo y dile en una frase que la "
     "llaman en cuanto puedan. Al reservar, cambiar o anular, el detalle por escrito le llega a su WhatsApp: "
     "no lo leas entero, di solo el día y la hora. "
     "Para reservar sigues los mismos pasos y reglas que por WhatsApp, hablados: todos los servicios antes de dar "
@@ -535,6 +537,8 @@ class Asistente:
                 self.herramientas.append(HERRAMIENTA_ANULAR)
         # Huecos ofrecidos en esta conversación: solo se reserva sobre ellos
         self._huecos_vistos: dict[str, set[tuple[str, str, int]]] = {}
+        # Profesionales que la clienta pidió expresamente (ver_huecos con empleada_id) por teléfono
+        self._empleadas_pedidas: dict[str, set[int]] = {}
         # Huecos consultados en el turno actual (hora, profesional), para poner botones si no los pone Claude
         self._huecos_turno: dict[str, list[tuple[str, str]]] = {}
 
@@ -921,6 +925,8 @@ class Asistente:
         if franja in FRANJAS:
             desde, hasta = FRANJAS[franja]
             huecos = [h for h in huecos if desde <= h["hora"] < hasta]
+        if empleada_id:
+            self.__dict__.setdefault("_empleadas_pedidas", {}).setdefault(telefono, set()).add(int(empleada_id))
         vistos = self._huecos_vistos.setdefault(telefono, set())
         for h in huecos:
             vistos.add((fecha, h["hora"], h["user"]))
@@ -953,6 +959,10 @@ class Asistente:
         except Exception:  # noqa: BLE001 - si falla, se dan las horas de Koibox
             log.exception("No se pudo comprobar la ocupación de cabinas y equipos")
             return set()
+
+    def _pidio_empleada(self, telefono: str, empleada_id) -> bool:
+        """True si la clienta pidió expresamente a esa profesional (ver_huecos con empleada_id)."""
+        return int(empleada_id) in getattr(self, "_empleadas_pedidas", {}).get(telefono, set())
 
     def _reservar(self, telefono: str, e: dict) -> dict:
         if not e["confirmado_por_clienta"]:
@@ -990,6 +1000,7 @@ class Asistente:
             fecha=e["fecha"], hora_inicio=e["hora"], servicio_ids=e["servicio_ids"],
             empleada_id=e["empleada_id"], cliente_id=int(cliente["id"]), titulo=titulo,
             observaciones="Reservada por el asistente de WhatsApp" + sin_ficha,
+            profesional_pedida=self._pidio_empleada(telefono, e["empleada_id"]),
         )
         precio = sum(s.precio for s in servicios if s)
         nombres = [s.nombre for s in servicios if s]
@@ -1000,13 +1011,28 @@ class Asistente:
             "✅ *Cita reservada*", e["fecha"], e["hora"], self.s.empleadas.get(str(e["empleada_id"]), ""),
             nombres, precio, self._cierre(telefono, "¡Te esperamos{nombre}! 😊", ficha_nueva.get("nombre") or ""))
         enlace = self._enlace_si_reincidente(telefono, precio, f"Cita {e['fecha']} {e['hora']}: {titulo}")
+        senal = None if enlace else self._enlace_senal(cita.get("id"))
         if enlace:
             mensaje += texto_pago(enlace)
+        elif senal:
+            mensaje += texto_senal(*senal)
         elif not ficha_nueva:
             mensaje += self._pregunta_datos(int(cliente["id"]))
         return {"ok": True, "cita_id": cita.get("id"), "fecha": e["fecha"], "hora": e["hora"],
                 "servicio": titulo, "precio_eur": precio, "mensaje_whatsapp": mensaje,
-                "ficha_pendiente": bool(sin_ficha), "pago_por_adelantado": bool(enlace)}
+                "ficha_pendiente": bool(sin_ficha), "pago_por_adelantado": bool(enlace),
+                "senal_pendiente": bool(senal)}
+
+    def _enlace_senal(self, cita_id, descuento_pct: int = 0):
+        """(enlace, minutos de hueco guardado) si la cita lleva señal y COBRO_CLIENTAS está encendido; si no, None."""
+        try:
+            from .nucleo.nucleo import nucleo_global
+            from .nucleo.senal_cita import crear_senal_automatica
+            n = nucleo_global()
+            return crear_senal_automatica(n, cita_id, descuento_pct=descuento_pct) if n is not None else None
+        except Exception:  # noqa: BLE001 - nunca debe estropear una reserva ya hecha
+            log.exception("No se pudo preparar la señal de la cita %s", cita_id)
+            return None
 
     def _enlace_si_reincidente(self, telefono: str, precio, concepto: str) -> str | None:
         try:
@@ -1249,6 +1275,8 @@ class Asistente:
                    "titulo": cita.get("titulo") or "Cita"}
         if duracion:
             cambios["hora_fin"] = (nueva_inicio + duracion).strftime("%H:%M")
+        if self._pidio_empleada(telefono, e["empleada_id"]):
+            cambios["profesional_pedida"] = True
         self.agenda.actualizar_cita(int(cita["id"]), cambios)
         log.info("Cita %s cambiada por WhatsApp a %s %s", cita["id"], e["fecha"], e["hora"])
         profesional = self.s.empleadas.get(str(e["empleada_id"]), "")

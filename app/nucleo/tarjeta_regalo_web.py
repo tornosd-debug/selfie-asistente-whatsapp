@@ -138,7 +138,7 @@ def crear_pedido(s: Session, importe: int, servicios_ids: list[int], para: str, 
                       estado_pago="pendiente", creada_por=origen)
     cfg = Config()
     enlace = None
-    if cfg.lista:
+    if cfg.lista and cfg.cobro_clientas:
         p = PagoRedsys(token=secrets.token_urlsafe(24), pedido=f"tmp{secrets.token_hex(4)}"[:12],
                        importe_cent=importe * 100, concepto=f"Tarjeta regalo {importe} €"[:120],
                        tipo="tarjeta_regalo", entorno=cfg.entorno, creado_por=origen)
