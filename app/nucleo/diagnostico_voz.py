@@ -70,7 +70,14 @@ def retell() -> dict:
                      "motivo_desconexion": c.get("disconnection_reason"), "desde": c.get("from_number"),
                      "hasta": c.get("to_number"), "coste": (c.get("call_cost") or {}).get("combined_cost")}
                     for c in _items(r.json())]
-        return {"llamadas": llamadas, "saldo": "Retell no da el saldo por API: míralo en Billing"}
+        out = {"llamadas": llamadas, "saldo": "Retell no da el saldo por API: míralo en Billing"}
+        for nombre, ruta in (("concurrencia", "/get-concurrency"), ("numeros", "/list-phone-numbers")):
+            try:
+                x = httpx.get(RETELL + ruta, timeout=15, headers={"Authorization": f"Bearer {clave}"})
+                out[nombre] = x.json() if x.status_code < 400 else f"{x.status_code}: {x.text[:200]}"
+            except Exception as e:  # noqa: BLE001
+                out[nombre] = f"{e.__class__.__name__}"
+        return out
     except Exception as e:  # noqa: BLE001
         return {"error": f"Retell: {e.__class__.__name__}: {str(e)[:200]}"}
 
