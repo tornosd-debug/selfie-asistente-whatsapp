@@ -20,6 +20,7 @@ import hmac
 import html
 import json
 import os
+import re
 import secrets
 from datetime import datetime, timezone
 
@@ -211,6 +212,15 @@ def listar(_: Quien = Depends(quien), s: Session = Depends(sesion), clienta_id: 
 
 # --- Páginas públicas ----------------------------------------------------------------------
 
+def _boton_whatsapp(token: str = "") -> str:
+    """Botón verde a WhatsApp del centro con el mensaje sobre el pago ya escrito (wa.me)."""
+    from urllib.parse import quote
+    numero = re.sub(r"\D", "", os.environ.get("RESERVA_WA_NUMERO", "").strip()) or "34954424813"
+    texto = "Hola, tengo un problema con un pago online" + (f" (referencia {token[:6]})" if token else "") + ". ¿Me ayudáis?"
+    return (f"<p><a href='https://wa.me/{numero}?text={quote(texto)}' style='display:inline-block;background:#25d366;color:#fff;"
+            "padding:.8rem 1.4rem;border-radius:.6rem;text-decoration:none;font-weight:bold'>Escribir por WhatsApp</a></p>")
+
+
 def _pagina(titulo: str, cuerpo: str, status: int = 200) -> HTMLResponse:
     return HTMLResponse(
         f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
@@ -230,7 +240,7 @@ def pagar(token: str, n=Depends(nucleo_actual)) -> HTMLResponse:
     s, p = _pago_por_token(n, token)
     with s:
         if p is None or not cfg.lista:
-            return _pagina("Pago", "<h2>Este enlace de pago no está disponible</h2><p>Escríbenos por WhatsApp y te ayudamos.</p>", 404)
+            return _pagina("Pago", "<h2>Este enlace de pago no está disponible</h2><p>Escríbenos por WhatsApp y te ayudamos.</p>" + _boton_whatsapp(), 404)
         if p.estado == "pagado":
             return _pagina("Pago", "<h2>Este pago ya está hecho</h2><p>¡Gracias!</p>")
         if p.entorno != cfg.entorno:
@@ -286,7 +296,7 @@ async def pagar_con_tarjeta_regalo(token: str, request: Request, n=Depends(nucle
             return _pagina("Pago", f"<h2>Selfie Beauty</h2>{_formulario_tarjeta_regalo(token, 'Ese código no es válido o la tarjeta no tiene saldo. Revísalo o escríbenos por WhatsApp.')}"
                            f"<p><a href='/pagar/{html.escape(token)}'>Volver</a></p>", 400)
         if t.asignada_clienta_id is not None and p.clienta_id is not None and t.asignada_clienta_id != p.clienta_id:
-            return _pagina("Pago", "<h2>Esa tarjeta es de otra persona</h2><p>Escríbenos por WhatsApp y lo vemos.</p>", 403)
+            return _pagina("Pago", "<h2>Esa tarjeta es de otra persona</h2><p>Escríbenos por WhatsApp y lo vemos.</p>" + _boton_whatsapp(token), 403)
         usar = min(Decimal(t.saldo), Decimal(p.importe_cent) / 100)
         t.saldo -= usar
         t.movimientos.append(MovimientoTarjetaRegalo(tipo="canje", importe=usar, por="Pago online", nota=f"Pago {p.pedido}: {p.concepto}"[:300]))
@@ -321,7 +331,7 @@ async def pagar_aceptando(token: str, request: Request, n=Depends(nucleo_actual)
         try:
             campos = formulario_pago(cfg, p)
         except Exception:
-            return _pagina("Pago", "<h2>El pago online no está disponible ahora</h2><p>Escríbenos por WhatsApp y lo resolvemos.</p>", 503)
+            return _pagina("Pago", "<h2>El pago online no está disponible ahora</h2><p>Escríbenos por WhatsApp y lo resolvemos.</p>" + _boton_whatsapp(token), 503)
         entradas = "".join(f"<input type=hidden name={k} value='{html.escape(v, quote=True)}'>" for k, v in campos.items())
         return _pagina("Pago seguro", f"<form id=f method=post action='{URLS[cfg.entorno]}'>{entradas}"
                        "<button>Ir al pago seguro</button></form><script>document.getElementById('f').submit()</script>")
@@ -334,7 +344,7 @@ def resultado(token: str, n=Depends(nucleo_actual)) -> HTMLResponse:
         if p is not None and p.estado == "pagado":
             return _pagina("Pago", "<h2>Pago recibido</h2><p>¡Gracias! Te lo confirmamos por WhatsApp.</p>")
         return _pagina("Pago", "<h2>No hemos recibido el pago</h2><p>Si lo has hecho y el banco te ha cobrado, "
-                       "escríbenos por WhatsApp y lo comprobamos enseguida.</p>")
+                       "escríbenos por WhatsApp y lo comprobamos enseguida.</p>" + _boton_whatsapp(token))
 
 
 @router.post("/api/v1/pagos/redsys/notificacion", include_in_schema=False)
