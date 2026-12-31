@@ -80,6 +80,7 @@ from .instagram import InstagramClient, clave as clave_ig, es_clave as es_ig, ex
 from .store import Store
 from .web_chat import router as router_web_chat
 from .nucleo.ajustes_llamadas import router as router_ajustes_llamadas
+from .nucleo.diagnostico_voz import router as router_diagnostico_voz
 from .nucleo.avisos_empleada import router as router_avisos_empleada
 from .voz import router as router_voz
 from .whatsapp import WhatsAppClient, envio_manual, envios_automaticos, extraer_mensajes, firma_valida
@@ -101,6 +102,7 @@ app.include_router(router_cuenta_clienta)
 app.include_router(router_equipo)
 app.include_router(router_centralita)
 app.include_router(router_ajustes_llamadas)
+app.include_router(router_diagnostico_voz)
 app.include_router(router_avisos_empleada)
 app.include_router(router_salud)
 app.include_router(router_recursos)
