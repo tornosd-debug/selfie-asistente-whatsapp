@@ -56,5 +56,11 @@
     const id = ev.target.dataset && ev.target.dataset.quitar;
     if (id) { await api(`/llamadas/vip/${id}`, { method: "DELETE" }); cargar(); }
   });
+  $("#ll-diag").addEventListener("click", async () => {
+    const out = $("#ll-diag-res");
+    out.textContent = "Mirando…";
+    try { out.textContent = JSON.stringify(await api("/llamadas/diagnostico-voz"), null, 1); }
+    catch (e) { out.textContent = e.message || "No se pudo comprobar."; }
+  });
   CARGAR_VISTA.llamadas = () => cargar().catch((e) => { $("#ll-error").textContent = e.message || "No se pudo cargar."; });
 })();
