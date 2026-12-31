@@ -82,7 +82,8 @@ def diagnostico_clave(clave: str) -> dict:
         _clave_pedido(clave, "000000000001")
     except Exception:
         return {"valida": False, "motivo": "no es una clave Redsys válida (debe ser base64 de 16 o 24 bytes: unos 32 caracteres, sin comillas ni espacios)", "caracteres": len(clave)}
-    return {"valida": True, "bytes": n}
+    # La clave pública de pruebas de Redsys es conocida (no es secreta): si es esa, nunca valdrá en el entorno real.
+    return {"valida": True, "bytes": n, "es_clave_publica_de_pruebas": clave == "sq7HjrUOBfKmC576ILgskD5srU870gJ7"}
 
 
 def firmar(clave_b64: str, pedido: str, parametros_b64: str) -> str:
