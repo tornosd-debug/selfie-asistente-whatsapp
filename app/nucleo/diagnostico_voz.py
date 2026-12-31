@@ -81,6 +81,11 @@ def zadarma() -> dict:
         "saldo": ("/v1/info/balance/", {}),
         "lineas_sip": ("/v1/sip/", {}),
         "desvios": ("/v1/sip/redirection/", {}),
+        "numeros": ("/v1/direct_numbers/", {}),
+        "estado_sip": ("/v1/sip/278620/status/", {}),
+        "centralita": ("/v1/pbx/internal/", {}),
+        "estadisticas_pbx": ("/v1/statistics/pbx/", {"start": (datetime.now(timezone.utc) - timedelta(days=3)).strftime("%Y-%m-%d 00:00:00"),
+                                                     "end": datetime.now(timezone.utc).strftime("%Y-%m-%d 23:59:59")}),
         "llamadas": ("/v1/statistics/", {"start": (datetime.now(timezone.utc) - timedelta(days=3)).strftime("%Y-%m-%d 00:00:00"),
                                           "end": datetime.now(timezone.utc).strftime("%Y-%m-%d 23:59:59")}),
     }
@@ -88,7 +93,7 @@ def zadarma() -> dict:
         try:
             datos = _zadarma(metodo, params)
             if nombre == "llamadas":
-                datos = (datos.get("stats") or [])[:25]
+                datos = {"total": len(datos.get("stats") or []), "ultimas": (datos.get("stats") or [])[:25], "crudo": {k: v for k, v in datos.items() if k != "stats"}}
             out[nombre] = datos
         except Exception as e:  # noqa: BLE001
             out[nombre] = {"error": f"{e.__class__.__name__}: {str(e)[:200]}"}
