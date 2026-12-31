@@ -49,7 +49,6 @@
       const fam = {}; ch.forEach((x) => { fam[x.dataset.c] = (fam[x.dataset.c] || 0) + 1; });
       const top = Object.keys(fam).sort((p, q) => fam[q] - fam[p])[0];
       $("gsum").textContent = ch.length ? "Vale por: " + ch.length + " servicio" + (ch.length > 1 ? "s" : "") + (ch.length >= 5 && top ? " (sobre todo " + top + ")" : "") : "Vale por: elige uno o varios servicios (opcional)";
-      $("gbtn").href = "https://wa.me/34954424813?text=" + encodeURIComponent("Hola, quiero una tarjeta regalo de " + a + " €" + (a2 ? " para " + a2 : "") + (ch.length ? " con: " + ch.map((x) => x.dataset.n).join(", ") : ""));
     };
     montos.onclick = (e) => {
       const b = e.target.closest("[data-g]"); if (!b) return;
