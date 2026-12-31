@@ -61,6 +61,12 @@ class Config:
     def lista(self) -> bool:
         return bool(self.fuc and self.clave)
 
+    @property
+    def cobro_clientas(self) -> bool:
+        """Interruptor general: mientras no sea «si» OlivIA no pide ni manda pagos online a las clientas
+        (reservas, tarjeta regalo web, reincidentes). El equipo sí puede crear enlaces a mano en Control › Pagos."""
+        return os.environ.get("COBRO_CLIENTAS", "no").strip().lower() in ("si", "sí", "yes", "true", "1")
+
 
 # --- Firma ------------------------------------------------------------------------------
 
@@ -149,7 +155,7 @@ def _ver(p: PagoRedsys, cfg: Config) -> dict:
 @router.get("/api/v1/pagos/estado", dependencies=[Depends(permiso("cobrar"))])
 def estado(_: Quien = Depends(quien)) -> dict:
     c = Config()
-    return {"configurado": c.lista, "entorno": c.entorno, "terminal": c.terminal, "clave": diagnostico_clave(c.clave)}
+    return {"configurado": c.lista, "entorno": c.entorno, "terminal": c.terminal, "cobro_clientas": c.cobro_clientas, "clave": diagnostico_clave(c.clave)}
 
 
 @router.get("/api/v1/pagos/senal", dependencies=[Depends(permiso("cobrar"))])

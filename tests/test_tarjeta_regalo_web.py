@@ -16,6 +16,7 @@ PED = {"importe": 150, "servicios_ids": [], "para": "Encarna López", "de": "tu 
 @pytest.fixture
 def web(monkeypatch, cliente_api):
     monkeypatch.setenv("REDSYS_FUC", "999008881")
+    monkeypatch.setenv("COBRO_CLIENTAS", "si")
     monkeypatch.setenv("REDSYS_CLAVE", CLAVE)
     monkeypatch.setattr(trw.threading, "Thread", lambda target, args=(), daemon=True: type("T", (), {"start": lambda self: None})())
     return cliente_api
@@ -154,3 +155,9 @@ def test_ultimas_compras_de_la_clienta(web, monkeypatch):
     finally:
         for dep in (mis_citas.sesion, mis_citas.get_asistente, mis_citas.get_nucleo):
             aplicacion.dependency_overrides.pop(dep, None)
+
+
+def test_cobro_a_clientas_apagado_no_genera_enlace(web, monkeypatch):
+    monkeypatch.delenv("COBRO_CLIENTAS", raising=False)
+    from app.nucleo.redsys import Config
+    assert Config().lista and not Config().cobro_clientas
