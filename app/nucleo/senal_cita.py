@@ -142,9 +142,8 @@ def liberar_vencidas(n) -> int:
 # --- Plantilla de WhatsApp (fuera de las 24 h) -----------------------------------------------------
 
 PLANTILLA_PAGO = "enlace_pago_senal"
-CUERPO_PLANTILLA = ("Hola {{1}}, para confirmar tu cita en Selfie Beauty necesitamos una señal: {{2}} ({{3}}). "
-                    "Pulsa el botón para pagarla con tarjeta. Si no la recibimos a tiempo, el hueco se libera. "
-                    "Antes de pagar verás nuestra política de cancelaciones.")
+CUERPO_PLANTILLA = ("Hola {{1}}, tienes una cita reservada en Selfie Beauty pendiente de la señal de pago. Cita: {{2}}. "
+                    "Importe: {{3}}. Puedes abonarla con el botón de abajo para confirmar tu reserva.")
 
 
 def definicion_plantilla() -> dict:
