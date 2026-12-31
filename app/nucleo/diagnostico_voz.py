@@ -109,4 +109,7 @@ def zadarma() -> dict:
 
 @router.get("/llamadas/diagnostico-voz")
 def diagnostico_voz(_q: Quien = Depends(solo_admin)) -> dict:
-    return {"retell": retell(), "zadarma": zadarma()}
+    from ..whatsapp import envios_automaticos
+    return {"retell": retell(), "zadarma": zadarma(),
+            "envios_automaticos": envios_automaticos(),
+            "recordatorios_activos": os.environ.get("RECORDATORIOS_ACTIVOS", "no").lower() == "si"}
