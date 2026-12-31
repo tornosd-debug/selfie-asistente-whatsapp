@@ -15,7 +15,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
-import requests
+import httpx
 from fastapi import APIRouter, Depends
 
 from .api import Quien, solo_admin
@@ -39,7 +39,7 @@ def _zadarma(metodo: str, params: dict | None = None) -> dict:
     if not clave or not secreto:
         raise RuntimeError("Faltan ZADARMA_API_KEY y/o ZADARMA_API_SECRET en Railway")
     params = params or {}
-    r = requests.get(ZADARMA + metodo, params=sorted(params.items()), timeout=15,
+    r = httpx.get(ZADARMA + metodo, params=sorted(params.items()), timeout=15,
                      headers={"Authorization": f"{clave}:{firma_zadarma(metodo, params, secreto)}"})
     r.raise_for_status()
     return r.json()
@@ -57,7 +57,7 @@ def retell() -> dict:
     if not clave:
         return {"error": "Falta RETELL_API_KEY en Railway"}
     try:
-        r = requests.post(f"{RETELL}/v2/list-calls", timeout=15, headers={"Authorization": f"Bearer {clave}"},
+        r = httpx.post(f"{RETELL}/v2/list-calls", timeout=15, headers={"Authorization": f"Bearer {clave}"},
                           json={"limit": 25, "sort_order": "descending"})
         r.raise_for_status()
         llamadas = [{"inicio": _fecha(c.get("start_timestamp")), "estado": c.get("call_status"),
