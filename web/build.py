@@ -309,11 +309,11 @@ def regalo():
 <div class="buscar"><label for="gde">De parte de</label><input id="gde" name="de" autocomplete="off" required maxlength="120" placeholder="Por ejemplo: tu hermana Inmaculada"></div>
 <div class="buscar"><label for="gmov">Tu móvil (danos tu número, te mandamos el vídeo y tú se lo envías)</label><input id="gmov" name="movil" type="tel" autocomplete="tel" required maxlength="20" placeholder="6XX XX XX XX"></div>
 <input type="text" name="campo_trampa" id="gtrampa" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
-<div class="row"><button class="btn" id="gpay" type="submit">Pagar y regalar</button><a class="btn wa ghost" id="gbtn" href="{wa('Hola, quiero una tarjeta regalo de 100 €')}">Pedirla por WhatsApp</a></div>
+<div class="row"><button class="btn" id="gpay" type="submit">Pagar y regalar</button></div>
 <p class="note" id="gmsg" role="status">Una vez pagada, la tarjeta se manda por WhatsApp, con su vídeo personalizado con voz, al número que pongas. Caduca a los 3 meses y se canjea con su código al reservar o en el centro.</p></form>
 <h2 class="mt">Cómo funciona</h2><ol class="list"><li>Elige el importe, o dinos el tratamiento que quieres regalar.</li><li>Nos escribes por WhatsApp o pasas por el centro, en la calle Luis Montoto 24.</li><li>La recoges o te la mandamos lista para regalar. Se canjea en cualquier tratamiento de peluquería o estética.</li></ol></div>
 <div><figure class="gmuestra"><video id="gmv" controls playsinline preload="none" poster="/marca/tarjeta-muestra.webp" width="720" height="1280" aria-label="Vídeo de muestra de una tarjeta regalo con voz"></video><figcaption>Ejemplo de tarjeta regalo (con nombres inventados): una vez pagada, se manda por WhatsApp al número que pongas.</figcaption></figure>{imagen("centro-sala", "(min-width: 900px) 560px, 100vw")}</div></div></section>"""
-    pagina("/tarjeta-regalo/", "Tarjeta regalo de estética y peluquería | Selfie Beauty", "Regala una tarjeta regalo de Selfie Beauty, centro de estética y peluquería en Nervión (Sevilla). Pídela por WhatsApp o en el centro.", cuerpo)
+    pagina("/tarjeta-regalo/", "Tarjeta regalo de estética y peluquería | Selfie Beauty", "Regala una tarjeta regalo de Selfie Beauty, centro de estética y peluquería en Nervión (Sevilla). Pídela en la web o en el centro.", cuerpo)
 
 
 def centro():
@@ -365,7 +365,7 @@ def conocimiento():
          "HORARIO: lunes a viernes 10:00-20:30; sábados 9:00-14:30; domingo cerrado.",
          f"CONTACTO: teléfono {TEL_HUMANO}; WhatsApp {TEL_HUMANO}; correo correo@selfie-beauty.com.",
          "RESERVAS: online en la página /reservar/ de la web, por WhatsApp o por teléfono.",
-         "TARJETA REGALO: importes de 25, 50, 75, 100, 150 o 200 €, con los servicios que se quieran regalar; se pide en la web (con pago online y vídeo personalizado), por WhatsApp o en el centro.",
+         "TARJETA REGALO: importes de 25, 50, 75, 100, 150 o 200 €, con los servicios que se quieran regalar; se pide en la web (con pago online y vídeo personalizado) o en el centro.",
          "", "TRATAMIENTOS:"]
     for c in D["C"]:
         L.append(f"- {c['name']}: {c['short']} " + " ".join(c.get("body", [])))
