@@ -20,6 +20,7 @@ function pintarPagos(caja, est, lista, destino, enlace = "", promos = []) {
     <p class="nota">${est.configurado
       ? `TPV conectado en modo <b>${est.entorno === "real" ? "REAL (cobra de verdad)" : "PRUEBAS (no cobra)"}</b>, terminal ${esc(est.terminal)}.`
       : "El TPV aún no está configurado en el servidor (faltan las claves en Railway)."}
+      <b>${est.cobro_clientas ? "Cobro a clientas ACTIVADO." : "Cobro a clientas APAGADO: OlivIA no pide ni manda pagos online a las clientas (reservas, tarjeta regalo web, reincidentes). Solo valen los enlaces que crees aquí. Para encenderlo: variable COBRO_CLIENTAS=si en Railway."}</b>
       La clienta ve tu política de devoluciones y la acepta antes de pagar.</p>
     <form id="pg-crear" class="fa-subir">
       <input name="importe" type="number" step="0.01" min="0.5" placeholder="Importe €" required style="width:7rem">

@@ -155,6 +155,7 @@ def test_enlace_de_pago_crea_el_pago_completo(tmp_path, monkeypatch):
     monkeypatch.setattr(modulo_nucleo, "nucleo_global", lambda: n)
     assert pr.enlace_de_pago("34611000000", 35.0, "Cita") is None  # TPV sin configurar: sin enlace
     monkeypatch.setenv("REDSYS_FUC", "123456789")
+    monkeypatch.setenv("COBRO_CLIENTAS", "si")
     monkeypatch.setenv("REDSYS_CLAVE", "c2Vjcg==")
     enlace = pr.enlace_de_pago("34611000000", 35.0, "Cita 2026-12-30 10:00: Corte")
     assert enlace and "/pagar/" in enlace
@@ -193,3 +194,17 @@ def test_definicion_de_la_plantilla_con_boton():
     b = botones["buttons"][0]
     assert b == {"type": "URL", "text": "Política de cancelaciones", "url": avisos_cita.enlace_politica()}
     assert avisos_cita.enlace_politica().startswith("https://app.selfie-beauty.com")
+
+
+def test_con_el_cobro_a_clientas_apagado_no_se_crea_enlace(tmp_path, monkeypatch):
+    from app import pago_reincidentes as pr
+    from app.nucleo import nucleo as modulo_nucleo
+    from app.nucleo.modelos import PagoRedsys
+    n = _n(tmp_path)
+    monkeypatch.setattr(modulo_nucleo, "nucleo_global", lambda: n)
+    monkeypatch.setenv("REDSYS_FUC", "123456789")
+    monkeypatch.setenv("REDSYS_CLAVE", "c2Vjcg==")
+    monkeypatch.delenv("COBRO_CLIENTAS", raising=False)  # por defecto apagado
+    assert pr.enlace_de_pago("34611000000", 35.0, "Cita") is None
+    with n.sesiones() as s:
+        assert s.query(PagoRedsys).count() == 0

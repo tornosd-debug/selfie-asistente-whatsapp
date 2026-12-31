@@ -49,7 +49,7 @@ def enlace_de_pago(telefono: str, importe_eur: float, concepto: str) -> str | No
         from .nucleo.redsys import MAX_CENT, Config
         cfg, n = Config(), nucleo_global()
         cent = round(float(importe_eur) * 100)
-        if n is None or not cfg.lista or cent <= 0 or cent > MAX_CENT:
+        if n is None or not cfg.lista or not cfg.cobro_clientas or cent <= 0 or cent > MAX_CENT:
             log.warning("Clienta reincidente %s sin enlace de pago (TPV configurado: %s, importe %s)",
                         telefono, cfg.lista, importe_eur)
             return None
