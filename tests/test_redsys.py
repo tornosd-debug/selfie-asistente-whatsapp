@@ -175,7 +175,7 @@ def test_codigo_promocional_descuenta_senal_y_precio(tpv):
 def test_diagnostico_de_clave_no_la_revela(tpv, monkeypatch):
     _, _, c = tpv
     e = c.get("/api/v1/pagos/estado", headers=H).json()
-    assert e["clave"] == {"valida": True, "bytes": 24} and CLAVE not in str(e)
+    assert e["clave"] == {"valida": True, "bytes": 24, "es_clave_publica_de_pruebas": False} and CLAVE not in str(e)
     monkeypatch.setenv("REDSYS_CLAVE", "esto no es base64!!")
     e = c.get("/api/v1/pagos/estado", headers=H).json()
     assert e["clave"]["valida"] is False and "esto" not in str(e)
