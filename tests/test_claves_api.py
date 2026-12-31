@@ -109,3 +109,18 @@ def test_crear_cliente_valida_y_limita_rango(api):
     assert r.status_code == 201 and r.json()["id"] == 99 and ag.clientes_nuevos[0]["origen"] == "API externa"
     assert c.get("/api/externo/agenda/", params={"fecha__gte": "2026-01-01", "fecha__lte": "2026-12-01"}, headers=k).status_code == 400
     assert c.get("/api/externo/agenda/", params={"fecha__gte": "2026-12-01", "fecha__lte": "2026-12-05"}, headers=k).json()["count"] == 0
+
+
+def test_clave_total_entra_como_propietaria_y_no_gestiona_claves(api):
+    c, n, _ = api
+    r = c.post("/api/v1/claves-api/regenerar?ambito=total", headers=ADM)
+    assert r.status_code == 201
+    clave = r.json()["clave"]
+    assert clave.startswith("olt_")
+    h = {"Authorization": f"Bearer {clave}"}
+    assert c.get("/api/v1/claves-api?ambito=total", headers=h).status_code == 403
+    assert c.post("/api/v1/claves-api/regenerar?ambito=total", headers=h).status_code == 403
+    assert c.get("/api/v1/clientas", headers=h).status_code != 401
+    assert c.get("/api/externo/ping", headers=h).status_code == 401
+    c.delete("/api/v1/claves-api?ambito=total", headers=ADM)
+    assert c.get("/api/v1/clientas", headers=h).status_code == 401

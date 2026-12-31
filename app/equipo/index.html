@@ -378,6 +378,16 @@
         </ul>
         <p class="nota">Máximo 120 peticiones por minuto.</p>
       </div>
+      <h3>Clave de acceso total (para Claude)</h3>
+      <p class="nota">Con esta clave Claude entra en OlivIA como propietaria, sin pasar por la app: puede leer y cambiar todo (clientas, agenda, caja, estadísticas, salud). Va en la cabecera <code>Authorization: Bearer olt_…</code> contra <code>/api/v1/…</code>. No puede crear ni leer claves. Cada uso queda anotado. Guárdala solo como variable secreta del entorno de Claude y revócala si sospechas que se filtró.</p>
+      <div class="tarjeta" id="claves-total-estado">Cargando…</div>
+      <div class="tarjeta">
+        <p><button id="claves-total-regenerar">Crear o regenerar la clave total</button> <button id="claves-total-revocar" class="secundario">Revocar</button></p>
+        <div id="claves-total-nueva" hidden>
+          <p><b>Tu clave (cópiala ahora):</b></p>
+          <p><code id="claves-total-valor"></code> <button id="claves-total-copiar" class="secundario">Copiar</button></p>
+        </div>
+      </div>
       <h3>Últimos usos</h3>
       <table class="tabla"><thead><tr><th>Cuándo</th><th>Petición</th><th>Resultado</th><th>Desde</th></tr></thead><tbody id="claves-registro"></tbody></table>
     </section>

@@ -17,6 +17,11 @@
     el.textContent = datos.activa
       ? `Clave activa ${datos.prefijo}… · creada ${fecha(datos.creada)} por ${datos.creada_por} · último uso ${fecha(datos.ultimo_uso)} · ${datos.usos} peticiones`
       : "Todavía no hay clave. Pulsa «Crear o regenerar la clave».";
+    const tot = await pedir("?ambito=total");
+    $("#claves-total-revocar").hidden = !(tot.datos && tot.datos.activa);
+    $("#claves-total-estado").textContent = tot.datos && tot.datos.activa
+      ? `Clave total activa ${tot.datos.prefijo}… · creada ${fecha(tot.datos.creada)} · último uso ${fecha(tot.datos.ultimo_uso)} · ${tot.datos.usos} peticiones`
+      : "No hay clave de acceso total.";
     const reg = await pedir("/registro?limite=50");
     const cuerpo = $("#claves-registro");
     cuerpo.textContent = "";
@@ -44,7 +49,22 @@
     $("#claves-nueva").hidden = true; $("#claves-valor").textContent = "";
     cargar();
   });
+  $("#claves-total-regenerar").addEventListener("click", async () => {
+    if (!confirm("La clave total da acceso a TODO OlivIA (también salud y caja). La anterior dejará de valer. ¿Crearla?")) return;
+    const { ok, datos } = await pedir("/regenerar?ambito=total", { method: "POST" });
+    if (!ok) { alert(typeof datos.detail === "string" ? datos.detail : "No se pudo crear la clave"); return; }
+    $("#claves-total-valor").textContent = datos.clave;
+    $("#claves-total-nueva").hidden = false;
+    cargar();
+  });
+  $("#claves-total-revocar").addEventListener("click", async () => {
+    if (!confirm("Claude perderá el acceso directo. ¿Revocar la clave total?")) return;
+    await pedir("?ambito=total", { method: "DELETE" });
+    $("#claves-total-nueva").hidden = true; $("#claves-total-valor").textContent = "";
+    cargar();
+  });
+  $("#claves-total-copiar").addEventListener("click", (e) => copiar($("#claves-total-valor").textContent, e.target));
   $("#claves-copiar").addEventListener("click", (e) => copiar($("#claves-valor").textContent, e.target));
   $("#claves-copiar-base").addEventListener("click", (e) => copiar($("#claves-base").textContent, e.target));
-  CARGAR_VISTA.claves = () => { $("#claves-nueva").hidden = true; $("#claves-valor").textContent = ""; return cargar(); };
+  CARGAR_VISTA.claves = () => { $("#claves-nueva").hidden = true; $("#claves-total-nueva").hidden = true; $("#claves-total-valor").textContent = ""; $("#claves-valor").textContent = ""; return cargar(); };
 })();
