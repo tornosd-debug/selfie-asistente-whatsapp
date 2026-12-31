@@ -72,6 +72,18 @@ def _clave_pedido(clave_b64: str, pedido: str) -> bytes:
     return c.update(datos) + c.finalize()
 
 
+def diagnostico_clave(clave: str) -> dict:
+    """Solo comprueba la forma de la clave (nunca la devuelve): hay que poder firmar con ella."""
+    if not clave:
+        return {"valida": False, "motivo": "vacía"}
+    try:
+        n = len(base64.b64decode(clave, validate=True))
+        _clave_pedido(clave, "000000000001")
+    except Exception:
+        return {"valida": False, "motivo": "no es una clave Redsys válida (debe ser base64 de 16 o 24 bytes: unos 32 caracteres, sin comillas ni espacios)", "caracteres": len(clave)}
+    return {"valida": True, "bytes": n}
+
+
 def firmar(clave_b64: str, pedido: str, parametros_b64: str) -> str:
     return base64.b64encode(hmac.new(_clave_pedido(clave_b64, pedido), parametros_b64.encode(), hashlib.sha256).digest()).decode()
 
@@ -135,7 +147,7 @@ def _ver(p: PagoRedsys, cfg: Config) -> dict:
 @router.get("/api/v1/pagos/estado", dependencies=[Depends(permiso("cobrar"))])
 def estado(_: Quien = Depends(quien)) -> dict:
     c = Config()
-    return {"configurado": c.lista, "entorno": c.entorno, "terminal": c.terminal}
+    return {"configurado": c.lista, "entorno": c.entorno, "terminal": c.terminal, "clave": diagnostico_clave(c.clave)}
 
 
 @router.get("/api/v1/pagos/senal", dependencies=[Depends(permiso("cobrar"))])
@@ -306,7 +318,10 @@ async def pagar_aceptando(token: str, request: Request, n=Depends(nucleo_actual)
             return _pagina("Pago", f"<h2>Debes aceptar las condiciones</h2><p><a href='/pagar/{html.escape(token)}'>Volver</a></p>", 400)
         p.condiciones_version, p.condiciones_aceptadas = condiciones_pago.VERSION, datetime.now(timezone.utc)
         s.commit()
-        campos = formulario_pago(cfg, p)
+        try:
+            campos = formulario_pago(cfg, p)
+        except Exception:
+            return _pagina("Pago", "<h2>El pago online no está disponible ahora</h2><p>Escríbenos por WhatsApp y lo resolvemos.</p>", 503)
         entradas = "".join(f"<input type=hidden name={k} value='{html.escape(v, quote=True)}'>" for k, v in campos.items())
         return _pagina("Pago seguro", f"<form id=f method=post action='{URLS[cfg.entorno]}'>{entradas}"
                        "<button>Ir al pago seguro</button></form><script>document.getElementById('f').submit()</script>")

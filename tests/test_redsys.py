@@ -170,3 +170,12 @@ def test_codigo_promocional_descuenta_senal_y_precio(tpv):
     p2 = c.post("/api/v1/pagos", json={"importe": 10, "concepto": "Señal", "tipo": "senal"}, headers=H).json()
     t2 = p2["enlace"].rsplit("/", 1)[1]
     assert c.post(f"/pagar/{t2}/tarjeta", data={"codigo": "HOLA20"}).status_code == 400
+
+
+def test_diagnostico_de_clave_no_la_revela(tpv, monkeypatch):
+    _, _, c = tpv
+    e = c.get("/api/v1/pagos/estado", headers=H).json()
+    assert e["clave"] == {"valida": True, "bytes": 24} and CLAVE not in str(e)
+    monkeypatch.setenv("REDSYS_CLAVE", "esto no es base64!!")
+    e = c.get("/api/v1/pagos/estado", headers=H).json()
+    assert e["clave"]["valida"] is False and "esto" not in str(e)
