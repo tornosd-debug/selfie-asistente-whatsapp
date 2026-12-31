@@ -42,6 +42,7 @@ class Quien:
     nombre: str
     rol: str
     ve_salud: bool = False
+    por_clave: bool = False  # entró con una clave API de acceso total
 
 
 def quien(request: Request, authorization: str | None = Header(default=None), n: Nucleo = Depends(nucleo_actual)) -> Quien:
@@ -50,6 +51,11 @@ def quien(request: Request, authorization: str | None = Header(default=None), n:
     dado = (authorization or "").removeprefix("Bearer ").strip()
     if hmac.compare_digest(dado.encode(), n.api_token.encode()):
         return Quien(None, "Administración", "admin", True)
+    if dado.startswith("olt_"):
+        from .claves_api import validar_total
+        if validar_total(n, dado, request):
+            return Quien(None, "Claude (API)", "admin", True, True)
+        raise HTTPException(401, "Clave no válida o revocada")
     pase = leer_pase(n.api_token, dado) if dado else None
     if pase:
         with n.sesiones() as s:

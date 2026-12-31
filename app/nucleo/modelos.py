@@ -1685,6 +1685,7 @@ class ClaveApi(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     huella: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     prefijo: Mapped[str] = mapped_column(String(16))  # primeros caracteres, para reconocerla
+    ambito: Mapped[str] = mapped_column(String(10), default="externo", server_default="externo")  # externo | total
     creada: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
     creada_por: Mapped[str] = mapped_column(String(80), default="")
     revocada_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

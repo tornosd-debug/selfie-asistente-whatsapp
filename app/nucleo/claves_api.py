@@ -43,6 +43,8 @@ from .nucleo import Nucleo
 log = logging.getLogger("selfie.nucleo.claves_api")
 
 PREFIJO = "olv_"
+PREFIJO_TOTAL = "olt_"  # clave de acceso total (david 2026-12-31): entra como propietaria en /api/v1/, solo para Claude
+AMBITOS = {"externo": PREFIJO, "total": PREFIJO_TOTAL}
 LIMITE_MINUTO = 120
 MAX_DIAS_AGENDA = 62
 GUARDAR_USOS = 5000  # registros que se conservan
@@ -56,8 +58,21 @@ def _huella(clave: str) -> str:
 
 # --- Gestión (solo la propietaria) -------------------------------------------------------------------------
 
-def _estado(s: Session) -> dict:
-    activa = s.scalar(select(ClaveApi).where(ClaveApi.revocada_en.is_(None)).order_by(ClaveApi.id.desc()))
+def _ambito(ambito: str) -> str:
+    if ambito not in AMBITOS:
+        raise HTTPException(400, "Ámbito desconocido")
+    return ambito
+
+
+def solo_persona(q: Quien = Depends(solo_admin)) -> Quien:
+    """La gestión de claves es solo de una persona: una clave de acceso total no puede crearse otra ni leer el registro."""
+    if q.por_clave:
+        raise HTTPException(403, "Las claves solo se gestionan desde la app")
+    return q
+
+
+def _estado(s: Session, ambito: str = "externo") -> dict:
+    activa = s.scalar(select(ClaveApi).where(ClaveApi.revocada_en.is_(None), ClaveApi.ambito == ambito).order_by(ClaveApi.id.desc()))
     if activa is None:
         return {"activa": False}
     return {"activa": True, "prefijo": activa.prefijo, "creada": activa.creada.isoformat(), "creada_por": activa.creada_por,
@@ -65,30 +80,32 @@ def _estado(s: Session) -> dict:
 
 
 @router.get("")
-def ver(q: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
-    return _estado(s)
+def ver(ambito: str = "externo", q: Quien = Depends(solo_persona), s: Session = Depends(sesion)) -> dict:
+    return _estado(s, _ambito(ambito))
 
 
 @router.post("/regenerar", status_code=201)
-def regenerar(q: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> dict:
+def regenerar(ambito: str = "externo", q: Quien = Depends(solo_persona), s: Session = Depends(sesion)) -> dict:
     """Crea la clave (o la cambia por otra: la anterior deja de valer ya). La clave solo se ve en esta respuesta."""
-    s.execute(update(ClaveApi).where(ClaveApi.revocada_en.is_(None)).values(revocada_en=ahora()))
-    clave = PREFIJO + secrets.token_urlsafe(32)
-    s.add(ClaveApi(huella=_huella(clave), prefijo=clave[:8], creada_por=q.nombre))
+    _ambito(ambito)
+    s.execute(update(ClaveApi).where(ClaveApi.revocada_en.is_(None), ClaveApi.ambito == ambito).values(revocada_en=ahora()))
+    clave = AMBITOS[ambito] + secrets.token_urlsafe(32)
+    s.add(ClaveApi(huella=_huella(clave), prefijo=clave[:8], ambito=ambito, creada_por=q.nombre))
     s.commit()
-    log.info("Clave API regenerada por %s", q.nombre)
-    return {**_estado(s), "clave": clave}
+    log.info("Clave API (%s) regenerada por %s", ambito, q.nombre)
+    return {**_estado(s, ambito), "clave": clave}
 
 
 @router.delete("", status_code=204)
-def revocar(q: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> None:
-    s.execute(update(ClaveApi).where(ClaveApi.revocada_en.is_(None)).values(revocada_en=ahora()))
+def revocar(ambito: str = "externo", q: Quien = Depends(solo_persona), s: Session = Depends(sesion)) -> None:
+    _ambito(ambito)
+    s.execute(update(ClaveApi).where(ClaveApi.revocada_en.is_(None), ClaveApi.ambito == ambito).values(revocada_en=ahora()))
     s.commit()
-    log.info("Clave API revocada por %s", q.nombre)
+    log.info("Clave API (%s) revocada por %s", ambito, q.nombre)
 
 
 @router.get("/registro")
-def registro(limite: int = Query(100, ge=1, le=500), q: Quien = Depends(solo_admin), s: Session = Depends(sesion)) -> list[dict]:
+def registro(limite: int = Query(100, ge=1, le=500), q: Quien = Depends(solo_persona), s: Session = Depends(sesion)) -> list[dict]:
     filas = s.scalars(select(UsoClaveApi).order_by(UsoClaveApi.id.desc()).limit(limite))
     return [{"cuando": u.cuando.isoformat(), "metodo": u.metodo, "ruta": u.ruta, "estado": u.estado, "ip": u.ip} for u in filas]
 
@@ -153,7 +170,7 @@ def clave_valida(request: Request, n: Nucleo = Depends(nucleo_actual)) -> int:
         raise HTTPException(401, "Falta la clave API (cabecera X-Olivia-Key)")
     huella = _huella(dada)
     with n.sesiones() as s:
-        fila = s.scalar(select(ClaveApi).where(ClaveApi.huella == huella))
+        fila = s.scalar(select(ClaveApi).where(ClaveApi.huella == huella, ClaveApi.ambito == "externo"))
         if fila is None or fila.revocada_en is not None or not hmac.compare_digest(fila.huella, huella):
             raise HTTPException(401, "Clave API no válida o revocada")
         clave_id = fila.id
@@ -326,3 +343,18 @@ def cambiar_cliente(cliente_id: int, c: CambioClienta, _: int = Depends(clave_va
         return _ficha(a.agenda.actualizar_cliente(cliente_id, cambios))
     except KoiboxError as e:
         raise HTTPException(400, str(e)[:200]) from None
+
+
+def validar_total(n: Nucleo, dada: str, request: Request) -> bool:
+    """¿Es una clave de acceso total vigente? Anota cada uso en el registro (método, ruta, resultado 0 = antes de responder)."""
+    if not dada.startswith(PREFIJO_TOTAL) or len(dada) > 100:
+        return False
+    huella = _huella(dada)
+    with n.sesiones() as s:
+        fila = s.scalar(select(ClaveApi).where(ClaveApi.huella == huella, ClaveApi.ambito == "total"))
+        if fila is None or fila.revocada_en is not None or not hmac.compare_digest(fila.huella, huella):
+            return False
+        s.add(UsoClaveApi(clave_id=fila.id, metodo=request.method, ruta=request.url.path[:200], estado=0, ip=_ip(request)))
+        s.execute(update(ClaveApi).where(ClaveApi.id == fila.id).values(ultimo_uso=ahora(), usos=ClaveApi.usos + 1))
+        s.commit()
+    return True
